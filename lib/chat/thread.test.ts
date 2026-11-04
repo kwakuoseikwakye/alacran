@@ -1,0 +1,144 @@
+import { describe, it, expect } from "vitest"
+import {
+  buildThread,
+  chatReducer,
+  chatTips,
+  chipLabel,
+  describeTransportFailure,
+  draftKey,
+  failureActions,
+  initialChatState,
+  mergeServerTurns,
+  parseSseFrames,
+  type AssistantTurn,
+  type ChatTurn,
+  type UserTurn,
+} from "./thread"
+
+const user = (id: string, at: string, text = id): UserTurn => ({ v: 1, id, role: "user", text, at })
+const answer = (id: string, replyTo: string, at: string, status: AssistantTurn["status"] = "finished"): AssistantTurn => ({
+  v: 1, id, role: "assistant", replyTo, status, text: `re ${replyTo}`, sources: [], cards: [], executorId: "claude-code", at,
+})
+
+describe("buildThread (AC15)", () => {
+  it("pairs each message with its latest answer and marks one with no answer as interrupted", () => {
+    const turns: ChatTurn[] = [
+      user("u1", "2026-11-05T10:00:00Z"),
+      answer("a1", "u1", "2026-11-05T10:00:05Z", "failed"),
+      answer("a1b", "u1", "2026-11-05T10:01:00Z"),
+      user("u2", "2026-11-05T10:02:00Z"),
+    ]
+    const thread = buildThread(turns)
+    expect(thread.map((e) => [e.user.id, e.answer?.id ?? null, e.interrupted])).toEqual([
+      ["u1", "a1b", false],
+      ["u2", null, true],
+    ])
+    expect(failureActions({ kind: "stopped" })).toEqual(["try-again"])
+  })
+
+  it("is not interrupted while that very message is still being answered", () => {
+    expect(buildThread([user("u1", "2026-11-05T10:00:00Z")], "u1")[0].interrupted).toBe(false)
+  })
+})
+
+describe("failureActions (AC32)", () => {
+  it("gives each failure its fixing button", () => {
+    expect(failureActions({ kind: "out-of-usage", resetAt: "2026-11-05T15:00:00Z" })).toEqual(["send-later", "switch-ai"])
+    expect(failureActions({ kind: "out-of-usage" })).toEqual(["try-again", "switch-ai"])
+    expect(failureActions({ kind: "signed-out" })).toEqual(["sign-in"])
+    expect(failureActions({ kind: "not-installed" })).toEqual(["install"])
+    expect(failureActions({ kind: "timed-out" })).toEqual(["try-again"])
+    expect(failureActions({ kind: "unsupported" })).toEqual(["switch-ai", "try-again"])
+    expect(failureActions({ kind: "other" })).toEqual(["try-again", "details"])
+  })
+})
+
+describe("describeTransportFailure (AC33)", () => {
+  it("keeps codes, fetch errors and stack text out of the sentence and in the detail", () => {
+    const cases = [
+      describeTransportFailure({ error: new TypeError("Failed to fetch") }),
+      describeTransportFailure({ status: 403 }),
+      describeTransportFailure({ status: 500 }),
+      describeTransportFailure({ dropped: true }),
+    ]
+    for (const f of cases) {
+      expect(f.message).not.toMatch(/\b\d{3}\b|fetch|at \w+ \(|HTTP/i)
+      expect(f.message).toContain("Your message is still here.")
+    }
+    expect(cases[0].detail).toBe("Failed to fetch")
+    expect(cases[1].detail).toBe("HTTP 403")
+  })
+})
+
+describe("draftKey (AC17)", () => {
+  it("is per company", () => {
+    expect(draftKey("acme")).not.toBe(draftKey("other"))
+  })
+})
+
+describe("mergeServerTurns and chatReducer (AC18)", () => {
+  const base = [user("u1", "2026-11-05T10:00:00Z")]
+
+  it("adds turns the server has that the page doesn't, in time order, without duplicates", () => {
+    const merged = mergeServerTurns(base, [user("u0", "2026-11-05T09:00:00Z"), ...base, answer("a1", "u1", "2026-11-05T10:00:05Z")], false)
+    expect(merged.map((t) => t.id)).toEqual(["u0", "u1", "a1"])
+  })
+
+  it("a refresh mid-answer leaves the streaming text and the turns exactly as they were", () => {
+    let state = initialChatState(base)
+    state = chatReducer(state, { type: "send", turn: user("u2", "2026-11-05T10:05:00Z") })
+    state = chatReducer(state, { type: "text", text: "Half an ans" })
+    const before = state
+    state = chatReducer(state, { type: "server", turns: [...base, answer("late", "u1", "2026-11-05T10:06:00Z")] })
+    expect(state).toBe(before)
+    expect(mergeServerTurns(base, [answer("x", "u1", "2026-11-05T10:00:05Z")], true)).toBe(base)
+    state = chatReducer(state, { type: "end", answer: answer("a2", "u2", "2026-11-05T10:05:10Z") })
+    expect(state.live).toBeNull()
+    expect(state.liveAnswers).toEqual(["a2"])
+  })
+
+  it("a refusal before saving takes the message back out; a dropped stream keeps it with a failure", () => {
+    let state = chatReducer(initialChatState([]), { type: "send", turn: user("u1", "2026-11-05T10:00:00Z") })
+    expect(chatReducer(state, { type: "refused", turnId: "u1", unsaved: true }).turns).toEqual([])
+    state = chatReducer(state, { type: "dropped", turnId: "u1", failure: describeTransportFailure({ dropped: true }) })
+    expect(state.turns).toHaveLength(1)
+    expect(state.dropped.u1.kind).toBe("other")
+    expect(chatReducer(state, { type: "retry", turnId: "u1" }).dropped.u1).toBeUndefined()
+  })
+})
+
+describe("parseSseFrames", () => {
+  it("returns complete frames and keeps the partial rest", () => {
+    const { events, rest } = parseSseFrames(`data: {"type":"start"}\n\ndata: not json\n\ndata: {"type":"te`)
+    expect(events).toEqual([{ type: "start" }])
+    expect(rest).toBe(`data: {"type":"te`)
+  })
+})
+
+describe("chatTips (AC26)", () => {
+  const now = new Date("2026-11-05T12:00:00Z")
+  const unfilled = { facts: [{ field: "company_summary.name", label: "Business name", value: "Acme" }, { field: "company_summary.domain", label: "", value: "<<TODO>>" }], files: [] }
+
+  it("a missing or unfilled company file gets a tip to start describing the business", () => {
+    expect(chatTips({ facts: [], files: [] }, { canSave: true, now })[0]).toBe("Help me describe my business")
+    expect(chatTips(unfilled, { canSave: true, now })[0]).toBe("Help me describe my business")
+  })
+
+  it("a company with facts and recent notes gets the knowing and the weekly tips", () => {
+    const memory = {
+      facts: [{ field: "company_summary.domain", label: "", value: "We bake" }],
+      files: [{ path: "notes/company/sessions/2026-11-03-call.md", kind: "note" as const, date: "2026-11-03" }],
+    }
+    expect(chatTips(memory, { canSave: true, now })).toEqual(["What do you know about us?", "Tell me something new about your business", "Summarize my week"])
+    expect(chatTips({ ...memory, files: [] }, { canSave: false, now })).toEqual(["What do you know about us?"])
+  })
+})
+
+describe("chipLabel (AC25)", () => {
+  it("names a dated file the way people say dates, without Intl", () => {
+    const now = new Date("2026-11-05T12:00:00Z")
+    expect(chipLabel({ path: "docs/decisions/2026-10-12-pricing.md", name: "Pricing decision", date: "2026-10-12" }, now)).toBe("Pricing decision · 12 Oct")
+    expect(chipLabel({ path: "x", name: "Old note", date: "2025-03-01" }, now)).toBe("Old note · 1 Mar 2025")
+    expect(chipLabel({ path: "x", name: "Undated" }, now)).toBe("Undated")
+  })
+})

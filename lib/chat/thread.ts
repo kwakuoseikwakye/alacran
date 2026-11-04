@@ -1,0 +1,233 @@
+import type { ActionProposal } from "@/lib/assistant/action-envelope"
+import type { ClassifiedFailure } from "@/lib/assistant/clean-stderr"
+import type { CompanyMemory, ProposalView } from "@/lib/memory-core/proposals"
+import { isUnfilled } from "@/lib/memory-core/unfilled"
+
+/**
+ * The Home chat's conversation as data: what is stored, how it reads back, and
+ * how the page's state moves. Isomorphic and pure — the server writes these
+ * shapes and the browser renders them, so neither can drift from the other.
+ */
+
+export type UserTurn = { v: 1; id: string; role: "user"; text: string; at: string }
+export type AnswerStatus = "finished" | "stopped" | "failed"
+export type SourceChip = { path: string; name: string; date?: string }
+export type ChatFailure = ClassifiedFailure & {
+  /** A verified installer exists for this AI (Connected tools' InstallButton). */
+  installId?: string
+  /** This AI has a verified sign-in command. */
+  canSignIn?: boolean
+}
+export type ChatCard =
+  | { kind: "fact"; proposal: ProposalView }
+  | { kind: "job"; proposal: ActionProposal }
+  | { kind: "note"; text: string }
+export type AssistantTurn = {
+  v: 1
+  id: string
+  role: "assistant"
+  replyTo: string
+  status: AnswerStatus
+  text: string
+  sources: SourceChip[]
+  cards: ChatCard[]
+  failure?: ChatFailure
+  executorId: string
+  at: string
+  /** Answered from the company's own records, with no AI. */
+  local?: boolean
+  usage?: unknown
+}
+export type ChatTurn = UserTurn | AssistantTurn
+
+/** What the chat route streams. `text` is the visible answer so far, never a delta. */
+export type ChatEvent =
+  | { type: "start"; turn: UserTurn }
+  | { type: "text"; text: string }
+  | { type: "end"; answer: AssistantTurn }
+
+/** A client-made id, so Try again can name the message it repeats. */
+export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isChatTurn(o: unknown): o is ChatTurn {
+  const t = o as ChatTurn
+  if (!t || typeof t !== "object" || t.v !== 1 || typeof t.id !== "string" || typeof t.at !== "string" || typeof t.text !== "string") return false
+  if (t.role === "user") return true
+  return (
+    t.role === "assistant" &&
+    typeof t.replyTo === "string" &&
+    ["finished", "stopped", "failed"].includes(t.status) &&
+    Array.isArray(t.sources) &&
+    Array.isArray(t.cards) &&
+    typeof t.executorId === "string"
+  )
+}
+
+export type ThreadEntry = {
+  user: UserTurn
+  answer: AssistantTurn | null
+  /** No answer was ever saved and none is being written: the app closed, crashed or restarted mid-answer. */
+  interrupted: boolean
+}
+
+/** One entry per message, with its latest answer (Try again adds a newer one). */
+export function buildThread(turns: ChatTurn[], answeringTurnId: string | null = null): ThreadEntry[] {
+  const latest = new Map<string, AssistantTurn>()
+  for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
+  return turns
+    .filter((t): t is UserTurn => t.role === "user")
+    .map((user) => {
+      const answer = latest.get(user.id) ?? null
+      return { user, answer, interrupted: answer === null && user.id !== answeringTurnId }
+    })
+}
+
+/** Add-only by id, kept in time order. While an answer streams the page's own state wins, so a refresh changes nothing. */
+export function mergeServerTurns(local: ChatTurn[], server: ChatTurn[], streaming: boolean): ChatTurn[] {
+  if (streaming) return local
+  const have = new Set(local.map((t) => t.id))
+  const added = server.filter((t) => !have.has(t.id))
+  if (added.length === 0) return local
+  return [...local, ...added].map((t, i) => ({ t, i })).sort((a, b) => (a.t.at < b.t.at ? -1 : a.t.at > b.t.at ? 1 : a.i - b.i)).map((x) => x.t)
+}
+
+export type ChatState = {
+  turns: ChatTurn[]
+  /** The answer being written right now, for the message `turnId`. */
+  live: { turnId: string; text: string } | null
+  /** Answers that arrived while this page was open: only their job cards can be pressed. */
+  liveAnswers: string[]
+  /** A message whose answer never arrived because the connection itself failed. */
+  dropped: Record<string, ChatFailure>
+}
+
+export type ChatAction =
+  | { type: "send"; turn: UserTurn }
+  | { type: "retry"; turnId: string }
+  | { type: "text"; text: string }
+  | { type: "end"; answer: AssistantTurn }
+  /** Refused before the message was saved: it leaves the conversation and goes back in the box. */
+  | { type: "refused"; turnId: string; unsaved: boolean }
+  | { type: "dropped"; turnId: string; failure: ChatFailure }
+  | { type: "server"; turns: ChatTurn[] }
+
+export function initialChatState(turns: ChatTurn[]): ChatState {
+  return { turns, live: null, liveAnswers: [], dropped: {} }
+}
+
+export function chatReducer(state: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case "send":
+      return { ...state, turns: [...state.turns, action.turn], live: { turnId: action.turn.id, text: "" } }
+    case "retry": {
+      const dropped = { ...state.dropped }
+      delete dropped[action.turnId]
+      return { ...state, live: { turnId: action.turnId, text: "" }, dropped }
+    }
+    case "text":
+      return state.live ? { ...state, live: { ...state.live, text: action.text } } : state
+    case "end":
+      return {
+        ...state,
+        turns: state.turns.some((t) => t.id === action.answer.id) ? state.turns : [...state.turns, action.answer],
+        live: null,
+        liveAnswers: [...state.liveAnswers, action.answer.id],
+      }
+    case "refused":
+      return {
+        ...state,
+        live: null,
+        turns: action.unsaved ? state.turns.filter((t) => t.id !== action.turnId) : state.turns,
+      }
+    case "dropped":
+      return { ...state, live: null, dropped: { ...state.dropped, [action.turnId]: action.failure } }
+    case "server":
+      return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
+  }
+}
+
+/** Complete `data:` frames out of an event-stream buffer, plus what is left over. Malformed frames are skipped. */
+export function parseSseFrames(buffer: string): { events: unknown[]; rest: string } {
+  const frames = buffer.split("\n\n")
+  const rest = frames.pop() ?? ""
+  const events: unknown[] = []
+  for (const frame of frames) {
+    const data = frame
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trimStart())
+      .join("\n")
+    if (!data) continue
+    try {
+      events.push(JSON.parse(data))
+    } catch {
+      // A frame that isn't JSON is not an event.
+    }
+  }
+  return { events, rest }
+}
+
+export type FailureButton = "send-later" | "switch-ai" | "try-again" | "sign-in" | "install" | "details"
+
+/** The one fixing button for each failure (AC32), and Show details only where the cause is unknown. */
+export function failureActions(failure: Pick<ChatFailure, "kind" | "resetAt">): FailureButton[] {
+  switch (failure.kind) {
+    case "out-of-usage":
+      return failure.resetAt ? ["send-later", "switch-ai"] : ["try-again", "switch-ai"]
+    case "signed-out":
+      return ["sign-in"]
+    case "not-installed":
+      return ["install"]
+    case "stopped":
+    case "timed-out":
+      return ["try-again"]
+    case "unsupported":
+      return ["switch-ai", "try-again"]
+    default:
+      return ["try-again", "details"]
+  }
+}
+
+/**
+ * When the request itself fails — no connection, a non-2xx page, a dropped
+ * stream, a restarted server. The sentence never carries a status code or
+ * "Failed to fetch"; those go only to Show details.
+ */
+export function describeTransportFailure(input: { status?: number; error?: unknown; dropped?: boolean }): ChatFailure {
+  const detail = input.status !== undefined ? `HTTP ${input.status}` : input.error instanceof Error ? input.error.message : input.dropped ? "The answer stream ended early." : String(input.error ?? "")
+  return {
+    kind: "other",
+    message: "That didn't go through. Alacrán lost touch with the answer. Your message is still here.",
+    ...(detail ? { detail } : {}),
+  }
+}
+
+export const draftKey = (companyId: string) => `alacran.chat.draft.${companyId}`
+
+const WEEK_MS = 7 * 86_400_000
+const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`)
+
+/**
+ * Little prompts computed from what the company holds on disk — never from a
+ * browser flag, so a reload or a second window agrees (AC26).
+ */
+export function chatTips(memory: Pick<CompanyMemory, "facts" | "files">, opts: { canSave: boolean; now: Date }): string[] {
+  const described = memory.facts.some((f) => f.field !== "company_summary.name" && !isUnfilled(f.value))
+  if (!described) return opts.canSave ? ["Help me describe my business", "What can you help me with?"] : ["What can you help me with?"]
+  const recent = memory.files.some((f) => f.date && opts.now.getTime() - dayOf(f.date) <= WEEK_MS)
+  return [
+    "What do you know about us?",
+    ...(opts.canSave ? ["Tell me something new about your business"] : []),
+    ...(recent ? ["Summarize my week"] : []),
+  ]
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/** "Pricing decision · 12 Oct" — built by hand, not Intl, so the server and the browser render the same text. */
+export function chipLabel(chip: SourceChip, now: Date): string {
+  const m = chip.date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(chip.date) : null
+  if (!m) return chip.name
+  const year = Number(m[1]) === now.getUTCFullYear() ? "" : ` ${m[1]}`
+  return `${chip.name} · ${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${year}`
+}
