@@ -38,6 +38,16 @@ export type AiExecutorId = "claude-code" | "kiro" | "kimi" | "google-antigravity
  */
 export const KIRO_AGENT_NAME = "alacran"
 
+/**
+ * The agent the Home chat runs Kiro under: read-only, and its own name and
+ * folder, so a chat run never races a command run's scope file and never
+ * shows up in the company folder's session list (lib/executor-scope.ts).
+ */
+export const KIRO_CHAT_AGENT_NAME = "alacran-chat"
+
+/** What a chat answer never writes to: Edit() needs a pattern, so it names a path nothing writes (Ask's idiom). */
+const NEVER_WRITTEN = ".alacran-never-written/**"
+
 export type AiExecutorBuildArgsInput = {
   prompt: string
   editScopePattern: string
@@ -125,6 +135,16 @@ export type AiExecutor = {
    * to end.
    */
   interactiveResumeArgs: string[] | null
+  /**
+   * argv for one READ-ONLY Home chat answer, or `null` where no read-only mode
+   * has been established for this CLI — and then the chat spawns nothing and
+   * says so. Required, so a new executor fails `tsc` until someone answers.
+   * Never `--dangerously-skip-permissions` and never a resume flag: earlier
+   * turns travel in the prompt, the same way on every executor.
+   */
+  chatArgs: ((prompt: string) => string[]) | null
+  /** How a chat answer arrives as it is written, or `null` for the whole answer at once. */
+  chatStream: "claude-stream-json" | null
   /** Absent means this executor has no supported way to seed an interactive
    *  session with a first message while staying open. */
   buildInteractiveIntroArgs?: (introPrompt: string) => string[]
@@ -252,6 +272,18 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: (input) => claudeCodeArgs(input, "stream-json"),
     streamingResumeArgs: (input) => ["--continue", ...claudeCodeArgs(input, "stream-json")],
     interactiveResumeArgs: ["--continue"],
+    // Ask's measured allowlist (Read, Grep, Glob, an Edit of a path nothing
+    // writes, Bash disallowed, manual permission mode), streamed word by word.
+    // `-p` makes the transcript `sdk-cli`, never a conversation to write up, and
+    // `--no-session-persistence` keeps it out of ~/.claude/projects entirely.
+    // Both flags are listed by the installed 2.1.317's --help; the event shape
+    // they produce is a parked live check.
+    chatArgs: (prompt) => [
+      ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [] }, "stream-json"),
+      "--include-partial-messages",
+      "--no-session-persistence",
+    ],
+    chatStream: "claude-stream-json",
     label: "Claude Code",
     // Verified live: a hand-written .mcp.json is reported by `claude mcp get`
     // as "Scope: Project config (shared via .mcp.json)".
@@ -287,6 +319,11 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
+    // Under its own fs_read-only agent, written before every chat run in the
+    // chat's own folder (prepareChatScope). An unknown --agent runs UNSCOPED,
+    // so a failed write must stop the run — the caller refuses to spawn.
+    chatArgs: (prompt) => ["chat", "--no-interactive", "--agent", KIRO_CHAT_AGENT_NAME, prompt],
+    chatStream: null,
     label: "Kiro",
     // Verified against the installed kiro-cli 2.19.1 binary's own path table,
     // not its docs (which describe a 3.0 that stable does not ship).
@@ -341,6 +378,10 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
+    // `-p` auto-approves every tool (see buildArgs below) and no read-only mode
+    // has been measured, so the chat does not run here; the dock still answers.
+    chatArgs: null,
+    chatStream: null,
     label: "Kimi Code",
     // NOT measured on a machine with Kimi installed, so it declares no support
     // rather than a guessed path — the same standard that produced the two
@@ -422,6 +463,12 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
+    // `read-only` is one of the three values 0.147.0's own argument error
+    // lists; never `workspace-write` for a chat. A completed read-only answer
+    // has not been run from this app (a parked live check), and the chat runs
+    // it in a per-company empty folder, never the company's own.
+    chatArgs: (prompt) => ["exec", "--skip-git-repo-check", "--sandbox", "read-only", prompt],
+    chatStream: null,
     label: "Codex CLI",
     binaryName: "codex",
     installHint: "npm install -g @openai/codex",
@@ -497,6 +544,10 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
+    // Its headless argv carries --dangerously-skip-permissions. `--mode plan`
+    // is listed by agy 1.4.12 but has never been run, so no chat until it is.
+    chatArgs: null,
+    chatStream: null,
     label: "Google Antigravity",
     // Antigravity had no MCP support at all when it was last measured (v99).
     // It was re-registered in v151 without that being re-checked, so this stays

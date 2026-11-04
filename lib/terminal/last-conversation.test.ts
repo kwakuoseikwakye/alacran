@@ -53,6 +53,16 @@ describe("lastConversation", () => {
     })
   })
 
+  // The Home chat runs `claude -p` (sdk-cli) in the company folder; a chat must
+  // never read as a conversation to write up (AC38).
+  it("a company whose newest transcript holds only headless chat runs has no conversation", async () => {
+    await transcript("chat.jsonl", [
+      { type: "user", entrypoint: "sdk-cli", sessionId: "s-chat", timestamp: "2026-11-05T10:00:00Z" },
+      { type: "assistant", entrypoint: "sdk-cli", sessionId: "s-chat", timestamp: "2026-11-05T10:00:05Z" },
+    ])
+    expect(await lastConversation(root, home)).toBeNull()
+  })
+
   it("ignores headless runs and bookkeeping, however recently they touched a file", async () => {
     await transcript("a.jsonl", [{ type: "user", entrypoint: "cli", sessionId: "s-a", timestamp: "2026-08-29T10:00:00Z" }], new Date("2026-08-29T10:00:00Z"))
     await transcript("b.jsonl", [

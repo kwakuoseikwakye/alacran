@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { KIRO_AGENT_NAME, type AiExecutorBuildArgsInput, type AiExecutorId } from "./ai-executors"
+import { KIRO_AGENT_NAME, KIRO_CHAT_AGENT_NAME, type AiExecutorBuildArgsInput, type AiExecutorId } from "./ai-executors"
 
 /**
  * The server-only half of an executor: writing whatever it needs on disk
@@ -137,4 +137,44 @@ export async function prepareExecutorScope(
  *  mechanism an executor really uses. */
 export function hasScopeWriter(executorId: AiExecutorId): boolean {
   return executorId in SCOPE_WRITERS
+}
+
+/**
+ * The Home chat's Kiro agent: `fs_read` and nothing else — no write tool exists
+ * in it at all, so there is no path scope to get wrong. Written into the
+ * chat's own folder (never the company root, which is where session notes read
+ * Kiro's history from), under its own name, so it cannot race a command run
+ * rewriting `alacran.json`.
+ */
+const writeKiroChatScope = async (cwd: string) => {
+  const dir = path.join(cwd, ...KIRO_AGENT_DIR_SEGMENTS)
+  await mkdir(dir, { recursive: true })
+  await writeFile(
+    path.join(dir, `${KIRO_CHAT_AGENT_NAME}.json`),
+    `${JSON.stringify(
+      {
+        name: KIRO_CHAT_AGENT_NAME,
+        description: "Read-only chat answer created by Alacran. Rewritten on every answer.",
+        tools: ["fs_read"],
+        allowedTools: ["fs_read"],
+        toolsSettings: {},
+      },
+      null,
+      2
+    )}\n`,
+    "utf-8"
+  )
+}
+
+const CHAT_SCOPE_WRITERS: Partial<Record<AiExecutorId, (cwd: string) => Promise<void>>> = {
+  kiro: writeKiroChatScope,
+}
+
+/** Called before EVERY chat spawn. It may throw, and a throw means nothing is spawned. */
+export async function prepareChatScope(executorId: AiExecutorId, cwd: string): Promise<void> {
+  await CHAT_SCOPE_WRITERS[executorId]?.(cwd)
+}
+
+export function hasChatScopeWriter(executorId: AiExecutorId): boolean {
+  return executorId in CHAT_SCOPE_WRITERS
 }
