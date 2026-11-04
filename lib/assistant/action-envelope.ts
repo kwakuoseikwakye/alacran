@@ -120,3 +120,81 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
 
   return { speech: cleanSpeech, proposal: null }
 }
+
+/**
+ * A fact the chat's AI suggests saving to the company file. The core reads the
+ * current value from disk itself; nothing here is trusted as "what the file says".
+ */
+export type FactProposalBlock = { field: string; value: string; reason: string; quote?: string; source?: string }
+
+export type ParsedChatAnswer = {
+  /** What the person reads: every block removed. */
+  text: string
+  action: ActionProposal | null
+  facts: FactProposalBlock[]
+  /** Repo-relative paths the answer says it used, one per line in a <sources> block. */
+  sources: string[]
+}
+
+const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources"]
+const BLOCK = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi")
+const ANY_BLOCK = /<(action_proposal|fact_proposal|sources)>[\s\S]*?<\/\1>/gi
+const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources)>/i
+const MAX_FACTS = 3
+
+/**
+ * The answer as the person sees it, at any point while it streams.
+ *
+ * Complete blocks go, an unterminated block goes from its opening tag on, and
+ * a trailing fragment that could still become a tag (`<`, `<fact_pro`,
+ * `</sour`) is held back. The result for any prefix of an answer is a prefix of
+ * the result for the whole answer, so a tag split across two chunks never shows
+ * for a moment and then vanishes.
+ */
+export function visibleAnswerText(raw: string): string {
+  let text = raw.replace(ANY_BLOCK, "")
+  const open = OPEN_OR_CLOSE.exec(text)
+  if (open) text = text.slice(0, open.index)
+  const lt = text.lastIndexOf("<")
+  if (lt !== -1) {
+    const tail = text.slice(lt).toLowerCase()
+    if (CHAT_TAGS.some((tag) => `<${tag}>`.startsWith(tail) || `</${tag}>`.startsWith(tail))) text = text.slice(0, lt)
+  }
+  return text.replace(/\n{3,}/g, "\n\n").trim()
+}
+
+function factBlock(body: string): FactProposalBlock | null {
+  try {
+    const o = JSON.parse(cleanJsonString(body)) as Record<string, unknown>
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined)
+    const field = str(o.field)
+    const value = str(o.value)
+    if (!field || !value) return null
+    return {
+      field,
+      value,
+      reason: str(o.reason) ?? "",
+      ...(str(o.quote) ? { quote: str(o.quote) } : {}),
+      ...(str(o.source) ? { source: str(o.source) } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Splits a finished chat answer into what the person reads and what the app acts on. Malformed blocks are dropped. */
+export function parseChatAnswer(raw: string): ParsedChatAnswer {
+  const action = [...raw.matchAll(BLOCK("action_proposal"))].map((m) => parseActionProposal(m[0]).proposal).find(Boolean) ?? null
+  const facts = [...raw.matchAll(BLOCK("fact_proposal"))]
+    .map((m) => factBlock(m[1]))
+    .filter((f): f is FactProposalBlock => f !== null)
+    .slice(0, MAX_FACTS)
+  const sources = [
+    ...new Set(
+      [...raw.matchAll(BLOCK("sources"))].flatMap((m) =>
+        m[1].split("\n").map((line) => line.trim().replace(/^[-*]\s+/, "").replace(/^`|`$/g, "").trim()).filter(Boolean)
+      )
+    ),
+  ]
+  return { text: visibleAnswerText(raw), action, facts, sources }
+}
