@@ -21,7 +21,9 @@ specific promises about what leaves a user's machine.
   file holds only the standing conventions and rules.
 - The audience is non-technical founders and business owners. A new
   user-facing feature defaults to hidden in the simple mode and opts in to
-  Advanced, never the reverse.
+  Advanced, never the reverse. The Home chat (v252) is a stated exception and
+  ships in both modes: it is the simple front door, and it replaces screens a
+  person had to be taught to use, so hiding it would hide the gentler path.
 - Contributor-facing docs (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`) are part of the product. A change that
   makes one of them wrong is not finished.

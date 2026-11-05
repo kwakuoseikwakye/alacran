@@ -62,7 +62,7 @@ Every screenshot is a made-up sample company, not real data.
 
 <table>
   <tr>
-    <td width="50%"><img src="landing/screens/home-1200.webp" alt="Home: ask anything about your company, and see what is waiting for you" /><br /><sub><b>Home.</b> Ask anything about your company. When nothing is waiting, it says so.</sub></td>
+    <td width="50%"><img src="landing/screens/home-1200.webp" alt="Home: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" /><br /><sub><b>Home.</b> Your company's chat. Ask about the business, or tell it something new and keep what matters with a Save card. Nothing is saved until you press Keep.</sub></td>
     <td width="50%"><img src="landing/screens/approvals-1200.webp" alt="Approvals: a drafted weekly summary waiting for your yes, with a plain-language preview" /><br /><sub><b>Approvals.</b> Every change the AI proposes waits for your yes, with a plain-language preview.</sub></td>
   </tr>
   <tr>
@@ -95,6 +95,16 @@ no address bar.
 
 ## What it actually does
 
+- **Chat with your company on Home.** Each company's Home is a chat. Ask
+  about the business and get a written answer from its own files, with a chip
+  for each file it used that opens the file read-only. Tell it something new
+  and it offers a **Save card**: what your company file says now, what it would
+  say, and why. Nothing is written until you press **Keep** (or change the
+  wording first), and each save is one commit to one file. Waiting saves show
+  in **Approvals** too. With Claude Code the words appear as they are written;
+  Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
+  Antigravity can't answer in the chat yet. If your AI's allowance runs out,
+  the chat can send your message for you when it resets.
 - **Create a company.** One folder holding everything an AI should know
   about a business, scaffolded from one of 7 starter packs (General,
   Software engineering, Sales, Marketing, Customer support, HR & People,
@@ -240,12 +250,14 @@ Set `ALACRAN_NO_UPDATE_CHECK=1` if you'd rather turn the check off entirely.
 ## Uninstalling
 
 - **Linux**: `sudo apt remove alacran` keeps your data.
-  `sudo apt purge alacran` also removes Alacrán's own registry and settings
-  at `~/.local/share/Alacrán`. Either way, your companies' actual files
-  (wherever you put them, by default in `~/Alacran/`) are left untouched.
+  `sudo apt purge alacran` also removes Alacrán's own registry, settings,
+  chat conversations and waiting saves at `~/.local/share/Alacrán`. Either
+  way, your companies' actual files (wherever you put them, by default in
+  `~/Alacran/`) are left untouched.
 - **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout, or do it
   by hand: drag `/Applications/Alacran.app` to the Trash, and delete
-  `~/Library/Application Support/Alacrán` too if you want its registry gone.
+  `~/Library/Application Support/Alacrán` too if you want its registry, chat
+  conversations and waiting saves gone.
   (The app bundle is unaccented and the data folder accented — that really is
   the spelling of each, not a typo in one of them.)
 
@@ -297,10 +309,13 @@ once-a-day version check you can turn off.
    time, then writes `definitions/ontology/company.yaml` for you. Or click
    **Let Alacrán write it up** and your AI drafts it: you read it in
    **Approvals** and nothing is saved until you approve it.
-4. **Not sure what's next? Click Get Started.** Your AI reads what's
+4. **Talk to it on Home.** Home is your company's chat. Ask what it knows,
+   or tell it something new: it offers to save it to your company file, and
+   nothing is saved until you press **Keep**.
+5. **Not sure what's next? Click Get Started.** Your AI reads what's
    actually been set up for this company and tells you, in plain language,
    what it can help with.
-5. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
+6. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
    agent runs headlessly, scoped to a single output directory. When it's
    done, you get a diff, and nothing is written to git until you approve
    it.
@@ -373,9 +388,11 @@ A few design decisions worth knowing, because they constrain everything
 else:
 
 - **Your data is plain files in your own git repos.** Alacrán stores only
-  its own registry (`~/Library/Application Support/Alacrán` on macOS,
-  `$XDG_DATA_HOME` on Linux). Delete the app and every company you made is
-  still sitting there, readable without it.
+  its own registry and settings, each company's chat conversation, and any
+  saves waiting for your Keep (`~/Library/Application Support/Alacrán` on
+  macOS, `$XDG_DATA_HOME` on Linux), never inside a company folder. Delete
+  the app and every company you made is still sitting there, readable
+  without it.
 - **Every write is a single-file-scoped commit.** `git add -- <file> && git
   commit -- <file>`, never a bare `git commit` that could sweep up
   unrelated changes in your repo.
@@ -468,7 +485,9 @@ this app. Not disabled by default; simply not present. Here's the complete
 list of what actually leaves your machine:
 
 1. **Your prompts**, to whichever AI a company is pointed at, whenever you
-   press Run. That's just the agent CLI doing its job.
+   press Run or send a chat message. Each chat message also carries that
+   company's recent conversation and what the app read from its files for
+   the answer. That's just the agent CLI doing its job.
 2. **A version number check** against the public releases page, at most
    once a day, so the app can tell you when an update exists. An anonymous
    read of a public URL, and you can dismiss or disable it.

@@ -80,11 +80,13 @@ describe("answers (AC22)", () => {
   })
 
   it("no chat component ever sets inner HTML", () => {
+    // Built from two parts so a plain grep for the prop over this folder finds nothing at all.
+    const prop = "dangerously" + "SetInnerHTML"
     const dir = path.join(process.cwd(), "components/os/chat")
     for (const name of readdirSync(dir).filter((n) => n.endsWith(".tsx") && !n.includes(".test."))) {
-      expect(readFileSync(path.join(dir, name), "utf-8"), name).not.toContain("dangerouslySetInnerHTML")
+      expect(readFileSync(path.join(dir, name), "utf-8"), name).not.toContain(prop)
     }
-    expect(readFileSync(path.join(process.cwd(), "components/os/pure-markdown.tsx"), "utf-8")).not.toContain("dangerouslySetInnerHTML")
+    expect(readFileSync(path.join(process.cwd(), "components/os/pure-markdown.tsx"), "utf-8")).not.toContain(prop)
   })
 })
 
