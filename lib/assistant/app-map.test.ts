@@ -17,6 +17,15 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("never sends")
   })
 
+  // v252: Home is the chat, and there is no separate Ask page to send anyone to.
+  it("describes Home as the company's chat and names no Ask page", () => {
+    const block = buildAppMapBlock()
+    expect(block).not.toContain("Ask Alacrán")
+    expect(block).toMatch(/Home: the company's chat\./)
+    expect(block).toContain("nothing reaches the company file until they press Keep")
+    expect(buildAppMapBlock("/c/acme/dashboard", "Acme")).toContain("on the Home page of Acme")
+  })
+
   it("says which page the person asked from", () => {
     expect(buildAppMapBlock("/c/acme/comms", "Acme")).toContain("on the Communications & inquiries page of Acme")
     expect(buildAppMapBlock()).not.toContain("Right now")

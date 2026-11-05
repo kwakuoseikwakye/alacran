@@ -596,7 +596,7 @@ export function TasksBoard({
               When Alacrán drafts something, like a summary, a decision, or an update to your company profile, it waits here until you say yes.
             </p>
             {companyId && (
-              <Link href={`/c/${companyId}/ask`} className="mt-3 inline-block text-sm underline">
+              <Link href={`/c/${companyId}/dashboard`} className="mt-3 inline-block text-sm underline">
                 Ask Alacrán to prepare something
               </Link>
             )}

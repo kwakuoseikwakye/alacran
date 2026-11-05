@@ -24,7 +24,6 @@ describe("Topbar Breadcrumbs", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
     const label = (pathname: string) => resolveTopbarBreadcrumbs(pathname, "c1", companies).sectionLabel
     expect(label("/c/c1/dashboard")).toBe("Home")
-    expect(label("/c/c1/ask")).toBe("Ask Alacrán")
     expect(label("/c/c1/tasks")).toBe("Approvals")
     expect(label("/c/c1/records")).toBe("Records")
     expect(label("/c/c1/workflows")).toBe("Automations")

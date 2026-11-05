@@ -39,7 +39,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Workspace",
     items: [
       { slug: "dashboard", label: "Home", icon: "Home", scope: "company" },
-      { slug: "ask", label: "Ask Alacrán", icon: "Search", scope: "company" },
       { slug: "tasks", label: "Approvals", icon: "CircleCheck", scope: "company" },
     ],
   },
@@ -100,8 +99,9 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
   return ALL_ITEMS.find((i) => i.slug === slug) ?? null
 }
 
-/** Keep the owner's three daily actions reachable on phones. Collapsing each
- * desktop group to one tab made Ask and Approvals disappear from mobile. */
+/** Keep the owner's daily places reachable on phones: Home (which is the chat
+ * since v252) and Approvals. Collapsing each desktop group to one tab once made
+ * Approvals disappear from mobile. */
 export function mobileNavItems(advanced: boolean): NavItem[] {
   const groups = visibleGroups(advanced)
   const primary = groups.find((group) => group.id === "primary")?.items ?? []

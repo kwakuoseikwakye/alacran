@@ -10,7 +10,7 @@ const find = (slug: string) => {
 describe("NAV_GROUPS", () => {
   it("organizes the product around the owner's work", () => {
     expect(NAV_GROUPS.map((group) => group.id)).toEqual(["primary", "company", "advanced"])
-    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["Home", "Ask Alacrán", "Approvals"])
+    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["Home", "Approvals"])
   })
 
   it("uses unique slugs", () => {
@@ -49,8 +49,10 @@ describe("hrefFor", () => {
     expect(hrefFor(find("workflows"), "acme")).toBe("/c/acme/workflows")
   })
 
-  it("opens Ask Alacrán in the company workspace", () => {
-    expect(hrefFor(find("ask"), "acme")).toBe("/c/acme/ask")
+  // Home is the company's chat (v252); the old Ask page redirects there and has no menu item.
+  it("has no Ask item anywhere, so no menu offers a page that only redirects", () => {
+    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)).not.toContain("ask")
+    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.label)).not.toContain("Ask Alacrán")
   })
 
   it("sends a company destination to the picker without an active company", () => {
@@ -77,28 +79,26 @@ describe("activeItem", () => {
     expect(activeItem("/c/acme/skills/some-skill")?.slug).toBe("skills")
   })
 
-  it("marks Ask active on its dedicated route", () => {
-    expect(activeItem("/c/acme/ask")?.slug).toBe("ask")
+  it("marks Home active on Home, where the chat lives", () => {
     expect(activeItem("/c/acme/dashboard")?.slug).toBe("dashboard")
   })
 })
 
 describe("mobileNavItems", () => {
-  it("keeps the three primary actions directly reachable", () => {
+  it("keeps Home and Approvals directly reachable", () => {
     expect(mobileNavItems(false).map((item) => item.slug)).toEqual([
-      "dashboard", "ask", "tasks", "records",
+      "dashboard", "tasks", "records",
     ])
     expect(mobileNavItems(true).map((item) => item.slug)).toEqual([
-      "dashboard", "ask", "tasks", "records", "terminal",
+      "dashboard", "tasks", "records", "terminal",
     ])
   })
 })
 
 describe("visibleGroups", () => {
-  it("keeps simple mode to eight plain-language destinations", () => {
+  it("keeps simple mode to seven plain-language destinations", () => {
     expect(visibleGroups(false).flatMap((group) => group.items).map((item) => item.slug)).toEqual([
       "dashboard",
-      "ask",
       "tasks",
       "records",
       "brain",

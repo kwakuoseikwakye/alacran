@@ -73,11 +73,13 @@ describe("Sidebar", () => {
     expect(render()).toContain("Acme Catering")
   })
 
-  it("shows simple mode's eight destinations and nothing technical", () => {
+  it("shows simple mode's seven destinations and nothing technical", () => {
     const html = render()
-    for (const label of ["Home", "Ask Alacrán", "Approvals", "Records", "What Alacrán knows", "Company profile", "Connected tools", "Preferences"]) {
+    for (const label of ["Home", "Approvals", "Records", "What Alacrán knows", "Company profile", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
+    // Home is the chat now (v252), so the old Ask page has no menu item.
+    expect(html).not.toContain(">Ask Alacrán<")
     expect(html).not.toContain("Developer")
     expect(html).not.toContain(">Terminal<")
   })

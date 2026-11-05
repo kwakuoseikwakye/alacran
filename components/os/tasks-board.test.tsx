@@ -88,17 +88,18 @@ describe("TasksBoard", () => {
     expect(str).toContain("session-note")
   })
 
-  it("teaches what Approvals is when nothing is waiting, and offers Ask", () => {
+  it("teaches what Approvals is when nothing is waiting, and offers the chat on Home", () => {
     const str = JSON.stringify(TasksBoard({ reviews: [], companyId: "test-co" }))
     expect(str).toContain("Nothing waiting on you.")
     expect(str).toContain("it waits here until you say yes")
-    expect(str).toContain("/c/test-co/ask")
+    expect(str).toContain("/c/test-co/dashboard")
   })
 
-  it("omits the Ask link when it does not know which company", () => {
+  it("omits the Home link when it does not know which company", () => {
     const str = JSON.stringify(TasksBoard({ reviews: [] }))
     expect(str).toContain("it waits here until you say yes")
-    expect(str).not.toContain("/ask")
+    expect(str).not.toContain("/dashboard")
+    expect(str).not.toContain("Ask Alacrán to prepare something")
   })
 
   it("says the draft is saved, in the empty state, right after a first approval", () => {

@@ -88,6 +88,8 @@ records:
     expect(briefing.audioScript).toContain("$70,000")
     expect(briefing.audioScript).toContain("$12,000")
     expect(briefing.summaryParagraph).toContain("70,000")
+    // Home is where you tell Alacrán things now (v252).
+    expect(briefing.nextAction.href).toBe("/c/test-co/dashboard")
   })
 
   it("identifies safe vs governed reviews in briefing audio script", async () => {

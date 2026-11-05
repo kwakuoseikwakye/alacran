@@ -135,7 +135,7 @@ export async function buildExecutiveBriefing(
       nextAction = {
         title: "Tell Alacrán your top priority",
         detail: "Ask Alacrán to help you decide what matters most today.",
-        href: `/c/${companyId}/ask`,
+        href: `/c/${companyId}/dashboard`,
       }
     }
   }
