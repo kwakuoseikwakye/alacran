@@ -1,0 +1,390 @@
+import { spawn as nodeSpawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
+import type { Agent } from "@/lib/adapters/types"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { dataPath } from "@/lib/data-dir"
+import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
+import type { AiExecutor } from "@/lib/ai-executors"
+import { hasChatScopeWriter, prepareChatScope } from "@/lib/executor-scope"
+import { acquireLock, releaseLock } from "@/lib/file-lock"
+import { gatherSingleCompanyContext } from "@/lib/ask-company-impl"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
+import type { AssistantPersona } from "@/lib/assistant/persona"
+import { answerLocally, localAnswerDepsFor } from "@/lib/assistant/local-answer"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
+import { parseChatAnswer, visibleAnswerText } from "@/lib/assistant/action-envelope"
+import { chatFailure, classifyAssistantFailure, type ClassifiedFailure } from "@/lib/assistant/clean-stderr"
+import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
+import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
+import { isInstallableId } from "@/lib/install-tool-impl"
+import { defaultExecFile } from "@/lib/default-exec-file"
+import type { ExecFileFn } from "@/lib/git-commit-file"
+import { answerLockFile, appendTurn, ensureChatDir, readRecentTurns } from "./conversation"
+import { buildChatPrompt } from "./prompt"
+import { createClaudeStreamParser, stripAnsi } from "./stream"
+import { resolveSourceChips } from "./chips"
+import { TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
+
+export const MAX_MESSAGE_LENGTH = 4_000
+/** No byte on stdout or stderr for this long ends the run: a non-streaming AI prints nothing until it is done, so this is also its whole-answer budget. */
+export const IDLE_LIMIT_MS = 120_000
+export const TOTAL_LIMIT_MS = 300_000
+export const KILL_GRACE_MS = 5_000
+const MAX_OUTPUT_CHARS = 100_000
+const MAX_STDERR_CHARS = 20_000
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+
+type Stream = { on: (event: "data", listener: (chunk: Buffer | string) => void) => unknown } | null
+export type ChatChild = {
+  stdout: Stream
+  stderr: Stream
+  on(event: "close", listener: (code: number | null) => void): unknown
+  on(event: "error", listener: (err: NodeJS.ErrnoException) => void): unknown
+  kill: (signal?: NodeJS.Signals) => boolean
+}
+export type ChatSpawnFn = (command: string, args: string[], options: { cwd: string; stdio: ["ignore", "pipe", "pipe"] }) => ChatChild
+
+const defaultChatSpawn: ChatSpawnFn = (command, args, options) => nodeSpawn(command, args, options)
+
+export type ChatDeps = {
+  agents?: () => Promise<Agent[]>
+  resolveExecutor?: (agentId: string) => Promise<AiExecutor>
+  spawn?: ChatSpawnFn
+  /** Returns a cancel function. The idle, total and kill-grace limits all run through this, so a test drives them by hand. */
+  startTimer?: (ms: number, fire: () => void) => () => void
+  now?: () => Date
+  newId?: () => string
+  dataDir?: string
+  execFile?: ExecFileFn
+  readPersona?: (rootPath: string) => Promise<AssistantPersona | null>
+  gatherContext?: (rootPath: string, question: string) => Promise<string>
+  memory?: MemoryCoreDeps
+  answerLocally?: (question: string, agent: Agent) => Promise<string | null>
+  newNonce?: () => string
+}
+
+const resolve = (deps: ChatDeps) => ({
+  agents: deps.agents ?? getEffectiveAgents,
+  resolveExecutor: deps.resolveExecutor ?? resolveAiExecutorForAgent,
+  spawn: deps.spawn ?? defaultChatSpawn,
+  startTimer:
+    deps.startTimer ??
+    ((ms: number, fire: () => void) => {
+      const t = setTimeout(fire, ms)
+      return () => clearTimeout(t)
+    }),
+  now: deps.now ?? (() => new Date()),
+  newId: deps.newId ?? randomUUID,
+  dataDir: deps.dataDir ?? dataPath("chat"),
+  execFile: deps.execFile ?? defaultExecFile,
+  readPersona: deps.readPersona ?? readPersonaForCompany,
+  gatherContext: deps.gatherContext ?? ((root: string, question: string) => gatherSingleCompanyContext(root, undefined, undefined, { question })),
+  memory: deps.memory ?? {},
+  answerLocally:
+    deps.answerLocally ??
+    ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
+  newNonce: deps.newNonce ?? newFenceNonce,
+})
+type Deps = ReturnType<typeof resolve>
+
+/**
+ * Where a chat answer runs, derived from facts the executor already declares
+ * rather than a list of ids: an AI whose read-only scope is in its argv
+ * (Claude Code) runs in the company folder; every other one runs in its own
+ * empty folder for this company, so an AI that cannot be held to read-only
+ * never has the company's files under it.
+ */
+export async function chatCwd(executor: AiExecutor, rootPath: string, companyId: string, dataDir: string): Promise<{ cwd: string; readFrom: string | null }> {
+  if (executor.enforcesToolScope && !hasChatScopeWriter(executor.id)) return { cwd: rootPath, readFrom: rootPath }
+  const cwd = path.join(dataDir, companyId, executor.id)
+  await mkdir(cwd, { recursive: true, mode: 0o700 })
+  // Kiro's read-only agent may read the company by its absolute path (a parked live check); Codex gets none.
+  return { cwd, readFrom: hasChatScopeWriter(executor.id) ? rootPath : null }
+}
+
+export type ChatStart = { ok: true; turn: UserTurn; done: Promise<AssistantTurn> } | { ok: false; status: number; message: string }
+
+const refuse = (status: number, message: string): ChatStart => ({ ok: false, status, message })
+
+const fold = (s: string) => s.toLowerCase().replace(/["“”'‘’]/g, "").replace(/\s+/g, " ").trim()
+/** A quote is the person's only if their own words in this conversation contain it (AC29). */
+function theirQuote(quote: string | undefined, said: string[]): string | undefined {
+  if (!quote || fold(quote).length < 3) return undefined
+  return said.some((text) => fold(text).includes(fold(quote))) ? quote : undefined
+}
+
+/**
+ * One chat answer. Everything that can refuse does so BEFORE the message is
+ * saved, with a status and one plain sentence, so the text goes back in the
+ * box. After that the message is saved first (AC14), the answer is written
+ * under a per-company lock that also spans send-later, and the answer is saved
+ * however it ends — finished, stopped or failed — before the lock is released.
+ */
+export async function startChatAnswer(
+  input: { companyId: string; turnId: unknown; text: unknown },
+  deps: ChatDeps = {},
+  onEvent: (event: ChatEvent) => void = () => {},
+  signal?: AbortSignal
+): Promise<ChatStart> {
+  const d = resolve(deps)
+  const agent = SAFE_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
+  if (!agent) return refuse(404, "I can't find that company.")
+  if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
+  const text = typeof input.text === "string" ? input.text.trim() : ""
+  if (!text) return refuse(400, "There's nothing to send yet.")
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
+  }
+  if (text.includes("\0")) return refuse(400, "That message has a character that can't be sent, so it's still in the box.")
+
+  const convo = { dataDir: d.dataDir }
+  const lock = answerLockFile(agent.id, convo)
+  try {
+    await ensureChatDir(agent.id, convo)
+    if (!(await acquireLock(lock))) return refuse(409, "I'm still answering your last message, so wait for that to finish first.")
+  } catch {
+    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+  }
+
+  let turn: UserTurn
+  let history: ChatTurn[]
+  try {
+    const earlier = await readRecentTurns(agent.id, {}, convo)
+    const existing = earlier.find((t): t is UserTurn => t.role === "user" && t.id === input.turnId)
+    // Try again: the same message, never a second copy of it.
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text, at: d.now().toISOString() }
+    if (!existing) await appendTurn(agent.id, turn, convo)
+    history = earlier.filter((t) => t.id !== turn.id && !(t.role === "assistant" && t.replyTo === turn.id))
+  } catch {
+    await releaseLock(lock)
+    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+  }
+
+  const emit = (event: ChatEvent) => {
+    try {
+      onEvent(event)
+    } catch {
+      // A listener that went away cannot stop the answer being saved.
+    }
+  }
+  emit({ type: "start", turn })
+  const done = answer(d, agent, turn, history, emit, signal)
+    .catch(async () => {
+      const fallback = failedTurn(d, turn, "unknown", chatFailure("other", "The AI"), "")
+      await appendTurn(agent.id, fallback, convo).catch(() => {})
+      emit({ type: "end", answer: fallback })
+      return fallback
+    })
+    .finally(() => releaseLock(lock))
+  return { ok: true, turn, done }
+}
+
+function failedTurn(d: Deps, turn: UserTurn, executorId: string, failure: ChatFailure, text: string): AssistantTurn {
+  return { v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "failed", text, sources: [], cards: [], failure, executorId, at: d.now().toISOString() }
+}
+
+type RunEnd =
+  | { end: "error"; error: NodeJS.ErrnoException }
+  | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[] }
+
+async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
+  const convo = { dataDir: d.dataDir }
+  const save = async (a: AssistantTurn) => {
+    await appendTurn(agent.id, a, convo).catch(() => {})
+    emit({ type: "end", answer: a })
+    return a
+  }
+  const executor = await d.resolveExecutor(agent.id)
+  const label = executor.label
+  const fail = (failure: ClassifiedFailure, text = "") =>
+    save(
+      failedTurn(d, turn, executor.id, {
+        ...failure,
+        ...(failure.kind === "not-installed" && isInstallableId(executor.id) ? { installId: executor.id } : {}),
+        ...(failure.kind === "signed-out" && executor.buildSignInArgs ? { canSignIn: true } : {}),
+      }, text)
+    )
+
+  // Status questions have exact answers on disk: no AI, no tokens.
+  const local = await d.answerLocally(turn.text, agent).catch(() => null)
+  if (local) return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), local: true })
+
+  if (!executor.chatArgs) return fail(chatFailure("unsupported", label))
+
+  let cwd: string
+  let readFrom: string | null
+  try {
+    ;({ cwd, readFrom } = await chatCwd(executor, agent.rootPath, agent.id, d.dataDir))
+    await prepareChatScope(executor.id, cwd)
+  } catch (err) {
+    // No read-only scope, no run: Kiro with an unwritten agent file runs unscoped.
+    return fail(chatFailure("other", label, { detail: `Couldn't set up a read-only answer: ${err instanceof Error ? err.message : String(err)}` }))
+  }
+
+  const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
+  const [memory, context, persona] = await Promise.all([
+    readMemory(agent.id, memDeps),
+    d.gatherContext(agent.rootPath, turn.text).catch(() => ""),
+    d.readPersona(agent.rootPath).catch(() => null),
+  ])
+  const canSave = agent.kind === "command-set"
+  const prompt = buildChatPrompt({
+    companyId: agent.id,
+    companyName: agent.name,
+    persona,
+    memory,
+    context,
+    history,
+    message: turn.text,
+    canSave,
+    nonce: d.newNonce(),
+    readFrom,
+  })
+
+  if (signal?.aborted) {
+    return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+  }
+  const run = await runChild(d, executor, executor.chatArgs(prompt), cwd, signal, (text) => emit({ type: "text", text }))
+  if (run.end === "error") {
+    return fail(run.error.code === "ENOENT" ? chatFailure("not-installed", label, { detail: run.error.message }) : chatFailure("other", label, { detail: run.error.message }))
+  }
+  const shown = visibleAnswerText(run.text)
+  if (run.end === "stopped") {
+    // The person pressed Stop: their words so far are kept, and it is not a failure.
+    return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+  }
+  if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
+  if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
+  const parsed = parseChatAnswer(run.text)
+  // An answer that is only a Save card, with no prose, is still an answer.
+  const empty = !shown && !parsed.action && parsed.facts.length === 0
+  if (run.code !== 0 || run.isError || empty) {
+    const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
+    return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
+  }
+
+  const cards: ChatCard[] = []
+  if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id } })
+  const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
+  for (const fact of canSave ? parsed.facts : []) {
+    const quote = theirQuote(fact.quote, said)
+    const proposed = await proposeFactChange(
+      agent.id,
+      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), origin: "chat" },
+      memDeps
+    )
+    if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })
+    else if (proposed.code !== "unchanged") cards.push({ kind: "note", text: proposed.message })
+  }
+  const sources = parsed.sources.length > 0 ? await resolveSourceChips(agent.rootPath, parsed.sources, d.execFile).catch(() => []) : []
+  return save({
+    v: 1,
+    id: d.newId(),
+    role: "assistant",
+    replyTo: turn.id,
+    status: "finished",
+    text: parsed.text,
+    sources,
+    cards,
+    executorId: executor.id,
+    at: d.now().toISOString(),
+    ...(run.usage.length > 0 ? { usage: run.usage } : {}),
+  })
+}
+
+/** Spawns one answer and settles exactly once, however it ends. The `error` listener is attached before anything can fire. */
+function runChild(d: Deps, executor: AiExecutor, args: string[], cwd: string, signal: AbortSignal | undefined, onText: (text: string) => void): Promise<RunEnd> {
+  return new Promise((settle) => {
+    let child: ChatChild
+    try {
+      child = d.spawn(executor.binaryName, args, { cwd, stdio: ["ignore", "pipe", "pipe"] })
+    } catch (err) {
+      settle({ end: "error", error: err as NodeJS.ErrnoException })
+      return
+    }
+    const parser = executor.chatStream === "claude-stream-json" ? createClaudeStreamParser() : null
+    const outDecoder = new TextDecoder()
+    const errDecoder = new TextDecoder()
+    let out = ""
+    let err = ""
+    let shown = ""
+    let reason: "stopped" | "timed-out" | "too-long" | null = null
+    let settled = false
+    const cancels: Array<() => void> = []
+    let cancelIdle = () => {}
+
+    const finish = (result: RunEnd) => {
+      if (settled) return
+      settled = true
+      cancelIdle()
+      for (const cancel of cancels) cancel()
+      signal?.removeEventListener("abort", onAbort)
+      settle(result)
+    }
+    const kill = (why: "stopped" | "timed-out" | "too-long") => {
+      if (settled || reason) return
+      reason = why
+      try {
+        child.kill("SIGTERM")
+      } catch {
+        // Already gone.
+      }
+      cancels.push(
+        d.startTimer(KILL_GRACE_MS, () => {
+          try {
+            child.kill("SIGKILL")
+          } catch {
+            // Already gone.
+          }
+        })
+      )
+    }
+    const armIdle = () => {
+      cancelIdle()
+      cancelIdle = d.startTimer(IDLE_LIMIT_MS, () => kill("timed-out"))
+    }
+    const onAbort = () => kill("stopped")
+    const textSoFar = () => (parser ? parser.text() : out)
+
+    child.on("error", (error) => finish({ end: "error", error }))
+    child.stdout?.on("data", (chunk) => {
+      armIdle()
+      const s = typeof chunk === "string" ? chunk : outDecoder.decode(chunk, { stream: true })
+      if (parser) {
+        parser.push(s)
+        const next = visibleAnswerText(parser.text())
+        if (next !== shown) {
+          shown = next
+          onText(next)
+        }
+      } else {
+        out += s
+      }
+      if (textSoFar().length > MAX_OUTPUT_CHARS) kill("too-long")
+    })
+    child.stderr?.on("data", (chunk) => {
+      armIdle()
+      if (err.length < MAX_STDERR_CHARS) err += typeof chunk === "string" ? chunk : errDecoder.decode(chunk, { stream: true })
+    })
+    child.on("close", (code) => {
+      parser?.end()
+      const result = parser?.result()
+      finish({
+        end: reason ?? "exited",
+        code,
+        text: parser ? parser.text() : stripAnsi(out),
+        stderr: err,
+        isError: result?.isError === true,
+        ...(result?.text !== undefined ? { resultText: result.text } : {}),
+        usage: parser?.usageEvents() ?? [],
+      })
+    })
+
+    cancels.push(d.startTimer(TOTAL_LIMIT_MS, () => kill("timed-out")))
+    armIdle()
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener("abort", onAbort)
+  })
+}
