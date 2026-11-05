@@ -112,6 +112,12 @@ describe("profileAnsweredFrom", () => {
     expect(profileAnsweredFrom({ ok: false, message: "no saved company.yaml yet", nothingSaved: true })).toBe(false)
     expect(profileAnsweredFrom({ ok: false, message: "could not read" })).toBe(false)
   })
+
+  // The chat writes the starter shape, every field <<TODO>>, when a first fact is kept (v252).
+  it("is false for a <<TODO>> description, so a file the chat created does not skip describing the business", () => {
+    expect(profileAnsweredFrom({ ok: true, answers: answers("<<TODO>>") })).toBe(false)
+    expect(profileAnsweredFrom({ ok: true, answers: answers("<<TODO: what you do>>") })).toBe(false)
+  })
 })
 
 describe("savedRecently", () => {

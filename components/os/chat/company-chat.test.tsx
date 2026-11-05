@@ -1,0 +1,174 @@
+import { describe, it, expect, vi } from "vitest"
+import { readFileSync, readdirSync } from "node:fs"
+import path from "node:path"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+globalThis.React = React
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
+vi.mock("@/components/assistant/proposal-card", () => ({
+  ProposalCard: ({ proposal }: { proposal: { commandId: string } }) => React.createElement("div", { "data-proposal-card": proposal.commandId }),
+}))
+vi.mock("@/components/ai-executor-picker", () => ({ AiExecutorPicker: () => null }))
+vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignInButton: () => null }))
+vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
+vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
+
+import { ChatAnswerText, ChatView, type ChatViewProps } from "./company-chat"
+import { SourceChip } from "./source-chip"
+import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
+
+const on = () => ({ draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn() })
+
+function view(over: Partial<ChatViewProps> = {}): ChatViewProps {
+  return {
+    companyId: "acme",
+    companyName: "Acme",
+    greeting: "Good morning.",
+    canSave: true,
+    executorId: "claude-code",
+    now: new Date("2026-11-05T12:00:00Z"),
+    thread: [],
+    live: null,
+    liveAnswers: [],
+    dropped: {},
+    proposals: {},
+    queued: {},
+    tips: ["What do you know about us?", "Summarize my week"],
+    draft: "",
+    notice: null,
+    announcement: "",
+    on: on(),
+    ...over,
+  }
+}
+
+const user: ChatTurn = { v: 1, id: "u1", role: "user", text: "run the digest", at: "2026-11-05T10:00:00Z" }
+const withJob: AssistantTurn = {
+  v: 1, id: "a1", role: "assistant", replyTo: "u1", status: "finished", text: "Here you go.", sources: [], executorId: "claude-code", at: "2026-11-05T10:00:05Z",
+  cards: [{ kind: "job", proposal: { companyId: "acme", commandId: "digest", label: "Weekly digest", fields: {} } }],
+}
+
+const html = (v: ChatViewProps) => renderToStaticMarkup(ChatView(v))
+
+function findAll(node: unknown, match: (el: React.ReactElement) => boolean, out: React.ReactElement[] = []): React.ReactElement[] {
+  if (Array.isArray(node)) {
+    node.forEach((child) => findAll(child, match, out))
+    return out
+  }
+  if (!React.isValidElement(node)) return out
+  if (match(node)) out.push(node)
+  findAll((node.props as { children?: unknown }).children, match, out)
+  return out
+}
+
+describe("answers (AC22)", () => {
+  it("shows paragraphs, lists, bold and code, and HTML or script text only as text", () => {
+    const out = renderToStaticMarkup(
+      React.createElement(ChatAnswerText, {
+        text: "First **bold** and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n```\nx = 1\n```\n\n<script>alert('x')</script><img src=x onerror=alert(1)>",
+      })
+    )
+    expect(out).toContain("<strong>bold</strong>")
+    expect(out).toContain("<code>code</code>")
+    expect(out).toMatch(/<ul><li>.*one.*<\/li><li>.*two.*<\/li><\/ul>/)
+    expect(out).toMatch(/<ol start="1"><li>.*first.*<\/li>/)
+    expect(out).toContain("<pre><code>x = 1</code></pre>")
+    expect(out).not.toContain("<script")
+    expect(out).not.toContain("<img")
+    expect(out).toContain("&lt;script&gt;")
+  })
+
+  it("no chat component ever sets inner HTML", () => {
+    const dir = path.join(process.cwd(), "components/os/chat")
+    for (const name of readdirSync(dir).filter((n) => n.endsWith(".tsx") && !n.includes(".test."))) {
+      expect(readFileSync(path.join(dir, name), "utf-8"), name).not.toContain("dangerouslySetInnerHTML")
+    }
+    expect(readFileSync(path.join(process.cwd(), "components/os/pure-markdown.tsx"), "utf-8")).not.toContain("dangerouslySetInnerHTML")
+  })
+})
+
+describe("tips (AC26)", () => {
+  it("are buttons that send their own text", () => {
+    const v = view()
+    const buttons = findAll(ChatView(v), (el) => el.type === "button" && typeof (el.props as { children?: unknown }).children === "string")
+    const tip = buttons.find((b) => (b.props as { children: string }).children === "Summarize my week")!
+    ;(tip.props as { onClick: () => void }).onClick()
+    expect(v.on.send).toHaveBeenCalledWith("Summarize my week")
+  })
+
+  it("the empty conversation greets and says what the chat is for", () => {
+    const out = html(view())
+    expect(out).toContain("Good morning.")
+    expect(out).toContain("tell me something new")
+    expect(out).toContain('placeholder="Message Acme…"')
+  })
+})
+
+describe("job cards (AC27)", () => {
+  it("an answer that arrived in this visit can be pressed; one replayed after a reopen is a plain line", () => {
+    const thread = buildThread([user, withJob])
+    expect(html(view({ thread, liveAnswers: ["a1"] }))).toContain('data-proposal-card="digest"')
+    const replayed = html(view({ thread, liveAnswers: [] }))
+    expect(replayed).not.toContain("data-proposal-card")
+    expect(replayed).toContain("Suggested: Weekly digest")
+  })
+})
+
+describe("failures (AC15, AC32)", () => {
+  it("an answer that never finished says so and offers Try again, never a spinner", () => {
+    const v = view({ thread: buildThread([user]) })
+    const out = html(v)
+    expect(out).toContain("Interrupted")
+    expect(out).toContain("Try again")
+    expect(out).not.toContain("Writing…")
+  })
+
+  it("out of usage with a time offers Send it at, and shows Cancel once queued", () => {
+    const failed: AssistantTurn = {
+      ...withJob, cards: [], text: "", status: "failed",
+      failure: { kind: "out-of-usage", message: "You've used this session's Claude Code allowance. It resets at 3:00 pm.", resetAt: "2026-11-05T15:00:00Z", resetLabel: "3:00 pm" },
+    }
+    const thread = buildThread([user, failed])
+    expect(html(view({ thread }))).toContain("Send it at 3:00 pm")
+    const queued = html(view({ thread, queued: { u1: { companyId: "acme", turnId: "u1", sendAt: "2026-11-05T15:00:00Z", label: "3:00 pm", queuedAt: "" } } }))
+    expect(queued).toContain("It will go at 3:00 pm.")
+    expect(queued).toContain("Cancel")
+  })
+
+  it("the raw error appears only under Show details", () => {
+    const failed: AssistantTurn = { ...withJob, cards: [], text: "", status: "failed", failure: { kind: "other", message: "That didn't go through. Claude Code ran into a problem. Your message is still here.", detail: "TypeError: x is undefined" } }
+    const out = html(view({ thread: buildThread([user, failed]) }))
+    expect(out).toMatch(/<details[^>]*><summary>Show details<\/summary><pre>TypeError: x is undefined<\/pre><\/details>/)
+  })
+})
+
+describe("keyboard and screen readers (AC39)", () => {
+  it("the log has no live region; one polite announcer says each finished answer once", () => {
+    const out = html(view({ thread: buildThread([user, withJob]), announcement: "Here you go." }))
+    expect(out.match(/aria-live/g)).toHaveLength(1)
+    expect(out).toMatch(/<div class="sr-only" aria-live="polite">Here you go\.<\/div>/)
+    expect(out).not.toContain('role="log"')
+    const writing = html(view({ thread: buildThread([user], "u1"), live: { turnId: "u1", text: "Half" } }))
+    expect(writing).toMatch(/<span aria-hidden="true"><span class="thinking" role="status"/)
+  })
+
+  it("a source chip is a button", () => {
+    const out = renderToStaticMarkup(
+      React.createElement(SourceChip, { companyId: "acme", chip: { path: "docs/decisions/2026-10-12-pricing.md", name: "Pricing decision", date: "2026-10-12" }, now: new Date("2026-11-05T12:00:00Z") })
+    )
+    expect(out).toMatch(/<button[^>]*type="button"[^>]*class="chat-chip"[^>]*>.*Pricing decision · 12 Oct<\/button>/)
+  })
+})
+
+describe("styles (AC40)", () => {
+  it("the v252 block uses tokens only, puts no glass on bubbles or cards, and stops motion under reduced motion", () => {
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    const block = css.slice(css.indexOf("/* v252: Home chat."))
+    expect(block.length).toBeGreaterThan(100)
+    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(block).not.toContain("backdrop-filter")
+    expect(block).toContain("prefers-reduced-motion: reduce")
+    expect(block).toContain("max-width: 560px")
+  })
+})

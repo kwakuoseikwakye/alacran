@@ -38,6 +38,10 @@ vi.mock("@/components/os/dashboard/first-run-hero", () => ({ FirstRunHero: () =>
 vi.mock("@/components/os/dashboard/ai-chip", () => ({ AiChip: () => null }))
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
 vi.mock("@/components/os/composer", () => ({ Composer: () => null, ComposerSuggestions: () => null }))
+vi.mock("@/lib/chat/conversation", () => ({ readRecentTurns: vi.fn(async () => []) }))
+vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
+vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
+vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))
 
 import DashboardPage from "./page"
 import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
@@ -57,6 +61,9 @@ import { companyAiStatusImpl } from "@/lib/connect/connect-status-impl"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { observeGuide } from "@/lib/guide/observe"
 import { GuideHomeRow } from "@/components/os/guide/guide-home-row"
+import { CompanyChat } from "@/components/os/chat/company-chat"
+import { readRecentTurns } from "@/lib/chat/conversation"
+import { listProposals } from "@/lib/memory-core/proposals"
 
 type Scene = {
   kind?: "command-set" | "external"
@@ -294,5 +301,42 @@ describe("Home (DashboardPage)", () => {
     const tree = await render({ aiConnected: false, firstRun: { firstSavedAt: longAgo } })
     expect(ofType(tree, AiSetupCard)).toHaveLength(1)
     expect(ofType(tree, FirstRunHero)).toHaveLength(0)
+  })
+})
+
+describe("Home is the company's chat (AC11, AC10)", () => {
+  const TURNS = [{ v: 1, id: "t1", role: "user", text: "hello", at: "2026-11-05T10:00:00Z" }]
+
+  it.each([
+    ["describe", { answered: false }],
+    ["first draft", { answered: true }],
+    ["a draft waiting", { pending: ["define-company"] }],
+    ["steady state", { firstRun: { firstSavedAt: longAgo } }],
+    ["AI disconnected", { aiConnected: false }],
+    ["a folder the app only opens", { kind: "external" as const }],
+  ] as Array<[string, Scene]>)("%s: one chat for this company, with its name, turns, tips and box", async (_name, scene) => {
+    vi.mocked(readRecentTurns).mockResolvedValueOnce(TURNS as never)
+    const tree = await render(scene)
+    const chats = ofType(tree, CompanyChat)
+    expect(chats).toHaveLength(1)
+    expect(chats[0].key).toBe("acme")
+    expect(chats[0].props).toMatchObject({ companyId: "acme", companyName: "Acme", initialTurns: TURNS, canSave: scene.kind !== "external" })
+    expect((chats[0].props as { tips: string[] }).tips.length).toBeGreaterThan(0)
+    // The top bar names the company.
+    expect(text(tree)).toContain('"children":"Acme"')
+  })
+
+  it("stays force-dynamic", async () => {
+    expect((await import("./page")).dynamic).toBe("force-dynamic")
+  })
+
+  it("a waiting fact counts in the headline, is never 'caught up', and links to Approvals", async () => {
+    vi.mocked(listProposals).mockResolvedValueOnce([{ id: "p1", status: "pending", changes: [], because: "", outside: false, createdAt: "" }] as never)
+    const tree = await render({ firstRun: { firstSavedAt: longAgo } })
+    const html = text(tree)
+    expect(html).toContain("One thing needs your attention.")
+    expect(html).toContain("A fact to save")
+    expect(html).toContain("/c/acme/tasks")
+    expect(html).not.toContain("caught up")
   })
 })

@@ -598,9 +598,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .app-shell-main { background: var(--bg); }
 
 .native-home { width:min(920px, calc(100% - 48px)); margin:auto; padding:70px 0 48px; }
-.native-home-intro { text-align:center; }
-.native-home-intro h1 { font-size:36px; font-weight:650; letter-spacing:-.035em; }
-.native-home-intro p { margin-top:8px; color:var(--text-2); font-size:18px; }
 .native-home-focus { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:18px; margin-top:58px; padding:24px 2px 28px; border-bottom:1px solid var(--border); }
 .native-home-focus > svg { width:21px; color:var(--text-2); }
 .native-home-focus h2 { font-size:16px; font-weight:600; }
@@ -3960,76 +3957,6 @@ select option {
 .home-first-send svg { width: 17px; }
 .home-first-privacy { margin: 12px 0 0; text-align: center; color: var(--muted-foreground); font-size: 11px; }
 
-/* ---------------------------------------------------------------- Ask workspace
-   A separate outcome-first starting surface. The full assistant stays in the
-   dock, so voice, model choice, context, and gated actions keep one owner. */
-.ask-workspace {
-  width: min(940px, calc(100% - 56px));
-  margin: 0 auto;
-  padding: clamp(58px, 8vh, 92px) 0 48px;
-  color: var(--foreground);
-}
-.ask-workspace-header { max-width: 760px; }
-.ask-workspace-section-heading > p {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 600;
-}
-.ask-workspace-header h1 {
-  margin-top: 13px;
-  font-family: var(--typeface-display);
-  font-size: clamp(38px, 4.8vw, 62px);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -.048em;
-}
-.ask-workspace-header > p:last-child {
-  max-width: 680px;
-  margin-top: 15px;
-  color: var(--muted-foreground);
-  font-size: 16px;
-  line-height: 1.65;
-}
-.ask-workspace-privacy { margin-top: 11px; text-align: center; color: var(--muted-foreground); font-size: 11px; }
-.ask-workspace-starters { margin-top: 58px; }
-.ask-workspace-section-heading { margin-bottom: 12px; }
-.ask-workspace-section-heading h2 { margin-top: 6px; font-size: 15px; font-weight: 620; }
-.ask-workspace-list { border-top: 1px solid var(--border); }
-.ask-workspace-list > button,
-.ask-workspace-empty {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 24px;
-  align-items: center;
-  gap: 15px;
-  width: 100%;
-  min-height: 78px;
-  padding: 10px 8px 10px 3px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-}
-.ask-workspace-list > button { transition: background .16s var(--ease), padding .16s var(--ease); }
-.ask-workspace-list > button:hover,
-.ask-workspace-list > button:focus-visible { padding-left: 10px; background: color-mix(in srgb, var(--card) 72%, transparent); }
-.ask-workspace-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--card);
-  color: var(--muted-foreground);
-}
-.ask-workspace-icon svg { width: 19px; }
-.ask-workspace-list strong,
-.ask-workspace-empty strong { display: block; font-size: 14px; font-weight: 620; }
-.ask-workspace-list small,
-.ask-workspace-empty small { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.45; }
-.ask-workspace-list > button > svg { width: 16px; color: var(--muted-foreground); }
-.ask-workspace-recent { margin-top: 46px; }
-.ask-workspace-empty { grid-template-columns: 46px minmax(0, 1fr); border-top: 1px solid var(--border); color: var(--muted-foreground); }
-.ask-workspace-empty strong { color: var(--foreground); }
-
 .approval-readable-preview { margin: 14px 0; padding: 18px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--card) 80%, transparent); }
 .approval-readable-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 12px; font-weight: 650; }
 .approval-readable-preview p { max-width: 76ch; white-space: pre-line; color: var(--secondary-foreground); font-size: 14px; line-height: 1.65; }
@@ -4046,12 +3973,6 @@ select option {
   .home-first-columns > section + section { padding: 34px 0 0; border-left: 0; border-top: 1px solid var(--border); }
 }
 @media (max-width: 680px) {
-  .ask-workspace { width: min(100% - 28px, 620px); padding: 34px 0 24px; }
-  .ask-workspace-header h1 { font-size: 38px; }
-  .ask-workspace-header > p:last-child { font-size: 14px; }
-  .ask-workspace-starters { margin-top: 42px; }
-  .ask-workspace-list > button { min-height: 88px; }
-  .ask-workspace-list small { padding-right: 6px; }
   .home-first { width: min(100% - 24px, 620px); padding-top: 24px; }
   .home-first-heading-row { display: block; }
   .home-first-motto { display: none; }
@@ -4364,9 +4285,6 @@ select option {
 }
 .composer-suggestions button:hover { background: var(--accent-soft); color: var(--text); }
 .composer-suggestions button:active { transform: scale(.97); }
-.native-home-mark { display: block; margin: 0 auto 20px; }
-.native-home-ask { margin-top: 44px; }
-.ask-workspace .composer { margin-top: 36px; }
 
 /* ---- motion: menus open from their trigger, pages blend, work "thinks" ---- */
 @keyframes glass-in { from { opacity: 0; transform: scale(.96); filter: blur(2px); } }
@@ -4774,3 +4692,93 @@ select option {
 @keyframes mm-breathe { 0%, 100% { transform: scale(0.85); opacity: 0.1; } 50% { transform: scale(1.25); opacity: 0.26; } }
 @keyframes mm-flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes mm-flare { 0% { transform: scale(0.4); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
+
+/* v252: Home chat. Home is the company's chat: a top bar, the conversation,
+   the tips and the box, with everything else "At a glance" below. Tokens only.
+   The box keeps the composer's glass (one of the four allowed places); bubbles
+   and cards never get any. Motion is off under reduced motion. */
+.home-chat-page { padding-top: 40px; }
+.home-chat-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.home-chat-glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 19px; font-weight: 650; }
+.home-chat-top h1 { overflow: hidden; font-size: 26px; font-weight: 650; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.home-chat-top p { margin-top: 2px; color: var(--text-2); font-size: 14px; }
+.home-chat-top .ai-chip { margin-top: 0; }
+.home-chat { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+.home-chat-log { max-height: min(62vh, 640px); overflow-y: auto; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.home-chat-empty { padding: 28px 8px; text-align: center; }
+.home-chat-empty h2 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
+.home-chat-empty p { max-width: 52ch; margin: 8px auto 0; color: var(--text-2); font-size: 15px; line-height: 1.55; }
+.home-chat-turns { display: grid; gap: 18px; list-style: none; }
+.home-chat-turns > li { display: grid; gap: 10px; }
+.chat-user { justify-self: end; max-width: 80%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); color: var(--text); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-answer { display: grid; gap: 10px; max-width: 100%; color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.chat-md { display: grid; gap: 10px; }
+.chat-md ul, .chat-md ol { display: grid; gap: 4px; padding-left: 22px; }
+.chat-md ul { list-style: disc; }
+.chat-md ol { list-style: decimal; }
+.chat-md strong { font-weight: 650; }
+.chat-md h3, .chat-md h4, .chat-md h5 { font-size: 15px; font-weight: 650; }
+.chat-md code { padding: 1px 5px; border-radius: 5px; background: var(--surface-2); font-family: var(--typeface-mono); font-size: 13px; }
+.chat-md pre { overflow-x: auto; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-family: var(--typeface-mono); font-size: 13px; line-height: 1.5; }
+.chat-md pre code { padding: 0; background: none; }
+.chat-md hr { border: 0; border-top: 1px solid var(--border); }
+.chat-writing { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
+.chat-failure { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+.chat-failure[data-kind="other"] { border-left-color: var(--destructive); }
+.chat-failure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-failure-actions > button, .chat-failure-actions > a, .chat-queued button, .chat-switch > summary, .chat-details > summary,
+.save-card-actions button {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-pill);
+  color: var(--text); font-size: 13px; cursor: pointer; transition: background-color .18s var(--ease);
+}
+.chat-failure-actions > button:hover, .chat-failure-actions > a:hover, .chat-queued button:hover, .chat-switch > summary:hover,
+.chat-details > summary:hover, .save-card-actions button:hover { background: var(--surface); }
+.chat-switch, .chat-details { flex-basis: 100%; }
+.chat-switch > summary, .chat-details > summary { width: fit-content; list-style: none; }
+.chat-switch[open] > summary, .chat-details[open] > summary { margin-bottom: 10px; }
+.chat-details pre { overflow-x: auto; padding: 10px; border-radius: 8px; background: var(--surface); color: var(--text-2); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
+.chat-queued { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; transition: background-color .18s var(--ease), color .18s var(--ease); }
+.chat-chip:hover { background: var(--surface-2); color: var(--text); }
+.chat-chip svg { width: 13px; height: 13px; }
+.chat-chip-body { padding: 0 16px 24px; font-size: 14px; line-height: 1.6; }
+.chat-chip-body pre { overflow-x: auto; font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
+.chat-tips { justify-content: flex-start; margin-top: 0; }
+.home-chat-notice { color: var(--text-2); font-size: 13px; }
+.chat-failure-actions > button:focus-visible, .chat-failure-actions > a:focus-visible, .chat-queued button:focus-visible,
+.chat-switch > summary:focus-visible, .chat-details > summary:focus-visible, .chat-chip:focus-visible, .save-card button:focus-visible,
+.save-card input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The Save card: the needs-you edge while it waits, then its real state. */
+.save-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }
+.save-card[data-status="kept"] { border-left-color: var(--success); }
+.save-card[data-status="discarded"] { border-left-color: var(--border); }
+.save-card h3 { font-size: 14px; font-weight: 650; }
+.save-card dl { display: grid; gap: 8px; }
+.save-card dt { color: var(--text-2); font-size: 12px; }
+.save-card dd { display: grid; gap: 2px; font-size: 14px; }
+.save-card dd s { color: var(--text-3); }
+.save-card input { width: 100%; }
+.save-card-because, .save-card-quote, .save-card-message { color: var(--text-2); font-size: 13px; }
+.save-card-outside { color: var(--warning); font-size: 13px; }
+.save-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.save-card-actions .save-card-keep { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+.save-card-actions button:disabled { cursor: default; opacity: .6; }
+.tasks-facts { display: grid; gap: 12px; margin-bottom: 24px; }
+.tasks-facts h2 { font-size: 15px; font-weight: 600; }
+.home-glance { margin-top: 44px; }
+.home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-writing .thinking i, .chat-chip, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a { animation: none !important; transition: none !important; }
+}
+@media (max-width: 560px) {
+  .home-chat-page { padding-top: 20px; }
+  .home-chat-top { grid-template-columns: 36px minmax(0, 1fr); }
+  .home-chat-top .ai-chip { grid-column: 1 / -1; }
+  .home-chat-glyph { width: 36px; height: 36px; font-size: 16px; }
+  .home-chat-top h1 { font-size: 21px; }
+  .home-chat-log { max-height: 58vh; padding: 12px; }
+  .chat-user { max-width: 92%; }
+}

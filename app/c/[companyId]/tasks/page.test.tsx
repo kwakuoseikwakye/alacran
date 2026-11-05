@@ -18,6 +18,8 @@ vi.mock("@/components/os/loop-strip", () => ({ LoopStrip: () => null }))
 vi.mock("@/components/os/guide/guide-proposal-card", () => ({ GuideProposalCard: () => null }))
 vi.mock("@/lib/jobs/view", () => ({ openFlags: vi.fn(async () => []) }))
 vi.mock("@/components/os/jobs/job-flag-list", () => ({ JobFlagList: () => null }))
+vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []) }))
+vi.mock("@/components/os/chat/save-card", () => ({ SaveCard: () => null }))
 
 import TasksPage from "./page"
 import { TasksBoard } from "@/components/os/tasks-board"
@@ -25,6 +27,8 @@ import { GuideProposalCard } from "@/components/os/guide/guide-proposal-card"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
 import { observeGuide } from "@/lib/guide/observe"
+import { listProposals } from "@/lib/memory-core/proposals"
+import { SaveCard } from "@/components/os/chat/save-card"
 
 const PROPOSAL = {
   id: "a".repeat(64),
@@ -93,5 +97,26 @@ describe("Approvals page and the guide update", () => {
     vi.mocked(getEffectiveAgents).mockResolvedValue([])
     await expect(TasksPage({ params: Promise.resolve({ companyId: "ghost" }) })).rejects.toThrow("notFound")
     expect(observeGuide).not.toHaveBeenCalled()
+  })
+})
+
+describe("Approvals and the chat's waiting facts (AC10)", () => {
+  const FACT = { id: "p1", status: "pending", changes: [], because: "you said so", outside: false, createdAt: "" }
+
+  it("shows each waiting fact as a Save card, keeps them off the board, and the board says nothing about being empty", async () => {
+    vi.mocked(listProposals).mockResolvedValueOnce([FACT] as never)
+    const tree = await render({ guide: "none", pending: ["digest"] })
+    expect(listProposals).toHaveBeenCalledWith("acme", { status: "pending" })
+    const cards = ofType(tree, SaveCard)
+    expect(cards).toHaveLength(1)
+    expect(cards[0].props).toMatchObject({ companyId: "acme", proposal: FACT })
+    expect(JSON.stringify(tree)).toContain("Facts to save")
+    expect(ofType(tree, TasksBoard)[0].props).toMatchObject({ suppressEmpty: true, reviews: [{ agentId: "acme", commandId: "digest" }] })
+  })
+
+  it("with nothing waiting, no section", async () => {
+    const tree = await render({ guide: "none" })
+    expect(ofType(tree, SaveCard)).toHaveLength(0)
+    expect(JSON.stringify(tree)).not.toContain("Facts to save")
   })
 })

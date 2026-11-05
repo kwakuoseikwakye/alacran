@@ -1,4 +1,5 @@
 import type { ParseCompanyOntologyResult } from "@/lib/parse-company-ontology"
+import { isUnfilled } from "@/lib/memory-core/unfilled"
 
 /**
  * What Home leads with for one company, decided from facts read off disk on
@@ -71,10 +72,12 @@ export function homeFocus(stage: FirstRunStage, pendingCount: number): "review" 
 /**
  * "Profile answered" is NOT "company.yaml exists": a starter pack ships an
  * example file, so it exists on day one. The wizard's own saved answers are the
- * signal — `nothingSaved` while the file is still just the example.
+ * signal — `nothingSaved` while the file is still just the example. A `<<TODO>>`
+ * domain is not an answer either: the chat creates the file from the starter shape
+ * when a first fact is kept (v252), and that alone must not skip "describe".
  */
 export function profileAnsweredFrom(result: ParseCompanyOntologyResult): boolean {
-  return result.ok && result.answers.domain.trim().length > 0
+  return result.ok && !isUnfilled(result.answers.domain)
 }
 
 /**

@@ -18,8 +18,11 @@ import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import type { MemoryHealth } from "@/lib/os/memory-health/types"
 import { loadPreferenceOfferFor } from "@/lib/os/preferences/offer-load"
 import { listMemoryItems } from "@/lib/os/memory-items"
-import { AlacranMark } from "@/components/alacran-mark"
-import { Composer, ComposerSuggestions } from "@/components/os/composer"
+import { CompanyChat } from "@/components/os/chat/company-chat"
+import { readRecentTurns } from "@/lib/chat/conversation"
+import { listQueuedSends } from "@/lib/chat/send-later"
+import { listProposals, readMemory } from "@/lib/memory-core/proposals"
+import { chatTips } from "@/lib/chat/thread"
 import { companyAiStatusImpl } from "@/lib/connect/connect-status-impl"
 import { AiChip } from "@/components/os/dashboard/ai-chip"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
@@ -86,7 +89,16 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
   // leads, nothing else competes with it. First-run itself still counts command reviews only.
   const guideProposal =
     guide && guide.result.kind === "proposal" && !guide.dismissed && attentionRowsShow(stage) ? guide.result.proposal : null
-  const attention = pending.length + (guideProposal ? 1 : 0)
+  // The chat's own reads: four file reads, no subprocess and no AI, so this page stays cheap on every render.
+  const [turns, proposals, queued, companyMemory] = await Promise.all([
+    readRecentTurns(agent.id),
+    listProposals(agent.id),
+    listQueuedSends(agent.id),
+    readMemory(agent.id),
+  ])
+  // A fact waiting to be saved is waiting on the person like any review, so it is counted and never "caught up".
+  const facts = proposals.filter((p) => p.status === "pending").length
+  const attention = pending.length + (guideProposal ? 1 : 0) + facts
   const focus = homeFocus(stage, attention)
   // The memory card is the steady state: it would compete with the hero while
   // that leads, and an external folder has no memory the app manages.
@@ -96,12 +108,19 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
     : [[], { state: "none" }]
   const preferenceOffer = showMemory && executor.enforcesToolScope ? await loadPreferenceOfferFor(agent.id, agent.rootPath) : null
 
+  const now = new Date()
+
   return (
-    <main className="native-home" aria-labelledby="home-title">
-      <header className="native-home-intro">
-        <AlacranMark className="native-home-mark w-[30px]" priority />
-        <h1 id="home-title">{greetingFor(new Date().getHours())}</h1>
-        <p>{homeHeadline(stage, attention)}</p>
+    <main className="native-home home-chat-page" aria-labelledby="home-title">
+      {/* The chat's top bar: whose chat this is, what is waiting, and which AI answers. */}
+      <header className="home-chat-top">
+        <span className="home-chat-glyph" aria-hidden>
+          {(agent.name.trim().charAt(0) || "?").toUpperCase()}
+        </span>
+        <div>
+          <h1 id="home-title">{agent.name}</h1>
+          <p>{homeHeadline(stage, attention)}</p>
+        </div>
         <AiChip agentId={agent.id} currentExecutorId={executor.id} currentReadiness={readinessOf(ai)} />
       </header>
 
@@ -109,11 +128,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
           leads, in every stage. */}
       {!ai.connected && <AiSetupCard status={ai} />}
 
-      {/* Who is working right now, for every user. The AI setup card above still leads. */}
-      <OfficeCard companyId={companyId} />
-
-      {stage === "done" && savedRecently(firstRun.firstSavedAt) && <SavedNotice />}
-
+      {/* Setup keeps leading above the chat until first run moves into it. */}
       {(stage === "describe" || stage === "review" || stage === "first-draft") && (
         <FirstRunHero
           stage={stage}
@@ -124,41 +139,70 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
         />
       )}
 
-      {/* Asking is the one thing every visit can do, so it sits above the fold. */}
-      <div className="native-home-ask">
-        <Composer companyId={companyId} placeholder={`Ask anything about ${agent.name}`} />
-        <ComposerSuggestions companyId={companyId} items={["Prepare my daily brief", "What should I focus on?"]} />
-      </div>
+      {/* Home IS the chat, for every company in both modes: a stated exception to
+          simple mode's default-hidden rule (AGENTS.md). Keyed by company, so one
+          company's conversation and draft never show beside another's. */}
+      <CompanyChat
+        key={companyId}
+        companyId={companyId}
+        companyName={agent.name}
+        greeting={greetingFor(now.getHours())}
+        canSave={guided}
+        executorId={executor.id}
+        nowIso={now.toISOString()}
+        initialTurns={turns}
+        proposals={proposals}
+        queued={queued}
+        tips={chatTips(companyMemory, { canSave: guided, now })}
+      />
 
-      {focus !== "none" && (focus === "caught-up" || first) && (
-        <section className="native-home-focus" aria-label="What needs your attention">
-          {focus === "review" && first ? (
-            <>
-              <FileText aria-hidden />
-              <div>
-                <h2>{approvalTitle(first.commandId)}</h2>
-                <p>Alacrán prepared a change for {agent.name}. Read the plain-language preview before deciding.</p>
-              </div>
-              <Link href={`/c/${companyId}/tasks`}>Review <ArrowRight aria-hidden /></Link>
-            </>
-          ) : (
-            <>
-              <CheckCircle2 aria-hidden />
-              <div><h2>You&apos;re all caught up</h2><p>Nothing is waiting for your approval.</p></div>
-            </>
-          )}
+      <section className="home-glance" aria-labelledby="glance-title">
+        <h2 id="glance-title" className="home-glance-title">At a glance</h2>
+
+        {stage === "done" && savedRecently(firstRun.firstSavedAt) && <SavedNotice />}
+
+        {focus !== "none" && (focus === "caught-up" || first || facts > 0) && (
+          <section className="native-home-focus" aria-label="What needs your attention">
+            {focus === "review" && first ? (
+              <>
+                <FileText aria-hidden />
+                <div>
+                  <h2>{approvalTitle(first.commandId)}</h2>
+                  <p>Alacrán prepared a change for {agent.name}. Read the plain-language preview before deciding.</p>
+                </div>
+                <Link href={`/c/${companyId}/tasks`}>Review <ArrowRight aria-hidden /></Link>
+              </>
+            ) : focus === "review" ? (
+              <>
+                <FileText aria-hidden />
+                <div>
+                  <h2>{facts === 1 ? "A fact to save" : `${facts} facts to save`}</h2>
+                  <p>Alacrán suggested something to save to {agent.name}&apos;s company file. Keep it, change it or discard it.</p>
+                </div>
+                <Link href={`/c/${companyId}/tasks`}>Review <ArrowRight aria-hidden /></Link>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 aria-hidden />
+                <div><h2>You&apos;re all caught up</h2><p>Nothing is waiting for your approval.</p></div>
+              </>
+            )}
+          </section>
+        )}
+        {guideProposal && <GuideHomeRow companyId={companyId} counts={guideProposal.counts} />}
+
+        {showMemory && <MemoryCard companyId={companyId} items={memory} health={health} />}
+        {preferenceOffer && <PreferencesOffer companyId={companyId} offer={preferenceOffer} />}
+
+        {/* Who is working right now, for every user. */}
+        <OfficeCard companyId={companyId} />
+
+        <section className="native-recent" aria-labelledby="recent-title">
+          <div className="native-section-head"><h2 id="recent-title">Recent</h2><span>{formattedDate()}</span></div>
+          {recent.length ? recent.map((activity) => (
+            <Link key={activity.id} href={`/c/${companyId}/activity`}><span>{plainActivityTitle(activity.title)}</span><small>{activityTime(activity.timestamp)}</small><ArrowRight /></Link>
+          )) : <p>Nothing has happened here yet. Ask Alacrán something to get started.</p>}
         </section>
-      )}
-      {guideProposal && <GuideHomeRow companyId={companyId} counts={guideProposal.counts} />}
-
-      {showMemory && <MemoryCard companyId={companyId} items={memory} health={health} />}
-      {preferenceOffer && <PreferencesOffer companyId={companyId} offer={preferenceOffer} />}
-
-      <section className="native-recent" aria-labelledby="recent-title">
-        <div className="native-section-head"><h2 id="recent-title">Recent</h2><span>{formattedDate()}</span></div>
-        {recent.length ? recent.map((activity) => (
-          <Link key={activity.id} href={`/c/${companyId}/activity`}><span>{plainActivityTitle(activity.title)}</span><small>{activityTime(activity.timestamp)}</small><ArrowRight /></Link>
-        )) : <p>Nothing has happened here yet. Ask Alacrán something to get started.</p>}
       </section>
     </main>
   )

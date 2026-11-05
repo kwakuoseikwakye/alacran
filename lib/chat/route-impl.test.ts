@@ -257,6 +257,22 @@ describe("AC24, AC15: Stop", () => {
     expect(answer.failure).toBeUndefined()
   })
 
+  it("saves the answer under the id the page named, so the page's own stopped copy is the same turn", async () => {
+    const answerId = "99999999-8888-4777-8666-555555555555"
+    const res = await handleChatPost(request("acme", { turnId: TURN, text: "hello", answerId }), "acme", deps())
+    await until(() => spawns.length === 1)
+    spawns[0].child.close(0)
+    await events(res)
+    const saved = (await readRecentTurns("acme", {}, { dataDir: chatDir })).find((t) => t.role === "assistant")
+    expect(saved?.id).toBe(answerId)
+    const bad = await handleChatPost(request("acme", { turnId: TURN2, text: "again", answerId: "../x" }), "acme", deps())
+    await until(() => spawns.length === 2)
+    spawns[1].child.close(0)
+    await events(bad)
+    const last = (await readRecentTurns("acme", {}, { dataDir: chatDir })).at(-1)
+    expect(last?.id).toMatch(/^answer-/)
+  })
+
   it("leaving the page (the stream is cancelled) also ends the process", async () => {
     const { res, waitForSpawn } = await send("hello")
     const s = await waitForSpawn()

@@ -15,6 +15,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
 import { guidePendingCount } from "@/lib/guide/observe"
 import { openFlagCount } from "@/lib/jobs/view"
+import { countPendingProposals } from "@/lib/memory-core/proposals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
 import { buildShellAssistant } from "@/lib/os/shell-assistant"
@@ -75,7 +76,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [agents, voice] = await Promise.all([getEffectiveAgents(), readVoiceSettingsViewImpl()])
   const guidePending = (await Promise.all(agents.map((a) => guidePendingCount(a.id)))).reduce<number>((sum, n) => sum + n, 0)
   const jobFlags = (await Promise.all(agents.map((a) => openFlagCount(a.id)))).reduce<number>((sum, n) => sum + n, 0)
-  const pendingReviews = (await listPendingReviews(agents)).length + guidePending + jobFlags
+  const factsToSave = (await Promise.all(agents.map((a) => countPendingProposals(a.id)))).reduce<number>((sum, n) => sum + n, 0)
+  const pendingReviews = (await listPendingReviews(agents)).length + guidePending + jobFlags + factsToSave
   // The active company for the rail on non-company routes (`/`, `/system/*`).
   // A `/c/[companyId]` route mounts its own <Shell> keyed off the URL instead —
   // see app/c/[companyId]/layout.tsx — and this instance steps aside there.

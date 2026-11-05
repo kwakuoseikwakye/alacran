@@ -1,0 +1,452 @@
+"use client"
+
+import { useEffect, useReducer, useRef, useState } from "react"
+import type { Ref } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Composer } from "@/components/os/composer"
+import { PureMarkdown } from "@/components/os/pure-markdown"
+import { Thinking } from "@/components/os/thinking"
+import { ProposalCard } from "@/components/assistant/proposal-card"
+import { AiExecutorPicker } from "@/components/ai-executor-picker"
+import { InstallButton, SignInButton } from "@/components/connect-panel"
+import type { InstallableId } from "@/lib/install-tool-impl"
+import type { ProposalView } from "@/lib/memory-core/proposals"
+import type { QueuedSend } from "@/lib/chat/send-later"
+import { cancelChatLater, sendChatLater } from "@/lib/chat/send-later-actions"
+import {
+  buildThread,
+  chatReducer,
+  describeTransportFailure,
+  draftKey,
+  failureActions,
+  initialChatState,
+  parseSseFrames,
+  type AssistantTurn,
+  type ChatEvent,
+  type ChatFailure,
+  type ChatTurn,
+  type ThreadEntry,
+  type UserTurn,
+} from "@/lib/chat/thread"
+import { SaveCard } from "./save-card"
+import { SourceChip } from "./source-chip"
+
+export type CompanyChatProps = {
+  companyId: string
+  companyName: string
+  greeting: string
+  /** The company holds saved facts (command-set): only then do Save cards exist. */
+  canSave: boolean
+  executorId: string
+  nowIso: string
+  initialTurns: ChatTurn[]
+  /** Every proposal the core has for this company, so each card shows its real state. */
+  proposals: ProposalView[]
+  queued: QueuedSend[]
+  tips: string[]
+}
+
+type Handlers = {
+  draft: (value: string) => void
+  send: (text: string) => void
+  stop: () => void
+  retry: (turnId: string, text: string) => void
+  sendLater: (turnId: string) => void
+  cancelLater: (turnId: string) => void
+  refresh: () => void
+  scrolled: () => void
+}
+
+export type ChatViewProps = {
+  companyId: string
+  companyName: string
+  greeting: string
+  canSave: boolean
+  executorId: string
+  now: Date
+  thread: ThreadEntry[]
+  live: { turnId: string; text: string } | null
+  liveAnswers: string[]
+  dropped: Record<string, ChatFailure>
+  proposals: Record<string, ProposalView>
+  queued: Record<string, QueuedSend>
+  tips: string[]
+  draft: string
+  notice: string | null
+  announcement: string
+  logRef?: Ref<HTMLDivElement>
+  on: Handlers
+}
+
+/**
+ * The company's chat on Home. Owns the conversation's state; everything it
+ * draws comes from ChatView below.
+ *
+ * Refresh-proof (AC18): the server's turns merge in add-only while nothing is
+ * streaming, the draft and every open editor are local state, and the log is
+ * never re-keyed, so the 15-second refresh changes none of them.
+ */
+export function CompanyChat(props: CompanyChatProps) {
+  const { companyId, executorId } = props
+  const router = useRouter()
+  const [state, dispatch] = useReducer(chatReducer, props.initialTurns, initialChatState)
+  const [draft, setDraft] = useState("")
+  const [notice, setNotice] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState("")
+  const abortRef = useRef<AbortController | null>(null)
+  const answerIdRef = useRef<string | null>(null)
+  const stoppedRef = useRef(false)
+  const logRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
+
+  useEffect(() => {
+    dispatch({ type: "server", turns: props.initialTurns })
+  }, [props.initialTurns])
+
+  // Text typed and not sent comes back after a reload or another page.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(draftKey(companyId))
+      if (saved) setDraft(saved)
+    } catch {
+      // Storage can be off; the box simply starts empty.
+    }
+  }, [companyId])
+
+  // Leaving the page ends the answer's process.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  // Follow the answer only when the person is already at the bottom.
+  useEffect(() => {
+    const el = logRef.current
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
+  }, [state.turns, state.live?.text])
+
+  function storeDraft(value: string) {
+    setDraft(value)
+    try {
+      if (value) localStorage.setItem(draftKey(companyId), value)
+      else localStorage.removeItem(draftKey(companyId))
+    } catch {
+      // As above.
+    }
+  }
+
+  async function run(text: string, turnId: string, isRetry: boolean) {
+    const answerId = crypto.randomUUID()
+    answerIdRef.current = answerId
+    stoppedRef.current = false
+    const controller = new AbortController()
+    abortRef.current = controller
+    setNotice(null)
+    let res: Response
+    try {
+      res = await fetch(`/api/chat/${encodeURIComponent(companyId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnId, answerId, text }),
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (!stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ error }) })
+      return
+    }
+    if (!res.ok || !res.body) {
+      const body = (await res.json().catch(() => null)) as { message?: unknown } | null
+      if (typeof body?.message === "string" && res.status < 500) {
+        // Refused before it was saved: the message leaves the conversation and goes back in the box.
+        dispatch({ type: "refused", turnId, unsaved: !isRetry })
+        setNotice(body.message)
+        setAnnouncement(body.message)
+        if (!isRetry) storeDraft(text)
+      } else {
+        dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ status: res.status }) })
+      }
+      return
+    }
+    let ended = false
+    try {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ""
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const { events, rest } = parseSseFrames(buffer)
+        buffer = rest
+        for (const event of events as ChatEvent[]) {
+          if (event.type === "text") dispatch({ type: "text", text: event.text })
+          else if (event.type === "end") {
+            ended = true
+            dispatch({ type: "end", answer: event.answer })
+            // Said once, when it is finished — never word by word.
+            setAnnouncement(event.answer.failure?.message ?? event.answer.text)
+            router.refresh()
+          }
+        }
+      }
+    } catch {
+      // The connection dropped; handled below.
+    }
+    if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
+  }
+
+  const on: Handlers = {
+    draft: storeDraft,
+    send(text) {
+      const trimmed = text.trim()
+      if (!trimmed || state.live) return
+      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString() }
+      stickRef.current = true
+      dispatch({ type: "send", turn })
+      storeDraft("")
+      void run(trimmed, turn.id, false)
+    },
+    stop() {
+      const live = state.live
+      if (!live) return
+      stoppedRef.current = true
+      abortRef.current?.abort()
+      const stopped: AssistantTurn = {
+        v: 1,
+        id: answerIdRef.current ?? crypto.randomUUID(),
+        role: "assistant",
+        replyTo: live.turnId,
+        status: "stopped",
+        text: live.text,
+        sources: [],
+        cards: [],
+        executorId,
+        at: new Date().toISOString(),
+      }
+      dispatch({ type: "end", answer: stopped })
+    },
+    retry(turnId, text) {
+      if (state.live) return
+      dispatch({ type: "retry", turnId })
+      void run(text, turnId, true)
+    },
+    async sendLater(turnId) {
+      const result = await sendChatLater(companyId, turnId)
+      setNotice(result.message)
+      if (result.ok) router.refresh()
+    },
+    async cancelLater(turnId) {
+      const result = await cancelChatLater(companyId, turnId)
+      setNotice(result.message)
+      router.refresh()
+    },
+    refresh: () => router.refresh(),
+    scrolled() {
+      const el = logRef.current
+      if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    },
+  }
+
+  return ChatView({
+    companyId,
+    companyName: props.companyName,
+    greeting: props.greeting,
+    canSave: props.canSave,
+    executorId,
+    now: new Date(props.nowIso),
+    thread: buildThread(state.turns, state.live?.turnId ?? null),
+    live: state.live,
+    liveAnswers: state.liveAnswers,
+    dropped: state.dropped,
+    proposals: Object.fromEntries(props.proposals.map((p) => [p.id, p])),
+    queued: Object.fromEntries(props.queued.map((q) => [q.turnId, q])),
+    tips: props.tips,
+    draft,
+    notice,
+    announcement,
+    logRef,
+    on,
+  })
+}
+
+/** Pure: everything the chat shows, from data and handlers. */
+export function ChatView(v: ChatViewProps) {
+  const empty = v.thread.length === 0
+  return (
+    <section className="home-chat" aria-label={`Chat with ${v.companyName}`}>
+      <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
+        {empty ? (
+          <div className="home-chat-empty">
+            <h2>{v.greeting}</h2>
+            <p>
+              {v.canSave
+                ? `Ask anything about ${v.companyName}, or tell me something new and I'll offer to save it to your company file.`
+                : `Ask anything about ${v.companyName}.`}
+            </p>
+          </div>
+        ) : (
+          <ol className="home-chat-turns">
+            {v.thread.map((entry) => (
+              <li key={entry.user.id}>
+                <div className="chat-user">
+                  <p>{entry.user.text}</p>
+                </div>
+                <Reply entry={entry} v={v} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="sr-only" aria-live="polite">
+        {v.announcement}
+      </div>
+      {v.tips.length > 0 && !v.live ? (
+        <div className="composer-suggestions chat-tips" role="group" aria-label="Things to try">
+          {v.tips.map((tip) => (
+            <button key={tip} type="button" onClick={() => v.on.send(tip)}>
+              {tip}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {v.notice ? <p className="home-chat-notice">{v.notice}</p> : null}
+      <Composer
+        value={v.draft}
+        onChange={v.on.draft}
+        onSend={() => v.on.send(v.draft)}
+        onStop={v.on.stop}
+        busy={Boolean(v.live)}
+        placeholder={`Message ${v.companyName}…`}
+        label={`Message ${v.companyName}`}
+      />
+    </section>
+  )
+}
+
+function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
+  if (v.live && v.live.turnId === entry.user.id) {
+    return (
+      <div className="chat-answer" data-writing="">
+        {v.live.text ? <ChatAnswerText text={v.live.text} /> : null}
+        <p className="chat-writing">
+          <span aria-hidden>
+            <Thinking label="Writing" />
+          </span>
+          Writing…
+        </p>
+      </div>
+    )
+  }
+  const answer = entry.answer
+  const dropped = v.dropped[entry.user.id]
+  if (!answer && dropped) return <FailureRow failure={dropped} user={entry.user} executorId={v.executorId} v={v} />
+  if (!answer) {
+    return entry.interrupted ? (
+      <FailureRow
+        failure={{ kind: "stopped", message: "Interrupted: this answer never finished. Your message is still here." }}
+        user={entry.user}
+        executorId={v.executorId}
+        v={v}
+      />
+    ) : null
+  }
+  return (
+    <div className="chat-answer" data-status={answer.status}>
+      {answer.text ? <ChatAnswerText text={answer.text} /> : null}
+      {answer.status === "stopped" ? <p className="chat-stopped">Stopped.</p> : null}
+      {answer.failure ? <FailureRow failure={answer.failure} user={entry.user} executorId={answer.executorId} v={v} /> : null}
+      {answer.sources.length > 0 ? (
+        <div className="chat-chips">
+          {answer.sources.map((chip) => (
+            <SourceChip key={chip.path} companyId={v.companyId} chip={chip} now={v.now} />
+          ))}
+        </div>
+      ) : null}
+      {answer.cards.map((card, i) =>
+        card.kind === "fact" ? (
+          v.canSave ? <SaveCard key={card.proposal.id} companyId={v.companyId} proposal={v.proposals[card.proposal.id] ?? card.proposal} /> : null
+        ) : card.kind === "job" ? (
+          // Only a card that arrived while this page was open can be pressed; a reopened one is a plain line.
+          v.liveAnswers.includes(answer.id) ? (
+            <ProposalCard key={`job-${i}`} proposal={card.proposal} companyName={v.companyName} />
+          ) : (
+            <p key={`job-${i}`} className="chat-suggested">
+              Suggested: {card.proposal.label}
+            </p>
+          )
+        ) : (
+          <p key={`note-${i}`} className="chat-note">
+            {card.text}
+          </p>
+        )
+      )}
+    </div>
+  )
+}
+
+/** The answer's own words: markdown structure as React text nodes, never HTML. */
+export function ChatAnswerText({ text }: { text: string }) {
+  return <PureMarkdown src={text} variant="reading" />
+}
+
+function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; user: UserTurn; executorId: string; v: ChatViewProps }) {
+  const queued = v.queued[user.id]
+  return (
+    <div className="chat-failure" data-kind={failure.kind}>
+      <p>{failure.message}</p>
+      <div className="chat-failure-actions">
+        {failureActions(failure).map((button) => {
+          switch (button) {
+            case "send-later":
+              return queued ? (
+                <span key={button} className="chat-queued">
+                  It will go at {queued.label}.{" "}
+                  <button type="button" onClick={() => v.on.cancelLater(user.id)}>
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button key={button} type="button" onClick={() => v.on.sendLater(user.id)}>
+                  Send it at {failure.resetLabel}
+                </button>
+              )
+            case "try-again":
+              return (
+                <button key={button} type="button" onClick={() => v.on.retry(user.id, user.text)} disabled={Boolean(v.live)}>
+                  Try again
+                </button>
+              )
+            case "switch-ai":
+              return (
+                <details key={button} className="chat-switch">
+                  <summary>Switch AI</summary>
+                  <AiExecutorPicker agentId={v.companyId} currentExecutorId={executorId} onChanged={v.on.refresh} />
+                </details>
+              )
+            case "sign-in":
+              return failure.canSignIn ? (
+                <SignInButton key={button} executorId={executorId} label="Sign in again" />
+              ) : (
+                <Link key={button} href="/system/connectors">
+                  Sign in again
+                </Link>
+              )
+            case "install":
+              return failure.installId ? (
+                <InstallButton key={button} id={failure.installId as InstallableId} onDone={v.on.refresh} />
+              ) : (
+                <Link key={button} href="/system/connectors">
+                  Set it up in Connected tools
+                </Link>
+              )
+            case "details":
+              return failure.detail ? (
+                <details key={button} className="chat-details">
+                  <summary>Show details</summary>
+                  <pre>{failure.detail}</pre>
+                </details>
+              ) : null
+          }
+        })}
+      </div>
+    </div>
+  )
+}

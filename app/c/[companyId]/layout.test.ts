@@ -46,6 +46,8 @@ vi.mock("@/lib/company-commands/pending-reviews", () => ({
 
 vi.mock("@/lib/guide/observe", () => ({ guidePendingCount: async () => 1 }))
 vi.mock("@/lib/jobs/view", () => ({ openFlagCount: async () => 0 }))
+const countPendingProposals = vi.fn(async () => 0)
+vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
 
 let agentReady = false
 vi.mock("@/lib/voice/settings-impl", () => ({
@@ -106,6 +108,12 @@ describe("CompanyLayout", () => {
 
     // One acme review + the guide. The other company's review is not this badge's.
     expect(findShellProps(element)?.pendingReviews).toBe(2)
+  })
+
+  it("counts facts the chat suggested saving in the badge (AC10)", async () => {
+    countPendingProposals.mockResolvedValueOnce(1)
+    const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
+    expect(findShellProps(element)?.pendingReviews).toBe(3)
   })
 
   it("passes elevenlabsAgentReady through to the dock, false by default", async () => {

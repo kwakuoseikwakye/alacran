@@ -13,6 +13,8 @@ import { observeGuide } from "@/lib/guide/observe"
 import { GuideProposalCard } from "@/components/os/guide/guide-proposal-card"
 import { openFlags } from "@/lib/jobs/view"
 import { JobFlagList } from "@/components/os/jobs/job-flag-list"
+import { listProposals } from "@/lib/memory-core/proposals"
+import { SaveCard } from "@/components/os/chat/save-card"
 
 export const dynamic = "force-dynamic"
 
@@ -34,6 +36,8 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
   const guideProposal = guide.result.kind === "proposal" && !guide.dismissed ? guide.result.proposal : null
   // What unattended jobs couldn't decide (v240). Counted in the badge, so it has to be visible here.
   const jobFlags = await openFlags(agent.id).catch(() => [])
+  // Facts the chat suggested saving (lib/memory-core). Never handed to the board, so never part of "Approve All Safe".
+  const facts = await listProposals(agent.id, { status: "pending" })
   const postReviews = reviews.filter((r) => r.commandId === "make-posts")
   const otherReviews = reviews.filter((r) => r.commandId !== "make-posts")
   const waitingPosts = postReviews.length
@@ -57,12 +61,18 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
         {jobFlags.length > 0 && (
           <section aria-labelledby="jobs-need-you"><h2 id="jobs-need-you">Unattended jobs need you</h2><JobFlagList companyId={companyId} flags={jobFlags} linkToJobs /></section>
         )}
+        {facts.length > 0 && (
+          <section aria-labelledby="facts-to-save" className="tasks-facts">
+            <h2 id="facts-to-save">Facts to save</h2>
+            {facts.map((proposal) => <SaveCard key={proposal.id} companyId={companyId} proposal={proposal} />)}
+          </section>
+        )}
         <GuideProposalCard companyId={companyId} proposal={guideProposal} />
         <TasksBoard
           reviews={waitingPosts.length > 0 ? otherReviews : reviews}
           companyId={companyId}
           justSaved={savedRecently(firstRun.firstSavedAt)}
-          suppressEmpty={guideProposal !== null || jobFlags.length > 0}
+          suppressEmpty={guideProposal !== null || jobFlags.length > 0 || facts.length > 0}
         />
       </div>
     </>

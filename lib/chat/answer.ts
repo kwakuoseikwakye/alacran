@@ -123,7 +123,7 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
  * however it ends — finished, stopped or failed — before the lock is released.
  */
 export async function startChatAnswer(
-  input: { companyId: string; turnId: unknown; text: unknown },
+  input: { companyId: string; turnId: unknown; text: unknown; answerId?: unknown },
   deps: ChatDeps = {},
   onEvent: (event: ChatEvent) => void = () => {},
   signal?: AbortSignal
@@ -132,6 +132,8 @@ export async function startChatAnswer(
   const agent = SAFE_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
   if (!agent) return refuse(404, "I can't find that company.")
   if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
+  // The page names its answer up front, so its own "stopped" copy and the saved one are the same turn.
+  const answerId = typeof input.answerId === "string" && TURN_ID.test(input.answerId) ? input.answerId : d.newId()
   const text = typeof input.text === "string" ? input.text.trim() : ""
   if (!text) return refuse(400, "There's nothing to send yet.")
   if (text.length > MAX_MESSAGE_LENGTH) {
@@ -170,9 +172,9 @@ export async function startChatAnswer(
     }
   }
   emit({ type: "start", turn })
-  const done = answer(d, agent, turn, history, emit, signal)
+  const done = answer(d, agent, turn, answerId, history, emit, signal)
     .catch(async () => {
-      const fallback = failedTurn(d, turn, "unknown", chatFailure("other", "The AI"), "")
+      const fallback = failedTurn(d, answerId, turn, "unknown", chatFailure("other", "The AI"), "")
       await appendTurn(agent.id, fallback, convo).catch(() => {})
       emit({ type: "end", answer: fallback })
       return fallback
@@ -181,15 +183,15 @@ export async function startChatAnswer(
   return { ok: true, turn, done }
 }
 
-function failedTurn(d: Deps, turn: UserTurn, executorId: string, failure: ChatFailure, text: string): AssistantTurn {
-  return { v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "failed", text, sources: [], cards: [], failure, executorId, at: d.now().toISOString() }
+function failedTurn(d: Deps, id: string, turn: UserTurn, executorId: string, failure: ChatFailure, text: string): AssistantTurn {
+  return { v: 1, id, role: "assistant", replyTo: turn.id, status: "failed", text, sources: [], cards: [], failure, executorId, at: d.now().toISOString() }
 }
 
 type RunEnd =
   | { end: "error"; error: NodeJS.ErrnoException }
   | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[] }
 
-async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
+async function answer(d: Deps, agent: Agent, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
   const convo = { dataDir: d.dataDir }
   const save = async (a: AssistantTurn) => {
     await appendTurn(agent.id, a, convo).catch(() => {})
@@ -200,7 +202,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[]
   const label = executor.label
   const fail = (failure: ClassifiedFailure, text = "") =>
     save(
-      failedTurn(d, turn, executor.id, {
+      failedTurn(d, answerId, turn, executor.id, {
         ...failure,
         ...(failure.kind === "not-installed" && isInstallableId(executor.id) ? { installId: executor.id } : {}),
         ...(failure.kind === "signed-out" && executor.buildSignInArgs ? { canSignIn: true } : {}),
@@ -209,7 +211,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[]
 
   // Status questions have exact answers on disk: no AI, no tokens.
   const local = await d.answerLocally(turn.text, agent).catch(() => null)
-  if (local) return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), local: true })
+  if (local) return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), local: true })
 
   if (!executor.chatArgs) return fail(chatFailure("unsupported", label))
 
@@ -244,7 +246,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[]
   })
 
   if (signal?.aborted) {
-    return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
   const run = await runChild(d, executor, executor.chatArgs(prompt), cwd, signal, (text) => emit({ type: "text", text }))
   if (run.end === "error") {
@@ -253,7 +255,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[]
   const shown = visibleAnswerText(run.text)
   if (run.end === "stopped") {
     // The person pressed Stop: their words so far are kept, and it is not a failure.
-    return save({ v: 1, id: d.newId(), role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
   if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
@@ -281,7 +283,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, history: ChatTurn[]
   const sources = parsed.sources.length > 0 ? await resolveSourceChips(agent.rootPath, parsed.sources, d.execFile).catch(() => []) : []
   return save({
     v: 1,
-    id: d.newId(),
+    id: answerId,
     role: "assistant",
     replyTo: turn.id,
     status: "finished",

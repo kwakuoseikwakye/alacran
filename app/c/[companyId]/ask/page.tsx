@@ -1,8 +1,12 @@
-import { AskWorkspace } from "@/components/os/ask-workspace"
+import { permanentRedirect } from "next/navigation"
 
 export const dynamic = "force-dynamic"
 
-export default async function AskPage({ params }: { params: Promise<{ companyId: string }> }) {
+/**
+ * Ask is the Home chat now (v252). Old links, bookmarks and the assistant's own
+ * memory of this address land on that company's Home, never on a 404.
+ */
+export default async function AskRedirect({ params }: { params: Promise<{ companyId: string }> }) {
   const { companyId } = await params
-  return <AskWorkspace companyId={companyId} />
+  permanentRedirect(`/c/${encodeURIComponent(companyId)}/dashboard`)
 }

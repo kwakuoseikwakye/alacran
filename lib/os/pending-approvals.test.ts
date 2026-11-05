@@ -13,6 +13,8 @@ const openFlagCount = vi.fn(async () => 0)
 vi.mock("@/lib/jobs/view", () => ({
   openFlagCount: () => openFlagCount(),
 }))
+const countPendingProposals = vi.fn(async () => 0)
+vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
 
 import { countWaitingApprovals } from "./pending-approvals"
 
@@ -48,6 +50,13 @@ describe("countWaitingApprovals", () => {
     guidePendingCount.mockResolvedValue(0)
     openFlagCount.mockResolvedValueOnce(2)
     expect(await countWaitingApprovals(agent)).toBe(3)
+  })
+
+  it("adds facts the chat suggested saving, so the assistant never says nothing is waiting while one does (AC10)", async () => {
+    listPendingReviews.mockResolvedValue([])
+    guidePendingCount.mockResolvedValue(0)
+    countPendingProposals.mockResolvedValueOnce(2)
+    expect(await countWaitingApprovals(agent)).toBe(2)
   })
 
   it("is 0 when nothing at all is waiting", async () => {

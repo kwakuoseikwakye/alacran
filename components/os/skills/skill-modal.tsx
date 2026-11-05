@@ -4,82 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { X, Download, Edit3, Eye, Check, AlertCircle } from 'lucide-react';
 import type { CatalogSkill } from '@/lib/os/skills/types';
 import { getSkillIcon } from './skill-card';
+import { PureMarkdown } from '@/components/os/pure-markdown';
 
 export type ModalMode = 'view' | 'edit' | 'preview';
 
-function inline(text: string): React.ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} className="font-semibold text-os-text">{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith('`') && part.endsWith('`')) {
-      return (
-        <code key={i} className="rounded bg-os-surface2 px-1 py-0.5 font-mono text-[11px] text-os-accent border border-os-border/40">
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <span key={i}>{part}</span>;
-  });
-}
-
-export function PureMarkdown({ src }: { src: string }) {
-  const elements: React.ReactNode[] = [];
-  let codeFence: string[] | null = null;
-  let key = 0;
-
-  const normalized = src.replace(/\r\n/g, '\n');
-
-  for (const line of normalized.split('\n')) {
-    if (line.trim().startsWith('```')) {
-      if (codeFence) {
-        elements.push(
-          <pre key={key++} className="my-2.5 overflow-x-auto rounded border border-os-border bg-os-bg p-3 font-mono text-[11px] leading-relaxed text-os-muted">
-            {codeFence.join('\n')}
-          </pre>
-        );
-        codeFence = null;
-      } else {
-        codeFence = [];
-      }
-      continue;
-    }
-    if (codeFence) {
-      codeFence.push(line);
-      continue;
-    }
-    if (/^#\s/.test(line)) {
-      elements.push(<h1 key={key++} className="mb-1.5 mt-4 text-base font-bold text-os-text">{inline(line.slice(2))}</h1>);
-    } else if (/^##\s/.test(line)) {
-      elements.push(<h2 key={key++} className="mb-1.5 mt-3.5 font-mono text-xs font-bold uppercase tracking-wider text-os-dim">{inline(line.slice(3))}</h2>);
-    } else if (/^###\s/.test(line)) {
-      elements.push(<h3 key={key++} className="mt-2 text-xs font-semibold text-os-text">{inline(line.slice(4))}</h3>);
-    } else if (/^---\s*$/.test(line)) {
-      elements.push(<hr key={key++} className="my-3 border-os-border" />);
-    } else if (/^\s*[-*]\s/.test(line)) {
-      elements.push(
-        <div key={key++} className="flex gap-2 text-xs leading-relaxed text-os-muted my-0.5">
-          <span className="text-os-accent">·</span>
-          <span>{inline(line.replace(/^\s*[-*]\s/, ''))}</span>
-        </div>
-      );
-    } else if (line.trim() === '') {
-      elements.push(<div key={key++} className="h-2" />);
-    } else {
-      elements.push(<p key={key++} className="text-xs leading-relaxed text-os-muted">{inline(line)}</p>);
-    }
-  }
-
-  if (codeFence) {
-    elements.push(
-      <pre key={key++} className="my-2.5 overflow-x-auto rounded border border-os-border bg-os-bg p-3 font-mono text-[11px] leading-relaxed text-os-muted">
-        {codeFence.join('\n')}
-      </pre>
-    );
-  }
-
-  return <div className="space-y-1">{elements}</div>;
-}
+// Moved to its own module (the Home chat renders answers with it too); re-exported so every importer of this file is unchanged.
+export { PureMarkdown };
 
 function useSafeState<T>(initial: T | (() => T)): [T, React.Dispatch<React.SetStateAction<T>>] {
   try {
