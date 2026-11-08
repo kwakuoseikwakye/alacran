@@ -7,7 +7,7 @@ import { addToMcpPool, MCP_POOL_PATH, readMcpPool } from "@/lib/mcp-pool"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import { commandToSkillMarkdown } from "@/lib/portable-skills"
 import { parseFrontmatter } from "@/lib/skills/parse-frontmatter"
-import { SAFE_NAME, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
+import { SAFE_NAME, isIgnoredEntry, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
 
 /**
  * The app's own skills library: copies of skills found on this Mac, chosen by the person on the
@@ -50,7 +50,6 @@ export async function listLibrary(deps: Pick<LibraryDeps, "libraryDir"> = {}): P
       const [d, f] = await Promise.all([lstat(path.join(dir, name)), lstat(md)])
       if (!d.isDirectory() || !f.isFile()) continue
       const fm = parseFrontmatter(await readFile(md, "utf-8"))
-      if (!fm.name && !fm.description) continue
       const stamp = await readFile(path.join(dir, name, SOURCE_FILE), "utf-8").then(JSON.parse).catch(() => ({}))
       out.push({
         name,
@@ -139,6 +138,7 @@ export async function readUntrusted(src: string): Promise<Tree> {
     const abs = rel ? path.join(src, ...rel.split("/")) : src
     if ((await realpath(abs)) !== (rel ? path.join(realTop, ...rel.split("/")) : realTop)) throw new Refusal(BLOCK.link)
     for (const n of (await readdir(abs)).sort()) {
+      if (isIgnoredEntry(n)) continue
       const r = rel ? `${rel}/${n}` : n
       const p = path.join(abs, n)
       const s = await lstat(p)

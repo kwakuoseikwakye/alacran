@@ -5,7 +5,7 @@ import { isSafeServerName, isSafeServerUrl } from "@/lib/mcp-servers-config"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import { commandToSkillMarkdown } from "@/lib/portable-skills"
 import { parseFrontmatter } from "@/lib/skills/parse-frontmatter"
-import { SAFE_NAME } from "@/lib/skills/sync-agent-skills"
+import { SAFE_NAME, hasControlChars, isIgnoredEntry } from "@/lib/skills/sync-agent-skills"
 import { defaultClaudeConfigPath } from "@/lib/trust-company-dir"
 
 /**
@@ -36,6 +36,7 @@ export const BLOCK = {
   link: "contains a link to somewhere else",
   secret: "looks like it contains a password or key",
   name: "unsafe name",
+  long: "name too long",
 } as const
 const HIDDEN = "(hidden)"
 const UNUSUAL = "This address looks unusual, so Alacrán won't copy it. Add it by hand in Connected tools."
@@ -88,6 +89,7 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
     const walk = async (d: string): Promise<void> => {
       for (const n of await fs.readdir(d).catch(() => [] as string[])) {
         if (blocked) return
+        if (isIgnoredEntry(n)) continue
         const p = path.join(d, n)
         const s = await lstat(p)
         if (!s) continue
@@ -124,7 +126,7 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
     const fmName = fm.name ? unquote(fm.name) : ""
     const name = fmName && !looksLikeCredential(fmName) ? fmName : c.name
     const description = hide || !fm.description ? "" : unquote(fm.description).slice(0, MAX_DESCRIPTION)
-    const why = blocked ?? (SAFE_NAME.test(name) ? undefined : BLOCK.name)
+    const why = blocked ?? (name.length > 100 ? BLOCK.long : SAFE_NAME.test(name) && !hasControlChars(name) ? undefined : BLOCK.name)
     return { ...c, name, description, ...(why ? { blocked: why } : {}) }
   }
 

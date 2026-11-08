@@ -29,6 +29,10 @@ type Manifest = { version: 1; skills: Record<string, { mirrors: Record<string, s
 
 /** A skill's folder name becomes a path segment, so nothing that can climb or hide is accepted. */
 export const SAFE_NAME = /^[^./\\][^/\\]*$/
+/** VCS and OS metadata is never skill content: a copied `.git` would land in a company as a gitlink. */
+export const isIgnoredEntry = (n: string) => n === ".git" || n === ".DS_Store"
+/** No C0/DEL control characters: a name becomes a folder name and a commit message line. */
+export const hasControlChars = (s: string) => /[\x00-\x1f\x7f]/.test(s)
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/
 
 async function readTree(dir: string, prefix = "", into: Tree = new Map()): Promise<Tree> {

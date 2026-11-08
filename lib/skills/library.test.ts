@@ -154,8 +154,33 @@ describe("importSkillsImpl", () => {
   })
 })
 
+describe("importSkillsImpl metadata and names", () => {
+  it("never copies .git (dir or file) or .DS_Store, and they do not count toward the caps", async () => {
+    const files: Record<string, string> = { "SKILL.md": md("cloned"), ".git/config": "[core]\n", ".DS_Store": "x" }
+    for (let i = 0; i < 250; i++) files[`.git/objects/o${i}`] = "x"
+    await skill(".claude/skills/cloned", files)
+    await skill(".claude/skills/gitfile", { "SKILL.md": md("gitfile"), ".git": "gitdir: ../elsewhere\n" })
+    const scan = await scanThisMac({ home, env: {} })
+    expect(scan.skills.find((s) => s.name === "cloned")).toMatchObject({ files: 1 })
+    expect(await importSkillsImpl(["cloned", "gitfile"], deps())).toEqual({ imported: ["cloned", "gitfile"], skipped: [] })
+    for (const n of ["cloned", "gitfile"]) {
+      const got = await allEntries(path.join(libraryDir, n))
+      expect(got.some((e) => e.includes(".git") || e.includes(".DS_Store"))).toBe(false)
+    }
+  })
+
+  it("refuses a name over 100 characters and one with control characters", async () => {
+    await skill(".claude/skills/long-one", { "SKILL.md": md("a".repeat(101)) })
+    await skill(".claude/skills/ctl-one", { "SKILL.md": md("bad\u0007name") })
+    const scan = await scanThisMac({ home, env: {} })
+    expect(scan.skills.find((s) => s.name === "a".repeat(101))?.blocked).toBe("name too long")
+    expect(scan.skills.find((s) => s.name === "bad\u0007name")?.blocked).toBe("unsafe name")
+    expect(await listLibrary({ libraryDir })).toEqual([])
+  })
+})
+
 describe("listLibrary", () => {
-  it("lists entries with a valid SKILL.md and never throws", async () => {
+  it("lists entries with a SKILL.md (frontmatter optional) and never throws", async () => {
     expect(await listLibrary({ libraryDir: path.join(root, "missing") })).toEqual([])
     await skill(".claude/skills/writer", { "SKILL.md": md("writer", "Writes things") })
     await importSkillsImpl(["writer"], deps())
@@ -163,6 +188,7 @@ describe("listLibrary", () => {
     await writeFile(path.join(libraryDir, "broken", "SKILL.md"), "no frontmatter")
     await mkdir(path.join(libraryDir, ".tmp-x"), { recursive: true })
     expect(await listLibrary({ libraryDir })).toEqual([
+      { name: "broken", description: "", source: "", importedAt: "" },
       { name: "writer", description: "Writes things", source: "Claude", importedAt: "2026-11-09T10:00:00.000Z" },
     ])
   })
