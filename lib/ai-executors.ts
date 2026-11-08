@@ -250,6 +250,11 @@ export const DEFAULT_AI_EXECUTOR_ID: AiExecutorId = "claude-code"
  * and Glob too, best effort). Card provenance is then decided by the app.
  */
 const CHAT_DENIED = [
+  "Edit",
+  "Write",
+  "NotebookEdit",
+  "WebFetch",
+  "WebSearch",
   ...OUTSIDE_TEXT_DIRS.map((d) => `Read(./${d}**)`),
 ]
 
@@ -296,6 +301,8 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
       ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], extraDisallowedTools: CHAT_DENIED }, "stream-json"),
       "--include-partial-messages",
       "--no-session-persistence",
+      // No --mcp-config beside it, so no MCP server loads: a connector's tools sit outside every rule above.
+      "--strict-mcp-config",
     ],
     chatStream: "claude-stream-json",
     label: "Claude Code",
