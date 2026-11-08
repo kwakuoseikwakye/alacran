@@ -324,7 +324,7 @@ describe("ai-executors", () => {
         bashPatterns: [],
       })
       expect(args).toContain("--skip-git-repo-check")
-      expect(args).toEqual(["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "workspace-write", "test"])
+      expect(args).toEqual(["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "test"])
     })
   })
 })

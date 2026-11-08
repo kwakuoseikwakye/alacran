@@ -45,28 +45,19 @@ export function recentTurnsForPrompt(turns: ChatTurn[], them = "The person"): st
   return kept.join("\n\n")
 }
 
-/** Each `##`/`###` section the app read from an outside-text folder goes inside the fence; the rest is the company's own. */
+/**
+ * From the first section the app read out of an outside-text folder to the end of the context is fenced.
+ * A heading-looking line inside a message is message text, so nothing inside the fence may end it.
+ * ponytail: the company's own sections that follow are fenced too (safe direction); gatherer-tagged boundaries if that ever costs answers.
+ */
 export function fenceOutsideSections(context: string, nonce: string): string {
-  const out: string[] = []
-  let fenced: string[] | null = null
-  const flush = () => {
-    if (fenced) out.push(fenceUntrusted(fenced.join("\n"), nonce))
-    fenced = null
-  }
-  for (const line of context.split("\n")) {
+  const lines = context.split("\n")
+  const start = lines.findIndex((line) => {
     const head = /^#{2,3} (\S+)/.exec(line)
-    if (head) {
-      flush()
-      if (OUTSIDE_TEXT_DIRS.some((dir) => head[1].startsWith(dir))) {
-        fenced = [line]
-        continue
-      }
-    }
-    if (fenced) (fenced as string[]).push(line)
-    else out.push(line)
-  }
-  flush()
-  return out.join("\n")
+    return head !== null && OUTSIDE_TEXT_DIRS.some((dir) => head[1].startsWith(dir))
+  })
+  if (start < 0) return context
+  return [...lines.slice(0, start), fenceUntrusted(lines.slice(start).join("\n"), nonce)].join("\n")
 }
 
 function factsSection(memory: ChatPromptInput["memory"]): string {
