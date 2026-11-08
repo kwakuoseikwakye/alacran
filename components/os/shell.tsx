@@ -4,25 +4,10 @@ import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { NAV_ICONS } from "@/components/os/icons"
 import { CommandPalette } from "@/components/os/command-palette"
-import { AssistantDock } from "@/components/os/assistant-dock"
 import { Sidebar } from "@/components/os/sidebar"
 import { useAdvancedMode } from "@/components/advanced-only"
 import { mobileNavItems, hrefFor, activeItem } from "@/lib/os/nav"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
-import type { AssistantCompany } from "@/components/assistant/assistant-stage"
-import type { AssistantPersona } from "@/lib/assistant/persona"
-import type { VoiceProviderId } from "@/lib/voice/providers"
-import type { AiExecutorId } from "@/lib/ai-executors"
-
-export type ShellAssistantData = {
-  companies: AssistantCompany[]
-  voiceProviderId: VoiceProviderId
-  voiceReady: boolean
-  persona: AssistantPersona | null
-  initialExecutorId: AiExecutorId
-  elevenlabsAgentReady: boolean
-  autoDispatchCompanies: string[]
-}
 
 /**
  * The cockpit chrome: a unified resizable Sidebar, sticky Topbar, and a
@@ -39,14 +24,12 @@ export function Shell({
   companyId,
   pendingReviews,
   commands,
-  assistant,
   companies = [],
   rootFallback = false,
 }: {
   companyId: string | null
   pendingReviews: number
   commands: PaletteCommand[]
-  assistant: ShellAssistantData
   companies?: Array<{ id: string; name: string }>
   rootFallback?: boolean
 }) {
@@ -62,16 +45,6 @@ export function Shell({
   return (
     <>
       <CommandPalette commands={commands} />
-
-      {/* The assistant only has a company to talk about once one is active —
-       *  on the bare picker ("/") there is nothing to dock. */}
-      {companyId ? (
-        <AssistantDock
-          companyId={companyId}
-          defaultOpen={searchParams.get("dock") === "open"}
-          {...assistant}
-        />
-      ) : null}
 
       <Sidebar companyId={companyId} pendingReviews={pendingReviews} companies={companies} />
 

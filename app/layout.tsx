@@ -16,8 +16,6 @@ import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
 import { countPendingProposals } from "@/lib/memory-core/proposals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
-import { buildShellAssistant } from "@/lib/os/shell-assistant"
-import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 
 // next/font downloads and self-hosts at build time, so the packaged .app still
 // renders correctly with no network. Important for a local-first product —
@@ -71,7 +69,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Cheap (a readdir plus a few file reads per company, no subprocess), and it
   // has to be here rather than on one page: a result left by a scheduled run
   // is the one thing the user didn't ask for and so isn't already looking at.
-  const [agents, voice] = await Promise.all([getEffectiveAgents(), readVoiceSettingsViewImpl()])
+  const agents = await getEffectiveAgents()
   const factsToSave = (await Promise.all(agents.map((a) => countPendingProposals(a.id)))).reduce<number>((sum, n) => sum + n, 0)
   const pendingReviews = (await listPendingReviews(agents)).length + factsToSave
   // The active company for the rail on non-company routes (`/`, `/system/*`).
@@ -86,9 +84,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     companies: agents.map((a) => ({ id: a.id, name: a.name })),
     agents: [],
   })
-  // Same read the old full-page /assistant route did (see git history) —
-  // moved here now that the stage docks into the shell instead.
-  const assistant = buildShellAssistant(agents, voice, voice.persona)
   // suppressHydrationWarning below: the blocking script sets data-theme
   // directly on <html> before React hydrates, on purpose — without it,
   // React logs a (harmless but noisy) hydration-mismatch warning for the
@@ -159,7 +154,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           companyId={active}
           pendingReviews={pendingReviews}
           commands={commands}
-          assistant={assistant}
           companies={agents.map((a) => ({ id: a.id, name: a.name }))}
           rootFallback
         />

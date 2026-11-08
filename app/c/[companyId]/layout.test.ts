@@ -10,28 +10,9 @@ globalThis.React = React
 /**
  * `CompanyLayout` is an async Server Component — calling it directly returns
  * a plain React element tree (an object graph), never renders. That's enough
- * to inspect the `assistant` prop it hands to `<Shell>` without touching
+ * to inspect the props it hands to `<Shell>` without touching
  * jsdom or React's renderer at all.
  */
-
-const COMPANY_PERSONA = {
-  assistantName: "Acme Assistant",
-  userName: "Alex",
-  spokenLanguage: "en-US",
-  replyLanguage: "en-US",
-  voiceURI: "",
-}
-
-const resolvePersonaMock = vi.fn(async (agentRootPath: string | null) => {
-  if (agentRootPath === "/companies/acme") {
-    return { persona: COMPANY_PERSONA, source: "company" as const }
-  }
-  return { persona: null, source: "unset" as const }
-})
-
-vi.mock("@/lib/assistant/resolve-persona", () => ({
-  resolvePersona: (agentRootPath: string | null) => resolvePersonaMock(agentRootPath),
-}))
 
 vi.mock("@/lib/get-effective-agents", () => ({
   getEffectiveAgents: async () => [
@@ -49,21 +30,6 @@ vi.mock("@/lib/company-commands/pending-reviews", () => ({
 
 const countPendingProposals = vi.fn(async () => 0)
 vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
-
-let agentReady = false
-vi.mock("@/lib/voice/settings-impl", () => ({
-  // The machine has no persona at all here — proves the company's own
-  // persona (via resolvePersona) is what actually reaches the page, not a
-  // machine one that happens to be unset too.
-  readVoiceSettingsViewImpl: async () => ({
-    providerId: "browser",
-    hasKey: false,
-    persona: null,
-    assistantExecutorId: "claude-code",
-    elevenlabsAgentReady: agentReady,
-    elevenlabsVoiceId: null,
-  }),
-}))
 
 const { default: CompanyLayout } = await import("./layout")
 
@@ -105,23 +71,6 @@ describe("CompanyLayout", () => {
     expect(fs.readFileSync(stateFile, "utf8")).toBe(stateBody)
   })
 
-  it("resolves the company's own persona instead of the machine's, so needsSetup isn't wrongly triggered", async () => {
-    const element = await CompanyLayout({
-      children: null,
-      params: Promise.resolve({ companyId: "acme" }),
-    })
-
-    expect(resolvePersonaMock).toHaveBeenCalledWith("/companies/acme")
-
-    const shellProps = findShellProps(element)
-    expect(shellProps).toBeDefined()
-    const assistant = shellProps?.assistant as { persona: unknown }
-    // needsSetup in AssistantStage is `persona === null` — this is the
-    // exact value that decision is made from.
-    expect(assistant.persona).toEqual(COMPANY_PERSONA)
-    expect(assistant.persona).not.toBeNull()
-  })
-
   it("counts this company's command reviews in the badge, and not another company's", async () => {
     const element = await CompanyLayout({
       children: null,
@@ -136,18 +85,5 @@ describe("CompanyLayout", () => {
     countPendingProposals.mockResolvedValueOnce(1)
     const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
     expect(findShellProps(element)?.pendingReviews).toBe(2)
-  })
-
-  it("passes elevenlabsAgentReady through to the dock, false by default", async () => {
-    const read = async () => {
-      const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
-      const assistant = findShellProps(element)?.assistant as { elevenlabsAgentReady: unknown } | undefined
-      expect(assistant).toBeDefined()
-      return assistant?.elevenlabsAgentReady
-    }
-    expect(await read()).toBe(false)
-    agentReady = true
-    expect(await read()).toBe(true)
-    agentReady = false
   })
 })

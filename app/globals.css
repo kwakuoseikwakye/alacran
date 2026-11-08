@@ -28,10 +28,6 @@
      mechanism as the theme. */
   --rail-w: 60px;
   --subnav-w: 232px;
-  /* The docked assistant's width, set on the document element by
-     assistant-dock.tsx (0px when closed, or absent — pinned here so a page
-     that never mounts the dock is unaffected). */
-  --dock-w: 0px;
   --sidebar-w: 232px;
   --conductor-w: 0px;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -988,8 +984,7 @@ body { font-family: var(--typeface-body); background: var(--bg); }
    Nothing overlaps now, so nothing has to be paid for with a z-index. */
 .app-shell-main {
   margin-left: var(--sidebar-w, 232px);
-  margin-right: var(--dock-w, 0px);
-  transition: margin-left 0.24s var(--ease), margin-right 0.24s var(--ease);
+  transition: margin-left 0.24s var(--ease);
   min-height: 100dvh;
   height: 100dvh;
   overflow: hidden;
@@ -997,66 +992,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   flex-direction: column;
   position: relative;
   z-index: 10;
-}
-
-/* ---- assistant dock --------------------------------------------------------
-   Docks the existing assistant stage to the right edge. `.app-shell-main`'s
-   margin-right above reads the same --dock-w, so the content pane GLIDES
-   ASIDE as the dock opens rather than the dock covering it. overflow:hidden
-   both clips the stage while --dock-w is animating between 0 and full width,
-   and (see assistant-stage.tsx's own note) is not itself a scroller — the
-   stage owns its own internal scroll regions. */
-.os-dock {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--dock-w);
-  overflow: hidden;
-  z-index: 50;
-  transition: width 0.24s var(--ease);
-}
-@media (max-width: 640px) {
-  /* Same breakpoint the rail/subnav fold at. A fixed-width dock next to a
-     full-width mobile layout has nowhere to go, so it takes the screen. */
-  .os-dock { width: 100vw; }
-}
-
-/* One fixed-position stack riding the dock's left edge, holding the
-   open/close handle and (only while open) the expand/shrink handle beneath
-   it — both track --dock-w together so they move as one unit as it animates. */
-.os-dock-controls {
-  position: fixed;
-  top: 50%;
-  right: var(--dock-w);
-  transform: translate(50%, -50%);
-  z-index: 51;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  transition: right 0.24s var(--ease);
-}
-.os-dock-toggle,
-.os-dock-expand {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 56px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--muted-foreground);
-  transition: color 0.16s var(--ease);
-}
-.os-dock-expand { height: 40px; font-size: 13px; }
-.os-dock-toggle:hover,
-.os-dock-toggle:focus-visible,
-.os-dock-expand:hover,
-.os-dock-expand:focus-visible { color: var(--foreground); }
-.os-dock-toggle:focus-visible,
-.os-dock-expand:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 /* Mobile */
