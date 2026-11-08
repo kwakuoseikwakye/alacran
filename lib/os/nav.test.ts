@@ -18,9 +18,8 @@ describe("NAV_GROUPS", () => {
     expect(new Set(slugs).size).toBe(slugs.length)
   })
 
-  // The sidebar replaced the advanced top strip and its More menu, and this
-  // group is now the only way to them — so it holds every page they held.
-  it("keeps every technical page in the Developer group, for advanced mode only", () => {
+  // The Developer group holds the two remaining technical pages, Terminal and Skills.
+  it("keeps Terminal and Skills in the Developer group, for advanced mode only", () => {
     const developer = NAV_GROUPS.find((group) => group.id === "advanced")!
     expect(developer.label).toBe("Developer")
     expect(developer.items.map((item) => item.label)).toEqual(["Terminal", "Skills"])

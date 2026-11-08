@@ -172,7 +172,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **A git call made while rendering must pass `--no-optional-locks`.** Plain
   `git status` rewrites `.git/index` and can fail an agent's `git add` in the
   same repo; `components/auto-refresh.tsx` re-renders every page every 15
-  seconds. Not yet converted: `lib/os/doctor/checks/connectors.ts`.
+  seconds.
 
 ## Shell, packaging and the OS
 
