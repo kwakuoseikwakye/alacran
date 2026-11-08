@@ -1,6 +1,6 @@
 import { homedir } from "node:os"
 import path from "node:path"
-import { existsSync, cpSync } from "node:fs"
+import { existsSync, cpSync, mkdirSync, writeFileSync } from "node:fs"
 
 /**
  * Where this app keeps the user's own data (company registry, chats, avatars,
@@ -40,27 +40,52 @@ export function legacyDataDirs(
   return [path.join(xdg || path.join(home, ".local", "share"), "Alacrán")]
 }
 
+/** Written in the data dir after a complete legacy copy; its presence skips every later one. */
+export const LEGACY_COPIED_STAMP = ".legacy-copied"
+
 /**
- * Copy each existing `from` dir into `to`, never overwriting (`force: false`),
- * so newer real data always wins and re-running is safe. Sources are left
- * untouched. Best-effort: a failure must not stop the app from starting.
+ * Copy each existing `from` dir into `to` ONCE, never overwriting
+ * (`force: false`), so newer real data always wins. The stamp is written last
+ * and only after every copy succeeded: without it, every launch re-copied any
+ * file the app had since deleted on purpose (an approved run's `.run.json`, a
+ * forgotten agent run, a removed chat). A crash mid-copy is safe to repeat.
+ * Sources are left untouched. Best-effort: a failure must not stop the app.
  */
 export function migrateDataDir(
   from: string[],
   to: string,
-  fs: { exists: (p: string) => boolean; cp: (src: string, dst: string) => void } = {
+  fs: {
+    exists: (p: string) => boolean
+    cp: (src: string, dst: string) => void
+    stamp?: (p: string) => void
+  } = {
     exists: existsSync,
     cp: (src, dst) => cpSync(src, dst, { recursive: true, force: false, errorOnExist: false }),
   }
 ): void {
+  const stampPath = path.join(to, LEGACY_COPIED_STAMP)
+  if (fs.exists(stampPath)) return
+  let ok = true
   for (const src of from) {
     if (src === to || !fs.exists(src)) continue
     try {
       fs.cp(src, to)
     } catch {
       // Losing the migration is recoverable; crashing on startup is not.
+      ok = false
     }
   }
+  if (!ok) return
+  try {
+    ;(fs.stamp ?? writeStamp)(stampPath)
+  } catch {
+    // No stamp means one more (harmless, non-overwriting) copy next launch.
+  }
+}
+
+function writeStamp(p: string): void {
+  mkdirSync(path.dirname(p), { recursive: true })
+  writeFileSync(p, new Date().toISOString() + "\n")
 }
 
 /**

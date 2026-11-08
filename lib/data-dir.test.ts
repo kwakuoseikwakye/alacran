@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest"
 import path from "node:path"
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { resolveDataDirFrom, legacyDataDirs, migrateDataDir, migrationSources } from "./data-dir"
+import { resolveDataDirFrom, legacyDataDirs, migrateDataDir, migrationSources, LEGACY_COPIED_STAMP } from "./data-dir"
 
 const CWD = "/Applications/Alacrán.app/Contents/Resources/app"
 const HOME = "/Users/someone"
@@ -81,6 +81,24 @@ describe("migrateDataDir", () => {
     expect(() => migrateDataDir([path.join(newDir, "nope")], newDir)).not.toThrow()
     const boom = { exists: () => true, cp: () => { throw new Error("x") } }
     expect(() => migrateDataDir(["/a", "/b"], "/c", boom)).not.toThrow()
+  })
+
+  it("copies at most once: a file deleted from ~/.alacran after the copy stays deleted", () => {
+    const oldDir = mk()
+    const newDir = path.join(mk(), "fresh")
+    writeFileSync(path.join(oldDir, "cmd.run.json"), "stale")
+    migrateDataDir([oldDir], newDir)
+    expect(existsSync(path.join(newDir, LEGACY_COPIED_STAMP))).toBe(true)
+    rmSync(path.join(newDir, "cmd.run.json"))
+    migrateDataDir([oldDir], newDir)
+    expect(existsSync(path.join(newDir, "cmd.run.json"))).toBe(false)
+  })
+
+  it("does not stamp a pass where a copy failed, so the next launch retries", () => {
+    const newDir = mk()
+    const boom = { exists: () => true, cp: () => { throw new Error("x") } }
+    migrateDataDir(["/a"], newDir, boom)
+    expect(existsSync(path.join(newDir, LEGACY_COPIED_STAMP))).toBe(false)
   })
 
   it("prefers the app-support copy over the stale in-bundle .data", () => {
