@@ -2,6 +2,7 @@ import { access, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { commitFile } from "../git-commit-file"
 import type { ExecFileFn } from "../terminal-launch-command"
+import { GitTimeoutError } from "./git-exec"
 
 // Copied from the deleted lib/guide/markers.ts: the start line carries more text after the prefix.
 const START_PREFIX = "<!-- alacran:operating-guide:start"
@@ -50,14 +51,14 @@ export async function stripOperatingGuide(
     await writeFile(file, lines.join("\n"), "utf-8")
     try {
       await commitFile(root, "AGENTS.md", "chore: remove Alacrán's operating guide from AGENTS.md", exec)
-    } catch {
+    } catch (err) {
       // A rejecting hook, a lock that appeared, a timeout: put it all back.
       await writeFile(file, text, "utf-8")
       await exec("git", ["-C", root, "reset", "-q", "--", "AGENTS.md"]).catch(() => {})
-      return "commit-failed"
+      return err instanceof GitTimeoutError ? "busy" : "commit-failed"
     }
     return "stripped"
-  } catch {
-    return "unreadable"
+  } catch (err) {
+    return err instanceof GitTimeoutError ? "busy" : "unreadable"
   }
 }

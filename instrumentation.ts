@@ -59,12 +59,18 @@ export async function register(): Promise<void> {
     // once, BEFORE the first tick — a schedule firing mid-move would run in a
     // folder that is about to disappear. Production's real home only; a dev
     // server or an ALACRAN_DATA_DIR test run must never move real folders.
-    // A failure here must never stop the server.
+    // A failure here must never stop the server. Every git call in it is
+    // bounded (15 s) and so is the whole step (60 s): a user's commit hook must
+    // not hold the first launch of the update hostage.
+    let stripGuides: (() => Promise<unknown>) | null = null
     if (process.env.NODE_ENV === "production" && !process.env.ALACRAN_DATA_DIR?.trim()) {
       try {
-        const { runCompanyMoveOnce, defaultMoveDeps } = await import("./lib/migrate/move-companies")
+        const { runCompanyMoveOnce, runGuideStripOnce, defaultMoveDeps } = await import("./lib/migrate/move-companies")
         const { dataPath } = await import("./lib/data-dir")
-        await runCompanyMoveOnce(await defaultMoveDeps(), dataPath("migration-1.0.json"))
+        const deps = await defaultMoveDeps()
+        const marker = dataPath("migration-1.0.json")
+        await runCompanyMoveOnce(deps, marker)
+        stripGuides = () => runGuideStripOnce(deps, marker)
       } catch {
         // Every company stays where it was, registered and working.
       }
@@ -74,5 +80,8 @@ export async function register(): Promise<void> {
     // Catch up immediately on launch, so opening the laptop at 09:00 still
     // gets you the 07:00 run rather than making you wait for the next tick.
     tick()
+    // Removing the old operating guide commits in the user's repo, which runs
+    // their hooks: never awaited, so it can't delay the server.
+    if (stripGuides) void stripGuides().catch(() => {})
   }
 }

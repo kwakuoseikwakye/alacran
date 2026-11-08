@@ -1,11 +1,11 @@
-import { access, mkdir, realpath, rename as fsRename, stat as fsStat, unlink, writeFile } from "node:fs/promises"
+import { access, mkdir, readFile, realpath, rename as fsRename, stat as fsStat, unlink, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import { COMPANIES_SUBPATH } from "../branding"
 import { getRegisteredCompanies, type RegisteredCompany } from "../companies-registry"
 import { runLockPath } from "../company-commands/run-lock"
-import { defaultExecFile } from "../default-exec-file"
 import { stripOperatingGuide, type StripResult } from "./strip-operating-guide"
+import { GIT_CALL_TIMEOUT_MS, GitTimeoutError, MOVE_STEP_CAP_MS, nonInteractiveExec, withTimeout } from "./git-exec"
 import type { ExecFileFn } from "../terminal-launch-command"
 import { defaultClaudeConfigPath, renameTrustedDir } from "../trust-company-dir"
 
@@ -27,6 +27,11 @@ export type MoveSkipReason =
   | "target-exists"
   | "different-disk"
   | "rename-failed"
+  // A git call (worktree list) didn't answer within its limit. Stays put.
+  | "git-timeout"
+  // The move step hit its overall cap before reaching this company; no marker
+  // is written, so the next launch tries again.
+  | "out-of-time"
   // Folder is already at `to` but the registry still says `from`. In a plan it
   // means "finish this"; in a result it means the next launch will.
   | "moved-registry-pending"
@@ -43,7 +48,14 @@ export type MoveDeps = {
   }
   lockHeld: (companyId: string) => Promise<boolean>
   now?: () => Date
+  /** Per git call, and for the whole awaited move step. Defaults: 15 s and 60 s. */
+  limits?: { gitCallMs?: number; moveStepMs?: number }
+  clock?: () => number
+  /** Set by runCompanyMoveOnce: past this instant, remaining companies are skipped. */
+  deadline?: number
 }
+
+const outOfTime = (deps: MoveDeps) => deps.deadline !== undefined && (deps.clock ?? Date.now)() >= deps.deadline
 
 const realFs: NonNullable<MoveDeps["fs"]> = {
   rename: fsRename,
@@ -62,7 +74,8 @@ async function hasWorktrees(root: string, deps: MoveDeps): Promise<boolean> {
   try {
     const { stdout } = await deps.exec("git", ["-C", root, "worktree", "list", "--porcelain"])
     return stdout.split("\n").filter((l) => l.startsWith("worktree ")).length > 1
-  } catch {
+  } catch (err) {
+    if (err instanceof GitTimeoutError) throw err
     // git can't answer (not installed, odd repo). Linked worktrees store an
     // absolute path to this repo's .git, so fail closed if any are recorded.
     return fs.exists(path.join(root, ".git", "worktrees"))
@@ -78,6 +91,10 @@ export async function planCompanyMoves(companies: RegisteredCompany[], deps: Mov
   const plan: MoveOutcome[] = []
   for (const c of companies) {
     const from = c.rootPath
+    if (outOfTime(deps)) {
+      plan.push({ id: c.id, from, skipped: "out-of-time" })
+      continue
+    }
     // Real paths on both sides: a symlinked home must still match, and a
     // symlink in ~/Alacran pointing elsewhere is not a folder we created there.
     const realRoot = c.kind === "external" || realOld === null ? null : await realOrNull(from)
@@ -96,7 +113,14 @@ export async function planCompanyMoves(companies: RegisteredCompany[], deps: Mov
       plan.push({ id: c.id, from, skipped: "old-folder-is-a-repo" })
       continue
     }
-    if (await hasWorktrees(realRoot, deps)) {
+    let worktrees: boolean
+    try {
+      worktrees = await hasWorktrees(realRoot, deps)
+    } catch {
+      plan.push({ id: c.id, from, skipped: "git-timeout" })
+      continue
+    }
+    if (worktrees) {
       plan.push({ id: c.id, from, skipped: "has-worktrees" })
       continue
     }
@@ -174,6 +198,10 @@ export async function applyCompanyMoves(plan: MoveOutcome[], deps: MoveDeps): Pr
       out.push(step)
       continue
     }
+    if (outOfTime(deps)) {
+      out.push({ id: step.id, from: step.from, skipped: "out-of-time" })
+      continue
+    }
     const { id, from, to } = step
     // Checked again here, not just in the plan: rename(2) silently replaces an
     // EMPTY directory on Linux, so a target that appeared since must stop us.
@@ -207,26 +235,90 @@ export async function applyCompanyMoves(plan: MoveOutcome[], deps: MoveDeps): Pr
 }
 
 /**
+ * The registry, or null when it exists but can't be read or parsed — a
+ * transient failure must not be recorded as "nothing to move". Missing is [].
+ */
+async function readRegistryStrict(registryPath: string): Promise<RegisteredCompany[] | null> {
+  let raw: string
+  try {
+    raw = await readFile(registryPath, "utf-8")
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code === "ENOENT" ? [] : null
+  }
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, JSON.stringify(value, null, 2), "utf-8")
+  await fsRename(tmp, file)
+}
+
+/**
  * Runs the move once per install: the marker (also the notice Phase B's chat
  * shows) is written LAST, so a crash before it means the next launch re-plans,
  * and a moved company re-plans as `not-under-old-folder`. null = already ran.
+ *
+ * This is awaited before the server serves (paths must be right before any
+ * schedule fires), so every git call is bounded and so is the whole step.
  */
 export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Promise<MoveOutcome[] | null> {
   const fs = deps.fs ?? realFs
   if (await fs.exists(markerPath)) return null
-  const companies = await getRegisteredCompanies(deps.registryPath)
-  const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps), deps)
-  // A half-done move must be retried, and the marker would block that.
-  if (outcomes.some((o) => o.skipped === "moved-registry-pending")) return outcomes
-  // After the move, so each company is stripped at the path it now lives at.
-  const guide: Record<string, StripResult> = {}
-  for (const c of await getRegisteredCompanies(deps.registryPath)) {
-    if (c.kind !== "external") guide[c.id] = await stripOperatingGuide(c.rootPath, deps.exec, () => deps.lockHeld(c.id))
+  const companies = await readRegistryStrict(deps.registryPath)
+  if (companies === null) return [] // unreadable: no marker, try next launch
+  const clock = deps.clock ?? Date.now
+  const deadline = clock() + (deps.limits?.moveStepMs ?? MOVE_STEP_CAP_MS)
+  const gitCallMs = deps.limits?.gitCallMs ?? GIT_CALL_TIMEOUT_MS
+  const bounded: MoveDeps = {
+    ...deps,
+    deadline,
+    exec: withTimeout(deps.exec, () => Math.min(gitCallMs, deadline - clock())),
   }
-  await mkdir(path.dirname(markerPath), { recursive: true })
+  const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, bounded), bounded)
+  // A half-done move must be retried, and the marker would block that; so must
+  // anything the time cap cut off.
+  if (outcomes.some((o) => o.skipped === "moved-registry-pending" || o.skipped === "out-of-time")) return outcomes
   const ranAt = (deps.now ?? (() => new Date()))().toISOString()
-  await writeFile(markerPath, JSON.stringify({ ranAt, outcomes, guide }, null, 2), "utf-8")
+  await writeJsonAtomic(markerPath, { ranAt, outcomes })
   return outcomes
+}
+
+const RETRY_STRIP: ReadonlySet<StripResult> = new Set(["busy", "commit-failed"])
+
+/**
+ * Removes the old operating-guide block from each company's AGENTS.md, after
+ * the move marker exists (so at the path the company now lives at) and NOT
+ * awaited before the server starts — a commit hook can be slow. Results go into
+ * the marker's `guide`, the notice. The first run covers every registered
+ * company; later runs retry only `busy`/`commit-failed`, never adding a company
+ * registered since. null = nothing to do (or the move hasn't finished yet).
+ */
+export async function runGuideStripOnce(deps: MoveDeps, markerPath: string): Promise<Record<string, StripResult> | null> {
+  let marker: { guide?: Record<string, StripResult> } & Record<string, unknown>
+  try {
+    marker = JSON.parse(await readFile(markerPath, "utf-8"))
+  } catch {
+    return null
+  }
+  const companies = await readRegistryStrict(deps.registryPath)
+  if (companies === null) return null
+  const guide: Record<string, StripResult> = { ...(marker.guide ?? {}) }
+  const todo = companies.filter(
+    (c) => c.kind !== "external" && (marker.guide === undefined || RETRY_STRIP.has(guide[c.id]))
+  )
+  if (marker.guide !== undefined && todo.length === 0) return null
+  const gitCallMs = deps.limits?.gitCallMs ?? GIT_CALL_TIMEOUT_MS
+  const exec = withTimeout(deps.exec, () => gitCallMs)
+  for (const c of todo) guide[c.id] = await stripOperatingGuide(c.rootPath, exec, () => deps.lockHeld(c.id))
+  await writeJsonAtomic(markerPath, { ...marker, guide })
+  return guide
 }
 
 /** The real dependencies, for instrumentation.ts. */
@@ -237,7 +329,7 @@ export async function defaultMoveDeps(): Promise<MoveDeps> {
     home: homedir(),
     registryPath: dataPath("companies.json"),
     claudeConfigPath: defaultClaudeConfigPath(),
-    exec: defaultExecFile,
+    exec: nonInteractiveExec(),
     lockHeld: lockHeldIn(COMPANY_COMMANDS_DATA_DIR),
   }
 }

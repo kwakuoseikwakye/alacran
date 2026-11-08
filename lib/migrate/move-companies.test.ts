@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, rename as fsRename, stat as fsStat, access } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { planCompanyMoves, applyCompanyMoves, runCompanyMoveOnce, lockHeldIn, type MoveDeps } from "./move-companies"
+import { planCompanyMoves, applyCompanyMoves, runCompanyMoveOnce, runGuideStripOnce, lockHeldIn, type MoveDeps } from "./move-companies"
 import { renameTrustedDir } from "../trust-company-dir"
 import type { RegisteredCompany } from "../companies-registry"
 
@@ -281,7 +281,6 @@ describe("runCompanyMoveOnce", () => {
     expect(JSON.parse(await readFile(marker, "utf-8"))).toEqual({
       ranAt: "2026-11-08T09:00:00.000Z",
       outcomes: [{ id: "a", from: root, to: target }],
-      guide: { a: "absent" },
     })
 
     const markerBefore = await readFile(marker, "utf-8")
@@ -293,7 +292,7 @@ describe("runCompanyMoveOnce", () => {
     expect(await exists(path.join(target, "AGENTS.md"))).toBe(true)
   })
 
-  it("strips the operating guide at the company's NEW path, skips external folders, records guide results", async () => {
+  it("runGuideStripOnce strips at the company's NEW path, skips external folders, records guide results", async () => {
     const root = await makeCompany("acme")
     const block = "<!-- alacran:operating-guide:start v1 -->\nx\n<!-- alacran:operating-guide:end -->\n"
     await writeFile(path.join(root, "AGENTS.md"), `# acme\n${block}`)
@@ -312,6 +311,10 @@ describe("runCompanyMoveOnce", () => {
     }
     const marker = path.join(dataDir, "migration-1.0.json")
     await runCompanyMoveOnce(deps({ exec }), marker)
+    // The strip no longer runs inside the awaited move (I2).
+    expect(JSON.parse(await readFile(marker, "utf-8")).guide).toBeUndefined()
+    expect(await readFile(path.join(target, "AGENTS.md"), "utf-8")).toContain("operating-guide")
+    expect(await runGuideStripOnce(deps({ exec }), marker)).toEqual({ a: "stripped" })
     expect(JSON.parse(await readFile(marker, "utf-8")).guide).toEqual({ a: "stripped" })
     expect(await readFile(path.join(target, "AGENTS.md"), "utf-8")).toBe("# acme\n")
     expect(await readFile(path.join(ext, "AGENTS.md"), "utf-8")).toContain("operating-guide")
@@ -402,6 +405,78 @@ describe("fix round 1: half-done moves and the registry", () => {
     // A pid that cannot exist: the server is gone, but a detached agent may not be.
     await writeFile(path.join(runs, "a", "company-command.lock"), "999999999")
     expect(await held("a")).toBe(true)
+  })
+})
+
+describe("final review: startup never hangs on a user repo (I2), and only a readable registry is marked (fold-in)", () => {
+  const marker = () => path.join(dataDir, "migration-1.0.json")
+  const never: MoveDeps["exec"] = () => new Promise(() => {})
+
+  it("a git call that never returns skips that company with git-timeout, folder and registry untouched", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const out = await runCompanyMoveOnce(deps({ exec: never, limits: { gitCallMs: 20, moveStepMs: 5_000 } }), marker())
+    expect(out).toEqual([{ id: "a", from: root, skipped: "git-timeout" }])
+    expect(await exists(root)).toBe(true)
+    expect(await readRegistry()).toEqual([{ id: "a", name: "Acme", rootPath: root }])
+  })
+
+  it("stops the whole move at its cap: the rest are skipped this launch and no marker is written", async () => {
+    const a = await makeCompany("acme")
+    const b = await makeCompany("beta")
+    await writeRegistry([
+      { id: "a", name: "Acme", rootPath: a },
+      { id: "b", name: "Beta", rootPath: b },
+    ])
+    const started = Date.now()
+    const out = await runCompanyMoveOnce(deps({ exec: never, limits: { gitCallMs: 10_000, moveStepMs: 50 } }), marker())
+    expect(Date.now() - started).toBeLessThan(2_000)
+    expect(out?.map((o) => o.skipped)).toEqual(["git-timeout", "out-of-time"])
+    expect(await exists(marker())).toBe(false)
+    expect(await exists(a)).toBe(true)
+    expect(await exists(b)).toBe(true)
+  })
+
+  it("an unreadable registry writes no marker, so the move is retried next launch", async () => {
+    const root = await makeCompany("acme")
+    await writeFile(registryPath, "{ not json")
+    expect(await runCompanyMoveOnce(deps(), marker())).toEqual([])
+    expect(await exists(marker())).toBe(false)
+    expect(await exists(root)).toBe(true)
+    expect(await readFile(registryPath, "utf-8")).toBe("{ not json")
+  })
+
+  it("a missing registry is a fresh install: nothing to move, marker written", async () => {
+    expect(await runCompanyMoveOnce(deps(), marker())).toEqual([])
+    expect(await exists(marker())).toBe(true)
+  })
+
+  it("the strip waits for the move marker, maps a hung git to busy, and retries only busy/commit-failed", async () => {
+    const block = "<!-- alacran:operating-guide:start v1 -->\nx\n<!-- alacran:operating-guide:end -->\n"
+    const out = path.join(home, "Projects")
+    const a = await makeCompany("a", out)
+    const b = await makeCompany("b", out)
+    await writeFile(path.join(a, "AGENTS.md"), `# a\n${block}`)
+    await writeRegistry([
+      { id: "a", name: "A", rootPath: a },
+      { id: "b", name: "B", rootPath: b },
+    ])
+    const fast = { gitCallMs: 20, moveStepMs: 5_000 }
+    expect(await runGuideStripOnce(deps({ exec: never, limits: fast }), marker())).toBeNull()
+
+    await runCompanyMoveOnce(deps(), marker())
+    expect(await runGuideStripOnce(deps({ exec: never, limits: fast }), marker())).toEqual({ a: "busy", b: "absent" })
+    expect(await readFile(path.join(a, "AGENTS.md"), "utf-8")).toBe(`# a\n${block}`)
+
+    // Next launch: only the busy one is tried again.
+    const seen: string[] = []
+    const ok: MoveDeps["exec"] = async (_c, args) => (seen.push(args[1]), { stdout: "", stderr: "" })
+    expect(await runGuideStripOnce(deps({ exec: ok }), marker())).toEqual({ a: "stripped", b: "absent" })
+    expect(new Set(seen)).toEqual(new Set([a]))
+    expect(JSON.parse(await readFile(marker(), "utf-8")).guide).toEqual({ a: "stripped", b: "absent" })
+
+    // Everything final: nothing runs at all.
+    expect(await runGuideStripOnce(deps({ exec: never }), marker())).toBeNull()
   })
 })
 
