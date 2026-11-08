@@ -22,7 +22,6 @@ const MACHINE_SCOPED: Record<string, string> = {
   "/connect": "/system/connectors",
   "/integrations": "/system/connectors",
   "/connections": "/system/connectors",
-  "/network": "/system/connectors",
   "/settings": "/system/settings",
 }
 
@@ -30,16 +29,18 @@ const COMPANY_SCOPED: Record<string, string> = {
   "/files": "files",
   "/activity": "activity",
   "/skills": "skills",
-  "/assistant": "dashboard?dock=open",
-  "/doctor": "doctor",
-  "/roadmap": "roadmap",
-  "/analytics": "analytics",
-  "/personas": "personas",
-  "/social": "social",
-  "/social/beehiiv": "social/beehiiv",
-  "/funnel": "funnel",
+  // Removed in 1.0: land on the Home chat.
+  "/assistant": "dashboard",
+  "/network": "dashboard",
+  "/doctor": "dashboard",
+  "/roadmap": "dashboard",
+  "/analytics": "dashboard",
+  "/personas": "dashboard",
+  "/social": "dashboard",
+  "/social/beehiiv": "dashboard",
+  "/funnel": "dashboard",
+  "/org": "dashboard",
   "/brain": "brain",
-  "/org": "org",
   "/terminal": "terminal",
 }
 

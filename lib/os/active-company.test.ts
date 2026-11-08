@@ -22,15 +22,14 @@ describe("resolveActiveCompany", () => {
 describe("legacyRedirect", () => {
   it("sends machine-scoped routes to /system regardless of active company", () => {
     expect(legacyRedirect("/connect", null)).toBe("/system/connectors")
-    expect(legacyRedirect("/network", "acme")).toBe("/system/connectors")
-    expect(legacyRedirect("/settings", null)).toBe("/system/settings")
+        expect(legacyRedirect("/settings", null)).toBe("/system/settings")
   })
 
   it("sends company-scoped routes into the active company", () => {
     expect(legacyRedirect("/activity", "acme")).toBe("/c/acme/activity")
     expect(legacyRedirect("/files", "acme")).toBe("/c/acme/files")
-    expect(legacyRedirect("/assistant", "acme")).toBe("/c/acme/dashboard?dock=open")
-    expect(legacyRedirect("/doctor", "acme")).toBe("/c/acme/doctor")
+    expect(legacyRedirect("/assistant", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/doctor", "acme")).toBe("/c/acme/dashboard")
   })
 
   it("sends company-scoped routes to the picker when no company is active", () => {
@@ -41,12 +40,12 @@ describe("legacyRedirect", () => {
   })
 
   it("redirects /roadmap to active company scoped path", () => {
-    expect(legacyRedirect("/roadmap", "acme")).toBe("/c/acme/roadmap")
+    expect(legacyRedirect("/roadmap", "acme")).toBe("/c/acme/dashboard")
     expect(legacyRedirect("/roadmap", null)).toBe("/")
   })
 
   it("redirects /analytics to active company scoped path", () => {
-    expect(legacyRedirect("/analytics", "acme")).toBe("/c/acme/analytics")
+    expect(legacyRedirect("/analytics", "acme")).toBe("/c/acme/dashboard")
     expect(legacyRedirect("/analytics", null)).toBe("/")
   })
 
@@ -56,15 +55,22 @@ describe("legacyRedirect", () => {
   })
 
   it("redirects /personas to active company scoped path", () => {
-    expect(legacyRedirect("/personas", "acme")).toBe("/c/acme/personas")
+    expect(legacyRedirect("/personas", "acme")).toBe("/c/acme/dashboard")
     expect(legacyRedirect("/personas", null)).toBe("/")
   })
 
   it("redirects /social and /social/beehiiv to active company scoped paths", () => {
-    expect(legacyRedirect("/social", "acme")).toBe("/c/acme/social")
+    expect(legacyRedirect("/social", "acme")).toBe("/c/acme/dashboard")
     expect(legacyRedirect("/social", null)).toBe("/")
-    expect(legacyRedirect("/social/beehiiv", "acme")).toBe("/c/acme/social/beehiiv")
+    expect(legacyRedirect("/social/beehiiv", "acme")).toBe("/c/acme/dashboard")
     expect(legacyRedirect("/social/beehiiv", null)).toBe("/")
+  })
+
+  it("sends every removed 1.0 page to the Home chat", () => {
+    for (const p of ["/network", "/assistant", "/org", "/funnel", "/social/beehiiv"]) {
+      expect(legacyRedirect(p, "acme")).toBe("/c/acme/dashboard")
+      expect(legacyRedirect(p, null)).toBe("/")
+    }
   })
 
   it("returns null for a path it does not own", () => {
