@@ -14183,5 +14183,33 @@ last phase. Phase A makes the chat branch safe to build on and moves storage.
   targets: Claude Code loads CLAUDE.md from every parent folder, and a 189 KB
   one in `~/Alacran` sat above every company.
 
+Final-review fixes:
+
+- **Uninstall and purge keep `~/.alacran/companies`.** Both scripts had
+  `rm -rf ~/.alacran`, which became every app-created company once A3/A4 put
+  them there. They now remove everything else in `~/.alacran` and print where
+  the companies were kept; `~/.alacran` goes entirely only when `companies/` is
+  empty or absent. `lib/uninstall-scripts.test.ts` runs both scripts against a
+  fake HOME (with `/Applications` rewritten into the temp dir).
+- **The legacy data copy runs once.** `migrateDataDir` ran on every launch with
+  no marker and restored files the app had deleted on purpose (approved
+  `.run.json`s, forgotten runs). It now writes `~/.alacran/.legacy-copied` last,
+  only after every copy succeeded, and skips when it exists.
+- **Startup git is bounded and non-interactive.** Migration git runs through
+  `lib/migrate/git-exec.ts`: stdin closed, `GIT_TERMINAL_PROMPT=0`, SIGTERM at
+  15 s, and a race so a hook's grandchild holding the pipes can't stall the
+  promise. The awaited move has a 60 s cap; a company past it is `out-of-time`
+  and no marker is written; a hung `worktree list` is `git-timeout`. The
+  AGENTS.md strip moved out of the awaited path into `runGuideStripOnce`, run
+  after the first tick, writing its results into the marker's `guide`.
+- **A failed strip commit leaves nothing behind.** The original bytes are
+  written back and the index entry reset, reported as `commit-failed`; a held
+  run lock or an in-progress merge/rebase/`index.lock` is `busy`. Both are
+  retried on a later launch; nothing else is, and companies registered after the
+  first strip are never added.
+- **An unreadable registry writes no move marker**, so a transient read failure
+  on first launch retries instead of never moving anything. A missing registry
+  is still a fresh install.
+
 Not done here: the live pass against a real old install, and a real Claude or
 Codex chat to confirm the tool denials end to end.
