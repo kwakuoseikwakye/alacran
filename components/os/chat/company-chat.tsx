@@ -130,7 +130,14 @@ export function CompanyChat(props: CompanyChatProps) {
   }, [companyId, botSlug, draftChat])
 
   // Leaving the page ends the answer's process.
-  useEffect(() => () => abortRef.current?.abort(), [])
+  const unmountedRef = useRef(false)
+  useEffect(() => {
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+      abortRef.current?.abort()
+    }
+  }, [])
 
   // Follow the answer only when the person is already at the bottom.
   useEffect(() => {
@@ -155,10 +162,10 @@ export function CompanyChat(props: CompanyChatProps) {
   }
 
   /** After an answer: a chat that now exists on disk moves to its own address (dropping any ?draft=); otherwise just re-read. */
-  function settle(saved: boolean) {
-    if (saved && (isNew || props.initialDraft !== undefined)) {
-      router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
-    } else router.refresh()
+  function settle() {
+    const next = afterRun({ unmounted: unmountedRef.current, isNew, fromDraftLink: props.initialDraft !== undefined })
+    if (next === "replace") router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
+    else if (next === "refresh") router.refresh()
   }
 
   async function run(text: string, turnId: string, isRetry: boolean) {
@@ -179,6 +186,7 @@ export function CompanyChat(props: CompanyChatProps) {
       })
     } catch (error) {
       if (!stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ error }) })
+      if (restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) storeDraft(text)
       return
     }
     if (!res.ok || !res.body) {
@@ -222,7 +230,7 @@ export function CompanyChat(props: CompanyChatProps) {
       // The connection dropped; handled below.
     }
     if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
-    settle(true)
+    settle()
   }
 
   const on: Handlers = {
@@ -299,6 +307,22 @@ export function CompanyChat(props: CompanyChatProps) {
     logRef,
     on,
   })
+}
+
+/**
+ * Where the page goes once an answer's stream has ended (the message was saved).
+ * Left the page: nowhere — the abort came from leaving, and navigating would
+ * pull the person back. A new chat, or one opened from a ?draft= link, moves to
+ * its own clean address; anything else re-reads.
+ */
+export function afterRun(r: { unmounted: boolean; isNew: boolean; fromDraftLink: boolean }): "none" | "replace" | "refresh" {
+  if (r.unmounted) return "none"
+  return r.isNew || r.fromDraftLink ? "replace" : "refresh"
+}
+
+/** A first message in a new chat that never reached the server goes back in the box, unless Stop or leaving ended it. */
+export function restoresDraft(r: { isNew: boolean; isRetry: boolean; stopped: boolean; unmounted: boolean }): boolean {
+  return r.isNew && !r.isRetry && !r.stopped && !r.unmounted
 }
 
 /** Pure: everything the chat shows, from data and handlers. */

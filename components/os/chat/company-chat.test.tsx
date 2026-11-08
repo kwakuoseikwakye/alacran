@@ -14,7 +14,7 @@ vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignIn
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { ChatAnswerText, ChatView, CompanyChat, type ChatViewProps } from "./company-chat"
+import { ChatAnswerText, ChatView, CompanyChat, afterRun, restoresDraft, type ChatViewProps } from "./company-chat"
 import { SourceChip } from "./source-chip"
 import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
 
@@ -222,5 +222,27 @@ describe("a page per bot chat (C6)", () => {
 
   it("a stored draft wins over ?draft=", () => {
     expect(readFileSync(path.join(process.cwd(), "components/os/chat/company-chat.tsx"), "utf-8")).toMatch(/if \(saved\) setDraft\(saved\)/)
+  })
+})
+
+describe("after an answer (C6 fix round 1)", () => {
+  it("leaving mid-answer never navigates, so the person is not pulled back", () => {
+    for (const isNew of [true, false]) for (const fromDraftLink of [true, false]) {
+      expect(afterRun({ unmounted: true, isNew, fromDraftLink })).toBe("none")
+    }
+  })
+
+  it("a new chat, or one opened from ?draft=, moves to its own address; an existing chat re-reads (Stop included)", () => {
+    expect(afterRun({ unmounted: false, isNew: true, fromDraftLink: false })).toBe("replace")
+    expect(afterRun({ unmounted: false, isNew: false, fromDraftLink: true })).toBe("replace")
+    expect(afterRun({ unmounted: false, isNew: false, fromDraftLink: false })).toBe("refresh")
+  })
+
+  it("a new chat's first message that never reached the server goes back in the box", () => {
+    expect(restoresDraft({ isNew: true, isRetry: false, stopped: false, unmounted: false })).toBe(true)
+    expect(restoresDraft({ isNew: true, isRetry: true, stopped: false, unmounted: false })).toBe(false)
+    expect(restoresDraft({ isNew: true, isRetry: false, stopped: true, unmounted: false })).toBe(false)
+    expect(restoresDraft({ isNew: true, isRetry: false, stopped: false, unmounted: true })).toBe(false)
+    expect(restoresDraft({ isNew: false, isRetry: false, stopped: false, unmounted: false })).toBe(false)
   })
 })
