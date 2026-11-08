@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir } from "node:fs/promises"
+import { mkdir, readdir } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -8,6 +8,7 @@ import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import type { AiExecutor } from "@/lib/ai-executors"
 import { hasChatScopeWriter, prepareChatScope } from "@/lib/executor-scope"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { gatherSingleCompanyContext } from "@/lib/ask-company-impl"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
@@ -102,6 +103,15 @@ export async function chatCwd(executor: AiExecutor, rootPath: string, companyId:
   await mkdir(cwd, { recursive: true, mode: 0o700 })
   // Kiro's read-only agent may read the company by its absolute path (a parked live check); Codex gets none.
   return { cwd, readFrom: hasChatScopeWriter(executor.id) ? rootPath : null }
+}
+
+/** True when the company has any file under an outside-text folder; unreadable or absent counts as none. */
+async function hasOutsideText(root: string): Promise<boolean> {
+  for (const dir of OUTSIDE_TEXT_DIRS) {
+    const entries = await readdir(path.join(root, dir), { recursive: true, withFileTypes: true }).catch(() => [])
+    if (entries.some((e) => !e.isDirectory())) return true
+  }
+  return false
 }
 
 export type ChatStart = { ok: true; turn: UserTurn; done: Promise<AssistantTurn> } | { ok: false; status: number; message: string }
@@ -267,14 +277,18 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, answerId: string, h
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
   }
 
+  // Provenance is the app's call. Claude Code is denied the outside folders in argv; anything else with
+  // file access could have read them unfenced, so its cards are all outside when the company holds any.
+  // The model's own `source` can only add the label (proposeFactChange), never remove it.
+  const mayHaveReadOutside = readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom))
   const cards: ChatCard[] = []
-  if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id } })
+  if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
   const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
   for (const fact of canSave ? parsed.facts : []) {
     const quote = theirQuote(fact.quote, said)
     const proposed = await proposeFactChange(
       agent.id,
-      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), origin: "chat" },
+      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: "chat" },
       memDeps
     )
     if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })

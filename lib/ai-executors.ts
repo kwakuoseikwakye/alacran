@@ -29,6 +29,8 @@
  * plain blank interactive session rather than inventing a flag.
  */
 
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+
 export type AiExecutorId = "claude-code" | "kiro" | "kimi" | "google-antigravity" | "codex"
 
 /**
@@ -56,6 +58,8 @@ export type AiExecutorBuildArgsInput = {
   bashPatterns: string[]
   /** Exact MCP tool names to allow. Only claudeCodeArgs reads it. */
   mcpTools?: string[]
+  /** More tools to deny beside Bash (deny beats any allow rule). Only claudeCodeArgs reads it. */
+  extraDisallowedTools?: string[]
 }
 
 export type AiExecutor = {
@@ -239,8 +243,18 @@ export const DEFAULT_AI_EXECUTOR_ID: AiExecutorId = "claude-code"
  * places for that to drift apart — with the resumed one, which inherits a
  * conversation that had no allowlist at all, being the worse half to get wrong.
  */
+/**
+ * What the chat can never do, however the machine's or the company's Claude Code
+ * settings allow it (deny beats allow): write, run, reach the network, and read
+ * the folders people outside the company wrote (a Read rule is applied to Grep
+ * and Glob too, best effort). Card provenance is then decided by the app.
+ */
+const CHAT_DENIED = [
+  ...OUTSIDE_TEXT_DIRS.map((d) => `Read(./${d}**)`),
+]
+
 function claudeCodeArgs(
-  { prompt, editScopePattern, alsoEditScopePatterns = [], bashPatterns, mcpTools = [] }: AiExecutorBuildArgsInput,
+  { prompt, editScopePattern, alsoEditScopePatterns = [], bashPatterns, mcpTools = [], extraDisallowedTools = [] }: AiExecutorBuildArgsInput,
   outputFormat: "text" | "stream-json" = "text"
 ): string[] {
 
@@ -256,7 +270,7 @@ function claudeCodeArgs(
       // Only commands that declare no bashPatterns get a blanket Bash
       // disallow. A command with scoped Bash(...) patterns must NOT also
       // pass --disallowedTools Bash, which would override the allow.
-      ...(bashPatterns.length > 0 ? [] : ["--disallowedTools", "Bash"]),
+      ...(bashPatterns.length > 0 ? [] : ["--disallowedTools", ["Bash", ...extraDisallowedTools].join(",")]),
       "--permission-mode",
       "manual",
       "--output-format",
@@ -279,7 +293,7 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // Both flags are listed by the installed 2.1.317's --help; the event shape
     // they produce is a parked live check.
     chatArgs: (prompt) => [
-      ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [] }, "stream-json"),
+      ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], extraDisallowedTools: CHAT_DENIED }, "stream-json"),
       "--include-partial-messages",
       "--no-session-persistence",
     ],

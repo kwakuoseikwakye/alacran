@@ -3,6 +3,7 @@ import { buildWrittenPersonaBlock, type AssistantPersona } from "@/lib/assistant
 import { fenceNotice, fenceUntrusted } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { OTHER_FACTS_KEY } from "@/lib/memory-core/company-file"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import type { ChatTurn } from "./thread"
 
 /**
@@ -15,8 +16,7 @@ export const HISTORY_MAX_PER_TURN = 1_500
 const FACTS_MAX_CHARS = 8_000
 const PROMPT_MAX_BYTES = 120_000
 
-/** Folders holding text people outside the company wrote; anything from them is fenced. */
-export const OUTSIDE_TEXT_DIRS = ["notes/company/messages/", "notes/company/email-checks/"]
+export { OUTSIDE_TEXT_DIRS }
 
 const cap = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`)
 

@@ -13,6 +13,7 @@ import { defaultExecFile } from "@/lib/default-exec-file"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import { BUNDLED_ONTOLOGY_STARTER } from "@/lib/save-company-ontology-impl"
 import { COMPANY_FILE, OTHER_FACTS_KEY, applyFactChanges, fieldLabel, readFacts, starterCompanyFile, type Fact } from "./company-file"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { isUnfilled } from "./unfilled"
 
 /**
@@ -111,7 +112,6 @@ const KEPT_HISTORY = 200
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/
 // The store's folder is named after the id, so the id must be a plain segment.
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
-const OUTSIDE_TEXT = ["notes/company/messages/", "notes/company/email-checks/"]
 
 const refuse = (code: RefusalCode, message: string): CoreRefusal => ({ ok: false, code, message })
 const BUSY = refuse("busy", "Another save for this company is still finishing, so press Keep again in a moment.")
@@ -298,6 +298,8 @@ export type ProposeInput = {
   reason?: string
   quote?: string
   source?: string
+  /** The app knows the answer drew on outside text. Only ever ADDS the label; the cited source cannot remove it. */
+  outside?: boolean
   origin: ProposalOrigin
 }
 
@@ -355,7 +357,7 @@ export async function proposeFactChange(
     reason,
     ...(quote ? { quote } : {}),
     ...(source ? { source } : {}),
-    outside: Boolean(source && OUTSIDE_TEXT.some((p) => source.startsWith(p))),
+    outside: input.outside === true || Boolean(source && OUTSIDE_TEXT_DIRS.some((p) => source.startsWith(p))),
     origin: "chat",
     createdAt: d.now().toISOString(),
     status: "pending",

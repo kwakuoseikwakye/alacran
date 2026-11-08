@@ -501,7 +501,7 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
     expect(argv).toEqual([
       "-p", "PROMPT",
       "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
-      "--disallowedTools", "Bash",
+      "--disallowedTools", "Bash,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
       "--permission-mode", "manual",
       "--output-format", "stream-json", "--verbose",
       "--include-partial-messages", "--no-session-persistence",

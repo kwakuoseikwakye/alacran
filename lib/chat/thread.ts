@@ -20,7 +20,7 @@ export type ChatFailure = ClassifiedFailure & {
 }
 export type ChatCard =
   | { kind: "fact"; proposal: ProposalView }
-  | { kind: "job"; proposal: ActionProposal }
+  | { kind: "job"; proposal: ActionProposal; /** Decided by the app, never the model. */ outside?: true }
   | { kind: "note"; text: string }
 export type AssistantTurn = {
   v: 1
