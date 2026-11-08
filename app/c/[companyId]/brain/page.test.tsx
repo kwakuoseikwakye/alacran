@@ -17,7 +17,7 @@ vi.mock("@/lib/os/memory-health/load", () => ({ loadMemoryHealth: vi.fn(async ()
 vi.mock("@/components/os/brain/brain-dump", () => ({ BrainDump: () => null }))
 const graph = { nodes: [], edges: [] }
 vi.mock("@/lib/os/brain/memory-graph-read", () => ({ readMemoryGraph: vi.fn(async () => graph) }))
-vi.mock("@/lib/memory/context-budget", () => ({ measureAlwaysLoaded: vi.fn(), ALWAYS_LOADED_MAX_LINES: 200 }))
+vi.mock("@/lib/memory/context-budget", () => ({ measureAlwaysLoaded: vi.fn(), ALWAYS_LOADED_MAX_LINES: 200, ALWAYS_LOADED_MAX_BYTES: 24 * 1024 }))
 vi.mock("@/components/os/brain/memory-map", () => ({ MemoryMap: () => null }))
 
 import BrainPage from "./page"
@@ -75,7 +75,25 @@ describe("Brain page", () => {
   })
 
   it("shows no context warning when under budget", async () => {
-    for (const v of [undefined, "list"]) expect(JSON.stringify(await render(v))).not.toContain("before every answer")
+    for (const v of [undefined, "list"]) {
+      vi.mocked(measureAlwaysLoaded).mockClear()
+      const text = JSON.stringify(await render(v))
+      expect(measureAlwaysLoaded).toHaveBeenCalledWith("/fake/acme", expect.any(String))
+      expect(text).not.toContain("before every answer")
+    }
+  })
+
+  it("names size, not lines, when only the byte limit is exceeded", async () => {
+    vi.mocked(measureAlwaysLoaded).mockResolvedValue({
+      files: [{ path: "/fake/acme/AGENTS.md", lines: 150, bytes: 31 * 1024, inParentFolder: false }],
+      lines: 150,
+      bytes: 31 * 1024,
+      over: true,
+    })
+    const text = JSON.stringify(await render())
+    expect(text).toContain("about 31 KB of text")
+    expect(text).toContain("under 24 KB")
+    expect(text).not.toContain("reads 150 lines")
   })
 
   it("opens on the memory map for this company, built from its committed content", async () => {

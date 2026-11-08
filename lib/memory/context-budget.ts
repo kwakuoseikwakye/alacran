@@ -36,7 +36,7 @@ export async function measureAlwaysLoaded(
     }
   }
 
-  const seen = new Set<string>()
+  const seen = new Map<string, string>()
   const files: ContextFile[] = []
   const add = async (p: string): Promise<string | null> => {
     let text: string
@@ -46,8 +46,10 @@ export async function measureAlwaysLoaded(
       return null
     }
     const key = await safeReal(p)
-    if (seen.has(key)) return null
-    seen.add(key)
+    // Already counted (e.g. reached as an import first): return its text so a
+    // top-level file still has its own imports followed, but count it once.
+    if (seen.has(key)) return seen.get(key)!
+    seen.set(key, text)
     files.push({
       path: key,
       lines: text.split("\n").length - (text.endsWith("\n") ? 1 : 0),
@@ -62,6 +64,7 @@ export async function measureAlwaysLoaded(
       const file = path.join(dir, name)
       const text = await add(file)
       if (text === null) continue
+      // ponytail: only whole-line `@path` imports are followed (no inline or `~/` forms), one level deep.
       for (const line of text.split("\n")) {
         const m = /^@(\S+)$/.exec(line.trim())
         if (m) await add(path.resolve(dir, m[1]))

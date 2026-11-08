@@ -57,4 +57,15 @@ describe("measureAlwaysLoaded", () => {
     expect(b.files).toHaveLength(2)
     expect(b.lines).toBe(3)
   })
+
+  it("follows imports of a top-level file already reached as an import (pointer CLAUDE.md)", async () => {
+    await mkdir(path.join(root, "docs"))
+    await writeFile(path.join(root, "CLAUDE.md"), "@AGENTS.md\n")
+    await writeFile(path.join(root, "AGENTS.md"), "@docs/x.md\n")
+    await writeFile(path.join(root, "docs", "x.md"), lines(7))
+    const b = await measureAlwaysLoaded(root, home)
+    expect(b.files).toHaveLength(3)
+    expect(b.files.filter((f) => f.path.endsWith("x.md"))).toHaveLength(1)
+    expect(b.lines).toBe(1 + 1 + 7)
+  })
 })

@@ -9,7 +9,7 @@ import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import { MemoryMap } from "@/components/os/brain/memory-map"
 import { readMemoryGraph } from "@/lib/os/brain/memory-graph-read"
 import { MemoryList } from "@/components/os/brain/memory-list"
-import { measureAlwaysLoaded, ALWAYS_LOADED_MAX_LINES } from "@/lib/memory/context-budget"
+import { measureAlwaysLoaded, ALWAYS_LOADED_MAX_LINES, ALWAYS_LOADED_MAX_BYTES } from "@/lib/memory/context-budget"
 import { listMemoryItems, thisWeek, weekSummary } from "@/lib/os/memory-items"
 
 export const dynamic = "force-dynamic"
@@ -18,7 +18,11 @@ function contextWarning(budget: Awaited<ReturnType<typeof measureAlwaysLoaded>>)
   if (!budget.over) return null
   return (
     <div role="status" className="mb-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-      <p>{`Your AI reads ${budget.lines} lines from these files before every answer. Keeping it under ${ALWAYS_LOADED_MAX_LINES} makes answers faster and more focused.`}</p>
+      <p>
+        {budget.lines > ALWAYS_LOADED_MAX_LINES
+          ? `Your AI reads ${budget.lines} lines from these files before every answer. Keeping it under ${ALWAYS_LOADED_MAX_LINES} makes answers faster and more focused.`
+          : `Your AI reads about ${Math.round(budget.bytes / 1024)} KB of text from these files before every answer. Keeping it under ${ALWAYS_LOADED_MAX_BYTES / 1024} KB makes answers faster and more focused.`}
+      </p>
       <ul className="mt-2 space-y-1">
         {budget.files.map((f) => (
           <li key={f.path} className="break-all">
