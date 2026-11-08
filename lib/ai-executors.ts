@@ -155,7 +155,7 @@ export type AiExecutor = {
   /**
    * How to hand a prompt back to a conversation that has already ended, so the
    * agent that was actually there can answer it. Powers automatic session
-   * notes (lib/terminal/auto-session-note.ts).
+   * notes (the background writer was removed in 1.0).
    *
    * Absent means this executor cannot resume, the same convention
    * `buildInteractiveIntroArgs` uses — never a flag invented to make one look

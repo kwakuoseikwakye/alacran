@@ -103,10 +103,8 @@ const PENDING_NOTE_SUFFIX =
  * waiting, and the `before` snapshot that puts the result in the approval
  * queue.
  *
- * Extracted because there are two ways to ask now — typed into the live agent
- * (above) and resumed headlessly (auto-session-note.ts) — and every check here
- * applies to both. The only thing that differs is who receives the prompt, so
- * that is the only thing left at each call site.
+ * Kept separate from the live-agent path (above) so every check here stays in
+ * one place.
  */
 export async function prepareSessionNote(
   agent: Agent,

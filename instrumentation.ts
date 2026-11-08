@@ -23,7 +23,6 @@ export async function register(): Promise<void> {
   // code before webpack complains.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { runDueSchedulesImpl } = await import("./lib/schedules/schedules-impl")
-    const { catchUpSessionNotes } = await import("./lib/terminal/auto-session-note")
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
     const { runDueChatSends } = await import("./lib/chat/send-later")
@@ -33,16 +32,8 @@ export async function register(): Promise<void> {
     // is not ours (lib/outlook/outlook.ts).
     void ensureOutlookLauncher().catch(() => {})
     // Never let a bad tick take the server down: this runs unattended, forever.
-    //
-    // Session notes ride the SAME ticker rather than an onExit hook, and that
-    // is the whole reason they work: a pty's exit handler covers closing a tab,
-    // but not quitting Alacrán — the server dies with it, and a conversation
-    // that ended that way would never be written down. That is the case this
-    // exists for. A tick catches both, and the launch tick below catches up on
-    // whatever happened while the app was closed.
     const tick = () => {
       void runDueSchedulesImpl().catch(() => {})
-      void catchUpSessionNotes().catch(() => {})
       // What one company shares reaches the terminal assistants of the companies
       // it shares with (lib/sharing/shared-file.ts). File reads and, only on a
       // change, one write: no AI run.

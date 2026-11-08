@@ -31,7 +31,6 @@ import type { Stakeholder } from "@/lib/build-company-ontology"
 import { formatDefineCompanyFields } from "@/lib/format-define-company-fields"
 import { DefineCompanyAiDraft } from "@/components/define-company-ai-draft"
 import { VisibleRunToggle } from "@/components/visible-run-toggle"
-import { SessionNotesToggle } from "@/components/session-notes-toggle"
 import { SetupReviewActions } from "@/components/setup-review-actions"
 
 export const COMPANY_SETUP_BLURB =
@@ -264,12 +263,11 @@ export function CompanySetupWizard({
           </DialogHeader>
 
           <div className="py-4 space-y-4">
-            {/* Terminal and session-note switches are for Advanced mode, not the
+            {/* The terminal switch is for Advanced mode, not the
                 first thing a new user reads when describing their business. */}
             {showVisibleRunOption && advanced && (
               <div className="flex flex-wrap gap-4 border-b border-os-border/60 pb-3">
                 <VisibleRunToggle agentId={agentId} />
-                <SessionNotesToggle agentId={agentId} />
               </div>
             )}
 
