@@ -58,13 +58,18 @@ export async function register(): Promise<void> {
         const marker = dataPath("migration-1.0.json")
         await runCompanyMoveOnce(deps, marker)
         stripGuides = () => runGuideStripOnce(deps, marker)
+      } catch {
+        // Every company stays where it was, registered and working.
+      }
+      try {
+        const { migrateLegacyChatsOnce } = await import("./lib/migrate/chats")
+        const { dataPath } = await import("./lib/data-dir")
         // Each company's old single conversation becomes a chat of its Assistant
         // bot, and queued "send later" messages follow. Awaited BEFORE the first
         // tick so send-later never fires on a not-yet-migrated queue.
-        const { migrateLegacyChatsOnce } = await import("./lib/migrate/chats")
-        await migrateLegacyChatsOnce({ dataDir: dataPath("."), markerPath: dataPath("migration-chats-1.0.json") }).catch(() => {})
+        await migrateLegacyChatsOnce({ dataDir: dataPath("."), markerPath: dataPath("migration-chats-1.0.json") })
       } catch {
-        // Every company stays where it was, registered and working.
+        // Old chats stay where they are; the next launch retries.
       }
     }
     // unref so the timer alone never keeps the process alive.

@@ -30,18 +30,52 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
 describe("migrateLegacyChatsOnce", () => {
-  it("copies conversations and queue, leaves old files, runs once", async () => {
+  it("copies each conversation into the Assistant bot as mode 0600, skipping non-company folders", async () => {
     const r = await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2]) })
     expect(r?.copied.sort()).toEqual(["acme", "beta"])
     const f = path.join(dir, "chats", "acme", "assistant", `${ID1}.jsonl`)
     expect(await readFile(f, "utf-8")).toBe('{"a":1}\n{"b":2}\n')
     expect((await stat(f)).mode & 0o777).toBe(0o600)
     expect(await readdir(path.join(dir, "chats", "bad id")).catch(() => null)).toBeNull()
+  })
+
+  it("carries queued sends over, leaves old files intact, and a second run returns null", async () => {
+    await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2]) })
     const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
     expect(q.map((e) => e.turnId)).toEqual(["t1"])
+    const all = JSON.parse(await readFile(path.join(dir, "chats", "send-later.json"), "utf-8")).entries
+    expect(all.map((e: { turnId: string }) => e.turnId)).toEqual(["t1"]) // "nobody" has no conversation
     expect(await readFile(old("acme", "conversation.jsonl"), "utf-8")).toBe('{"a":1}\n{"b":2}\n')
     expect(JSON.parse(await readFile(old("send-later.json"), "utf-8")).entries).toHaveLength(2)
     expect(await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker })).toBeNull()
+  })
+
+  it("a permanently failing company still lets the others' queued sends through, without duplicating on rerun", async () => {
+    const bad = async (a: string, b: string, m?: number) => {
+      if (a.includes("beta")) throw new Error("disk")
+      return copyFile(a, b, m)
+    }
+    const run = () => migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2, ID1, ID2]), copy: bad })
+    expect(await run()).toBeNull()
+    expect(await run()).toBeNull()
+    await expect(stat(marker)).rejects.toThrow()
+    const all = JSON.parse(await readFile(path.join(dir, "chats", "send-later.json"), "utf-8")).entries
+    expect(all.map((e: { turnId: string }) => e.turnId)).toEqual(["t1"])
+  })
+
+  it("a garbage progress file does not cause a second copy", async () => {
+    await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2]), copy: async (a, b, m) => { if (a.includes("beta")) throw new Error("x"); return copyFile(a, b, m) } })
+    await writeFile(`${marker}.progress`, "{not json")
+    await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk(["33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"]) })
+    expect(await readdir(path.join(dir, "chats", "acme", "assistant"))).toEqual([`${ID1}.jsonl`])
+  })
+
+  it("an already-queued turn is not queued twice", async () => {
+    await mkdir(path.join(dir, "chats"), { recursive: true })
+    await writeFile(path.join(dir, "chats", "send-later.json"), JSON.stringify({ v: 1, entries: [{ ...entry("acme", "t1"), botSlug: "assistant", chatId: ID1 }] }))
+    await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2]) })
+    const all = JSON.parse(await readFile(path.join(dir, "chats", "send-later.json"), "utf-8")).entries
+    expect(all).toHaveLength(1)
   })
 
   it("a failed company leaves no marker and the retry does not duplicate", async () => {

@@ -25,6 +25,14 @@ export type MigrateChatsDeps = {
 
 const isFile = (o: unknown): o is Record<string, string> => !!o && typeof o === "object"
 
+async function findCopy(dir: string, bytes: Buffer): Promise<string | undefined> {
+  for (const f of await readdir(dir).catch(() => [] as string[])) {
+    if (!f.endsWith(".jsonl")) continue
+    const b = await readFile(path.join(dir, f)).catch(() => null)
+    if (b && b.equals(bytes)) return f.slice(0, -".jsonl".length)
+  }
+}
+
 export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ copied: string[] } | null> {
   const newId = deps.newId ?? randomUUID
   const copy = deps.copy ?? copyFile
@@ -62,8 +70,12 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
     }
     try {
       if (!progress[companyId]) {
-        progress[companyId] = newId()
-        await writeFile(progressPath, JSON.stringify(progress))
+        // A lost or garbled progress file must not mean a second copy: reuse an id whose chat already holds these exact bytes.
+        const existing = await findCopy(path.join(newRoot, companyId, DEFAULT_BOT_SLUG), await readFile(src))
+        progress[companyId] = existing ?? newId()
+        const tmp = `${progressPath}.tmp`
+        await writeFile(tmp, JSON.stringify(progress), { mode: 0o600 })
+        await rename(tmp, progressPath)
       }
       const ref = { companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[companyId] }
       const dest = chatFile(ref, { dataDir: newRoot })
@@ -83,7 +95,6 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
       failed = true
     }
   }
-  if (failed) return null
 
   let entries: unknown[] = []
   try {
@@ -98,7 +109,10 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
       moved.push({ companyId: e.companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[e.companyId], turnId: e.turnId, sendAt: e.sendAt, label: e.label, queuedAt: e.queuedAt })
     }
   }
+  // Merged on every run for the companies that copied, so one permanently failing company never holds the others' sends.
+  // ponytail: an entry taken for sending whose answer turn was never saved (crash) can be re-merged here and sent once more.
   if (moved.length && !(await mergeQueuedSends(moved, { dataDir: newRoot }))) return null
+  if (failed) return null
 
   await mkdir(path.dirname(deps.markerPath), { recursive: true })
   const tmp = `${deps.markerPath}.tmp`
