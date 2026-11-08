@@ -1,0 +1,210 @@
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { scanThisMac } from "@/lib/import/scan"
+import { importMcpImpl, importSkillsImpl, listLibrary } from "./library"
+
+let root: string
+let home: string
+let libraryDir: string
+let poolPath: string
+let outside: string
+const now = () => new Date("2026-11-09T10:00:00Z")
+const deps = () => ({ home, env: {}, libraryDir, poolPath, now })
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "library-"))
+  home = path.join(root, "home")
+  libraryDir = path.join(root, "data", "skills")
+  poolPath = path.join(root, "data", "mcp-pool.json")
+  outside = path.join(root, "outside")
+  await mkdir(home, { recursive: true })
+  await mkdir(outside, { recursive: true })
+})
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+async function skill(rel: string, files: Record<string, string>) {
+  const dir = path.join(home, rel)
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dir, name)), { recursive: true })
+    await writeFile(path.join(dir, name), text)
+  }
+  return dir
+}
+const md = (name: string, description = "Does a thing") => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`
+
+const libEntries = () => readdir(libraryDir).catch(() => [] as string[])
+
+async function allEntries(dir: string): Promise<string[]> {
+  const out: string[] = []
+  for (const n of await readdir(dir)) {
+    const p = path.join(dir, n)
+    const s = await lstat(p)
+    out.push(p)
+    if (s.isDirectory() && !s.isSymbolicLink()) out.push(...(await allEntries(p)))
+  }
+  return out
+}
+
+describe("importSkillsImpl", () => {
+  it("copies a skill byte-identical with its modes, a .source.json, and no links", async () => {
+    const src = await skill(".claude/skills/writer", { "SKILL.md": md("writer"), "scripts/run.sh": "#!/bin/sh\necho hi\n", "bin.dat": "\x00\x01\xff" })
+    await chmod(path.join(src, "scripts/run.sh"), 0o755)
+    await chmod(path.join(src, "bin.dat"), 0o600)
+
+    const res = await importSkillsImpl(["writer"], deps())
+    expect(res).toEqual({ imported: ["writer"], skipped: [] })
+
+    const dest = path.join(libraryDir, "writer")
+    for (const f of ["SKILL.md", "scripts/run.sh", "bin.dat"]) {
+      expect(await readFile(path.join(dest, f))).toEqual(await readFile(path.join(src, f)))
+    }
+    expect((await stat(path.join(dest, "scripts/run.sh"))).mode & 0o777).toBe(0o755)
+    expect((await stat(path.join(dest, "bin.dat"))).mode & 0o777).toBe(0o600)
+    expect((await stat(libraryDir)).mode & 0o777).toBe(0o700)
+    expect(JSON.parse(await readFile(path.join(dest, ".source.json"), "utf-8"))).toEqual({
+      source: "Claude",
+      originalPath: src,
+      importedAt: "2026-11-09T10:00:00.000Z",
+    })
+    for (const p of await allEntries(libraryDir)) expect((await lstat(p)).isSymbolicLink()).toBe(false)
+    // Only the skill landed in the library: no temp dir left behind.
+    expect(await readdir(libraryDir)).toEqual(["writer"])
+  })
+
+  it("never overwrites an entry already in the library", async () => {
+    await skill(".claude/skills/writer", { "SKILL.md": md("writer") })
+    await importSkillsImpl(["writer"], deps())
+    await writeFile(path.join(libraryDir, "writer", "SKILL.md"), "mine")
+    const res = await importSkillsImpl(["writer"], deps())
+    expect(res.imported).toEqual([])
+    expect(res.skipped).toEqual([{ name: "writer", reason: "already in your library" }])
+    expect(await readFile(path.join(libraryDir, "writer", "SKILL.md"), "utf-8")).toBe("mine")
+  })
+
+  it("refuses a blocked candidate with its reason", async () => {
+    await skill(".claude/skills/leaky", { "SKILL.md": md("leaky"), "notes.txt": "api_key = sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV" })
+    const res = await importSkillsImpl(["leaky"], deps())
+    expect(res.imported).toEqual([])
+    expect(res.skipped).toEqual([{ name: "leaky", reason: "looks like it contains a password or key" }])
+    expect(await libEntries()).toEqual([])
+  })
+
+  it("refuses a skill swapped for a symlink between scan and copy, leaving no temp dir", async () => {
+    const src = await skill(".claude/skills/writer", { "SKILL.md": md("writer"), "ref.md": "fine" })
+    const scanned = await scanThisMac({ home, env: {} })
+    await writeFile(path.join(outside, "id_rsa"), "-----BEGIN OPENSSH PRIVATE KEY-----")
+    await rm(path.join(src, "ref.md"))
+    await symlink(path.join(outside, "id_rsa"), path.join(src, "ref.md"))
+
+    const res = await importSkillsImpl(["writer"], { ...deps(), scan: async () => scanned })
+    expect(res.imported).toEqual([])
+    expect(res.skipped).toEqual([{ name: "writer", reason: "contains a link to somewhere else" }])
+    expect(await libEntries()).toEqual([])
+  })
+
+  it("refuses a whole skill folder swapped for a symlink after the scan", async () => {
+    const src = await skill(".claude/skills/writer", { "SKILL.md": md("writer") })
+    const scanned = await scanThisMac({ home, env: {} })
+    await skill("../outside/real", { "SKILL.md": md("writer") })
+    await rm(src, { recursive: true })
+    await symlink(path.join(outside, "real"), src)
+
+    const res = await importSkillsImpl(["writer"], { ...deps(), scan: async () => scanned })
+    expect(res.skipped).toEqual([{ name: "writer", reason: "contains a link to somewhere else" }])
+    expect(await libEntries()).toEqual([])
+  })
+
+  it("refuses a skill that gained a key or grew past the caps after the scan", async () => {
+    const src = await skill(".claude/skills/writer", { "SKILL.md": md("writer") })
+    const scanned = await scanThisMac({ home, env: {} })
+    await writeFile(path.join(src, "later.txt"), "token = ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")
+    let res = await importSkillsImpl(["writer"], { ...deps(), scan: async () => scanned })
+    expect(res.skipped).toEqual([{ name: "writer", reason: "looks like it contains a password or key" }])
+
+    await rm(path.join(src, "later.txt"))
+    for (let i = 0; i < 201; i++) await writeFile(path.join(src, `f${i}.txt`), "x")
+    res = await importSkillsImpl(["writer"], { ...deps(), scan: async () => scanned })
+    expect(res.skipped).toEqual([{ name: "writer", reason: "too big" }])
+    expect(await libEntries()).toEqual([])
+  })
+
+  it("resolves names from the scan only: a path-looking name copies nothing", async () => {
+    await skill("../outside/evil", { "SKILL.md": md("evil") })
+    await skill(".claude/skills/writer", { "SKILL.md": md("writer") })
+    const res = await importSkillsImpl([path.join(outside, "evil"), "../outside/evil", "nope"], deps())
+    expect(res.imported).toEqual([])
+    expect(res.skipped.map((s) => s.reason)).toEqual(["not found on this Mac", "not found on this Mac", "not found on this Mac"])
+    expect(await libEntries()).toEqual([])
+  })
+
+  it("turns a Codex prompt into SKILL.md", async () => {
+    await mkdir(path.join(home, ".codex/prompts"), { recursive: true })
+    await writeFile(path.join(home, ".codex/prompts/review.md"), "# Review the diff\n\nLook closely.\n")
+    const res = await importSkillsImpl(["review"], deps())
+    expect(res.imported).toEqual(["review"])
+    expect((await readdir(path.join(libraryDir, "review"))).sort()).toEqual([".source.json", "SKILL.md"])
+    const text = await readFile(path.join(libraryDir, "review", "SKILL.md"), "utf-8")
+    expect(text).toContain("name: review")
+    expect(text).toContain('description: "Review the diff"')
+    expect(text).toContain("Look closely.")
+  })
+})
+
+describe("listLibrary", () => {
+  it("lists entries with a valid SKILL.md and never throws", async () => {
+    expect(await listLibrary({ libraryDir: path.join(root, "missing") })).toEqual([])
+    await skill(".claude/skills/writer", { "SKILL.md": md("writer", "Writes things") })
+    await importSkillsImpl(["writer"], deps())
+    await mkdir(path.join(libraryDir, "broken"), { recursive: true })
+    await writeFile(path.join(libraryDir, "broken", "SKILL.md"), "no frontmatter")
+    await mkdir(path.join(libraryDir, ".tmp-x"), { recursive: true })
+    expect(await listLibrary({ libraryDir })).toEqual([
+      { name: "writer", description: "Writes things", source: "Claude", importedAt: "2026-11-09T10:00:00.000Z" },
+    ])
+  })
+})
+
+describe("importMcpImpl", () => {
+  const secret = "sk-ant-api03-SECRETSECRETSECRETSECRET"
+  beforeEach(async () => {
+    await writeFile(
+      path.join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          linear: { url: "https://mcp.linear.app/sse", headers: { Authorization: `Bearer ${secret}` } },
+          docs: { url: "https://docs.example.com/mcp" },
+          local: { command: "npx", args: ["thing"], env: { KEY: secret } },
+        },
+      })
+    )
+  })
+
+  it("adds remote tools by URL only and says when a key is still needed", async () => {
+    const res = await importMcpImpl(["linear", "docs"], deps())
+    expect(res.added).toEqual(["linear", "docs"])
+    expect(res.notes).toEqual([{ name: "linear", note: "added — you'll add its key in Connected tools" }])
+    const pool = await readFile(poolPath, "utf-8")
+    expect(pool).not.toContain(secret)
+    expect(pool).not.toContain("SECRET")
+    expect(JSON.stringify(res)).not.toContain(secret)
+    const entries = JSON.parse(pool) as { name: string; url: string }[]
+    expect(entries.find((e) => e.name === "linear")).toEqual({ name: "linear", url: "https://mcp.linear.app/sse" })
+  })
+
+  it("refuses stdio and unknown names, and never replaces a tool already in the pool", async () => {
+    let res = await importMcpImpl(["local", "ghost"], deps())
+    expect(res.added).toEqual([])
+    expect(res.skipped).toEqual([
+      { name: "local", reason: "not supported yet" },
+      { name: "ghost", reason: "not found on this Mac" },
+    ])
+    await importMcpImpl(["docs"], deps())
+    res = await importMcpImpl(["docs"], deps())
+    expect(res.skipped).toEqual([{ name: "docs", reason: "already in your tools" }])
+    expect(await readFile(poolPath, "utf-8")).not.toContain(secret)
+  })
+})

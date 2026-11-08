@@ -31,7 +31,7 @@ export type ScanDeps = {
 export const MAX_SKILL_FILES = 200
 export const MAX_SKILL_BYTES = 2 * 1024 * 1024
 const MAX_DESCRIPTION = 300
-const BLOCK = {
+export const BLOCK = {
   big: "too big",
   link: "contains a link to somewhere else",
   secret: "looks like it contains a password or key",

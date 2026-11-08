@@ -37,7 +37,8 @@ fi
 
 # Since 1.0 the companies the app created live in ~/.alacran/companies. Those
 # are the user's own git repositories, so they are NEVER removed here — only
-# the app's own registry, settings and chats beside them.
+# the app's own registry, settings, chats and imported-skills library
+# (~/.alacran/skills, copies only — the originals stay where they were) beside them.
 COMPANIES_DIR="$NEW_DATA_DIR/companies"
 KEEP_COMPANIES="0"
 if [ -d "$COMPANIES_DIR" ] && [ -n "$(ls -A "$COMPANIES_DIR")" ]; then
@@ -48,7 +49,7 @@ echo "This will remove:"
 [ -d "$APP_PATH" ] && echo "  $APP_PATH"
 if [ -d "$NEW_DATA_DIR" ]; then
   if [ "$KEEP_COMPANIES" = "1" ]; then
-    echo "  everything in $NEW_DATA_DIR except companies/"
+    echo "  everything in $NEW_DATA_DIR except companies/ (settings, chats, imported skills)"
   else
     echo "  $NEW_DATA_DIR"
   fi

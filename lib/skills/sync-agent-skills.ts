@@ -24,7 +24,7 @@ export const MIRROR_MANIFEST = ".agents/mirror.json"
 export type SyncConflict = { path: string; reason: "not-generated" | "edited" | "outside-company" }
 export type SyncReport = { written: string[]; removed: string[]; conflicts: SyncConflict[]; unchanged: number }
 
-type Tree = Map<string, { data: Buffer; mode: number }>
+export type Tree = Map<string, { data: Buffer; mode: number }>
 type Manifest = { version: 1; skills: Record<string, { mirrors: Record<string, string> }> }
 
 /** A skill's folder name becomes a path segment, so nothing that can climb or hide is accepted. */
@@ -89,7 +89,7 @@ export async function escapesRoot(root: string, rel: string): Promise<boolean> {
   }
 }
 
-async function writeTree(dir: string, tree: Tree): Promise<void> {
+export async function writeTree(dir: string, tree: Tree): Promise<void> {
   for (const [rel, { data, mode }] of tree) {
     const file = path.join(dir, ...rel.split("/"))
     await mkdir(path.dirname(file), { recursive: true })

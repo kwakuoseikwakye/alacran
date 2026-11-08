@@ -358,7 +358,7 @@ if [ "$1" = "purge" ]; then
     if [ -n "$USER_HOME" ] && [ -d "$USER_HOME/.alacran" ]; then
       COMPANIES_DIR="$USER_HOME/.alacran/companies"
       if [ -d "$COMPANIES_DIR" ] && [ -n "$(ls -A "$COMPANIES_DIR")" ]; then
-        echo "alacran: removing Alacrán's own data from $USER_HOME/.alacran"
+        echo "alacran: removing Alacrán's own data (settings, chats, imported skills) from $USER_HOME/.alacran"
         find "$USER_HOME/.alacran" -mindepth 1 -maxdepth 1 ! -name companies -exec rm -rf {} +
         echo "alacran: kept your companies in $COMPANIES_DIR — delete that folder yourself if you want them gone."
       else
