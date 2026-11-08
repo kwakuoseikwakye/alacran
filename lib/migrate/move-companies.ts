@@ -3,6 +3,7 @@ import { homedir } from "node:os"
 import path from "node:path"
 import { COMPANIES_SUBPATH } from "../branding"
 import { getRegisteredCompanies, type RegisteredCompany } from "../companies-registry"
+import { runLockPath } from "../company-commands/run-lock"
 import { defaultExecFile } from "../default-exec-file"
 import type { ExecFileFn } from "../terminal-launch-command"
 import { defaultClaudeConfigPath, renameTrustedDir } from "../trust-company-dir"
@@ -25,6 +26,9 @@ export type MoveSkipReason =
   | "target-exists"
   | "different-disk"
   | "rename-failed"
+  // Folder is already at `to` but the registry still says `from`. In a plan it
+  // means "finish this"; in a result it means the next launch will.
+  | "moved-registry-pending"
 export type MoveOutcome = { id: string; from: string; to?: string; skipped?: MoveSkipReason }
 export type MoveDeps = {
   home: string
@@ -76,6 +80,11 @@ export async function planCompanyMoves(companies: RegisteredCompany[], deps: Mov
     // Real paths on both sides: a symlinked home must still match, and a
     // symlink in ~/Alacran pointing elsewhere is not a folder we created there.
     const realRoot = c.kind === "external" || realOld === null ? null : await realOrNull(from)
+    if (realRoot === null && c.kind !== "external" && (await isHalfDone(c, companies, deps))) {
+      const to = path.join(deps.home, ...COMPANIES_SUBPATH, path.basename(from))
+      plan.push({ id: c.id, from, to, skipped: "moved-registry-pending" })
+      continue
+    }
     if (realRoot === null || path.dirname(realRoot) !== realOld) {
       plan.push({ id: c.id, from, skipped: "not-under-old-folder" })
       continue
@@ -104,10 +113,35 @@ export async function planCompanyMoves(companies: RegisteredCompany[], deps: Mov
   return plan
 }
 
+/**
+ * A previous run renamed the folder and then died (or failed twice) before the
+ * registry said so: `from` is gone, it was directly in ~/Alacran, and
+ * ~/.alacran/companies/<same name> exists and no other company claims it.
+ */
+async function isHalfDone(c: RegisteredCompany, companies: RegisteredCompany[], deps: MoveDeps): Promise<boolean> {
+  const fs = deps.fs ?? realFs
+  const oldFolder = path.join(deps.home, "Alacran")
+  const parent = path.dirname(c.rootPath)
+  const parentIsOld =
+    parent === oldFolder || ((await realOrNull(parent)) ?? parent) === ((await realOrNull(oldFolder)) ?? oldFolder)
+  if (!parentIsOld || (await fs.exists(c.rootPath))) return false
+  const to = path.join(deps.home, ...COMPANIES_SUBPATH, path.basename(c.rootPath))
+  if (!(await fs.exists(to))) return false
+  const realTo = await realOrNull(to)
+  for (const other of companies) {
+    if (other.id === c.id) continue
+    if (other.rootPath === to || (realTo !== null && (await realOrNull(other.rootPath)) === realTo)) return false
+  }
+  return true
+}
+
 /** Re-read, change one entry's rootPath, write via temp file + rename. */
 async function rewriteRootPath(id: string, to: string, deps: MoveDeps): Promise<void> {
   const fs = deps.fs ?? realFs
   const companies = await getRegisteredCompanies(deps.registryPath)
+  // getRegisteredCompanies returns [] on a read or parse error; writing that
+  // back would unregister every company. Throw into the caller's rollback.
+  if (!companies.some((c) => c.id === id)) throw new Error(`company ${id} not in the re-read registry`)
   const next = companies.map((c) => (c.id === id ? { ...c, rootPath: to } : c))
   const tmp = `${deps.registryPath}.move-${process.pid}.tmp`
   try {
@@ -123,6 +157,18 @@ export async function applyCompanyMoves(plan: MoveOutcome[], deps: MoveDeps): Pr
   const fs = deps.fs ?? realFs
   const out: MoveOutcome[] = []
   for (const step of plan) {
+    if (step.skipped === "moved-registry-pending" && step.to) {
+      const { id, from, to } = step
+      try {
+        await rewriteRootPath(id, to, deps)
+      } catch {
+        out.push(step)
+        continue
+      }
+      await renameTrustedDir(from, to, deps.claudeConfigPath)
+      out.push({ id, from, to })
+      continue
+    }
     if (step.skipped || !step.to) {
       out.push(step)
       continue
@@ -147,10 +193,10 @@ export async function applyCompanyMoves(plan: MoveOutcome[], deps: MoveDeps): Pr
       await rewriteRootPath(id, to, deps)
     } catch {
       // The registry still says `from`, so put the folder back there. If even
-      // that fails the folder is at `to` with a stale registry entry — the one
-      // state this can't repair, and the notice says rename-failed for it.
-      await fs.rename(to, source).catch(() => {})
-      out.push({ id, from, skipped: "rename-failed" })
+      // that fails, say so with `to`: no marker is written and the next
+      // launch's plan finishes the registry half (isHalfDone).
+      const back = await fs.rename(to, source).then(() => true, () => false)
+      out.push(back ? { id, from, skipped: "rename-failed" } : { id, from, to, skipped: "moved-registry-pending" })
       continue
     }
     await renameTrustedDir(from, to, deps.claudeConfigPath)
@@ -169,6 +215,8 @@ export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Pr
   if (await fs.exists(markerPath)) return null
   const companies = await getRegisteredCompanies(deps.registryPath)
   const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps), deps)
+  // A half-done move must be retried, and the marker would block that.
+  if (outcomes.some((o) => o.skipped === "moved-registry-pending")) return outcomes
   await mkdir(path.dirname(markerPath), { recursive: true })
   const ranAt = (deps.now ?? (() => new Date()))().toISOString()
   await writeFile(markerPath, JSON.stringify({ ranAt, outcomes }, null, 2), "utf-8")
@@ -179,13 +227,21 @@ export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Pr
 export async function defaultMoveDeps(): Promise<MoveDeps> {
   const { dataPath } = await import("../data-dir")
   const { COMPANY_COMMANDS_DATA_DIR } = await import("../company-commands/paths")
-  const { checkRunLockStatus } = await import("../company-commands/run-lock")
   return {
     home: homedir(),
     registryPath: dataPath("companies.json"),
     claudeConfigPath: defaultClaudeConfigPath(),
     exec: defaultExecFile,
-    // One run lock per company (run-company-command-impl's dataDir).
-    lockHeld: async (id) => (await checkRunLockStatus(path.join(COMPANY_COMMANDS_DATA_DIR, id))).running,
+    lockHeld: lockHeldIn(COMPANY_COMMANDS_DATA_DIR),
   }
+}
+
+/**
+ * One run lock per company (run-company-command-impl's dataDir). ANY lock file
+ * counts, stale or not: the pid in it is the old server's, and a detached
+ * `claude -p` can outlive that server across the update restart. Skipping a
+ * move costs nothing; moving a folder under a live agent does.
+ */
+export function lockHeldIn(dataRoot: string, fs: Pick<NonNullable<MoveDeps["fs"]>, "exists"> = realFs) {
+  return (id: string) => fs.exists(runLockPath(path.join(dataRoot, id)))
 }

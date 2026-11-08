@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, rename as fsRename, stat as fsStat, access } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { planCompanyMoves, applyCompanyMoves, runCompanyMoveOnce, type MoveDeps } from "./move-companies"
+import { planCompanyMoves, applyCompanyMoves, runCompanyMoveOnce, lockHeldIn, type MoveDeps } from "./move-companies"
 import { renameTrustedDir } from "../trust-company-dir"
 import type { RegisteredCompany } from "../companies-registry"
 
@@ -296,6 +296,86 @@ describe("runCompanyMoveOnce", () => {
     const marker = path.join(dataDir, "migration-1.0.json")
     expect(await runCompanyMoveOnce(deps(), marker)).toEqual([])
     expect(await exists(marker)).toBe(true)
+  })
+})
+
+describe("fix round 1: half-done moves and the registry", () => {
+  const marker = () => path.join(dataDir, "migration-1.0.json")
+  const target = () => path.join(home, ".alacran", "companies", "acme")
+
+  it("Window A: a kill after the folder rename is finished on the next launch, not orphaned", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    await writeFile(claudeConfigPath, JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true } } }))
+    // The state a hard kill leaves: folder renamed, registry and config not yet.
+    await mkdir(path.dirname(target()), { recursive: true })
+    await fsRename(root, target())
+
+    const outcomes = await runCompanyMoveOnce(deps(), marker())
+    expect(outcomes).toEqual([{ id: "a", from: root, to: target() }])
+    expect((await readRegistry())[0].rootPath).toBe(target())
+    expect(JSON.parse(await readFile(claudeConfigPath, "utf-8")).projects).toEqual({
+      [target()]: { hasTrustDialogAccepted: true },
+    })
+    expect(await exists(marker())).toBe(true)
+  })
+
+  it("Window A: does not claim a target that another registered company already owns", async () => {
+    const root = path.join(home, "Alacran", "acme")
+    await mkdir(path.join(home, "Alacran"), { recursive: true })
+    await mkdir(target(), { recursive: true })
+    const companies: RegisteredCompany[] = [
+      { id: "a", name: "Acme", rootPath: root },
+      { id: "b", name: "Acme 2", rootPath: target() },
+    ]
+    const plan = await planCompanyMoves(companies, deps())
+    expect(plan[0]).toEqual({ id: "a", from: root, skipped: "not-under-old-folder" })
+  })
+
+  it("Window B: registry write AND rollback fail → moved-registry-pending with `to`, no marker, next launch finishes", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const rename = async (from: string, to: string) => {
+      if (to === registryPath) throw Object.assign(new Error("disk full"), { code: "ENOSPC" })
+      if (from === target()) throw Object.assign(new Error("busy"), { code: "EBUSY" })
+      await fsRename(from, to)
+    }
+    const broken = deps({ fs: { rename, exists, stat: fsStat } })
+    const first = await runCompanyMoveOnce(broken, marker())
+    expect(first).toEqual([{ id: "a", from: root, to: target(), skipped: "moved-registry-pending" }])
+    expect(await exists(path.join(target(), "AGENTS.md"))).toBe(true)
+    expect(await exists(marker())).toBe(false)
+
+    const second = await runCompanyMoveOnce(deps(), marker())
+    expect(second).toEqual([{ id: "a", from: root, to: target() }])
+    expect((await readRegistry())[0].rootPath).toBe(target())
+    expect(await exists(marker())).toBe(true)
+  })
+
+  it("never writes [] over the registry when the re-read comes back empty; the folder goes back", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const garbage = "{ half-written"
+    // The folder rename succeeds, then the registry turns unreadable before the re-read.
+    const rename = async (from: string, to: string) => {
+      await fsRename(from, to)
+      if (to === target()) await writeFile(registryPath, garbage)
+    }
+    const d = deps({ fs: { rename, exists, stat: fsStat } })
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(await readRegistry(), d), d)
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "rename-failed" }])
+    expect(await readFile(registryPath, "utf-8")).toBe(garbage)
+    expect(await exists(path.join(root, "AGENTS.md"))).toBe(true)
+  })
+
+  it("lockHeldIn treats ANY lock file as held, even one whose writer is dead", async () => {
+    const runs = path.join(dataDir, "company-runs")
+    const held = lockHeldIn(runs)
+    expect(await held("a")).toBe(false)
+    await mkdir(path.join(runs, "a"), { recursive: true })
+    // A pid that cannot exist: the server is gone, but a detached agent may not be.
+    await writeFile(path.join(runs, "a", "company-command.lock"), "999999999")
+    expect(await held("a")).toBe(true)
   })
 })
 
