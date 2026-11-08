@@ -27,15 +27,24 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
   const readFile = deps.readFile ?? ((p) => fs.readFile(p, "utf8"))
   const realpath = deps.realpath ?? fs.realpath
   try {
-    const dir = await realpath(path.join(rootPath, "bots", slug))
     const base = await realpath(path.join(rootPath, "bots"))
-    if (!dir.startsWith(base + path.sep)) return null
-    const raw = parse(await readFile(path.join(dir, "bot.yaml")))
+    const rootReal = await realpath(rootPath)
+    const within = (p: string, b: string) => p.startsWith(b + path.sep)
+    if (!within(base, rootReal)) return null
+    const dir = await realpath(path.join(rootPath, "bots", slug))
+    if (!within(dir, base)) return null
+    // Each file is realpathed too: a symlinked soul.md must never reach a prompt.
+    const safeRead = async (name: string) => {
+      const f = await realpath(path.join(dir, name))
+      if (!within(f, base)) throw new Error("escapes bots/")
+      return readFile(f)
+    }
+    const raw = parse(await safeRead("bot.yaml"))
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
     const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 40) : slug
     const agent = typeof raw.agent === "string" && Object.hasOwn(AI_EXECUTORS, raw.agent) ? (raw.agent as BotDef["agent"]) : null
     const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
-    const soul = await readFile(path.join(dir, "soul.md")).catch(() => "")
+    const soul = await safeRead("soul.md").catch(() => "")
     return {
       slug,
       name,

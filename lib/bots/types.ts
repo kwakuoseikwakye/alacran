@@ -1,9 +1,10 @@
 import type { AiExecutorId } from "@/lib/ai-executors"
+import { SLUG_PATTERN } from "@/lib/os/departments/rules"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 
 export const DEFAULT_BOT_SLUG = "assistant"
-// Mirrors lib/os/departments/rules.ts SLUG_PATTERN; max 40 chars.
-export const BOT_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+// Same shape as departments (rules.ts imports only the pure palette); max 40 chars.
+export const BOT_SLUG_PATTERN = SLUG_PATTERN
 export const SOUL_MAX_CHARS = 8_000
 export const DEFAULT_BOT_COLOR: string = DEPARTMENT_PALETTE[0].hex
 

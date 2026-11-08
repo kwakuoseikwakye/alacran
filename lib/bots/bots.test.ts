@@ -6,10 +6,14 @@ import { TEMPLATE_MANIFEST } from "@/lib/company-template-manifest"
 import { listBots, readBot, implicitAssistant, isBotSlug, SOUL_MAX_CHARS } from "./bots"
 
 let root: string
+const outsides: string[] = []
+const mkOutside = async () => { const d = await mkdtemp(path.join(tmpdir(), "outside-")); outsides.push(d); return d }
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "bots-"))
 })
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(async () => {
+  await Promise.all([root, ...outsides.splice(0)].map((d) => rm(d, { recursive: true, force: true })))
+})
 
 async function bot(slug: string, yaml: string, soul = "hi") {
   const d = path.join(root, "bots", slug)
@@ -31,7 +35,7 @@ describe("bots", () => {
   it("skips bad slugs, unparseable yaml and symlinks escaping bots/", async () => {
     await bot("Bad Slug", "name: x")
     await bot("broken", "name: [unclosed")
-    const outside = await mkdtemp(path.join(tmpdir(), "outside-"))
+    const outside = await mkOutside()
     await writeFile(path.join(outside, "bot.yaml"), "name: Evil")
     await symlink(outside, path.join(root, "bots", "evil"))
     await bot("ok", "name: Ok")
@@ -39,7 +43,30 @@ describe("bots", () => {
     expect(await readBot(root, "../x")).toBeNull()
     expect(isBotSlug("claude-code")).toBe(true)
     expect(isBotSlug("../x")).toBe(false)
-    await rm(outside, { recursive: true, force: true })
+  })
+  it("never reads a soul.md or bot.yaml symlinked outside bots/", async () => {
+    const outside = await mkOutside()
+    await writeFile(path.join(outside, "secret"), "PRIVATE KEY")
+    await bot("a", "name: A")
+    await rm(path.join(root, "bots", "a", "soul.md"))
+    await symlink(path.join(outside, "secret"), path.join(root, "bots", "a", "soul.md"))
+    expect((await readBot(root, "a"))!.soul).toBe("")
+    await writeFile(path.join(outside, "y"), "name: Evil")
+    await bot("b", "name: B")
+    await rm(path.join(root, "bots", "b", "bot.yaml"))
+    await symlink(path.join(outside, "y"), path.join(root, "bots", "b", "bot.yaml"))
+    expect(await readBot(root, "b")).toBeNull()
+  })
+  it("a bots/ symlinked outside the company gives the implicit Assistant", async () => {
+    const outside = await mkOutside()
+    await mkdir(path.join(outside, "x"))
+    await writeFile(path.join(outside, "x", "bot.yaml"), "name: Evil")
+    await symlink(outside, path.join(root, "bots"))
+    expect(await listBots(root)).toEqual([implicitAssistant()])
+  })
+  it("rejects a 41-character slug", () => {
+    expect(isBotSlug("a".repeat(40))).toBe(true)
+    expect(isBotSlug("a".repeat(41))).toBe(false)
   })
   it("caps the soul, nulls unknown agents, defaults unknown colours", async () => {
     await bot("big", "name: Big\nagent: nonsense\ncolor: pink", "x".repeat(50_000))
