@@ -30,6 +30,7 @@ export type ScanDeps = {
 
 export const MAX_SKILL_FILES = 200
 export const MAX_SKILL_BYTES = 2 * 1024 * 1024
+const MAX_DESCRIPTION = 300
 const BLOCK = {
   big: "too big",
   link: "contains a link to somewhere else",
@@ -38,7 +39,18 @@ const BLOCK = {
 } as const
 const NEEDS_KEY = "needs your key — you'll add it in Connected tools"
 
+const EMPTY = (): ScanResult => ({ skills: [], mcp: [], sources: [] })
+
 export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
+  try {
+    return await scan(deps)
+  } catch {
+    // A seam that throws (even synchronously) means "nothing found", never a crashed screen.
+    return EMPTY()
+  }
+}
+
+async function scan(deps: ScanDeps): Promise<ScanResult> {
   const home = deps.home ?? homedir()
   const env = deps.env ?? process.env
   const fs = {
@@ -48,15 +60,22 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
   }
   const lstat = (p: string) => fs.lstat(p).catch(() => null)
   const list = async (p: string) => (await fs.readdir(p).catch(() => [] as string[])).filter((n) => !n.startsWith(".")).sort()
+  const read = (p: string) => fs.readFile(p).catch(() => null)
+  // latin1 maps every byte to one char, so a key inside a binary or NUL-padded file is still seen.
+  const hasSecret = (buf: Buffer | null) => !!buf && looksLikeCredential(buf.toString("latin1"))
 
   // ---- skills ----
+  // Source roots (e.g. ~/.agents/skills) are read through readdir, so a symlinked ROOT is followed one
+  // level — a common setup. Nothing below a root is ever followed: every entry is lstat'ed and a link
+  // is skipped (bucket) or reported blocked (skill folder, SKILL.md, anything inside a skill).
   async function inspectFolder(dir: string, folderName: string, source: string): Promise<SkillCandidate | null> {
     const base = { name: folderName, description: "", source, path: dir, files: 0, bytes: 0 }
     const st = await lstat(dir)
     if (!st) return null
     if (st.isSymbolicLink()) return { ...base, blocked: BLOCK.link }
     if (!st.isDirectory()) return null
-    const md = await lstat(path.join(dir, "SKILL.md"))
+    const mdPath = path.join(dir, "SKILL.md")
+    const md = await lstat(mdPath)
     if (!md) return null
     if (md.isSymbolicLink()) return { ...base, blocked: BLOCK.link }
 
@@ -82,24 +101,29 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
       }
     }
     await walk(dir)
-    if (blocked) return { ...base, files: files.length, bytes, blocked }
 
-    let skillMd = ""
-    for (const f of files) {
-      const buf = await fs.readFile(f).catch(() => null)
-      if (!buf || buf.includes(0)) continue // binary: not text, nothing to scan
-      const text = buf.toString("utf-8")
-      if (f === path.join(dir, "SKILL.md")) skillMd = text
-      if (looksLikeCredential(text)) return { ...base, files: files.length, bytes, blocked: BLOCK.secret }
+    // SKILL.md is read even for a blocked skill, so duplicates key on the same name either way.
+    const mdBuf = md.isFile() && md.size <= MAX_SKILL_BYTES ? await read(mdPath) : null
+    let secret = hasSecret(mdBuf)
+    if (!blocked && !secret) {
+      for (const f of files) {
+        if (f !== mdPath && hasSecret(await read(f))) {
+          secret = true
+          break
+        }
+      }
     }
-    return describe({ ...base, files: files.length, bytes }, skillMd)
+    return describe({ ...base, files: files.length, bytes }, mdBuf?.toString("utf-8") ?? "", blocked ?? (secret ? BLOCK.secret : undefined), secret)
   }
 
-  function describe(c: SkillCandidate, markdown: string): SkillCandidate {
+  /** `hide`: the markdown itself looked like it held a key, so nothing free-text from it is returned. */
+  function describe(c: SkillCandidate, markdown: string, blocked: string | undefined, hide: boolean): SkillCandidate {
     const fm = parseFrontmatter(markdown)
-    const name = fm.name ? unquote(fm.name) : c.name
-    const out = { ...c, name, description: fm.description ? unquote(fm.description) : "" }
-    return SAFE_NAME.test(name) ? out : { ...out, blocked: BLOCK.name }
+    const fmName = fm.name ? unquote(fm.name) : ""
+    const name = fmName && !looksLikeCredential(fmName) ? fmName : c.name
+    const description = hide || !fm.description ? "" : unquote(fm.description).slice(0, MAX_DESCRIPTION)
+    const why = blocked ?? (SAFE_NAME.test(name) ? undefined : BLOCK.name)
+    return { ...c, name, description, ...(why ? { blocked: why } : {}) }
   }
 
   async function inspectPrompt(file: string, source: string): Promise<SkillCandidate | null> {
@@ -110,21 +134,28 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
     if (st.isSymbolicLink()) return { ...base, blocked: BLOCK.link }
     if (!st.isFile()) return null
     if (st.size > MAX_SKILL_BYTES) return { ...base, blocked: BLOCK.big }
-    const buf = await fs.readFile(file).catch(() => null)
+    const buf = await read(file)
     if (!buf) return null
-    const raw = buf.toString("utf-8")
-    if (looksLikeCredential(raw)) return { ...base, blocked: BLOCK.secret }
-    return describe(base, commandToSkillMarkdown(name, raw))
+    const secret = hasSecret(buf)
+    return describe(base, commandToSkillMarkdown(name, buf.toString("utf-8")), secret ? BLOCK.secret : undefined, secret)
   }
 
   const skillDirs = async (dir: string, source: string) =>
     Promise.all((await list(dir)).map((n) => inspectFolder(path.join(dir, n), n, source)))
+  const isRealDir = async (p: string) => {
+    const s = await lstat(p)
+    return !!s && s.isDirectory() && !s.isSymbolicLink()
+  }
 
   const found: (SkillCandidate | null)[] = []
   const claudeSkills = path.join(home, ".claude/skills")
   found.push(...(await skillDirs(claudeSkills, "Claude")))
-  for (const bucket of await list(path.join(claudeSkills, "synced"))) {
-    found.push(...(await skillDirs(path.join(claudeSkills, "synced", bucket), "Claude (synced)")))
+  const synced = path.join(claudeSkills, "synced")
+  if (await isRealDir(synced)) {
+    for (const bucket of await list(synced)) {
+      const b = path.join(synced, bucket)
+      if (await isRealDir(b)) found.push(...(await skillDirs(b, "Claude (synced)")))
+    }
   }
   found.push(...(await skillDirs(path.join(home, ".codex/skills"), "Codex")))
   const prompts = path.join(home, ".codex/prompts")
@@ -138,17 +169,26 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
     found.push(...(await skillDirs(path.join(home, rel), label)))
   }
 
+  // First source wins, except that a blocked copy never shadows a clean one found later.
   const skills: SkillCandidate[] = []
-  const byName = new Map<string, SkillCandidate>()
+  const byName = new Map<string, number>()
+  const also = (c: SkillCandidate, source: string) => {
+    if (c.source !== source && !c.alsoIn?.includes(source)) c.alsoIn = [...(c.alsoIn ?? []), source]
+  }
   for (const c of found) {
     if (!c) continue
-    const first = byName.get(c.name.toLowerCase())
-    if (!first) {
-      byName.set(c.name.toLowerCase(), c)
+    const key = c.name.toLowerCase()
+    const at = byName.get(key)
+    if (at === undefined) {
+      byName.set(key, skills.length)
       skills.push(c)
-    } else if (first.source !== c.source && !first.alsoIn?.includes(c.source)) {
-      first.alsoIn = [...(first.alsoIn ?? []), c.source]
+      continue
     }
+    const first = skills[at]
+    if (first.blocked && !c.blocked) {
+      for (const s of [first.source, ...(first.alsoIn ?? [])]) also(c, s)
+      skills[at] = c
+    } else also(first, c.source)
   }
 
   // ---- MCP tools ----
@@ -191,7 +231,10 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
         const e = obj(raw)
         if (!e) continue
         const url = [e.url, e.httpUrl, e.serverUrl].find((u): u is string => typeof u === "string")
-        const secretBits = !isEmpty(e.env) || !isEmpty(e.headers) || (Array.isArray(e.args) && looksLikeCredential(e.args.map(String).join(" ")))
+        // Presence only: no value of these keys is read past this line.
+        const secretBits =
+          ["env", "headers", "http_headers", "bearer_token_env_var", "oauth", "authProviderType"].some((k) => !isEmpty(e[k])) ||
+          (Array.isArray(e.args) && looksLikeCredential(e.args.map(String).join(" ")))
         const m = classify(name, source, url, typeof e.command === "string", secretBits)
         if (m) add(m)
       }
@@ -216,28 +259,40 @@ export async function scanThisMac(deps: ScanDeps = {}): Promise<ScanResult> {
   return { skills, mcp, sources }
 }
 
-function classify(name: string, source: string, url: string | undefined, hasCommand: boolean, secret: boolean): McpCandidate | null {
-  if (url === undefined) {
-    if (!hasCommand) return null
-    return { name, source, kind: "stdio", needsKey: secret, importable: false, reason: "not supported yet" }
+function classify(rawName: string, source: string, url: string | undefined, hasCommand: boolean, secret: boolean): McpCandidate | null {
+  if (url === undefined && !hasCommand) return null
+  const kind = url === undefined ? ("stdio" as const) : ("remote" as const)
+  if (looksLikeCredential(rawName)) return { name: "(hidden)", source, kind, needsKey: true, importable: false, reason: "The name itself contains a key" }
+  const name = rawName
+  if (url === undefined) return { name, source, kind, needsKey: secret, importable: false, reason: "not supported yet" }
+
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return { name, source, kind, needsKey: secret || looksLikeCredential(url), importable: false, reason: "not a web address" }
   }
-  let shown = url
-  let needsKey = secret
-  if (looksLikeCredential(url)) {
-    needsKey = true
-    try {
-      const u = new URL(url)
-      u.search = ""
-      u.hash = ""
-      shown = u.toString()
-    } catch {
-      shown = "" // not even a URL, and it looks like a key: show nothing of it
-    }
+  // The shown address never carries userinfo, a query or a fragment: any of them may be a key.
+  const needsKey = secret || !!(u.username || u.password || u.search || u.hash)
+  u.username = ""
+  u.password = ""
+  u.search = ""
+  u.hash = ""
+  if (looksLikeCredential(u.host + u.pathname) || looksLikeCredential(safeDecode(u.pathname))) {
+    return { name, source, kind, needsKey: true, importable: false, reason: "The address itself contains a key" }
   }
-  const base = { name, source, kind: "remote" as const, url: shown || undefined, needsKey }
-  if (!isSafeServerUrl(shown)) return { ...base, importable: false, reason: "only secure (https) addresses are supported" }
+  const base = { name, source, kind, url: u.toString(), needsKey }
+  if (u.protocol !== "https:" || !isSafeServerUrl(base.url)) return { ...base, importable: false, reason: "only secure (https) addresses are supported" }
   if (!isSafeServerName(name)) return { ...base, importable: false, reason: BLOCK.name }
   return needsKey ? { ...base, importable: true, reason: NEEDS_KEY } : { ...base, importable: true }
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
 }
 
 /**
@@ -253,8 +308,11 @@ function readCodexServers(text: string): { name: string; url?: string; command: 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (!line || line.startsWith("#")) continue
-    const header = /^\[([^\[\]]+)\]$/.exec(line)
-    if (header) {
+    // Every line opening with "[" ends the current table, whatever it turns out to be.
+    if (line.startsWith("[")) {
+      current = null
+      const header = line.startsWith("[[") ? null : /^\[([^\[\]]+)\]\s*(?:#.*)?$/.exec(line)
+      if (!header) continue
       const parts = header[1].match(/"(?:[^"\\]|\\.)*"|'[^']*'|[^.\s]+/g)?.map(unquote) ?? []
       if (parts[0] !== "mcp_servers" || !parts[1]) {
         current = null
@@ -268,14 +326,17 @@ function readCodexServers(text: string): { name: string; url?: string; command: 
       continue
     }
     if (!current) continue
-    const kv = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line)
-    if (!kv) continue
-    const [, key, value] = kv
-    if (key === "url") {
+    const eq = line.indexOf("=")
+    if (eq < 1) continue
+    // Dotted (`env.API_KEY = …`) and quoted (`"http_headers" = …`) keys count by their first part.
+    const keyParts = line.slice(0, eq).trim().match(/"(?:[^"\\]|\\.)*"|'[^']*'|[^.\s]+/g)?.map(unquote) ?? []
+    const key = keyParts.length === 1 ? keyParts[0] : ""
+    const value = line.slice(eq + 1).trim()
+    if (SECRET_KEYS.has(keyParts[0] ?? "")) current.secret = true
+    else if (key === "url") {
       const s = /^("(?:[^"\\]|\\.)*"|'[^']*')/.exec(value)?.[1]
       if (s) current.url = unquote(s)
     } else if (key === "command") current.command = true
-    else if (SECRET_KEYS.has(key)) current.secret = true
     else if (key === "args" && looksLikeCredential(value)) current.secret = true
   }
   return [...servers.values()].filter((s) => s.url !== undefined || s.command)
