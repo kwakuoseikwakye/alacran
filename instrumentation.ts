@@ -55,6 +55,20 @@ export async function register(): Promise<void> {
       // out of the queue before its AI starts, so a tick can never send one twice.
       void runDueChatSends().catch(() => {})
     }
+    // 1.0: move app-created companies from ~/Alacran into ~/.alacran/companies,
+    // once, BEFORE the first tick — a schedule firing mid-move would run in a
+    // folder that is about to disappear. Production's real home only; a dev
+    // server or an ALACRAN_DATA_DIR test run must never move real folders.
+    // A failure here must never stop the server.
+    if (process.env.NODE_ENV === "production" && !process.env.ALACRAN_DATA_DIR?.trim()) {
+      try {
+        const { runCompanyMoveOnce, defaultMoveDeps } = await import("./lib/migrate/move-companies")
+        const { dataPath } = await import("./lib/data-dir")
+        await runCompanyMoveOnce(await defaultMoveDeps(), dataPath("migration-1.0.json"))
+      } catch {
+        // Every company stays where it was, registered and working.
+      }
+    }
     // unref so the timer alone never keeps the process alive.
     setInterval(tick, 60_000).unref()
     // Catch up immediately on launch, so opening the laptop at 09:00 still

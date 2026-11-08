@@ -89,3 +89,39 @@ export async function trustCompanyDirImpl(
     return false
   }
 }
+
+/**
+ * Move a company's trusted-folder entry after the company itself moved
+ * (lib/migrate/move-companies.ts), so the user isn't re-asked to trust a
+ * folder they already trusted. Same rules as trustCompanyDirImpl: missing or
+ * unparseable config → false and the file untouched, atomic write, never
+ * throws. Also false when there is no entry to move, or the destination
+ * already has one (never overwrite something Claude Code wrote).
+ */
+export async function renameTrustedDir(from: string, to: string, configPath: string): Promise<boolean> {
+  const fromKey = path.resolve(from)
+  const toKey = path.resolve(to)
+  let config: Record<string, unknown>
+  try {
+    config = JSON.parse(await readFile(configPath, "utf-8")) as Record<string, unknown>
+  } catch {
+    return false
+  }
+  if (typeof config !== "object" || config === null || Array.isArray(config)) return false
+  const projects = config.projects as Record<string, unknown> | undefined
+  if (typeof projects !== "object" || projects === null || Array.isArray(projects)) return false
+  if (!(fromKey in projects) || toKey in projects) return false
+
+  projects[toKey] = projects[fromKey]
+  delete projects[fromKey]
+
+  const tmpPath = `${configPath}.alacran-${process.pid}.tmp`
+  try {
+    await writeFile(tmpPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8")
+    await rename(tmpPath, configPath)
+    return true
+  } catch {
+    await unlink(tmpPath).catch(() => {})
+    return false
+  }
+}

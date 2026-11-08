@@ -1,0 +1,347 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest"
+import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, rename as fsRename, stat as fsStat, access } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { planCompanyMoves, applyCompanyMoves, runCompanyMoveOnce, type MoveDeps } from "./move-companies"
+import { renameTrustedDir } from "../trust-company-dir"
+import type { RegisteredCompany } from "../companies-registry"
+
+let home: string
+let dataDir: string
+let registryPath: string
+let claudeConfigPath: string
+
+const ONE_WORKTREE = (root: string) => `worktree ${root}\nHEAD abc\nbranch refs/heads/main\n\n`
+
+async function makeCompany(name: string, parent = path.join(home, "Alacran")): Promise<string> {
+  const root = path.join(parent, name)
+  await mkdir(path.join(root, ".git"), { recursive: true })
+  await writeFile(path.join(root, "AGENTS.md"), `# ${name}\n`)
+  return root
+}
+
+async function writeRegistry(companies: RegisteredCompany[]) {
+  await writeFile(registryPath, JSON.stringify(companies, null, 2))
+}
+
+async function readRegistry(): Promise<RegisteredCompany[]> {
+  return JSON.parse(await readFile(registryPath, "utf-8"))
+}
+
+const exists = (p: string) => access(p).then(() => true, () => false)
+
+function deps(over: Partial<MoveDeps> = {}): MoveDeps {
+  return {
+    home,
+    registryPath,
+    claudeConfigPath,
+    exec: async (_cmd, args) => ({ stdout: ONE_WORKTREE(args[1]), stderr: "" }),
+    lockHeld: async () => false,
+    now: () => new Date("2026-11-08T09:00:00Z"),
+    ...over,
+  }
+}
+
+beforeEach(async () => {
+  home = await mkdtemp(path.join(tmpdir(), "move-companies-home-"))
+  dataDir = path.join(home, ".alacran")
+  await mkdir(dataDir, { recursive: true })
+  registryPath = path.join(dataDir, "companies.json")
+  claudeConfigPath = path.join(home, ".claude.json")
+})
+
+afterEach(async () => {
+  await rm(home, { recursive: true, force: true })
+})
+
+describe("planCompanyMoves + applyCompanyMoves", () => {
+  it("moves a registered child of ~/Alacran to ~/.alacran/companies/<same name> and updates the registry", async () => {
+    const root = await makeCompany("acme")
+    const other: RegisteredCompany = { id: "o", name: "Other", rootPath: "/somewhere/else" }
+    await writeRegistry([other, { id: "a", name: "Acme", rootPath: root, createdByApp: true }])
+    await writeFile(claudeConfigPath, JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true } } }))
+
+    const companies = await readRegistry()
+    const plan = await planCompanyMoves(companies, deps())
+    const outcomes = await applyCompanyMoves(plan, deps())
+
+    const target = path.join(home, ".alacran", "companies", "acme")
+    expect(outcomes.find((o) => o.id === "a")).toEqual({ id: "a", from: root, to: target })
+    expect(await exists(root)).toBe(false)
+    expect(await readFile(path.join(target, "AGENTS.md"), "utf-8")).toBe("# acme\n")
+    const reg = await readRegistry()
+    expect(reg).toEqual([other, { id: "a", name: "Acme", rootPath: target, createdByApp: true }])
+    const config = JSON.parse(await readFile(claudeConfigPath, "utf-8"))
+    expect(config.projects[target]).toEqual({ hasTrustDialogAccepted: true })
+    expect(config.projects[root]).toBeUndefined()
+  })
+
+  it("leaves an external company and a company outside ~/Alacran untouched (not-under-old-folder)", async () => {
+    const ext = await makeCompany("ext")
+    const outside = await makeCompany("outside", path.join(home, "Projects"))
+    const companies: RegisteredCompany[] = [
+      { id: "e", name: "Ext", rootPath: ext, kind: "external" },
+      { id: "x", name: "Outside", rootPath: outside },
+    ]
+    await writeRegistry(companies)
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps()), deps())
+    expect(outcomes).toEqual([
+      { id: "e", from: ext, skipped: "not-under-old-folder" },
+      { id: "x", from: outside, skipped: "not-under-old-folder" },
+    ])
+    expect(await exists(ext)).toBe(true)
+    expect(await exists(outside)).toBe(true)
+    expect(await readRegistry()).toEqual(companies)
+  })
+
+  it("skips everything when ~/Alacran/.git exists (old-folder-is-a-repo)", async () => {
+    const root = await makeCompany("acme")
+    await mkdir(path.join(home, "Alacran", ".git"))
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    await writeRegistry(companies)
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps()), deps())
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "old-folder-is-a-repo" }])
+    expect(await exists(root)).toBe(true)
+    expect(await readRegistry()).toEqual(companies)
+  })
+
+  it("skips a repo whose worktree list has 2 entries (has-worktrees)", async () => {
+    const root = await makeCompany("acme")
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    const exec: MoveDeps["exec"] = async () => ({
+      stdout: `${ONE_WORKTREE(root)}worktree /elsewhere/wt\nHEAD def\nbranch refs/heads/x\n\n`,
+      stderr: "",
+    })
+    const plan = await planCompanyMoves(companies, deps({ exec }))
+    expect(plan).toEqual([{ id: "a", from: root, skipped: "has-worktrees" }])
+    await applyCompanyMoves(plan, deps({ exec }))
+    expect(await exists(root)).toBe(true)
+  })
+
+  it("skips a company whose .git is a file (it is itself a worktree)", async () => {
+    const root = path.join(home, "Alacran", "wt")
+    await mkdir(root, { recursive: true })
+    await writeFile(path.join(root, ".git"), "gitdir: /elsewhere/.git/worktrees/wt\n")
+    const plan = await planCompanyMoves([{ id: "w", name: "Wt", rootPath: root }], deps())
+    expect(plan).toEqual([{ id: "w", from: root, skipped: "has-worktrees" }])
+  })
+
+  it("skips when git cannot answer but .git/worktrees exists (fails closed)", async () => {
+    const root = await makeCompany("acme")
+    await mkdir(path.join(root, ".git", "worktrees", "x"), { recursive: true })
+    const exec: MoveDeps["exec"] = async () => {
+      throw new Error("git: command not found")
+    }
+    const plan = await planCompanyMoves([{ id: "a", name: "Acme", rootPath: root }], deps({ exec }))
+    expect(plan).toEqual([{ id: "a", from: root, skipped: "has-worktrees" }])
+  })
+
+  it("skips when lockHeld returns true (run-in-progress)", async () => {
+    const root = await makeCompany("acme")
+    const seen: string[] = []
+    const lockHeld = async (id: string) => {
+      seen.push(id)
+      return true
+    }
+    const plan = await planCompanyMoves([{ id: "a", name: "Acme", rootPath: root }], deps({ lockHeld }))
+    expect(plan).toEqual([{ id: "a", from: root, skipped: "run-in-progress" }])
+    expect(seen).toEqual(["a"])
+  })
+
+  it("target exists → target-exists, both folders unchanged (Review Focus 2)", async () => {
+    const root = await makeCompany("acme")
+    const target = path.join(home, ".alacran", "companies", "acme")
+    await mkdir(target, { recursive: true })
+    await writeFile(path.join(target, "theirs.txt"), "keep me")
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    await writeRegistry(companies)
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps()), deps())
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "target-exists" }])
+    expect(await readdir(root)).toEqual([".git", "AGENTS.md"])
+    expect(await readdir(target)).toEqual(["theirs.txt"])
+    expect(await readRegistry()).toEqual(companies)
+  })
+
+  it("target appearing between plan and apply is still never overwritten", async () => {
+    const root = await makeCompany("acme")
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    await writeRegistry(companies)
+    const plan = await planCompanyMoves(companies, deps())
+    // An EMPTY directory: rename(2) would silently replace it on Linux.
+    await mkdir(path.join(home, ".alacran", "companies", "acme"), { recursive: true })
+    const outcomes = await applyCompanyMoves(plan, deps())
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "target-exists" }])
+    expect(await exists(path.join(root, "AGENTS.md"))).toBe(true)
+    expect(await readRegistry()).toEqual(companies)
+  })
+
+  it("rename throws EXDEV → different-disk, folder and registry unchanged (Review Focus 1)", async () => {
+    const root = await makeCompany("acme")
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    await writeRegistry(companies)
+    const before = await readFile(registryPath, "utf-8")
+    const rename = async () => {
+      throw Object.assign(new Error("cross-device link not permitted"), { code: "EXDEV" })
+    }
+    const d = deps({ fs: { rename, exists, stat: fsStat } })
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, d), d)
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "different-disk" }])
+    expect(await exists(path.join(root, "AGENTS.md"))).toBe(true)
+    expect(await readFile(registryPath, "utf-8")).toBe(before)
+  })
+
+  it("any other rename error → rename-failed", async () => {
+    const root = await makeCompany("acme")
+    const rename = async () => {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" })
+    }
+    const d = deps({ fs: { rename, exists, stat: fsStat } })
+    const outcomes = await applyCompanyMoves(await planCompanyMoves([{ id: "a", name: "Acme", rootPath: root }], d), d)
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "rename-failed" }])
+  })
+
+  it("puts the folder back when the registry write fails after the move", async () => {
+    const root = await makeCompany("acme")
+    const companies: RegisteredCompany[] = [{ id: "a", name: "Acme", rootPath: root }]
+    await writeRegistry(companies)
+    const before = await readFile(registryPath, "utf-8")
+    // Moves folders for real but refuses the registry's temp-file swap.
+    const rename = async (from: string, to: string) => {
+      if (to === registryPath) throw Object.assign(new Error("disk full"), { code: "ENOSPC" })
+      await fsRename(from, to)
+    }
+    const d = deps({ fs: { rename, exists, stat: fsStat } })
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, d), d)
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "rename-failed" }])
+    expect(await exists(path.join(root, "AGENTS.md"))).toBe(true)
+    expect(await exists(path.join(home, ".alacran", "companies", "acme"))).toBe(false)
+    expect(await readFile(registryPath, "utf-8")).toBe(before)
+  })
+
+  it("unparseable claudeConfigPath → company still moved, config byte-identical (Review Focus 5)", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const garbage = `{"projects": {"${root}": {"hasTrustDialogAccepted": true}}, oops`
+    await writeFile(claudeConfigPath, garbage)
+    const companies = await readRegistry()
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps()), deps())
+    const target = path.join(home, ".alacran", "companies", "acme")
+    expect(outcomes).toEqual([{ id: "a", from: root, to: target }])
+    expect((await readRegistry())[0].rootPath).toBe(target)
+    expect(await readFile(claudeConfigPath, "utf-8")).toBe(garbage)
+  })
+
+  it("missing claudeConfigPath → company still moved, no config created", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const outcomes = await applyCompanyMoves(await planCompanyMoves(await readRegistry(), deps()), deps())
+    expect(outcomes[0].to).toBe(path.join(home, ".alacran", "companies", "acme"))
+    expect(await exists(claudeConfigPath)).toBe(false)
+  })
+
+  it("compares real paths, so a symlinked home still finds its companies", async () => {
+    const realHome = home
+    const linkParent = await mkdtemp(path.join(tmpdir(), "move-companies-link-"))
+    const linkedHome = path.join(linkParent, "home")
+    const { symlink } = await import("node:fs/promises")
+    await symlink(realHome, linkedHome)
+    try {
+      await makeCompany("acme")
+      const viaLink = path.join(linkedHome, "Alacran", "acme")
+      await writeRegistry([{ id: "a", name: "Acme", rootPath: viaLink }])
+      const d = deps({ home: linkedHome })
+      const outcomes = await applyCompanyMoves(await planCompanyMoves(await readRegistry(), d), d)
+      expect(outcomes).toEqual([{ id: "a", from: viaLink, to: path.join(linkedHome, ".alacran", "companies", "acme") }])
+      expect(await exists(path.join(realHome, ".alacran", "companies", "acme", "AGENTS.md"))).toBe(true)
+    } finally {
+      await rm(linkParent, { recursive: true, force: true })
+    }
+  })
+
+  it("a symlink in ~/Alacran pointing elsewhere is not a candidate", async () => {
+    const real = await makeCompany("real", path.join(home, "Projects"))
+    const { symlink } = await import("node:fs/promises")
+    await mkdir(path.join(home, "Alacran"), { recursive: true })
+    const link = path.join(home, "Alacran", "acme")
+    await symlink(real, link)
+    const plan = await planCompanyMoves([{ id: "a", name: "Acme", rootPath: link }], deps())
+    expect(plan).toEqual([{ id: "a", from: link, skipped: "not-under-old-folder" }])
+  })
+})
+
+describe("runCompanyMoveOnce", () => {
+  it("moves once, returns null the second time, and a re-plan sees the moved company as not-under-old-folder (Review Focus 3)", async () => {
+    const root = await makeCompany("acme")
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const marker = path.join(dataDir, "migration-1.0.json")
+    const target = path.join(home, ".alacran", "companies", "acme")
+
+    const first = await runCompanyMoveOnce(deps(), marker)
+    expect(first).toEqual([{ id: "a", from: root, to: target }])
+    expect(JSON.parse(await readFile(marker, "utf-8"))).toEqual({
+      ranAt: "2026-11-08T09:00:00.000Z",
+      outcomes: [{ id: "a", from: root, to: target }],
+    })
+
+    const markerBefore = await readFile(marker, "utf-8")
+    expect(await runCompanyMoveOnce(deps(), marker)).toBeNull()
+    expect(await readFile(marker, "utf-8")).toBe(markerBefore)
+
+    const replan = await planCompanyMoves(await readRegistry(), deps())
+    expect(replan).toEqual([{ id: "a", from: target, skipped: "not-under-old-folder" }])
+    expect(await exists(path.join(target, "AGENTS.md"))).toBe(true)
+  })
+
+  it("writes the marker even when there is nothing to move", async () => {
+    const marker = path.join(dataDir, "migration-1.0.json")
+    expect(await runCompanyMoveOnce(deps(), marker)).toEqual([])
+    expect(await exists(marker)).toBe(true)
+  })
+})
+
+describe("renameTrustedDir", () => {
+  it("moves the projects key and keeps every other key", async () => {
+    const from = path.join(home, "Alacran", "acme")
+    const to = path.join(home, ".alacran", "companies", "acme")
+    await writeFile(
+      claudeConfigPath,
+      JSON.stringify({
+        numStartups: 42,
+        projects: {
+          "/a/other": { hasTrustDialogAccepted: false, allowedTools: ["x"] },
+          [from]: { hasTrustDialogAccepted: true, mcpServers: { m: {} } },
+        },
+      })
+    )
+    expect(await renameTrustedDir(from, to, claudeConfigPath)).toBe(true)
+    expect(JSON.parse(await readFile(claudeConfigPath, "utf-8"))).toEqual({
+      numStartups: 42,
+      projects: {
+        "/a/other": { hasTrustDialogAccepted: false, allowedTools: ["x"] },
+        [to]: { hasTrustDialogAccepted: true, mcpServers: { m: {} } },
+      },
+    })
+  })
+
+  it("returns false and leaves the file alone when there is no entry, it is unparseable, or missing", async () => {
+    const original = JSON.stringify({ projects: { "/x": {} } })
+    await writeFile(claudeConfigPath, original)
+    expect(await renameTrustedDir("/nope", "/to", claudeConfigPath)).toBe(false)
+    expect(await readFile(claudeConfigPath, "utf-8")).toBe(original)
+
+    await writeFile(claudeConfigPath, "{ not json")
+    expect(await renameTrustedDir("/x", "/to", claudeConfigPath)).toBe(false)
+    expect(await readFile(claudeConfigPath, "utf-8")).toBe("{ not json")
+
+    await rm(claudeConfigPath)
+    expect(await renameTrustedDir("/x", "/to", claudeConfigPath)).toBe(false)
+    expect(await exists(claudeConfigPath)).toBe(false)
+  })
+
+  it("never overwrites an existing entry for the destination", async () => {
+    const original = JSON.stringify({ projects: { "/from": { a: 1 }, "/to": { b: 2 } } })
+    await writeFile(claudeConfigPath, original)
+    expect(await renameTrustedDir("/from", "/to", claudeConfigPath)).toBe(false)
+    expect(await readFile(claudeConfigPath, "utf-8")).toBe(original)
+  })
+})
