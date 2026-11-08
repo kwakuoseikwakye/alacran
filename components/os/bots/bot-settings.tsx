@@ -67,7 +67,7 @@ export function OutcomeLine({ outcome, companyId, slug, onDone }: { outcome: Out
   )
 }
 
-export function InstructionsForm({ companyId, slug, initial }: { companyId: string; slug: string; initial: Draft }) {
+export function InstructionsForm({ companyId, slug, initial, shownAs }: { companyId: string; slug: string; initial: Draft; shownAs?: string }) {
   const router = useRouter()
   const [draft, setDraft] = useState(initial)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
@@ -94,6 +94,7 @@ export function InstructionsForm({ companyId, slug, initial }: { companyId: stri
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Name</span>
         <Input value={draft.name} onChange={(e) => edit({ name: e.target.value })} maxLength={40} required />
+        {shownAs ? <span className="text-xs text-muted-foreground">Shown as {shownAs}, the name you gave your assistant in Preferences.</span> : null}
       </label>
       <div className="grid gap-2 text-sm">
         <span id="bot-color-label" className="font-medium">Colour</span>

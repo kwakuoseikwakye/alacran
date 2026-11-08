@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { TEMPLATE_MANIFEST } from "@/lib/company-template-manifest"
-import { listBots, readBot, implicitAssistant, isBotSlug, SOUL_MAX_CHARS } from "./bots"
+import { listBots, readBot, implicitAssistant, isBotSlug, botDisplayName, SOUL_MAX_CHARS } from "./bots"
 
 let root: string
 const outsides: string[] = []
@@ -100,5 +100,22 @@ describe("bots", () => {
     const b = (await readBot(path.join(process.cwd(), "templates", "company-starter"), "assistant"))!
     expect(b).toMatchObject({ name: "Assistant", agent: null, implicit: false })
     expect(b.soul).toContain("main point of contact")
+  })
+})
+
+describe("botDisplayName", () => {
+  const ada = { assistantName: "Ada" }
+  const stored = (name: string, slug = "assistant") => ({ slug, name, implicit: false })
+  it("uses the persona name for the implicit and the untouched on-disk Assistant", () => {
+    expect(botDisplayName(implicitAssistant(), ada)).toBe("Ada")
+    expect(botDisplayName(stored("Assistant"), ada)).toBe("Ada")
+  })
+  it("keeps a name the person chose, and other bots' names", () => {
+    expect(botDisplayName(stored("Helper"), ada)).toBe("Helper")
+    expect(botDisplayName(stored("Assistant", "sales"), ada)).toBe("Assistant")
+  })
+  it("falls back to Assistant with no persona", () => {
+    expect(botDisplayName(stored("Assistant"), null)).toBe("Assistant")
+    expect(botDisplayName(stored("Assistant"), { assistantName: "" })).toBe("Assistant")
   })
 })

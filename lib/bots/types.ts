@@ -44,6 +44,11 @@ export function implicitAssistant(): BotDef {
   }
 }
 
-/** Who the bot is to the person: the implicit Assistant answers to the name they gave it, any other bot to its own. */
-export const botDisplayName = (bot: { name: string; implicit?: boolean }, persona: { assistantName?: string } | null) =>
-  bot.implicit && persona?.assistantName ? persona.assistantName : bot.name
+/**
+ * Who the bot is to the person: the Assistant while it still carries the default name (implicit, written by the app or shipped by the
+ * template) answers to the name they gave it; a bot renamed to anything else, or any other bot, keeps its own.
+ */
+export const botDisplayName = (
+  bot: { slug: string; name: string; implicit?: boolean },
+  persona: { assistantName?: string } | null,
+) => ((bot.implicit || (bot.slug === DEFAULT_BOT_SLUG && bot.name === "Assistant")) && persona?.assistantName ? persona.assistantName : bot.name)

@@ -71,7 +71,7 @@ export default async function BotSettingsPage({
   if (tab === "instructions") {
     body = editable ? (
       <>
-        <InstructionsForm companyId={agent.id} slug={bot.slug} initial={{ name, color: bot.color, soul: bot.soul }} />
+        <InstructionsForm companyId={agent.id} slug={bot.slug} initial={{ name: bot.name, color: bot.color, soul: bot.soul }} shownAs={name !== bot.name ? name : undefined} />
         <DeleteBotDialog
           companyId={agent.id}
           slug={bot.slug}
