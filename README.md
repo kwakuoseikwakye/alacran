@@ -67,7 +67,7 @@ Every screenshot is a made-up sample company, not real data.
   </tr>
   <tr>
     <td width="50%"><img src="landing/screens/memory-1200.webp" alt="Brain: a map of what the AI knows about the company, from its facts, decisions, notes, past sessions and skills" /><br /><sub><b>Brain.</b> A map of what the AI knows: the company's facts, decisions, notes, past sessions and skills, and which of them it is unsure about.</sub></td>
-    <td width="50%"></td>
+    <td width="50%"><img src="landing/screens/preferences-1200.webp" alt="Preferences: the settings screen" /><br /><sub><b>Preferences.</b> Your settings, in plain language.</sub></td>
   </tr>
 </table>
 
