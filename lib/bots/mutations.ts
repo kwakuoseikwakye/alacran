@@ -11,6 +11,7 @@ import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety
 import { lockKey } from "@/lib/os/departments/mutations"
 import { CANONICAL_SKILLS_DIR, hashSkillDir, hashTree, MIRROR_DIRS, MIRROR_MANIFEST, readGeneratedMirrors, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
 import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
+import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, stripSoulControl } from "./types"
@@ -267,9 +268,6 @@ async function libraryTree(name: string, deps: BotWriteDeps): Promise<Tree> {
   return tree
 }
 
-const isTracked = async (root: string, rel: string, deps: BotWriteDeps) =>
-  (await git(root, ["ls-files", "--", `:(literal)${rel}`], deps).catch(() => "")).trim() !== ""
-
 /**
  * Copies a library skill into `.agents/skills/<name>`, then generates the other agents' copies. Returns every
  * path to commit: the skill, and everything the sync wrote or removed (all app-generated copies plus the manifest).
@@ -292,10 +290,9 @@ async function copyLibrarySkill(root: string, name: string, deps: BotWriteDeps):
     throw err
   }
   const report = await syncAgentSkills(root)
-  // A removed copy that was never committed has nothing to stage (and a pathspec matching nothing fails git add).
-  const removed: string[] = []
-  for (const rel of report.removed) if (await isTracked(root, rel, deps)) removed.push(rel)
-  return [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written, ...removed]
+  // git refuses the whole commit over one ignored path (a repo that ignores .claude/) or a removal it never
+  // tracked, so those are left out; the copies on disk are still right.
+  return committablePaths(root, [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written, ...report.removed], deps.exec)
 }
 
 /**
@@ -439,7 +436,7 @@ export async function retryBotCommitImpl(companyId: string, slug: string, deps: 
       const lib = await libraryTree(name, deps).then(hashTree, () => null)
       if (here !== null && here === lib) copied.push(rel)
     }
-    if (copied.length) rels.unshift(...copied, ...(await pendingGeneratedMirrors(root, deps)), MIRROR_MANIFEST)
+    if (copied.length) rels.unshift(...(await committablePaths(root, [...copied, ...(await pendingGeneratedMirrors(root, deps)), MIRROR_MANIFEST], deps.exec)))
     for (const rel of rels) {
       if (!(await contained(root, path.join(root, rel)))) return fail("That bot's folder points outside this company, so nothing was changed.")
     }

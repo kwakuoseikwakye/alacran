@@ -222,6 +222,28 @@ describe("setBotSkillImpl fix round 1", () => {
   })
 })
 
+describe("setBotSkillImpl fix round 2", () => {
+  it("a company that ignores .claude/ still saves to history, with nothing half-staged", async () => {
+    const r = makeRepo(); r.libSkill("invoices")
+    r.put(".gitignore", ".claude/\n"); r.git("add", ".gitignore"); r.git("commit", "-qm", "ignore claude")
+    expect(await setBotSkillImpl("acme", "sales", "invoices", true, r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual([".agents/mirror.json", ".agents/skills/invoices/SKILL.md", ".kiro/skills/invoices/SKILL.md", "bots/sales/bot.yaml"])
+    expect(r.exists(".claude/skills/invoices/SKILL.md")).toBe(true)
+    expect(r.git("status", "--porcelain")).toBe("")
+  })
+
+  it("the retry in such a company commits the copy too", async () => {
+    const r = makeRepo(); r.libSkill("invoices")
+    r.put(".gitignore", ".claude/\n"); r.git("add", ".gitignore"); r.git("commit", "-qm", "ignore claude")
+    const hook = path.join(r.dir, ".git/hooks/pre-commit")
+    fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n"); fs.chmodSync(hook, 0o755)
+    expect(await setBotSkillImpl("acme", "sales", "invoices", true, r.deps)).toMatchObject({ ok: true, retry: true })
+    fs.rmSync(hook)
+    expect(await retryBotCommitImpl("acme", "sales", r.deps)).toEqual({ ok: true })
+    expect(r.git("status", "--porcelain")).toBe("")
+  })
+})
+
 describe("readEnabledSkills", () => {
   it("reads name, one-line description and path; a missing or unsafe name is skipped", async () => {
     const r = makeRepo()
