@@ -1,0 +1,28 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { createBotImpl, deleteBotImpl, updateBotImpl, type BotInput } from "./mutations"
+
+// Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
+// the try/catch is here anyway so a surprise can only ever reach the client as a sentence (v91).
+async function run<T extends { ok: boolean }>(companyId: string, fn: () => Promise<T>): Promise<T | { ok: false; message: string }> {
+  try {
+    const res = await fn()
+    if (res.ok) revalidatePath(`/c/${companyId}`, "layout")
+    return res
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export async function createBot(companyId: string, input: Omit<BotInput, "soul"> & { soul?: string }) {
+  return run(companyId, () => createBotImpl(companyId, input))
+}
+
+export async function updateBot(companyId: string, slug: string, input: Partial<BotInput>) {
+  return run(companyId, () => updateBotImpl(companyId, slug, input))
+}
+
+export async function deleteBot(companyId: string, slug: string) {
+  return run(companyId, () => deleteBotImpl(companyId, slug))
+}
