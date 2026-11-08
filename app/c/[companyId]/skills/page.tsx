@@ -2,6 +2,7 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/os/dashboard/page-header';
 import { SkillsCanvas } from '@/components/os/skills/skills-canvas';
+import { ImportButton } from '@/components/os/import/import-button';
 import { Badge } from '@/components/os/badge';
 import { readSkillsCatalog } from '@/lib/os/skills/catalog';
 import { getActiveCompanyRoot } from '@/lib/os/active-company';
@@ -38,9 +39,12 @@ export default async function SkillsPage({
           activeAgent?.name ?? companyId
         } · Plain-files verified`}
         right={
-          <Badge tone="accent">
-            {skills.length} capabilities
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <ImportButton />
+            <Badge tone="accent">
+              {skills.length} capabilities
+            </Badge>
+          </div>
         }
       />
 
