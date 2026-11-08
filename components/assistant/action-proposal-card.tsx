@@ -26,9 +26,9 @@ const SETUP_LABELS: Record<string, string> = {
   bottleneck: "Biggest bottleneck",
 }
 
-/** Where a saved proposal's records live now: leads and transactions in Records, posts as approvals. */
-export function deptLink(actionType: string, companyId: string): string {
-  return `/c/${companyId}/${actionType === "create_lead" || actionType === "create_transaction" ? "records" : "tasks"}`
+/** Saved items are files; the file browser has no path segment, so every kind opens at the company's files. */
+export function deptLink(_actionType: string, companyId: string): string {
+  return `/c/${companyId}/files`
 }
 
 export function ActionProposalCard({
@@ -279,7 +279,7 @@ export function ActionProposalCard({
               href={deptLink(proposal.actionType ?? "", proposal.companyId ?? "")}
               className="inline-flex items-center gap-1 text-emerald-400 underline hover:text-emerald-300 ml-1 text-xs"
             >
-              View saved records <ArrowRight className="w-3 h-3" />
+              Open the file <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
         )}

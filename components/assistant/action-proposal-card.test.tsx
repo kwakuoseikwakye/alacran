@@ -196,9 +196,9 @@ describe("ActionProposalCard", () => {
 })
 
 describe("deptLink", () => {
-  it("sends a lead or transaction to Records and a post to Approvals", () => {
-    expect(deptLink("create_lead", "acme")).toBe("/c/acme/records")
-    expect(deptLink("create_transaction", "acme")).toBe("/c/acme/records")
-    expect(deptLink("create_content", "acme")).toBe("/c/acme/tasks")
+  it("sends every saved item to the company's file browser", () => {
+    for (const t of ["create_lead", "create_transaction", "create_content"]) {
+      expect(deptLink(t, "acme")).toBe("/c/acme/files")
+    }
   })
 })
