@@ -14213,3 +14213,59 @@ Final-review fixes:
 
 Not done here: the live pass against a real old install, and a real Claude or
 Codex chat to confirm the tool denials end to end.
+
+## v254 (2026-11-08): 1.0.0 phase B, removing the departments-era surface
+
+Phase B of the 1.0.0 redesign (spec §4.11) is a deletion pass. Nothing here
+ships on its own; it lands with 1.0.0, so there is no What's-new block. The
+app had grown a second set of screens (an office scene, department pages,
+analytics, a voice assistant dock) that the Home chat (v252) replaces, and
+each one kept code, tests, CSS and a spend path alive for a surface nobody
+was being taught to use.
+
+**Removed.** The office scene and the "room in your office" preview in the
+department dialogs; the org, personas, workflows, jobs, analytics, roadmap,
+doctor (diagnostics), content, social, funnel, finances and comms pages and
+their dead modules (210 files in one step); post approvals and unattended
+jobs; the background session-note writer that spent usage (v148/v149's
+ticker path); the assistant dock, voice orb and old Ask code, plus the
+toolbar assistant button (Home is already first in the sidebar, so it
+pointed at nothing); 34 decorative connector tiles with neither a
+`connectorId` nor an `mcpUrl`; the `three` and `@types/three` dependencies
+(no import remained); and the dead CSS each of those left.
+
+**The redirect rule.** Removed company pages never 404. One `redirects()`
+entry in `next.config` sends `/c/:id/<removed slug>` and any nested path
+below it (`/c/acme/social/instagram`) to `/c/:id/dashboard`, the company's
+Home chat, with `permanent: false`. Top-level legacy pages still go through
+`legacyRedirect`, with removed slugs repointed at `dashboard`. The `ask`
+redirect page stays.
+
+**What stays, deliberately.** Records (it now lists only custom and
+discovered departments; the three built-in tiles are gone, their YAML stays
+on disk and Home still reads it); the departments core
+(`lib/os/departments/*`); the `lib/company-commands/registry.ts` entries for
+the removed departments, still runnable because chat proposals and users'
+schedules call them (revisit with templates in Phase E); the preflight
+check; sharing and its ticker; Preferences' Voice section (Phase G replaces
+it). The Brain map's "confirm this fact" now links to the Home chat.
+
+**User data is never deleted.** `records/*`, `notes/*`, `definitions/*`,
+`~/.alacran/jobs/…`, `session-notes.json`, `voice.json` and the
+session-note status files stay on disk; only app code went. A company with
+leftover unattended-job flags or status files starts normally, badges count
+without them, and the files are untouched. Keys saved for the removed
+connector tiles stay in `.env.local` and are no longer shown.
+
+**One-time migration notice.** The welcome screen tells the user once what
+the update moved (Phase A's marker). A user whose companies were never under
+the old folder (only `not-under-old-folder` outcomes) sees nothing. Two
+layout fixes landed with it (grid squashing the text; the dismiss button on
+phones).
+
+**Carried forward.** Preferences' "Wake with a double clap" toggle now does
+nothing; Phase G replaces it. Shared knowledge from other companies reaches
+only the terminal, not the chat; decide in Phase C. Fold-ins here: the
+unused `AssistantSetup` export and its CSS are gone, and
+`changelog-route.test.ts` gets a 30 s timeout because it parses this whole
+file and flaked at 5 s under full-suite load.

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { ASSISTANT_LANGUAGES, DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { MAX_PERSONA_NAME_LENGTH, type AssistantPersona } from "@/lib/assistant/persona"
 import {
@@ -242,71 +241,5 @@ export function PersonaForm({
         {status && <span className="asst-setup-status">{status}</span>}
       </div>
     </form>
-  )
-}
-
-/**
- * The frame the assistant page shows before its first use.
- *
- * Rendered INSIDE `.asst-stage` rather than instead of it, so the orb, the grid
- * and the bloom are the first thing seen and the setup card sits on top of
- * them — the page still introduces itself as what it is. `router.refresh()` on
- * save is what dismisses it: the page is `force-dynamic` and reads the persona
- * server-side, so re-rendering is the whole state transition.
- */
-export function AssistantSetup({ initial }: { initial: AssistantPersona | null }) {
-  const router = useRouter()
-  return (
-    <div className="asst-setup-scrim" role="dialog" aria-modal="true" aria-labelledby="asst-setup-title">
-      <div className="asst-setup-card">
-        <p className="asst-setup-kicker">First run</p>
-        <h2 className="asst-setup-title" id="asst-setup-title">
-          Before we start talking
-        </h2>
-        <p className="asst-setup-lede">
-          Four quick things, so I know who I am and who I&rsquo;m speaking to. You can change any of them later in
-          Settings.
-        </p>
-        <PersonaForm initial={initial} submitLabel="Start talking" onSaved={() => router.refresh()} />
-        <SkipSetupButton onSaved={() => router.refresh()} />
-        <p className="asst-setup-foot">
-          I only ever answer questions here — I can&rsquo;t change a file, send anything, or spend anything, and
-          I&rsquo;ll say so rather than pretend otherwise.
-        </p>
-      </div>
-    </div>
-  )
-}
-
-/**
- * These four questions stood between a new user and their first answer, with
- * no way past them. Skipping saves the defaults, which Settings can change.
- */
-function SkipSetupButton({ onSaved }: { onSaved: () => void }) {
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const skip = async () => {
-    setSaving(true)
-    const result = await saveAssistantPersona({
-      assistantName: "Alacrán",
-      userName: "",
-      spokenLanguage: DEFAULT_ASSISTANT_LANGUAGE,
-      replyLanguage: DEFAULT_ASSISTANT_LANGUAGE,
-      voiceURI: "",
-    })
-    setSaving(false)
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
-    onSaved()
-  }
-  return (
-    <p className="asst-setup-foot">
-      <button type="button" onClick={() => void skip()} disabled={saving} className="underline underline-offset-4">
-        {saving ? "Saving…" : "Skip for now and use the defaults"}
-      </button>
-      {error && <span className="ml-2">{error}</span>}
-    </p>
   )
 }

@@ -17,7 +17,7 @@ Free and open source. No account, no cloud, no telemetry.
 
 <br />
 
-<img src="landing/screens/office-dark-1200.webp" alt="Alacrán's home screen: a greeting, a live map of the AI team at work, and one change waiting for approval" width="880" />
+<img src="landing/screens/home-1200.webp" alt="Alacrán's home screen: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" width="880" />
 
 <sub>Sample company, sample data.</sub>
 
@@ -67,11 +67,7 @@ Every screenshot is a made-up sample company, not real data.
   </tr>
   <tr>
     <td width="50%"><img src="landing/screens/memory-1200.webp" alt="Brain: a map of what the AI knows about the company, from its facts, decisions, notes, past sessions and skills" /><br /><sub><b>Brain.</b> A map of what the AI knows: the company's facts, decisions, notes, past sessions and skills, and which of them it is unsure about.</sub></td>
-    <td width="50%"><img src="landing/screens/departments-1200.webp" alt="Departments: seven departments and the people who sign off" /><br /><sub><b>Departments.</b> Each department's records, and who signs off on what.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="landing/screens/workflows-1200.webp" alt="Workflows: ready-made jobs grouped by track, each with a draft or terminal option" /><br /><sub><b>Workflows.</b> Ready-made jobs, grouped by track. Prepare a draft, or run one in a terminal.</sub></td>
-    <td width="50%"><img src="landing/screens/finances-1200.webp" alt="Finances: cash on hand, monthly burn and estimated runway" /><br /><sub><b>Finances.</b> Cash on hand, monthly burn and runway, kept as plain records.</sub></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -128,7 +124,7 @@ no address bar.
   `check-messages` (writes down what your chats said in the last 24 hours),
   `check-inbox` (writes down the unread mail waiting in your connected Google
   account), `handoff` (updates HANDOFF.md for whoever opens the folder next),
-  `session-note` (writes up a finished AI conversation), and `orientation` and
+  `session-note` (writes up a finished AI conversation when you ask it to), and `orientation` and
   `define-company`, which back Get Started and the setup wizard. The company
   template still ships `check-notion`, `triage-email` and `triage-issue` as
   real commands you can run in a terminal — they're just not one-click jobs in
@@ -164,10 +160,6 @@ no address bar.
   Code's own store. These tools are available in **Open in Terminal** and
   **Get Started** sessions, deliberately *not* to the scoped jobs above,
   which keep their own fixed narrow permissions.
-- **See the whole network at a glance.** A visual map of every company on
-  your machine and exactly what it's plugged into (which AI runs it, and
-  whether Google, GitHub, or Notion are actually connected), so it's
-  obvious what's live and what isn't without opening every card.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
   Onboarding sets up Claude Code, which is the default, and each company can
@@ -470,7 +462,7 @@ everyone else, sooner or later.
 **Layout:**
 
 ```
-app/          Next.js routes (/, /network, /activity, /skills, /connect)
+app/          Next.js routes (/, /c/<company>/…, /connect, /settings)
 components/   React components; components/ui/* are shadcn-style primitives
 lib/          All logic. *-impl.ts holds the injectable seam, the sibling
               file is the thin "use server" Server Action wrapper.
@@ -499,16 +491,10 @@ list of what actually leaves your machine:
    read of a public URL, and you can dismiss or disable it.
 3. **Your files to your own private GitHub repo**, only if you press
    Back up.
-4. **Your voice**, but only while you are actually speaking to the
-   Assistant — never in the background, and never unless you press the
-   orb, hold space, or have turned on **Wake with a double clap** (off by
-   default, and only available once the microphone is on). With that
-   switch on, after you stop the microphone the Assistant keeps it open
-   while its window is visible, and only measures how loud the room is to
-   hear two claps: nothing is recorded or sent anywhere until you clap,
-   and your computer's own microphone light stays on the whole time.
-   Where it goes depends on which engine you pick in
-   **Settings › Voice**, and the page tells you before you choose:
+4. **Your voice**, but only while you are actually dictating, by pressing a
+   microphone button (Brain, terminal) — never in the background. Where it
+   goes depends on the engine picked in **Settings › Voice**, and the page
+   tells you before you choose:
    - **This computer's browser engine** (the default). Despite the name,
      this is *not* on-device: Chromium's speech API streams your
      microphone to **Google's** speech service. It needs no account,
@@ -519,34 +505,11 @@ list of what actually leaves your machine:
      swaps it for a short-lived pass each time you speak, and the audio
      goes from your window straight to Deepgram without passing through
      Alacrán.
-   - **ElevenLabs agent, with your own account.** Your voice and the
-     conversation go to ElevenLabs and to the AI model you let their agent
-     use. When you ask about your company, the answer from your own AI on
-     this computer is sent to ElevenLabs so it can be spoken. Your key goes
-     only to ElevenLabs, sent from this computer's own server to set up your
-     agent and start each call — it is never put in the app window. The
-     window only receives a call link made for each call. The agent
-     lives in your ElevenLabs account and keeps the assistant's name, your
-     name, the languages you chose and the assistant's behaviour
-     instructions there; your first name is spoken in its greeting. ElevenLabs
-     bills your own account by the minute. A call ends by itself after 2
-     minutes of silence or at the longest call length you set (10 minutes
-     unless you change it), and closing the assistant panel ends it too.
 
-   Unless you choose the ElevenLabs agent, spoken replies are made by your
-   own computer's built-in voice and go nowhere. Typing your question
-   instead sends no audio at all.
+   Typing instead sends no audio at all. (1.0 removed the voice assistant
+   window and its spoken replies; the engine setting stays for dictation.)
 
-That's the whole list.
-
-**The names you give the assistant.** The first time you open the Assistant
-page it asks four things — what to call it, what it should call you, the
-language you'll speak, and the language it should answer in. They are stored
-in one owner-only file in your own data directory, alongside the voice
-setting, and are editable afterwards under **Settings › Assistant**. They are
-not a separate thing that leaves your machine: they ride along inside item 1,
-because your name is part of the prompt the assistant is answering with. Leave
-either name blank if you'd rather it didn't have one. The source is right here, so verify it yourself
+That's the whole list. The source is right here, so verify it yourself
 rather than taking our word for it.
 
 ## Status and honest caveats

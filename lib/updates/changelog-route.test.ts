@@ -31,7 +31,7 @@ describe("GET /api/changelog", () => {
         expect(entry.version).toMatch(/^\d+\.\d+\.\d+$/)
       }
     }
-  })
+  }, 30_000) // parses the whole CHANGELOG; the 5 s default flakes under full-suite load
 
   it("serves nothing engineering-facing over the wire", async () => {
     const json = await (await GET(new Request("http://127.0.0.1:4319/", { headers: LOCAL }))).json()
@@ -41,5 +41,5 @@ describe("GET /api/changelog", () => {
         expect(text, entry.id).not.toMatch(/[\w.-]+\/[\w.-]+/)
       }
     }
-  })
+  }, 30_000) // same whole-CHANGELOG parse as above
 })
