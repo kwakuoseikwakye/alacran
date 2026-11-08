@@ -34,7 +34,7 @@ function runMac(base: string, home: string) {
   )
   const file = path.join(base, "uninstall.sh")
   writeFileSync(file, script)
-  return execFileSync("bash", [file], { env: { PATH: process.env.PATH, HOME: home }, input: "y\n", encoding: "utf-8" })
+  return execFileSync("bash", [file], { env: { NODE_ENV: "test", PATH: process.env.PATH, HOME: home }, input: "y\n", encoding: "utf-8" })
 }
 
 // The postrm heredoc from package-linux.sh, with a getent shim for the fake user.
@@ -48,7 +48,7 @@ function runPurge(base: string, home: string) {
   writeFileSync(path.join(bin, "getent"), `#!/bin/sh\necho "u:x:1:1::${home}:/bin/sh"\n`)
   chmodSync(path.join(bin, "getent"), 0o755)
   return execFileSync("bash", [file, "purge"], {
-    env: { PATH: `${bin}:${process.env.PATH}`, SUDO_USER: "u" },
+    env: { NODE_ENV: "test", PATH: `${bin}:${process.env.PATH}`, SUDO_USER: "u" },
     encoding: "utf-8",
   })
 }
