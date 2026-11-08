@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
+import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileHref, mobileNavItems, visibleGroups } from "./nav"
 
 const find = (slug: string) => {
   const item = NAV_GROUPS.flatMap((group) => group.items).find((candidate) => candidate.slug === slug)
@@ -78,9 +78,22 @@ describe("activeItem", () => {
 })
 
 describe("mobileNavItems", () => {
-  it("is Chat, Approvals, Records, and More (Terminal) in advanced mode", () => {
-    expect(mobileNavItems(false).map((item) => item.label)).toEqual(["Chat", "Approvals", "Records"])
-    expect(mobileNavItems(true).map((item) => item.slug)).toEqual(["dashboard", "tasks", "records", "terminal"])
+  // The shell adds Menu, which opens the whole sidebar (Terminal included in advanced mode).
+  it("is Chat, Approvals, Records in both modes", () => {
+    expect(mobileNavItems().map((item) => item.label)).toEqual(["Chat", "Approvals", "Records"])
+  })
+})
+
+describe("mobileHref", () => {
+  it("sends Chat to the bot you're in, else the first bot", () => {
+    expect(mobileHref(CHAT_ITEM, "/c/acme/bots/sales/00000000-0000-4000-8000-000000000001", "acme")).toBe("/c/acme/bots/sales")
+    expect(mobileHref(CHAT_ITEM, "/c/acme/records", "acme")).toBe("/c/acme/dashboard")
+    expect(mobileHref(CHAT_ITEM, "/", null)).toBe("/")
+  })
+
+  it("leaves every other tab where hrefFor puts it", () => {
+    const records = NAV_GROUPS[0].items.find((item) => item.slug === "records")!
+    expect(mobileHref(records, "/c/acme/bots/sales", "acme")).toBe("/c/acme/records")
   })
 })
 

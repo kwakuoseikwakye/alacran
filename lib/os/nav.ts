@@ -85,10 +85,23 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
   return ALL_ITEMS.find((i) => i.slug === slug) ?? null
 }
 
-/** Ruling 9: Chat (the first bot), Approvals, Records, and More (Terminal) in advanced mode. */
-export function mobileNavItems(advanced: boolean): NavItem[] {
+/**
+ * The phone strip's links (Ruling 9, fix round 1): Chat, Approvals, Records.
+ * The shell adds Menu, which opens the whole sidebar — Terminal included in
+ * advanced mode — so the strip itself is the same in both modes.
+ */
+export function mobileNavItems(): NavItem[] {
   const pick = (slug: string) => ALL_ITEMS.find((item) => item.slug === slug)!
-  return [CHAT_ITEM, pick("tasks"), pick("records"), ...(advanced ? [pick("terminal")] : [])]
+  return [CHAT_ITEM, pick("tasks"), pick("records")]
+}
+
+/** Chat goes to the bot you're in (its newest chat), else the first bot through /dashboard. */
+export function mobileHref(item: NavItem, pathname: string, companyId: string | null): string {
+  const segments = pathname.split("/").filter(Boolean)
+  if (item === CHAT_ITEM && segments[0] === "c" && segments[2] === "bots" && segments[3]) {
+    return `/c/${segments[1]}/bots/${segments[3]}`
+  }
+  return hrefFor(item, companyId)
 }
 
 export function visibleGroups(advanced: boolean): NavGroup[] {

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { PanelLeft, Plus } from "lucide-react"
+import { PanelLeft, Plus, X } from "lucide-react"
 import { visibleGroups, hrefFor, activeItem, SIDEBAR_CHATS, type NavItem, type SidebarBot } from "@/lib/os/nav"
 import { listBotChats } from "@/lib/bots/actions"
 import { NAV_ICONS } from "@/components/os/icons"
@@ -56,6 +56,8 @@ function SidebarRow({
       data-slug={slug}
       aria-current={selected === slug ? "page" : undefined}
       aria-label={collapsed ? label : undefined}
+      // The rail shows only icons: a native tooltip is the floor, the styled tip sits on top of it.
+      title={collapsed ? label : undefined}
       className={className}
       onClick={(event) => {
         onSelect(slug)
@@ -68,7 +70,11 @@ function SidebarRow({
         if (collapsed) onTip({ label, y: event.currentTarget.getBoundingClientRect().top })
       }}
       onPointerLeave={() => (collapsed ? onTip(null) : undefined)}
-      onFocus={() => prefetch(href)}
+      onFocus={(event) => {
+        prefetch(href)
+        if (collapsed) onTip({ label, y: event.currentTarget.getBoundingClientRect().top })
+      }}
+      onBlur={() => (collapsed ? onTip(null) : undefined)}
     >
       {icon}
       {collapsed ? null : <span className="app-sidebar-label">{label}</span>}
@@ -92,19 +98,45 @@ function NavRow({ item, companyId, pendingReviews, ...shared }: RowShared & { it
 }
 
 /** The bot open in the URL, and the chat if one is: /c/<id>/bots/<bot>/<chat>. */
-function openBotFrom(pathname: string): { bot: string; chat: string | undefined } | null {
+export function openBotFrom(pathname: string): { bot: string; chat: string | undefined } | null {
   const segments = pathname.split("/").filter(Boolean)
   return segments[0] === "c" && segments[2] === "bots" && segments[3] ? { bot: segments[3], chat: segments[4] } : null
 }
+
+type Chat = SidebarBot["chats"][number]
+
+/**
+ * The open bot's chats: the layout's fresh newest eight, then — once "All
+ * chats" is expanded — the fetched list's others. Fresh first, so a chat made
+ * after expanding still shows (and can take the highlight).
+ */
+export function visibleChats(fresh: Chat[], expanded: Chat[] | null): Chat[] {
+  const head = fresh.slice(0, SIDEBAR_CHATS)
+  if (!expanded) return head
+  const seen = new Set(head.map((chat) => chat.chatId))
+  return [...head, ...expanded.filter((chat) => !seen.has(chat.chatId))]
+}
+
+/** Highlight key for a bot route: chat:<id> for a listed chat, new:<bot> on /new, else bot:<bot>. */
+export function botRowKey(open: { bot: string; chat: string | undefined }, chats: Chat[], rail: boolean): string {
+  if (rail) return `bot:${open.bot}`
+  if (open.chat === "new") return `new:${open.bot}`
+  if (open.chat && chats.some((chat) => chat.chatId === open.chat)) return `chat:${open.chat}`
+  return `bot:${open.bot}`
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
  * The frame's left side (Ruling 9): the company switcher, then the company's
  * bots — each a row, the open bot's newest chats folded beneath it — then the
  * company's pages, then the foot (Connected tools, Terminal and Skills in
- * advanced mode, Preferences). One highlight slides to the
- * selected page instead of each link painting its own. Resizable; collapses
- * to an icon rail. Glass inside the Mac shell, solid everywhere else (see the
- * glass frame section of app/globals.css).
+ * advanced mode, Preferences), pinned while the middle scrolls. One highlight
+ * slides to the selected row instead of each link painting its own.
+ * Resizable; collapses to an icon rail. On a phone it is hidden, and the
+ * bottom nav's Menu opens this same sidebar as a drawer (`drawerOpen`).
+ * Glass inside the Mac shell, solid everywhere else (see the glass frame
+ * section of app/globals.css).
  */
 export function Sidebar({
   companyId,
@@ -112,6 +144,8 @@ export function Sidebar({
   companies = [],
   bots = [],
   canAddBot = false,
+  drawerOpen = false,
+  onCloseDrawer,
 }: {
   companyId: string | null
   pendingReviews?: number
@@ -119,6 +153,9 @@ export function Sidebar({
   bots?: SidebarBot[]
   /** False for an external company: no "+" beside Bots. */
   canAddBot?: boolean
+  /** Phone only: the sidebar is open as a drawer over the page. */
+  drawerOpen?: boolean
+  onCloseDrawer?: () => void
 }) {
   const pathname = usePathname() || "/"
   const search = useSearchParams().toString()
@@ -128,24 +165,26 @@ export function Sidebar({
   const [width, setWidth] = useState(DEFAULT_SIDEBAR_W)
   const [pendingSlug, setPendingSlug] = useState<string | null>(null)
   const [tip, setTip] = useState<{ label: string; y: number } | null>(null)
-  const [highlight, setHighlight] = useState<{ y: number; h: number } | null>(null)
-  // "All chats" for one bot, fetched on demand; keyed so it never leaks to another bot or company.
-  const [allChats, setAllChats] = useState<{ key: string; chats: SidebarBot["chats"] } | null>(null)
-  const navRef = useRef<HTMLElement>(null)
+  const [highlight, setHighlight] = useState<{ region: "main" | "foot"; y: number; h: number } | null>(null)
+  // "All chats", fetched on demand for one bot; keyed so it never leaks to another bot or company.
+  const [allChats, setAllChats] = useState<{ key: string; chats: Chat[] } | null>(null)
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [chatsState, setChatsState] = useState<{ key: string; status: "loading" | "error" } | null>(null)
+  const asideRef = useRef<HTMLElement>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+  const footRef = useRef<HTMLDivElement>(null)
 
+  // The drawer is never the icon rail.
+  const rail = collapsed && !drawerOpen
   const routeCompanyId = pathname.startsWith("/c/") ? pathname.split("/")[2] || null : null
   const effectiveCompanyId = routeCompanyId ?? companyId
   const current = activeItem(pathname, search)
   const open = effectiveCompanyId ? openBotFrom(pathname) : null
   const openKey = open ? `${effectiveCompanyId}/${open.bot}` : null
   const openBot = open ? bots.find((bot) => bot.slug === open.bot) : undefined
-  const openChats = allChats && allChats.key === openKey ? allChats.chats : (openBot?.chats ?? []).slice(0, SIDEBAR_CHATS)
-  // Highlight keys: bot:<slug>, chat:<id>, or a nav item's slug.
-  const onScreen = open
-    ? !collapsed && open.chat && openChats.some((chat) => chat.chatId === open.chat)
-      ? `chat:${open.chat}`
-      : `bot:${open.bot}`
-    : (current?.slug ?? null)
+  const expanded = openKey !== null && expandedKey === openKey && allChats?.key === openKey ? allChats.chats : null
+  const openChats = visibleChats(openBot?.chats ?? [], expanded)
+  const onScreen = open ? botRowKey(open, openChats, rail) : (current?.slug ?? null)
   // The highlight moves on click, before the next page has rendered.
   const selected = pendingSlug ?? onScreen
 
@@ -168,13 +207,49 @@ export function Sidebar({
 
   useEffect(() => applyGeometry(collapsed, width), [collapsed, width])
   useEffect(() => {
-    if (!collapsed) setTip(null)
-  }, [collapsed])
+    if (!rail) setTip(null)
+  }, [rail])
 
   useLayoutEffect(() => {
-    const link = navRef.current?.querySelector<HTMLElement>(`[data-slug="${selected}"]`)
-    setHighlight(link ? { y: link.offsetTop, h: link.offsetHeight } : null)
-  }, [selected, collapsed, advanced, width, effectiveCompanyId, bots, openChats.length])
+    const find = (region: "main" | "foot", el: HTMLElement | null) => {
+      const link = el?.querySelector<HTMLElement>(`[data-slug="${CSS.escape(selected ?? "")}"]`)
+      // Measured against the region, not offsetTop: the chat list is positioned
+      // (for its guide line), which would make a chat's offsetTop list-relative.
+      return link && el ? { region, y: link.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop, h: link.offsetHeight } : null
+    }
+    setHighlight(selected ? (find("main", mainRef.current) ?? find("foot", footRef.current)) : null)
+  }, [selected, rail, advanced, width, effectiveCompanyId, bots, openChats.length])
+
+  // The drawer is modal: focus moves in, Tab stays in, Escape closes.
+  useEffect(() => {
+    if (!drawerOpen) return
+    const aside = asideRef.current
+    aside?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      // The company switcher's menu handles its own keys.
+      if ((event.target as Element | null)?.closest?.('[role="menu"]')) return
+      if (event.key === "Escape") {
+        event.preventDefault()
+        onCloseDrawer?.()
+        return
+      }
+      if (event.key !== "Tab" || !aside) return
+      const items = Array.from(aside.querySelectorAll<HTMLElement>(FOCUSABLE))
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !aside.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (active === last || !aside.contains(active))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [drawerOpen, onCloseDrawer])
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((was) => {
@@ -236,7 +311,7 @@ export function Sidebar({
   const shared: RowShared = {
     selected,
     onScreen,
-    collapsed,
+    collapsed: rail,
     onSelect: setPendingSlug,
     onTip: setTip,
     prefetch,
@@ -244,124 +319,164 @@ export function Sidebar({
   }
   const navProps = { ...shared, companyId: effectiveCompanyId, pendingReviews }
   const botHref = (slug: string, rest = "") => `/c/${effectiveCompanyId}/bots/${slug}${rest}`
+  const highlightSpan = (region: "main" | "foot") =>
+    highlight?.region === region ? (
+      <span className="app-sidebar-highlight" aria-hidden style={{ transform: `translateY(${highlight.y}px)`, height: highlight.h }} />
+    ) : null
 
-  function showAllChats(slug: string) {
+  function toggleAllChats(slug: string) {
     if (!effectiveCompanyId || !openKey) return
     const key = openKey
-    void listBotChats(effectiveCompanyId, slug).then((res) => {
-      if (res.ok) setAllChats({ key, chats: res.chats })
-    })
+    if (expandedKey === key) return setExpandedKey(null)
+    // Already fetched for this bot: fresh chats are merged in, so no second fetch.
+    if (allChats?.key === key) return setExpandedKey(key)
+    if (chatsState?.key === key && chatsState.status === "loading") return
+    setChatsState({ key, status: "loading" })
+    void listBotChats(effectiveCompanyId, slug).then(
+      (res) => {
+        if (res.ok) {
+          setAllChats({ key, chats: res.chats })
+          setExpandedKey(key)
+          setChatsState(null)
+        } else setChatsState({ key, status: "error" })
+      },
+      () => setChatsState({ key, status: "error" })
+    )
   }
+
+  const chatsStatus = chatsState && chatsState.key === openKey ? chatsState.status : null
+  const isExpanded = openKey !== null && expandedKey === openKey
 
   return (
     <aside
+      ref={asideRef}
       className="app-sidebar"
-      aria-label="Sidebar"
-      data-collapsed={collapsed ? "" : undefined}
-      style={{ width: collapsed ? COLLAPSED_SIDEBAR_W : width }}
+      aria-label={drawerOpen ? "Menu" : "Sidebar"}
+      role={drawerOpen ? "dialog" : undefined}
+      aria-modal={drawerOpen ? true : undefined}
+      data-collapsed={rail ? "" : undefined}
+      data-drawer={drawerOpen ? "" : undefined}
+      style={drawerOpen ? undefined : { width: collapsed ? COLLAPSED_SIDEBAR_W : width }}
     >
       <div className="app-sidebar-head">
-        <CompanySwitcher companies={companies} activeCompanyId={effectiveCompanyId} collapsed={collapsed} />
-        <button
-          type="button"
-          className="app-sidebar-toggle"
-          onClick={toggleCollapsed}
-          aria-label={collapsed ? "Show labels" : "Hide labels"}
-          title={collapsed ? "Show labels" : "Hide labels"}
-          aria-expanded={!collapsed}
-        >
-          <PanelLeft aria-hidden strokeWidth={1.7} />
-        </button>
+        <CompanySwitcher companies={companies} activeCompanyId={effectiveCompanyId} collapsed={rail} />
+        {drawerOpen ? (
+          <button type="button" className="app-sidebar-toggle" onClick={onCloseDrawer} aria-label="Close menu" title="Close menu">
+            <X aria-hidden strokeWidth={1.7} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="app-sidebar-toggle"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Show labels" : "Hide labels"}
+            title={collapsed ? "Show labels" : "Hide labels"}
+            aria-expanded={!collapsed}
+          >
+            <PanelLeft aria-hidden strokeWidth={1.7} />
+          </button>
+        )}
       </div>
 
-      <nav ref={navRef} className="app-sidebar-nav" aria-label="Main navigation">
-        {highlight ? (
-          <span
-            className="app-sidebar-highlight"
-            aria-hidden
-            style={{ transform: `translateY(${highlight.y}px)`, height: highlight.h }}
-          />
-        ) : null}
-        {effectiveCompanyId && bots.length > 0 ? (
-          <div className="app-sidebar-group" role="group" aria-label="Bots">
-            {collapsed ? null : (
-              <div className="app-sidebar-group-head">
-                <p className="app-sidebar-group-label">Bots</p>
-                {/* C8 replaces this link with the new-bot dialog. */}
-                {canAddBot ? (
-                  <Link href={botHref(bots[0].slug, "/settings")} prefetch={false} aria-label="New bot" title="New bot" className="app-sidebar-add">
-                    <Plus aria-hidden strokeWidth={1.8} />
-                  </Link>
-                ) : null}
-              </div>
-            )}
-            {bots.map((bot) => (
-              <Fragment key={bot.slug}>
-                <SidebarRow
-                  {...shared}
-                  href={botHref(bot.slug)}
-                  slug={`bot:${bot.slug}`}
-                  label={bot.name}
-                  icon={
-                    <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
-                      {bot.name.slice(0, 1).toUpperCase()}
-                    </span>
-                  }
-                />
-                {!collapsed && bot.slug === openBot?.slug ? (
-                  <div className="app-sidebar-chats">
-                    {openChats.map((chat) => (
+      <nav className="app-sidebar-nav" aria-label="Main navigation">
+        <div ref={mainRef} className="app-sidebar-scroll">
+          {highlightSpan("main")}
+          {effectiveCompanyId && bots.length > 0 ? (
+            <div className="app-sidebar-group" role="group" aria-label="Bots">
+              {rail ? null : (
+                <div className="app-sidebar-group-head">
+                  <p className="app-sidebar-group-label">Bots</p>
+                  {/* C8 replaces this link with the new-bot dialog. */}
+                  {canAddBot ? (
+                    <Link href={botHref(bots[0].slug, "/settings")} prefetch={false} aria-label="New bot" title="New bot" className="app-sidebar-add">
+                      <Plus aria-hidden strokeWidth={1.8} />
+                    </Link>
+                  ) : null}
+                </div>
+              )}
+              {bots.map((bot) => (
+                <Fragment key={bot.slug}>
+                  <SidebarRow
+                    {...shared}
+                    href={botHref(bot.slug)}
+                    slug={`bot:${bot.slug}`}
+                    label={bot.name}
+                    icon={
+                      <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
+                        {(Array.from(bot.name)[0] ?? "").toUpperCase()}
+                      </span>
+                    }
+                  />
+                  {!rail && bot.slug === openBot?.slug ? (
+                    <div className="app-sidebar-chats" role="group" aria-label={`${bot.name} chats`}>
+                      {openChats.map((chat) => (
+                        <SidebarRow
+                          key={chat.chatId}
+                          {...shared}
+                          href={botHref(bot.slug, `/${chat.chatId}`)}
+                          slug={`chat:${chat.chatId}`}
+                          label={chat.title}
+                          icon={null}
+                          className="app-sidebar-link app-sidebar-chat"
+                        />
+                      ))}
                       <SidebarRow
-                        key={chat.chatId}
                         {...shared}
-                        href={botHref(bot.slug, `/${chat.chatId}`)}
-                        slug={`chat:${chat.chatId}`}
-                        label={chat.title}
-                        icon={null}
+                        href={botHref(bot.slug, "/new")}
+                        slug={`new:${bot.slug}`}
+                        label="New chat"
+                        icon={<Plus aria-hidden strokeWidth={1.8} />}
                         className="app-sidebar-link app-sidebar-chat"
                       />
-                    ))}
-                    <SidebarRow
-                      {...shared}
-                      href={botHref(bot.slug, "/new")}
-                      slug={`new:${bot.slug}`}
-                      label="New chat"
-                      icon={<Plus aria-hidden strokeWidth={1.8} />}
-                      className="app-sidebar-link app-sidebar-chat"
-                    />
-                    {bot.more && openChats.length <= SIDEBAR_CHATS ? (
-                      <button type="button" className="app-sidebar-link app-sidebar-chat" onClick={() => showAllChats(bot.slug)}>
-                        <span className="app-sidebar-label">All chats</span>
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </Fragment>
-            ))}
-          </div>
-        ) : null}
-        {company.length > 0 ? (
-          <div className="app-sidebar-group" role="group" aria-label="Company">
-            {collapsed ? null : <p className="app-sidebar-group-label">Company</p>}
-            {company.map((item) => (
-              <NavRow key={item.slug} item={item} {...navProps} />
-            ))}
-          </div>
-        ) : null}
-        <div className="app-sidebar-foot" role="group" aria-label="Tools and preferences">
+                      {bot.more ? (
+                        <button
+                          type="button"
+                          className="app-sidebar-link app-sidebar-chat"
+                          onClick={() => toggleAllChats(bot.slug)}
+                          aria-expanded={isExpanded}
+                          aria-busy={chatsStatus === "loading" ? true : undefined}
+                          disabled={chatsStatus === "loading"}
+                        >
+                          <span className="app-sidebar-label">
+                            {chatsStatus === "loading" ? "Loading chats…" : isExpanded ? "Show fewer" : "All chats"}
+                          </span>
+                        </button>
+                      ) : null}
+                      {chatsStatus === "error" ? (
+                        <p className="app-sidebar-chat-note" role="status">
+                          Couldn&apos;t load the other chats. Try again.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </Fragment>
+              ))}
+            </div>
+          ) : null}
+          {company.length > 0 ? (
+            <div className="app-sidebar-group" role="group" aria-label="Company">
+              {rail ? null : <p className="app-sidebar-group-label">Company</p>}
+              {company.map((item) => (
+                <NavRow key={item.slug} item={item} {...navProps} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div ref={footRef} className="app-sidebar-foot" role="group" aria-label="Tools and preferences">
+          {highlightSpan("foot")}
           {foot.map((item) => (
             <NavRow key={item.slug} item={item} {...navProps} />
           ))}
         </div>
       </nav>
 
-      {collapsed && tip ? (
+      {rail && tip ? (
         <div className="app-sidebar-tip" style={{ top: tip.y + 16 }} role="tooltip">
           {tip.label}
         </div>
       ) : null}
 
-      {collapsed ? null : (
+      {collapsed || drawerOpen ? null : (
         <div
           className="app-sidebar-resize"
           role="separator"

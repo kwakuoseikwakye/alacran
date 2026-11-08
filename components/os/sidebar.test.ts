@@ -30,6 +30,8 @@ import {
   SIDEBAR_WIDTH_KEY,
   SIDEBAR_COLLAPSED_KEY,
   Sidebar,
+  visibleChats,
+  botRowKey,
 } from "./sidebar"
 
 const render = (props: Partial<React.ComponentProps<typeof Sidebar>> = {}) =>
@@ -131,6 +133,46 @@ describe("Sidebar", () => {
     expect(render({ bots: BOTS })).toMatch(new RegExp(`data-slug="chat:${uuid(3)}"[^>]*aria-current="page"`))
   })
 
+  it("marks New chat on /new, keyed new:<slug>", () => {
+    route.pathname = "/c/acme/bots/sales/new"
+    expect(render({ bots: BOTS })).toMatch(/data-slug="new:sales"[^>]*aria-current="page"/)
+  })
+
+  it("indents chats under their bot and gives New chat a plus, not a bullet", () => {
+    const html = render({ bots: BOTS })
+    expect(html).toMatch(/class="app-sidebar-chats" role="group" aria-label="Assistant chats"/)
+    expect(html).toMatch(/data-slug="new:assistant"[^>]*class="app-sidebar-link app-sidebar-chat"><svg/)
+  })
+
+  it("All chats is a toggle, collapsed to begin with", () => {
+    expect(render({ bots: BOTS })).toMatch(/aria-expanded="false"[^>]*><span class="app-sidebar-label">All chats</)
+  })
+
+  it("draws the bot's initial from its first character, even an emoji", () => {
+    const html = render({ bots: [{ ...BOTS[0], name: "🦂 Scout" }] })
+    expect(html).toContain(">🦂</span>")
+  })
+
+  it("keeps the foot outside the scrolling middle, so it stays pinned", () => {
+    const html = render({ bots: BOTS })
+    const scroll = html.indexOf('class="app-sidebar-scroll"')
+    const foot = html.indexOf('class="app-sidebar-foot"')
+    expect(scroll).toBeGreaterThan(-1)
+    expect(html.slice(scroll, foot)).toContain(">Company profile<")
+    expect(html.slice(scroll, foot)).not.toContain(">Preferences<")
+    expect(html.slice(foot)).toContain(">Preferences<")
+  })
+
+  it("as the phone drawer: a modal dialog with a close button and no rail controls", () => {
+    const html = render({ bots: BOTS, drawerOpen: true })
+    expect(html).toMatch(/<aside[^>]*aria-label="Menu"[^>]*role="dialog"[^>]*aria-modal="true"/)
+    expect(html).toContain('aria-label="Close menu"')
+    expect(html).not.toContain("Hide labels")
+    expect(html).not.toContain("Resize sidebar")
+    expect(html).toContain(">Preferences<")
+    expect(html).toContain(">Connected tools<")
+  })
+
   it("marks the bot, keyed bot:<slug>, when no listed chat is open", () => {
     route.pathname = "/c/acme/bots/sales/settings"
     expect(render({ bots: BOTS })).toMatch(/data-slug="bot:sales"[^>]*aria-current="page"/)
@@ -163,5 +205,31 @@ describe("Sidebar", () => {
     expect(html).not.toContain(">Bots<")
     expect(html).toContain(">Connected tools<")
     expect(html).toContain(">Preferences<")
+  })
+})
+
+describe("visibleChats", () => {
+  const c = (n: number) => ({ chatId: uuid(n), title: `Chat ${n}`, updatedAt: "x" })
+  it("is the fresh eight until All chats is expanded", () => {
+    expect(visibleChats([c(1), c(2)], null)).toEqual([c(1), c(2)])
+  })
+  // A chat made after expanding is in the layout's fresh list, not the snapshot.
+  it("puts fresh chats first and adds the expanded snapshot's others once each", () => {
+    const fresh = [c(0), ...Array.from({ length: 7 }, (_, i) => c(i + 1))]
+    const snapshot = Array.from({ length: 10 }, (_, i) => c(i + 1))
+    const list = visibleChats(fresh, snapshot)
+    expect(list[0]).toEqual(c(0))
+    expect(list.map((chat) => chat.chatId)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(uuid))
+    expect(botRowKey({ bot: "assistant", chat: uuid(0) }, list, false)).toBe(`chat:${uuid(0)}`)
+  })
+})
+
+describe("botRowKey", () => {
+  const chats = [{ chatId: uuid(1), title: "t", updatedAt: "x" }]
+  it("keys /new, /settings, a listed chat and the rail", () => {
+    expect(botRowKey({ bot: "sales", chat: "new" }, chats, false)).toBe("new:sales")
+    expect(botRowKey({ bot: "sales", chat: "settings" }, chats, false)).toBe("bot:sales")
+    expect(botRowKey({ bot: "sales", chat: uuid(1) }, chats, false)).toBe(`chat:${uuid(1)}`)
+    expect(botRowKey({ bot: "sales", chat: uuid(1) }, chats, true)).toBe("bot:sales")
   })
 })

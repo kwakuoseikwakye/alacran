@@ -1,21 +1,28 @@
 "use client"
 
 import Link from "next/link"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { Menu } from "lucide-react"
 import { NAV_ICONS } from "@/components/os/icons"
 import { CommandPalette } from "@/components/os/command-palette"
 import { Sidebar } from "@/components/os/sidebar"
-import { useAdvancedMode } from "@/components/advanced-only"
-import { useEffect } from "react"
-import { mobileNavItems, hrefFor, activeItem, type SidebarBot } from "@/lib/os/nav"
+import { mobileNavItems, mobileHref, activeItem, type SidebarBot } from "@/lib/os/nav"
 import { setBotNav } from "@/components/os/bot-nav-store"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
+
+/** The drawer belongs to the phone layout; it closes when the window leaves it. */
+const PHONE = "(max-width: 640px)"
 
 /**
  * The cockpit chrome: a unified resizable Sidebar, sticky Topbar, and a
  * bottom-nav strip that replaces both on a phone. It renders no page content —
  * `app/layout.tsx` keeps the `.app-shell-main` pane — so this is only ever the
  * navigation frame.
+ *
+ * On a phone the strip is Chat, Approvals, Records and Menu (Ruling 9, fix
+ * round 1); Menu opens the whole sidebar — switcher, bots, chats, company
+ * pages and the foot — as a drawer, so nothing is a dead end on a phone.
  *
  * `rootFallback` marks the instance mounted by the ROOT layout, which only
  * knows the active company from a cookie. On a `/c/[companyId]` route the
@@ -42,35 +49,59 @@ export function Shell({
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const advanced = useAdvancedMode()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuRef = useRef<HTMLButtonElement>(null)
 
   // The toolbar (root layout) titles bot routes from these.
   useEffect(() => {
     if (!rootFallback) setBotNav(bots)
   }, [rootFallback, bots])
 
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false)
+    menuRef.current?.focus()
+  }, [])
+
+  // Picking a destination in the drawer navigates; the drawer goes with it.
+  useEffect(() => setDrawerOpen(false), [pathname])
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const phone = window.matchMedia(PHONE)
+    const onChange = () => (phone.matches ? undefined : setDrawerOpen(false))
+    phone.addEventListener("change", onChange)
+    return () => phone.removeEventListener("change", onChange)
+  }, [drawerOpen])
+
   if (rootFallback && pathname.startsWith("/c/")) return null
 
   const current = activeItem(pathname, searchParams.toString())
-  const mobileItems = mobileNavItems(advanced)
 
   return (
     <>
       <CommandPalette commands={commands} />
 
-      <Sidebar companyId={companyId} pendingReviews={pendingReviews} companies={companies} bots={bots} canAddBot={canAddBot} />
+      <Sidebar
+        companyId={companyId}
+        pendingReviews={pendingReviews}
+        companies={companies}
+        bots={bots}
+        canAddBot={canAddBot}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={closeDrawer}
+      />
+      {drawerOpen ? <div className="app-drawer-backdrop" aria-hidden onClick={closeDrawer} /> : null}
 
-      {/* ---- MOBILE: keep the three daily actions directly reachable ---- */}
+      {/* ---- MOBILE: the daily places, and Menu for everything else ---- */}
       <nav className="app-bottom-nav" aria-label="Mobile navigation">
-        {mobileItems.map((item) => {
+        {mobileNavItems().map((item) => {
           const Icon = NAV_ICONS[item.icon]
           if (!Icon) return null // unknown icon name: skip the tab rather than crash the strip
           const active = current?.slug === item.slug
-          const label = item.slug === "terminal" ? "More" : item.label
           return (
             <Link
               key={item.slug}
-              href={hrefFor(item, companyId)}
+              href={mobileHref(item, pathname, companyId)}
               prefetch={false}
               aria-current={active ? "true" : undefined}
               className={`bottom-nav-item${active ? " active" : ""}`}
@@ -81,10 +112,23 @@ export function Shell({
                   <span className="absolute -right-1 -top-1 size-2 rounded-full bg-primary" />
                 ) : null}
               </span>
-              <span>{label}</span>
+              <span>{item.label}</span>
             </Link>
           )
         })}
+        <button
+          ref={menuRef}
+          type="button"
+          className="bottom-nav-item"
+          aria-haspopup="dialog"
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen(true)}
+        >
+          <span>
+            <Menu className="size-[22px]" aria-hidden />
+          </span>
+          <span>Menu</span>
+        </button>
       </nav>
     </>
   )
