@@ -119,7 +119,7 @@ export async function importSkillsImpl(
  * ponytail: path-based — a parent swapped for a link mid-walk is caught by the realpath checks, not
  * prevented; an openat-style walk would close that, and Node has none.
  */
-async function readUntrusted(src: string): Promise<Tree> {
+export async function readUntrusted(src: string): Promise<Tree> {
   const top = await lstat(src)
   if (top.isSymbolicLink()) throw new Refusal(BLOCK.link)
   if (top.isFile()) {

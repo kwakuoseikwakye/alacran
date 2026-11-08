@@ -9,12 +9,16 @@ import { isPaletteColor } from "@/lib/os/departments/palette"
 import { MAX_NAME, slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
+import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, writeTree } from "@/lib/skills/sync-agent-skills"
+import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { listBots, readBot } from "./bots"
+import { companySkillFile, isSkillName } from "./skills"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
-export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]> }
+/** `libraryDir`: Alacrán's own skills library (D2), where a switched-on skill the company lacks is copied from. */
+export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string }
 export const realBotDeps: BotWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
 
 type Fail = { ok: false; message: string }
@@ -66,8 +70,8 @@ export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-function botYaml(b: { name: string; color: string; agent: AiExecutorId | null }): string {
-  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), skills: [], tools: [], routines: [], voice: {} })
+function botYaml(b: { name: string; color: string; agent: AiExecutorId | null; skills?: string[] }): string {
+  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), skills: b.skills ?? [], tools: [], routines: [], voice: {} })
 }
 
 /** The registered company's root, refusing anything Alacrán doesn't manage. */
@@ -131,7 +135,7 @@ async function commit(root: string, paths: string[], msg: string, deps: BotWrite
 const onDisk = async (root: string) => (await listBots(root)).filter((b) => !b.implicit)
 
 /** Writes a brand-new bot folder (wx, so an existing file is never overwritten); removes what it wrote on failure. */
-async function writeNewBot(root: string, slug: string, bot: { name: string; color: string; agent: AiExecutorId | null; soul: string }): Promise<string[]> {
+async function writeNewBot(root: string, slug: string, bot: { name: string; color: string; agent: AiExecutorId | null; soul: string; skills?: string[] }): Promise<string[]> {
   const dir = path.join(root, "bots", slug)
   if ((await fs.mkdir(dir, { recursive: true })) === undefined && (await fs.readdir(dir)).length) {
     throw new Error(`bots/${slug} already exists`)
@@ -252,6 +256,94 @@ export async function deleteBotImpl(companyId: string, slug: string, deps: BotWr
   })
 }
 
+/** The paths a library skill's copy into the company touches; the dirty-path refusal and a retry both use them. */
+const skillCopyPaths = (name: string) => [`${CANONICAL_SKILLS_DIR}/${name}`, ...MIRROR_DIRS.map((d) => `${d}/${name}`)]
+
+/**
+ * Copies a library skill into `.agents/skills/<name>` (read as untrusted: no links, size caps, credential check),
+ * then generates the other agents' copies. Returns exactly the paths written for this skill.
+ */
+async function copyLibrarySkill(root: string, name: string, deps: BotWriteDeps): Promise<string[]> {
+  const tree = await readUntrusted(path.join(deps.libraryDir ?? LIBRARY_DIR(), name))
+  // Where it came from on this Mac is the library's business, not the company's history.
+  tree.delete(SOURCE_FILE)
+  const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
+  const dest = path.join(dir, name)
+  await fs.mkdir(dir, { recursive: true })
+  // A fresh temp folder beside the destination: nothing in it can be overwritten, and the rename never crosses a disk.
+  const tmp = await fs.mkdtemp(path.join(dir, ".add-"))
+  try {
+    await writeTree(tmp, tree)
+    if (await fs.lstat(dest).then(() => true, () => false)) throw new Error(`${CANONICAL_SKILLS_DIR}/${name} already exists`)
+    await deps.rename(tmp, dest)
+  } catch (err) {
+    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {})
+    throw err
+  }
+  const mirrors = new Set(MIRROR_DIRS.map((d) => `${d}/${name}`))
+  const report = await syncAgentSkills(root)
+  return [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written.filter((w) => mirrors.has(w) || w === MIRROR_MANIFEST)]
+}
+
+/**
+ * Switches one skill on or off for a bot (Ruling 5). On: the company's own skill of that name is used as it is;
+ * only when it has none is the library's copied in, once. Off: only bot.yaml changes, so another bot using the
+ * skill keeps it. One pathspec-scoped commit of exactly what was written.
+ */
+export async function setBotSkillImpl(
+  companyId: string,
+  slug: string,
+  skillName: string,
+  on: boolean,
+  deps: BotWriteDeps = realBotDeps,
+): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, on ? "switch the skill on" : "switch the skill off", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    if (!isSkillName(skillName)) return fail("That isn't a skill.")
+    if (typeof on !== "boolean") return fail("Choose on or off.")
+    const yamlRel = `bots/${slug}/bot.yaml`
+    const current = await readBot(root, slug)
+    const implicit = current ? null : (await listBots(root)).find((b) => b.implicit && b.slug === slug)
+    const bot = current ?? implicit
+    if (!bot) return fail("That bot doesn't exist, or its bot.yaml can't be read. Fix it by hand first.")
+    if (bot.skills.includes(skillName) === on) return { ok: true as const }
+
+    const copy = on && !(await companySkillFile(root, skillName))
+    if (copy && !(await fs.lstat(path.join(deps.libraryDir ?? LIBRARY_DIR(), skillName)).then((s) => s.isDirectory(), () => false))) {
+      return fail("That skill isn't in this company or in Alacrán's library any more.")
+    }
+    const unsafe = await refuseUnsafe(root, [current ? yamlRel : `bots/${slug}`, ...(copy ? [...skillCopyPaths(skillName), MIRROR_MANIFEST] : [])], deps)
+    if (unsafe) return unsafe
+
+    // Parse before copying anything, so an unreadable bot.yaml leaves the company exactly as it was.
+    let doc: yaml.Document | null = null
+    if (current) {
+      const before = await fs.readFile(path.join(root, yamlRel), "utf8")
+      doc = yaml.parseDocument(before)
+      if (doc.errors.length || !yaml.isMap(doc.contents)) return fail("bot.yaml can't be read. Fix it by hand first.")
+    }
+    const skills = on ? [...bot.skills, skillName] : bot.skills.filter((s) => s !== skillName)
+
+    const touched: string[] = []
+    if (copy) {
+      try {
+        touched.push(...(await copyLibrarySkill(root, skillName, deps)))
+      } catch (err) {
+        return fail(`Couldn't bring that skill into this company: ${errText(err)}`)
+      }
+    }
+    if (doc) {
+      doc.set("skills", skills)
+      await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
+      touched.push(yamlRel)
+    } else {
+      // Ruling 4: the implicit Assistant is written to disk the first time the owner changes it.
+      touched.push(...(await writeNewBot(root, slug, { ...bot, skills })))
+    }
+    return { ok: true as const, ...(await commit(root, touched, `${on ? "Switch on" : "Switch off"} skill ${skillName} for bot ${bot.name}`, deps)) }
+  })
+}
+
 async function git(root: string, args: string[], deps: BotWriteDeps): Promise<string> {
   return (await deps.exec("git", ["-C", root, ...args])).stdout
 }
@@ -280,6 +372,15 @@ export async function retryBotCommitImpl(companyId: string, slug: string, deps: 
       !(await git(root, ["ls-tree", "HEAD", "--", `bots/${DEFAULT_BOT_SLUG}`], deps).catch(() => "")).trim() &&
       (await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `bots/${DEFAULT_BOT_SLUG}`], deps)).trim() !== ""
     if (assistantNew) rels.unshift(`bots/${DEFAULT_BOT_SLUG}`)
+    // A switch-on whose commit failed also left the skill's first copy (and its generated copies) uncommitted.
+    const skillRels: string[] = []
+    for (const name of ((await readBot(root, slug))?.skills ?? []).filter(isSkillName)) {
+      for (const rel of skillCopyPaths(name)) {
+        if ((await git(root, ["ls-tree", "HEAD", "--", `:(literal)${rel}`], deps).catch(() => "")).trim()) continue
+        if ((await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `:(literal)${rel}`], deps)).trim()) skillRels.push(rel)
+      }
+    }
+    if (skillRels.length) rels.unshift(...skillRels, MIRROR_MANIFEST)
     for (const rel of rels) {
       if (!(await contained(root, path.join(root, rel)))) return fail("That bot's folder points outside this company, so nothing was changed.")
     }

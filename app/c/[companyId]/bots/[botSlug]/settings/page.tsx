@@ -7,7 +7,8 @@ import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { botAgentChoices } from "@/lib/bots/agent-choice"
-import { AgentPicker, InstructionsForm } from "@/components/os/bots/bot-settings"
+import { botSkillChoices } from "@/lib/bots/skills"
+import { AgentPicker, InstructionsForm, SkillsPanel } from "@/components/os/bots/bot-settings"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
 export const dynamic = "force-dynamic"
@@ -25,9 +26,8 @@ type Tab = (typeof TABS)[number]["id"]
 const LATER = "You’ll be able to change this in a later update."
 
 /** Phase C stores these and shows them; later phases edit them (Ruling 11). */
-function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai">): string[] {
+function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai" | "skills">): string[] {
   const text = (v: unknown) => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null)
-  if (tab === "skills") return bot.skills
   if (tab === "tools") return bot.tools
   if (tab === "routines") {
     return bot.routines.map((r) => (r && typeof r === "object" && "name" in r ? text((r as { name: unknown }).name) : text(r)) ?? "A routine")
@@ -35,14 +35,13 @@ function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai">): 
   return Object.entries(bot.voice).flatMap(([k, v]) => (text(v) === null ? [] : [`${k}: ${text(v)}`]))
 }
 
-const EMPTY: Record<Exclude<Tab, "instructions" | "ai">, string> = {
-  skills: "No skills switched on for this bot yet.",
+const EMPTY: Record<Exclude<Tab, "instructions" | "ai" | "skills">, string> = {
   tools: "No connected tools given to this bot yet.",
   routines: "No routines yet.",
   voice: "Uses the default voice.",
 }
 
-/** One bot's settings (Ruling 11): Instructions and AI work now; the other four are shown read-only. */
+/** One bot's settings (Ruling 11): Instructions, AI and Skills work now; the other three are shown read-only. */
 export default async function BotSettingsPage({
   params,
   searchParams,
@@ -94,6 +93,9 @@ export default async function BotSettingsPage({
     } else {
       body = <p className="text-sm">Runs on {bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? AI_EXECUTORS[bot.agent].label : AI_EXECUTORS[defaultId].label}.</p>
     }
+  } else if (tab === "skills") {
+    const { company, library } = await botSkillChoices(agent, bot.skills)
+    body = <SkillsPanel companyId={agent.id} slug={bot.slug} company={company} library={library} enabled={bot.skills} editable={editable} />
   } else {
     const values = readOnlyValues(bot, tab)
     body = (

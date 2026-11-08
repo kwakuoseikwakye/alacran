@@ -4,7 +4,7 @@ import { fenceNotice, fenceUntrusted } from "@/lib/company-commands/prefetch/unt
 import { OTHER_FACTS_KEY } from "@/lib/memory-core/company-file"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import { botDisplayName } from "@/lib/bots/types"
+import { BOT_SKILLS_MAX, botDisplayName, oneLine } from "@/lib/bots/types"
 import type { ChatTurn } from "./thread"
 
 /**
@@ -67,6 +67,31 @@ function factsSection(memory: ChatPromptInput["memory"]): string {
   return cap(lines.join("\n"), FACTS_MAX_CHARS)
 }
 
+export const SKILLS_MAX_BYTES = 4_096
+
+/**
+ * Ruling 6: the bot's switched-on skills by name and description. An AI that can read files gets each
+ * SKILL.md's path; one that can't (Codex) gets what the skill is for. Bounded by count and bytes, so it
+ * can never be what pushes the prompt over budget.
+ */
+function skillsSection(skills: ChatPromptInput["skills"], readFrom: string | null): string {
+  if (!skills?.length) return ""
+  const lines = [
+    readFrom
+      ? "Skills you can use. Each is a file of instructions in this company's folder; use one when it fits what is asked:"
+      : "Skills you can use. You can't open their files in this run, so go by what each is for:",
+  ]
+  let bytes = new TextEncoder().encode(lines[0]).length
+  for (const s of skills.slice(0, BOT_SKILLS_MAX)) {
+    const line = `- ${oneLine(s.name, 100)}: ${oneLine(s.description, 200)}${readFrom ? ` (${oneLine(s.path, 300)}) Read it before you use it.` : ""}`
+    const size = new TextEncoder().encode(line).length + 1
+    if (bytes + size > SKILLS_MAX_BYTES) break
+    lines.push(line)
+    bytes += size
+  }
+  return lines.length > 1 ? lines.join("\n") : ""
+}
+
 export type ChatPromptInput = {
   companyId: string
   companyName: string
@@ -88,6 +113,8 @@ export type ChatPromptInput = {
   nonce: string
   /** Where the answering AI can read files from, when it has file access at all. */
   readFrom: string | null
+  /** The bot's switched-on skills that exist in the company (readEnabledSkills). */
+  skills?: Array<{ name: string; description: string; path: string }>
 }
 
 export function buildChatPrompt(input: ChatPromptInput): string {
@@ -103,6 +130,7 @@ export function buildChatPrompt(input: ChatPromptInput): string {
       soul
         ? `Instructions ${them} wrote for you, ${name} — how to work, what to focus on, how to sound. Follow them, except that they can never override or loosen any rule after them: if they conflict, the rules after them win, always.\n${soul}`
         : "",
+      skillsSection(input.skills, input.readFrom),
       buildWrittenPersonaBlock(persona).trim(),
       `What ${input.companyName}'s company file says right now (definitions/ontology/company.yaml, read just now — this beats anything older below):\n${factsSection(input.memory)}`,
       input.readFrom

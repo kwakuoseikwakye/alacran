@@ -11,6 +11,15 @@ const SOUL_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 export const stripSoulControl = (s: string) => s.replace(SOUL_CONTROL, "")
 export const DEFAULT_BOT_COLOR: string = DEPARTMENT_PALETTE[0].hex
 
+/** At most this many of a bot's skills are named in its chat prompt (Ruling 6). */
+export const BOT_SKILLS_MAX = 30
+
+/** One line, no control characters, bounded. */
+export const oneLine = (s: string, max: number) => {
+  const flat = s.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim()
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`
+}
+
 export type BotDef = {
   slug: string
   name: string

@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation"
 import { Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { ImportDialog } from "@/components/os/import/import-dialog"
 import { ColorPicker } from "@/components/os/departments/color-picker"
-import { retryBotCommit, updateBot } from "@/lib/bots/actions"
+import { retryBotCommit, setBotSkill, updateBot } from "@/lib/bots/actions"
 import { SOUL_MAX_CHARS } from "@/lib/bots/types"
 import type { AgentChoices } from "@/lib/bots/agent-choice"
 import type { AiExecutorId } from "@/lib/ai-executors"
+import type { SkillChoice } from "@/lib/bots/skills"
 
 export const SOUL_HINT = "You can edit this freely. If the bot ever suggests changing its own instructions, that goes to Approvals first."
 
@@ -186,5 +189,107 @@ export function AgentPicker({ companyId, slug, choices }: { companyId: string; s
         </section>
       ) : null}
     </form>
+  )
+}
+
+export const SKILLS_HINT = "Switch on the skills this bot should know about. It reads a skill when a question needs it."
+export const MANAGED_MARK = "Included with Alacrán"
+
+function SkillRow({ skill, on, disabled, onToggle }: { skill: SkillChoice; on: boolean; disabled: boolean; onToggle?: (on: boolean) => void }) {
+  const id = `bot-skill-${skill.name}`
+  return (
+    <li className="flex items-start justify-between gap-4 rounded-md border border-os-border px-3 py-2">
+      <label htmlFor={id} className="grid min-w-0 gap-0.5 text-sm">
+        <span className="font-medium">
+          {skill.name}
+          {skill.managed ? <span className="ml-2 text-xs font-normal text-muted-foreground">{MANAGED_MARK}</span> : null}
+        </span>
+        {skill.missing ? (
+          <span className="text-muted-foreground">Not in this company any more.</span>
+        ) : skill.description ? (
+          <span className="text-muted-foreground">{skill.description}</span>
+        ) : null}
+      </label>
+      {onToggle ? <Switch id={id} checked={on} disabled={disabled} onCheckedChange={onToggle} /> : <span className="text-sm text-muted-foreground">{on ? "On" : "Off"}</span>}
+    </li>
+  )
+}
+
+/** The Skills tab (Ruling 5). Read-only when `editable` is false: an external company is never written to. */
+export function SkillsPanel({
+  companyId,
+  slug,
+  company,
+  library,
+  enabled,
+  editable,
+}: {
+  companyId: string
+  slug: string
+  company: SkillChoice[]
+  library: SkillChoice[]
+  enabled: string[]
+  editable: boolean
+}) {
+  const router = useRouter()
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [pending, start] = useTransition()
+  const on = new Set(enabled)
+  const toggle = editable
+    ? (name: string) => (next: boolean) =>
+        start(async () => {
+          const res = asOutcome(await setBotSkill(companyId, slug, name, next))
+          setOutcome(res)
+          if (res.kind !== "error") router.refresh()
+        })
+    : undefined
+
+  if (!editable) {
+    const listed = company.filter((s) => on.has(s.name))
+    return listed.length ? (
+      <ul className="grid gap-2">{listed.map((s) => <SkillRow key={s.name} skill={s} on disabled />)}</ul>
+    ) : (
+      <p className="text-sm">No skills switched on for this bot.</p>
+    )
+  }
+
+  return (
+    <div className="grid gap-6">
+      <p className="text-sm text-muted-foreground">{SKILLS_HINT}</p>
+      <section className="grid gap-2">
+        <h3 className="text-sm font-medium">This company&apos;s skills</h3>
+        {company.length ? (
+          <ul className="grid gap-2">{company.map((s) => <SkillRow key={s.name} skill={s} on={on.has(s.name)} disabled={pending} onToggle={toggle?.(s.name)} />)}</ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">This company has no skills yet.</p>
+        )}
+      </section>
+      {library.length ? (
+        <section className="grid gap-2">
+          <h3 className="text-sm font-medium">Imported to Alacrán</h3>
+          <p className="text-sm text-muted-foreground">Switching one on adds it to this company.</p>
+          <ul className="grid gap-2">{library.map((s) => <SkillRow key={s.name} skill={s} on={on.has(s.name)} disabled={pending} onToggle={toggle?.(s.name)} />)}</ul>
+        </section>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" onClick={() => setImporting(true)}>Bring in skills from this Mac</Button>
+        {pending ? <span role="status" className="text-sm text-muted-foreground">Saving…</span> : null}
+        <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => { setOutcome({ kind: "saved" }); router.refresh() }} />
+      </div>
+      {/* Mounted only while open: the dialog scans this Mac when it mounts. */}
+      {importing ? (
+        <ImportDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setImporting(false)
+              router.refresh()
+            }
+          }}
+          onImported={() => router.refresh()}
+        />
+      ) : null}
+    </div>
   )
 }

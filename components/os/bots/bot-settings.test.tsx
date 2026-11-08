@@ -7,9 +7,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh:
 vi.mock("next/link", () => ({
   default: ({ href, children, prefetch: _p, ...rest }: { href: string; children: React.ReactNode; prefetch?: boolean }) => React.createElement("a", { href, ...rest }, children),
 }))
-vi.mock("@/lib/bots/actions", () => ({ createBot: vi.fn(), updateBot: vi.fn(), deleteBot: vi.fn(), retryBotCommit: vi.fn() }))
+vi.mock("@/lib/bots/actions", () => ({ createBot: vi.fn(), updateBot: vi.fn(), deleteBot: vi.fn(), retryBotCommit: vi.fn(), setBotSkill: vi.fn() }))
+vi.mock("@/components/os/import/import-dialog", () => ({ ImportDialog: () => React.createElement("div", { "data-import-dialog": "" }) }))
 
-import { AgentPicker, InstructionsForm, SOUL_HINT, saveInstructions } from "./bot-settings"
+import { AgentPicker, InstructionsForm, MANAGED_MARK, SkillsPanel, SOUL_HINT, saveInstructions } from "./bot-settings"
 import { DeleteBotDialog } from "./delete-bot-dialog"
 import { createAndOpen, freshColor } from "./new-bot-dialog"
 import { NO_CHAT_REASON, type AgentChoices } from "@/lib/bots/agent-choice"
@@ -121,5 +122,32 @@ describe("New bot", () => {
     expect(await createAndOpen(async () => ({ ok: false, message: "Give the bot a name." }), push, "acme", { name: "", color: "#0369a1" })).toEqual({ kind: "error", message: "Give the bot a name." })
     expect(await createAndOpen(async () => ({ ok: true, slug: "sales", retry: true, message: "Saved locally" }), push, "acme", { name: "Sales", color: "#0369a1" })).toEqual({ kind: "local", message: "Saved locally", slug: "sales" })
     expect(push).not.toHaveBeenCalled()
+  })
+})
+
+describe("Skills (Ruling 5)", () => {
+  const props = {
+    companyId: "acme",
+    slug: "sales",
+    company: [{ name: "invoices", description: "Writes invoices." }, { name: "copywriting", description: "Copy.", managed: true as const }],
+    library: [{ name: "pricing", description: "Prices." }],
+    enabled: ["invoices"],
+  }
+  it("shows both groups with a switch per skill, marks app-managed ones, and offers the import button (dialog not mounted)", () => {
+    const html = renderToStaticMarkup(React.createElement(SkillsPanel, { ...props, editable: true }))
+    expect(html).toContain("This company&#x27;s skills")
+    expect(html).toContain("Imported to Alacrán")
+    expect(html).toContain(MANAGED_MARK)
+    expect(html.match(/role="switch"/g)).toHaveLength(3)
+    expect(html).toMatch(/aria-checked="true"[^>]*id="bot-skill-invoices"|id="bot-skill-invoices"[^>]*aria-checked="true"/)
+    expect(html).toContain("Bring in skills from this Mac")
+    expect(html).not.toContain("data-import-dialog")
+  })
+  it("an external company gets a read-only list of what is on, with no switches and no import", () => {
+    const html = renderToStaticMarkup(React.createElement(SkillsPanel, { ...props, editable: false }))
+    expect(html).toContain("invoices")
+    expect(html).not.toContain("copywriting")
+    expect(html).not.toContain('role="switch"')
+    expect(html).not.toContain("Bring in skills")
   })
 })

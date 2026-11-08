@@ -19,8 +19,11 @@ vi.mock("@/lib/connect/connect-status-impl", () => ({ aiExecutorStatusesImpl: vi
 vi.mock("@/components/os/bots/bot-settings", () => ({
   InstructionsForm: (p: { initial: { name: string }; shownAs?: string }) => React.createElement("div", { "data-stub": "instructions", "data-name": p.initial.name, "data-shown-as": p.shownAs ?? "" }),
   AgentPicker: (p: { choices: { note: string | null } }) => React.createElement("div", { "data-stub": "agent-picker", "data-note": p.choices.note ?? "" }),
+  SkillsPanel: (p: { enabled: string[]; editable: boolean; company: { name: string }[] }) =>
+    React.createElement("div", { "data-stub": "skills", "data-enabled": p.enabled.join(","), "data-editable": String(p.editable), "data-company": p.company.map((c) => c.name).join(",") }),
   SOUL_HINT: "hint",
 }))
+vi.mock("@/lib/bots/skills", () => ({ botSkillChoices: vi.fn(async () => ({ company: [{ name: "write-proposal", description: "" }], library: [] })) }))
 vi.mock("@/components/os/bots/delete-bot-dialog", () => ({
   DeleteBotDialog: (p: { disabledReason?: string }) => React.createElement("div", { "data-stub": "delete", "data-disabled": p.disabledReason ?? "" }),
 }))
@@ -72,9 +75,18 @@ describe("bot settings page", () => {
     expect(html).toContain("The AI this bot used (aider) is no longer offered, so this bot uses the company default (Claude Code).")
   })
 
-  it("skills, tools, routines and voice are shown read-only for now", async () => {
+  it("Skills is editable for a managed company and read-only for an external one (D3)", async () => {
     const html = await render({ tab: "skills" })
-    expect(html).toContain("write-proposal")
+    expect(html).toContain('data-stub="skills"')
+    expect(html).toContain('data-enabled="write-proposal"')
+    expect(html).toContain('data-editable="true"')
+    expect(html).not.toContain("You’ll be able to change this in a later update.")
+    expect(await render({ tab: "skills", kind: "external" })).toContain('data-editable="false"')
+  })
+
+  it("tools, routines and voice are shown read-only for now", async () => {
+    const html = await render({ tab: "tools", bots: [ASSISTANT, { ...SALES, tools: ["notion"] }] })
+    expect(html).toContain("notion")
     expect(html).toContain("You’ll be able to change this in a later update.")
   })
 

@@ -8,6 +8,7 @@ import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { AI_EXECUTORS, type AiExecutor } from "@/lib/ai-executors"
 import { listBots, isBotSlug, type BotDef } from "@/lib/bots/bots"
+import { readEnabledSkills, type EnabledSkill } from "@/lib/bots/skills"
 import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
 import { hasChatScopeWriter, prepareChatScope } from "@/lib/executor-scope"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
@@ -71,6 +72,8 @@ export type ChatDeps = {
   /** A company's bot by slug; the implicit Assistant when the company has no bots folder. */
   readBot?: (rootPath: string, slug: string) => Promise<BotDef | null>
   sharedKnowledge?: (agentId: string) => Promise<string>
+  /** The bot's switched-on skills that exist in the company (name, description, SKILL.md path). */
+  readSkills?: (rootPath: string, names: string[]) => Promise<EnabledSkill[]>
 }
 
 /** listBots, not readBot: a company with no bots/ still has its implicit Assistant. */
@@ -100,6 +103,7 @@ const resolve = (deps: ChatDeps) => ({
   newNonce: deps.newNonce ?? newFenceNonce,
   readBot: deps.readBot ?? defaultReadBot,
   sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
+  readSkills: deps.readSkills ?? readEnabledSkills,
 })
 type Deps = ReturnType<typeof resolve>
 
@@ -264,11 +268,12 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   }
 
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [memory, context, persona, shared] = await Promise.all([
+  const [memory, context, persona, shared, skills] = await Promise.all([
     readMemory(agent.id, memDeps),
     d.gatherContext(agent.rootPath, turn.text).catch(() => ""),
     d.readPersona(agent.rootPath).catch(() => null),
     d.sharedKnowledge(agent.id).catch(() => ""),
+    bot.skills.length ? d.readSkills(agent.rootPath, bot.skills).catch(() => []) : Promise.resolve([]),
   ])
   const canSave = agent.kind === "command-set"
   const prompt = buildChatPrompt({
@@ -284,6 +289,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     canSave,
     nonce: d.newNonce(),
     readFrom,
+    skills,
   })
 
   if (signal?.aborted) {
