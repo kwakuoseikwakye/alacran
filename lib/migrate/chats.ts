@@ -1,0 +1,108 @@
+import { chmod, copyFile, link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import path from "node:path"
+import { DEFAULT_BOT_SLUG } from "@/lib/bots/types"
+import { chatFile, COMPANY_ID } from "@/lib/chat/conversation"
+import { mergeQueuedSends, type QueuedSend } from "@/lib/chat/send-later"
+
+/**
+ * 1.0: each company had ONE conversation (`chat/<company>/conversation.jsonl`);
+ * chats are per bot now. Copy it into the company's Assistant bot as one chat
+ * and carry queued "send later" messages across. The old tree is only read.
+ *
+ * Retry-safe: a company's new chat id is recorded in a progress file BEFORE its
+ * copy starts, and the copy goes tmp -> link (never overwrites), so a retry
+ * after a failure reuses the same id and cannot create a second copy. The
+ * queue is merged and the marker written last, only when every company is done.
+ */
+export type MigrateChatsDeps = {
+  /** The app data root: holds `chat/` (old) and `chats/` (new). */
+  dataDir: string
+  markerPath: string
+  newId?: () => string
+  copy?: typeof copyFile
+}
+
+const isFile = (o: unknown): o is Record<string, string> => !!o && typeof o === "object"
+
+export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ copied: string[] } | null> {
+  const newId = deps.newId ?? randomUUID
+  const copy = deps.copy ?? copyFile
+  try {
+    await readFile(deps.markerPath)
+    return null
+  } catch {
+    // No marker: not done yet.
+  }
+  const oldRoot = path.join(deps.dataDir, "chat")
+  const newRoot = path.join(deps.dataDir, "chats")
+  const progressPath = `${deps.markerPath}.progress`
+  let progress: Record<string, string> = {}
+  try {
+    const p = JSON.parse(await readFile(progressPath, "utf-8"))
+    if (isFile(p)) progress = p
+  } catch {
+    // First attempt.
+  }
+  let names: string[]
+  try {
+    names = await readdir(oldRoot)
+  } catch {
+    names = []
+  }
+  const copied: string[] = []
+  let failed = false
+  for (const companyId of names) {
+    if (!COMPANY_ID.test(companyId)) continue
+    const src = path.join(oldRoot, companyId, "conversation.jsonl")
+    try {
+      await stat(src)
+    } catch {
+      continue // No conversation (e.g. only scratch folders).
+    }
+    try {
+      if (!progress[companyId]) {
+        progress[companyId] = newId()
+        await writeFile(progressPath, JSON.stringify(progress))
+      }
+      const ref = { companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[companyId] }
+      const dest = chatFile(ref, { dataDir: newRoot })
+      await mkdir(path.dirname(dest), { recursive: true, mode: 0o700 })
+      const tmp = `${dest}.${randomUUID()}.tmp`
+      try {
+        await copy(src, tmp, 1 /* COPYFILE_EXCL */)
+        await chmod(tmp, 0o600)
+        await link(tmp, dest)
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST" || !(await readFile(dest).then(() => true, () => false))) throw e
+      } finally {
+        await unlink(tmp).catch(() => {})
+      }
+      copied.push(companyId)
+    } catch {
+      failed = true
+    }
+  }
+  if (failed) return null
+
+  let entries: unknown[] = []
+  try {
+    const q = JSON.parse(await readFile(path.join(oldRoot, "send-later.json"), "utf-8"))
+    if (Array.isArray(q?.entries)) entries = q.entries
+  } catch {
+    // No old queue.
+  }
+  const moved: QueuedSend[] = []
+  for (const e of entries as Record<string, string>[]) {
+    if (e && typeof e.companyId === "string" && typeof e.turnId === "string" && progress[e.companyId] && copied.includes(e.companyId)) {
+      moved.push({ companyId: e.companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[e.companyId], turnId: e.turnId, sendAt: e.sendAt, label: e.label, queuedAt: e.queuedAt })
+    }
+  }
+  if (moved.length && !(await mergeQueuedSends(moved, { dataDir: newRoot }))) return null
+
+  await mkdir(path.dirname(deps.markerPath), { recursive: true })
+  const tmp = `${deps.markerPath}.tmp`
+  await writeFile(tmp, JSON.stringify({ migratedAt: new Date().toISOString(), copied }))
+  await rename(tmp, deps.markerPath)
+  return { copied }
+}

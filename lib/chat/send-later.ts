@@ -85,6 +85,17 @@ async function withQueueLock<T>(d: Deps, fn: () => Promise<T>): Promise<T | null
 const latestAnswer = (turns: ChatTurn[], turnId: string) =>
   turns.filter((t): t is AssistantTurn => t.role === "assistant" && t.replyTo === turnId).pop()
 
+/** Adds entries whose turn is not queued yet, under the queue's own lock (the 1.0 chat migration). Returns false if the lock never came free. */
+export async function mergeQueuedSends(entries: QueuedSend[], deps?: SendLaterDeps): Promise<boolean> {
+  const d = resolve(deps)
+  const done = await withQueueLock(d, async () => {
+    const queue = await readQueue(d)
+    const fresh = entries.filter((e) => !queue.entries.some((q) => q.turnId === e.turnId))
+    if (fresh.length) await writeQueue(d, { v: 1, entries: [...queue.entries, ...fresh] })
+  })
+  return done !== null
+}
+
 export type SendLaterResult = { ok: true; message: string; sendAt: string; label: string } | { ok: false; message: string }
 
 const sameChat = (e: QueuedSend, ref: ChatRef) => e.companyId === ref.companyId && e.botSlug === ref.botSlug && e.chatId === ref.chatId
