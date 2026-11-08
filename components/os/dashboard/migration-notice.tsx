@@ -27,7 +27,7 @@ export function MigrationNotice({ lines }: { lines: string[] }) {
       </div>
       <button
         type="button"
-        className="home-first-dismiss"
+        className="home-first-dismiss migration-dismiss"
         onClick={() => {
           try { localStorage.setItem(KEY, "1") } catch {}
           setShown(false)

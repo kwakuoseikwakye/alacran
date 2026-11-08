@@ -486,6 +486,7 @@ h3 {
 .home-first-welcome > .home-first-cta:disabled { opacity: 0.6; cursor: default; }
 .home-first-dismiss { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--muted-foreground); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .home-first-dismiss:hover, .home-first-dismiss:focus-visible { color: var(--foreground); }
+.home-first-dismiss.migration-dismiss { display: inline-flex; align-items: center; min-height: 24px; }
 .home-first-welcome > a svg { width: 14px; height: 14px; }
 .loop-strip { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 10px; padding: 0; list-style: none; color: var(--muted-foreground); font-size: 12px; }
 .loop-strip li + li::before { content: "›" / ""; display: inline-block; margin-right: 12px; opacity: 0.6; }
