@@ -144,6 +144,16 @@ describe("listChats", () => {
     expect(await listChats("acme", "sales", deps)).toEqual([])
   })
 
+  // The sidebar asks for a few per bot on every render; only those are opened for a title.
+  it("returns only the newest `limit` chats when asked", async () => {
+    for (let n = 1; n <= 5; n++) {
+      await appendTurn(chat(n), user(n), deps)
+      await utimes(chatFile(chat(n), deps), new Date(Date.UTC(2026, 10, n)), new Date(Date.UTC(2026, 10, n)))
+    }
+    const list = await listChats("acme", "assistant", deps, 2)
+    expect(list.map((c) => c.chatId)).toEqual([chat(5).chatId, chat(4).chatId])
+  })
+
   it("an unreadable first line is still listed, as New chat", async () => {
     const file = chatFile(ACME, deps)
     await mkdir(path.dirname(file), { recursive: true })

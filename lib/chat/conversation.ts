@@ -138,15 +138,16 @@ const FIRST_LINE_BYTES = 32 * 1024
 /**
  * A bot's chats, newest first, at most 50. The title is derived, never stored:
  * the first message's first 60 characters. Plain reads only. Never throws.
+ * `limit` caps how many are returned, and so how many files are opened for a title.
  */
-export async function listChats(companyId: string, botSlug: string, deps: ConversationDeps = {}): Promise<ChatSummary[]> {
+export async function listChats(companyId: string, botSlug: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS): Promise<ChatSummary[]> {
   try {
     const dir = botChatsDir(companyId, botSlug, deps)
     const ids = (await readdir(dir)).filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
     const dated = await Promise.all(
       ids.map(async (chatId) => ({ chatId, mtime: await stat(path.join(dir, `${chatId}.jsonl`)).then((s) => s.mtimeMs, () => -1) }))
     )
-    const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, LIST_MAX_CHATS)
+    const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, Math.min(limit, LIST_MAX_CHATS))
     return await Promise.all(
       newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, botSlug, chatId }, deps), updatedAt: new Date(mtime).toISOString() }))
     )

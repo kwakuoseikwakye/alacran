@@ -19,6 +19,7 @@ vi.mock("next/link", () => ({
 // object, so next/image's dev-mode size check throws. Only fires when
 // NODE_ENV isn't "production" — CI, not a shell that exports it.
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
+vi.mock("@/lib/bots/actions", () => ({ listBotChats: async () => ({ ok: true, chats: [] }) }))
 
 import {
   clampSidebarWidth,
@@ -63,51 +64,103 @@ describe("Sidebar Geometry & Constants", () => {
   })
 })
 
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+const chats = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ chatId: uuid(i + 1), title: `Chat ${i + 1}`, updatedAt: "2026-11-08T00:00:00.000Z" }))
+const BOTS = [
+  { slug: "assistant", name: "Assistant", color: "#b91c1c", chats: chats(8), more: true },
+  { slug: "sales", name: "Sales", color: "#0369a1", chats: [{ chatId: uuid(99), title: "Sales pipeline", updatedAt: "2026-11-08T00:00:00.000Z" }], more: false },
+]
+
 describe("Sidebar", () => {
   beforeEach(() => {
-    route.pathname = "/c/acme/dashboard"
+    route.pathname = "/c/acme/bots/assistant/new"
     route.advanced = false
   })
 
   it("opens with the company you're in", () => {
-    expect(render()).toContain("Acme Catering")
+    expect(render({ bots: BOTS })).toContain("Acme Catering")
   })
 
-  it("shows simple mode's seven destinations and nothing technical", () => {
-    const html = render()
-    for (const label of ["Home", "Approvals", "Records", "What Alacrán knows", "Company profile", "Connected tools", "Preferences"]) {
+  // Ruling 9: Bots, then the company's pages, then the foot.
+  it("shows simple mode's bots and plain destinations, and nothing technical", () => {
+    const html = render({ bots: BOTS })
+    for (const label of ["Bots", "Assistant", "Sales", "What Alacrán knows", "Records", "Approvals", "Company profile", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
-    // Home is the chat now (v252), so the old Ask page has no menu item.
-    expect(html).not.toContain(">Ask Alacrán<")
-    expect(html).not.toContain("Developer")
+    expect(html.indexOf(">Bots<")).toBeLessThan(html.indexOf(">What Alacrán knows<"))
+    expect(html.indexOf(">Company profile<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")
+    expect(html).not.toContain(">Skills<")
+    expect(html).not.toContain("Developer")
   })
 
-  // The strip and its More menu are gone, so advanced mode reaches every
-  // technical page from here or not at all.
-  it("adds the Developer group in advanced mode", () => {
+  it("adds Terminal and Skills to the foot in advanced mode", () => {
     route.advanced = true
-    const html = render()
-    for (const label of ["Developer", "Terminal", "Skills"]) {
-      expect(html).toContain(`>${label}<`)
-    }
+    const html = render({ bots: BOTS })
+    const foot = html.slice(html.indexOf("app-sidebar-foot"))
+    for (const label of ["Connected tools", "Terminal", "Skills", "Preferences"]) expect(foot).toContain(`>${label}<`)
   })
 
-  it("marks the current page", () => {
+  it("folds open the selected bot's chats, at most eight, then New chat and All chats", () => {
+    const html = render({ bots: BOTS })
+    expect(html).toContain(`href="/c/acme/bots/assistant/${uuid(1)}"`)
+    expect(html).toContain(`href="/c/acme/bots/assistant/${uuid(8)}"`)
+    expect(html.match(/data-slug="chat:/g)).toHaveLength(8)
+    expect(html).toMatch(/href="\/c\/acme\/bots\/assistant\/new"[^>]*>.*New chat</)
+    expect(html).toContain(">All chats<")
+    // Another bot's chats stay folded.
+    expect(html).not.toContain("Sales pipeline")
+  })
+
+  it("never lists more than eight even if handed more", () => {
+    const html = render({ bots: [{ ...BOTS[0], chats: chats(12) }] })
+    expect(html.match(/data-slug="chat:/g)).toHaveLength(8)
+  })
+
+  it("offers no All chats when the bot has eight or fewer", () => {
+    route.pathname = "/c/acme/bots/sales/new"
+    const html = render({ bots: BOTS })
+    expect(html).toContain("Sales pipeline")
+    expect(html).not.toContain(">All chats<")
+  })
+
+  it("marks the open chat, keyed chat:<id>", () => {
+    route.pathname = `/c/acme/bots/assistant/${uuid(3)}`
+    expect(render({ bots: BOTS })).toMatch(new RegExp(`data-slug="chat:${uuid(3)}"[^>]*aria-current="page"`))
+  })
+
+  it("marks the bot, keyed bot:<slug>, when no listed chat is open", () => {
+    route.pathname = "/c/acme/bots/sales/settings"
+    expect(render({ bots: BOTS })).toMatch(/data-slug="bot:sales"[^>]*aria-current="page"/)
+  })
+
+  it("marks the current company page", () => {
     route.pathname = "/c/acme/tasks"
-    expect(render()).toMatch(/href="\/c\/acme\/tasks"[^>]*aria-current="page"/)
+    const html = render({ bots: BOTS })
+    expect(html).toMatch(/href="\/c\/acme\/tasks"[^>]*aria-current="page"/)
+    // On a company page no bot is open.
+    expect(html).not.toContain('data-slug="chat:')
   })
 
   it("counts what is waiting on Approvals, where an approved item can fly to", () => {
-    const html = render({ pendingReviews: 3 })
-    expect(html).toMatch(/data-approvals-badge[^>]*>3</)
+    expect(render({ bots: BOTS, pendingReviews: 3 })).toMatch(/data-approvals-badge[^>]*>3</)
   })
 
-  it("shows no company pages on the picker when no company is active", () => {
+  it("puts a New bot control beside Bots for a company it can write to", () => {
+    expect(render({ bots: BOTS, canAddBot: true })).toMatch(/href="\/c\/acme\/bots\/assistant\/settings"[^>]*aria-label="New bot"/)
+  })
+
+  it("gives an external company no New bot control", () => {
+    expect(render({ bots: BOTS, canAddBot: false })).not.toContain("New bot")
+  })
+
+  it("shows no company pages and no bots on the picker when no company is active", () => {
     route.pathname = "/"
     const html = render({ companyId: null })
     expect(html).not.toContain('href="/c/')
+    expect(html).not.toContain(">Bots<")
     expect(html).toContain(">Connected tools<")
     expect(html).toContain(">Preferences<")
   })

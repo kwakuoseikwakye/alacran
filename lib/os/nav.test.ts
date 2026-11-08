@@ -1,57 +1,51 @@
 import { describe, expect, it } from "vitest"
-import { NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
+import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
 
 const find = (slug: string) => {
   const item = NAV_GROUPS.flatMap((group) => group.items).find((candidate) => candidate.slug === slug)
   if (!item) throw new Error(`no nav item ${slug}`)
   return item
 }
+const slugs = (advanced: boolean) => visibleGroups(advanced).flatMap((group) => group.items).map((item) => item.slug)
 
+// Ruling 9: the bots are rendered from data above these; the static list is
+// the company's pages and the pinned foot.
 describe("NAV_GROUPS", () => {
-  it("organizes the product around the owner's work", () => {
-    expect(NAV_GROUPS.map((group) => group.id)).toEqual(["primary", "company", "advanced"])
-    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["Home", "Approvals"])
+  it("is the company's pages, then the foot", () => {
+    expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
+    expect(NAV_GROUPS[0].label).toBe("Company")
+    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["What Alacrán knows", "Records", "Approvals", "Company profile"])
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "skills", "settings"])
   })
 
   it("uses unique slugs", () => {
-    const slugs = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
-    expect(new Set(slugs).size).toBe(slugs.length)
+    const all = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
+    expect(new Set(all).size).toBe(all.length)
   })
 
-  // The Developer group holds the two remaining technical pages, Terminal and Skills.
-  it("keeps Terminal and Skills in the Developer group, for advanced mode only", () => {
-    const developer = NAV_GROUPS.find((group) => group.id === "advanced")!
-    expect(developer.label).toBe("Developer")
-    expect(developer.items.map((item) => item.label)).toEqual(["Terminal", "Skills"])
-    expect(developer.items.map((item) => item.slug)).toEqual(["terminal", "skills"])
-    expect(developer.items.every((item) => item.advancedOnly)).toBe(true)
+  it("keeps Terminal and Skills for advanced mode only", () => {
+    expect(find("terminal").advancedOnly).toBe(true)
+    expect(find("skills").advancedOnly).toBe(true)
+    expect(find("brain").advancedOnly).toBeUndefined()
   })
 
-  // A non-technical person has no Developer group, so what Alacrán knows must
-  // live where they can see it.
-  it("puts what Alacrán knows in the Company group, visible in simple mode", () => {
-    const company = NAV_GROUPS.find((group) => group.id === "company")!
-    expect(company.items.map((item) => item.slug)).toEqual(["records", "brain", "agents", "connectors", "settings"])
-    const brain = find("brain")
-    expect(brain.label).toBe("What Alacrán knows")
-    expect(brain.advancedOnly).toBeUndefined()
+  // Home is the first bot now, reached from the Bots section.
+  it("has no Home or Ask item", () => {
+    const all = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
+    expect(all).not.toContain("dashboard")
+    expect(all).not.toContain("ask")
   })
 })
 
 describe("hrefFor", () => {
   it("scopes company destinations to the active company", () => {
-    expect(hrefFor(find("dashboard"), "acme")).toBe("/c/acme/dashboard")
+    expect(hrefFor(find("records"), "acme")).toBe("/c/acme/records")
     expect(hrefFor(find("skills"), "acme")).toBe("/c/acme/skills")
-  })
-
-  // Home is the company's chat (v252); the old Ask page redirects there and has no menu item.
-  it("has no Ask item anywhere, so no menu offers a page that only redirects", () => {
-    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)).not.toContain("ask")
-    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.label)).not.toContain("Ask Alacrán")
+    expect(hrefFor(CHAT_ITEM, "acme")).toBe("/c/acme/dashboard")
   })
 
   it("sends a company destination to the picker without an active company", () => {
-    expect(hrefFor(find("dashboard"), null)).toBe("/")
+    expect(hrefFor(find("records"), null)).toBe("/")
   })
 
   it("keeps system destinations global", () => {
@@ -61,8 +55,7 @@ describe("hrefFor", () => {
 })
 
 describe("activeItem", () => {
-  it("matches primary, company, advanced, and system routes", () => {
-    expect(activeItem("/c/acme/dashboard")?.slug).toBe("dashboard")
+  it("matches company, advanced, and system routes", () => {
     expect(activeItem("/c/acme/tasks")?.slug).toBe("tasks")
     expect(activeItem("/c/acme/agents")?.slug).toBe("agents")
     expect(activeItem("/c/acme/brain")?.slug).toBe("brain")
@@ -74,52 +67,29 @@ describe("activeItem", () => {
     expect(activeItem("/c/acme/skills/some-skill")?.slug).toBe("skills")
   })
 
-  // Removed department pages redirect to Home, so none of them lights Records.
+  it("lights the phone's Chat tab on every bot route and on Home", () => {
+    expect(activeItem("/c/acme/bots/sales/new")).toBe(CHAT_ITEM)
+    expect(activeItem("/c/acme/dashboard")).toBe(CHAT_ITEM)
+  })
+
   it("no longer maps removed department slugs onto Records", () => {
     for (const slug of ["funnel", "finances", "content"]) expect(activeItem(`/c/acme/${slug}`)).toBeNull()
-  })
-
-  it("keeps Terminal first in Developer: the phone nav's More tab", () => {
-    expect(mobileNavItems(true).at(-1)?.slug).toBe("terminal")
-  })
-
-  it("marks Home active on Home, where the chat lives", () => {
-    expect(activeItem("/c/acme/dashboard")?.slug).toBe("dashboard")
   })
 })
 
 describe("mobileNavItems", () => {
-  it("keeps Home and Approvals directly reachable", () => {
-    expect(mobileNavItems(false).map((item) => item.slug)).toEqual([
-      "dashboard", "tasks", "records",
-    ])
-    expect(mobileNavItems(true).map((item) => item.slug)).toEqual([
-      "dashboard", "tasks", "records", "terminal",
-    ])
+  it("is Chat, Approvals, Records, and More (Terminal) in advanced mode", () => {
+    expect(mobileNavItems(false).map((item) => item.label)).toEqual(["Chat", "Approvals", "Records"])
+    expect(mobileNavItems(true).map((item) => item.slug)).toEqual(["dashboard", "tasks", "records", "terminal"])
   })
 })
 
 describe("visibleGroups", () => {
-  it("keeps simple mode to seven plain-language destinations", () => {
-    expect(visibleGroups(false).flatMap((group) => group.items).map((item) => item.slug)).toEqual([
-      "dashboard",
-      "tasks",
-      "records",
-      "brain",
-      "agents",
-      "connectors",
-      "settings",
-    ])
+  it("keeps simple mode to plain-language destinations, never a technical page", () => {
+    expect(slugs(false)).toEqual(["brain", "records", "tasks", "agents", "connectors", "settings"])
   })
 
-  it("advanced mode adds technical tools without changing the primary navigation", () => {
-    expect(visibleGroups(true).flatMap((group) => group.items)).toHaveLength(
-      NAV_GROUPS.flatMap((group) => group.items).length
-    )
-    expect(visibleGroups(true).find((group) => group.id === "advanced")?.items).toHaveLength(2)
-  })
-
-  it("drops groups that would render empty", () => {
-    expect(visibleGroups(false).every((group) => group.items.length > 0)).toBe(true)
+  it("advanced mode adds Terminal and Skills in the foot", () => {
+    expect(slugs(true)).toEqual(["brain", "records", "tasks", "agents", "connectors", "terminal", "skills", "settings"])
   })
 })

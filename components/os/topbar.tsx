@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { ChevronLeft, ChevronRight, Search } from "lucide-react"
-import { NAV_GROUPS } from "@/lib/os/nav"
+import { CHAT_ITEM, NAV_GROUPS, type SidebarBot } from "@/lib/os/nav"
+import { useBotNav } from "@/components/os/bot-nav-store"
 
 export const PALETTE_OPEN_EVENT = "alacran:palette"
 
@@ -15,13 +16,14 @@ export type BreadcrumbResult = {
 }
 
 function navLabel(slug: string): string | undefined {
-  return NAV_GROUPS.flatMap((group) => group.items).find((item) => item.slug === slug)?.label
+  return [CHAT_ITEM, ...NAV_GROUPS.flatMap((group) => group.items)].find((item) => item.slug === slug)?.label
 }
 
 export function resolveTopbarBreadcrumbs(
   pathname: string,
   activeCompanyId: string | null,
-  companies: Array<{ id: string; name: string }>
+  companies: Array<{ id: string; name: string }>,
+  bots: SidebarBot[] = []
 ): BreadcrumbResult {
   if (pathname.startsWith("/system/")) {
     const segments = pathname.split("/").filter(Boolean)
@@ -45,6 +47,16 @@ export function resolveTopbarBreadcrumbs(
       const match = companies.find((c) => c.id === compId)
       const companyLabel = match ? match.name : compId
       const section = segments[2] || "dashboard"
+      // A bot route is titled by the bot (and the open chat), and switching
+      // company from one lands on the other company's first bot (Ruling 10):
+      // the same bot slug may not exist there.
+      if (section === "bots") {
+        const bot = bots.find((b) => b.slug === segments[3])
+        const chat = bot?.chats.find((c) => c.chatId === segments[4])
+        const name = bot?.name ?? CHAT_ITEM.label
+        const sectionLabel = chat ? `${name} · ${chat.title}` : name
+        return { companyLabel, sectionLabel, section: sectionLabel, targetPathForCompany: (newId: string) => `/c/${newId}/dashboard` }
+      }
       const sectionLabel = navLabel(section) ?? section
       return {
         companyLabel,
@@ -125,9 +137,10 @@ export function Topbar({
   const pathname = usePathname() || "/"
   const router = useRouter()
   const scrolled = useScrolledUnder()
+  const bots = useBotNav()
   const routeCompanyId = pathname.startsWith("/c/") ? pathname.split("/").filter(Boolean)[1] || null : null
   const companyId = routeCompanyId ?? activeCompanyId
-  const { sectionLabel } = resolveTopbarBreadcrumbs(pathname, companyId, companies)
+  const { sectionLabel } = resolveTopbarBreadcrumbs(pathname, companyId, companies, bots)
 
   return (
     <header className="app-toolbar" data-scrolled={scrolled ? "" : undefined}>

@@ -11,7 +11,6 @@ const input = {
 describe("buildCommands", () => {
   it("includes every nav destination", () => {
     const ids = buildCommands(input).map((c) => c.id)
-    expect(ids).toContain("nav-dashboard")
     expect(ids).toContain("nav-tasks")
     expect(ids).toContain("nav-terminal")
     expect(ids).toContain("nav-settings")
@@ -30,7 +29,23 @@ describe("buildCommands", () => {
 
   it("points company-scoped nav at the picker when nothing is active", () => {
     const cmds = buildCommands({ ...input, companyId: null })
-    expect(cmds.find((c) => c.id === "nav-dashboard")?.href).toBe("/")
+    expect(cmds.find((c) => c.id === "nav-records")?.href).toBe("/")
+  })
+
+  it("offers a chat with each bot, and New bot", () => {
+    const cmds = buildCommands({ ...input, bots: [{ slug: "assistant", name: "Assistant" }, { slug: "sales", name: "Sales" }], canAddBot: true })
+    const bots = cmds.filter((c) => c.hint === "bot")
+    expect(bots.map((c) => [c.label, c.href])).toEqual([
+      ["Chat with Assistant", "/c/acme/bots/assistant"],
+      ["Chat with Sales", "/c/acme/bots/sales"],
+    ])
+    expect(cmds.find((c) => c.id === "new-bot")?.href).toBe("/c/acme/bots/assistant/settings")
+  })
+
+  it("offers no New bot for an external company, and no bots without a company", () => {
+    const bots = [{ slug: "assistant", name: "Assistant" }]
+    expect(buildCommands({ ...input, bots, canAddBot: false }).find((c) => c.id === "new-bot")).toBeUndefined()
+    expect(buildCommands({ ...input, companyId: null, bots, canAddBot: true }).filter((c) => c.hint === "bot" || c.id === "new-bot")).toEqual([])
   })
 })
 

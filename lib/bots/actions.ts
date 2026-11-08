@@ -1,6 +1,8 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { listChats, type ChatSummary } from "@/lib/chat/conversation"
 import { createBotImpl, deleteBotImpl, retryBotCommitImpl, updateBotImpl, type BotInput } from "./mutations"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
@@ -29,4 +31,14 @@ export async function deleteBot(companyId: string, slug: string) {
 
 export async function retryBotCommit(companyId: string, slug: string) {
   return run(companyId, () => retryBotCommitImpl(companyId, slug))
+}
+
+/** The sidebar's "All chats": a bot's chats (newest first, at most 50), on demand. Plain reads; never throws. */
+export async function listBotChats(companyId: string, botSlug: string): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; message: string }> {
+  try {
+    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
+    return { ok: true, chats: await listChats(companyId, botSlug) }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
 }

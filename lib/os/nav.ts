@@ -16,45 +16,49 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
 
 /**
  * `advancedOnly` hides an item in simple mode. What stays in simple mode is
- * what a business owner has a word for: their companies, Home (the chat), the
- * things waiting on their approval, their company's own details, the tools
- * they connect, and settings. Terminal and Skills assume terminal literacy,
- * so only advanced mode lists them.
+ * what a business owner has a word for. Terminal and Skills assume terminal
+ * literacy, so only advanced mode lists them.
+ *
+ * The sidebar (Ruling 9) renders the company's bots ABOVE these from data —
+ * each bot is a row and the open bot's chats fold beneath it — so there is no
+ * Home item: Home is the first bot. Then the company's pages, then the foot.
  */
 export const NAV_GROUPS: NavGroup[] = [
-  {
-    id: "primary",
-    label: "Workspace",
-    items: [
-      { slug: "dashboard", label: "Home", icon: "Home", scope: "company" },
-      { slug: "tasks", label: "Approvals", icon: "CircleCheck", scope: "company" },
-    ],
-  },
   {
     id: "company",
     label: "Company",
     items: [
-      { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
+      { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
+      { slug: "tasks", label: "Approvals", icon: "CircleCheck", scope: "company" },
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
+    ],
+  },
+  // Pinned to the sidebar's foot. Terminal is the phone nav's "More" tab.
+  {
+    id: "foot",
+    label: "Tools and preferences",
+    items: [
       { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
+      { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
+      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
     ],
   },
-  // Advanced mode's pages, shown in the sidebar under "Developer". The sidebar
-  // replaced the advanced top strip and its More menu (2026-09-28), so this
-  // group holds every page still reachable from advanced mode. Terminal is
-  // first: the phone nav takes this group's first item as its "More" tab.
-  // Files has no entry here (removed on request); its route still exists.
-  {
-    id: "advanced",
-    label: "Developer",
-    items: [
-      { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
-      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
-    ],
-  },
 ]
+
+/** The phone's first tab: the company's first bot, through /dashboard's redirect. */
+export const CHAT_ITEM: NavItem = { slug: "dashboard", label: "Chat", icon: "MessageCircle", scope: "company" }
+
+/** A bot as the sidebar shows it: at most eight of its newest chats, and whether it has more. */
+export type SidebarBot = {
+  slug: string
+  name: string
+  color: string
+  chats: Array<{ chatId: string; title: string; updatedAt: string }>
+  more: boolean
+}
+export const SIDEBAR_CHATS = 8
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items)
 
@@ -77,18 +81,14 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
   if (segments[0] === "c") slug = segments[2]
   else if (segments[0] === "system") slug = segments[1]
   if (!slug) return null
+  if (segments[0] === "c" && (slug === "bots" || slug === "dashboard")) return CHAT_ITEM
   return ALL_ITEMS.find((i) => i.slug === slug) ?? null
 }
 
-/** Keep the owner's daily places reachable on phones: Home (which is the chat
- * since v252) and Approvals. Collapsing each desktop group to one tab once made
- * Approvals disappear from mobile. */
+/** Ruling 9: Chat (the first bot), Approvals, Records, and More (Terminal) in advanced mode. */
 export function mobileNavItems(advanced: boolean): NavItem[] {
-  const groups = visibleGroups(advanced)
-  const primary = groups.find((group) => group.id === "primary")?.items ?? []
-  const company = groups.find((group) => group.id === "company")?.items.slice(0, 1) ?? []
-  const more = groups.find((group) => group.id === "advanced")?.items.slice(0, 1) ?? []
-  return [...primary, ...company, ...more]
+  const pick = (slug: string) => ALL_ITEMS.find((item) => item.slug === slug)!
+  return [CHAT_ITEM, pick("tasks"), pick("records"), ...(advanced ? [pick("terminal")] : [])]
 }
 
 export function visibleGroups(advanced: boolean): NavGroup[] {

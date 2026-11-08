@@ -15,6 +15,36 @@ import {
   PALETTE_OPEN_EVENT,
 } from "./topbar"
 import { NAV_ICONS } from "./icons"
+import { setBotNav } from "./bot-nav-store"
+
+const CHAT = "00000000-0000-4000-8000-000000000001"
+const BOTS = [
+  { slug: "assistant", name: "Assistant", color: "#b91c1c", chats: [], more: false },
+  { slug: "sales", name: "Sales", color: "#0369a1", chats: [{ chatId: CHAT, title: "Pricing for the new plan", updatedAt: "2026-11-08T00:00:00.000Z" }], more: false },
+]
+
+// Rulings 9 and 10.
+describe("Topbar on bot routes", () => {
+  const companies = [{ id: "c1", name: "Acme Corp" }]
+  it("titles a bot route with the bot's name, and the chat's title when one is open", () => {
+    expect(resolveTopbarBreadcrumbs("/c/c1/bots/sales", "c1", companies, BOTS).sectionLabel).toBe("Sales")
+    expect(resolveTopbarBreadcrumbs("/c/c1/bots/sales/new", "c1", companies, BOTS).sectionLabel).toBe("Sales")
+    expect(resolveTopbarBreadcrumbs(`/c/c1/bots/sales/${CHAT}`, "c1", companies, BOTS).sectionLabel).toBe("Sales · Pricing for the new plan")
+  })
+
+  it("switching company from a bot route lands on the other company's first bot", () => {
+    expect(resolveTopbarBreadcrumbs(`/c/a/bots/x/${CHAT}`, "a", companies, BOTS).targetPathForCompany("b")).toBe("/c/b/dashboard")
+    expect(resolveTopbarBreadcrumbs("/c/a/bots/x/settings", "a", companies).targetPathForCompany("b")).toBe("/c/b/dashboard")
+  })
+
+  it("the toolbar reads the bots the company's shell published", () => {
+    route.pathname = `/c/c1/bots/sales/${CHAT}`
+    setBotNav(BOTS)
+    const html = renderToStaticMarkup(React.createElement(Topbar, { companies, activeCompanyId: "c1" }))
+    setBotNav([])
+    expect(html).toContain(">Sales · Pricing for the new plan<")
+  })
+})
 
 describe("Topbar Breadcrumbs", () => {
   // The label beside the company switcher used to fall back to the URL slug,
@@ -22,7 +52,7 @@ describe("Topbar Breadcrumbs", () => {
   it("names every page the way the menu does, never by its URL slug", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
     const label = (pathname: string) => resolveTopbarBreadcrumbs(pathname, "c1", companies).sectionLabel
-    expect(label("/c/c1/dashboard")).toBe("Home")
+    expect(label("/c/c1/dashboard")).toBe("Chat")
     expect(label("/c/c1/tasks")).toBe("Approvals")
     expect(label("/c/c1/records")).toBe("Records")
     expect(label("/c/c1/skills")).toBe("Skills")
@@ -79,7 +109,7 @@ describe("Topbar Breadcrumbs", () => {
   it("defaults to dashboard section when company route has no subpath", () => {
     const crumb = resolveTopbarBreadcrumbs("/c/c1", "c1", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("Acme Corp")
-    expect(crumb.sectionLabel).toBe("Home")
+    expect(crumb.sectionLabel).toBe("Chat")
     expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
   })
 

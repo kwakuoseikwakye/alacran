@@ -27,6 +27,7 @@ import {
   Search,
   CircleCheck,
   CalendarClock,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react"
 
@@ -74,4 +75,5 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   Search,
   CircleCheck,
   CalendarClock,
+  MessageCircle,
 }

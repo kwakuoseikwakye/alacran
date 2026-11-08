@@ -6,7 +6,9 @@ import { NAV_ICONS } from "@/components/os/icons"
 import { CommandPalette } from "@/components/os/command-palette"
 import { Sidebar } from "@/components/os/sidebar"
 import { useAdvancedMode } from "@/components/advanced-only"
-import { mobileNavItems, hrefFor, activeItem } from "@/lib/os/nav"
+import { useEffect } from "react"
+import { mobileNavItems, hrefFor, activeItem, type SidebarBot } from "@/lib/os/nav"
+import { setBotNav } from "@/components/os/bot-nav-store"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
 
 /**
@@ -25,17 +27,27 @@ export function Shell({
   pendingReviews,
   commands,
   companies = [],
+  bots = [],
+  canAddBot = false,
   rootFallback = false,
 }: {
   companyId: string | null
   pendingReviews: number
   commands: PaletteCommand[]
   companies?: Array<{ id: string; name: string }>
+  /** The company's bots, from the company layout; none on the root fallback. */
+  bots?: SidebarBot[]
+  canAddBot?: boolean
   rootFallback?: boolean
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const advanced = useAdvancedMode()
+
+  // The toolbar (root layout) titles bot routes from these.
+  useEffect(() => {
+    if (!rootFallback) setBotNav(bots)
+  }, [rootFallback, bots])
 
   if (rootFallback && pathname.startsWith("/c/")) return null
 
@@ -46,7 +58,7 @@ export function Shell({
     <>
       <CommandPalette commands={commands} />
 
-      <Sidebar companyId={companyId} pendingReviews={pendingReviews} companies={companies} />
+      <Sidebar companyId={companyId} pendingReviews={pendingReviews} companies={companies} bots={bots} canAddBot={canAddBot} />
 
       {/* ---- MOBILE: keep the three daily actions directly reachable ---- */}
       <nav className="app-bottom-nav" aria-label="Mobile navigation">
