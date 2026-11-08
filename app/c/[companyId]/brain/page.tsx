@@ -1,3 +1,4 @@
+import os from "node:os"
 import { notFound } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { PageHeader } from "@/components/os/dashboard/page-header"
@@ -8,9 +9,26 @@ import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import { MemoryMap } from "@/components/os/brain/memory-map"
 import { readMemoryGraph } from "@/lib/os/brain/memory-graph-read"
 import { MemoryList } from "@/components/os/brain/memory-list"
+import { measureAlwaysLoaded, ALWAYS_LOADED_MAX_LINES } from "@/lib/memory/context-budget"
 import { listMemoryItems, thisWeek, weekSummary } from "@/lib/os/memory-items"
 
 export const dynamic = "force-dynamic"
+
+function contextWarning(budget: Awaited<ReturnType<typeof measureAlwaysLoaded>>) {
+  if (!budget.over) return null
+  return (
+    <div role="status" className="mb-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+      <p>{`Your AI reads ${budget.lines} lines from these files before every answer. Keeping it under ${ALWAYS_LOADED_MAX_LINES} makes answers faster and more focused.`}</p>
+      <ul className="mt-2 space-y-1">
+        {budget.files.map((f) => (
+          <li key={f.path} className="break-all">
+            {`${f.path} (${f.lines} lines${f.inParentFolder ? ", outside this company" : ""})`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /**
  * What Alacrán knows. Opens on the memory map of the company's committed
@@ -30,11 +48,14 @@ export default async function BrainPage({
   const agent = agents.find((a) => a.id === companyId)
   if (!agent) notFound()
 
+  const budget = await measureAlwaysLoaded(agent.rootPath, os.homedir())
+
   if (view !== "list") {
     const graph = await readMemoryGraph(agent.rootPath, agent.name || companyId)
     return (
       <div className="dash-content brain-page flex h-[calc(100dvh-52px)] min-h-[560px] flex-col pb-6">
         <PageHeader title="What Alacrán knows" rightWide right={<BrainDump compact companyId={companyId} />} />
+        {contextWarning(budget)}
         <BrainViewSwitch companyId={companyId} active="map" />
         <div className="min-h-0 flex-1">
           <MemoryMap companyId={companyId} graph={graph} />
@@ -49,6 +70,7 @@ export default async function BrainPage({
   return (
     <div className="dash-content pb-10">
       <PageHeader title="What Alacrán knows" rightWide right={<BrainDump compact companyId={companyId} />} subtext={subtext} />
+      {contextWarning(budget)}
       <BrainViewSwitch companyId={companyId} active="list" />
       <MemoryHealthCard companyId={companyId} health={health} />
       <MemoryList items={items} />

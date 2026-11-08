@@ -17,6 +17,7 @@ vi.mock("@/lib/os/memory-health/load", () => ({ loadMemoryHealth: vi.fn(async ()
 vi.mock("@/components/os/brain/brain-dump", () => ({ BrainDump: () => null }))
 const graph = { nodes: [], edges: [] }
 vi.mock("@/lib/os/brain/memory-graph-read", () => ({ readMemoryGraph: vi.fn(async () => graph) }))
+vi.mock("@/lib/memory/context-budget", () => ({ measureAlwaysLoaded: vi.fn(), ALWAYS_LOADED_MAX_LINES: 200 }))
 vi.mock("@/components/os/brain/memory-map", () => ({ MemoryMap: () => null }))
 
 import BrainPage from "./page"
@@ -27,6 +28,7 @@ import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listMemoryItems } from "@/lib/os/memory-items"
 import { readMemoryGraph } from "@/lib/os/brain/memory-graph-read"
+import { measureAlwaysLoaded } from "@/lib/memory/context-budget"
 
 function findAll(node: unknown, match: (el: React.ReactElement) => boolean, out: React.ReactElement[] = []): React.ReactElement[] {
   if (Array.isArray(node)) {
@@ -49,7 +51,32 @@ async function render(view?: string) {
 }
 
 describe("Brain page", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(measureAlwaysLoaded).mockResolvedValue({ files: [], lines: 10, bytes: 100, over: false })
+  })
+
+  it("warns in both views when the always-loaded context is over budget, labelling parent files", async () => {
+    vi.mocked(measureAlwaysLoaded).mockResolvedValue({
+      files: [
+        { path: "/h/a/CLAUDE.md", lines: 300, bytes: 9000, inParentFolder: true },
+        { path: "/h/a/co/AGENTS.md", lines: 12, bytes: 300, inParentFolder: false },
+      ],
+      lines: 312,
+      bytes: 9300,
+      over: true,
+    })
+    for (const v of [undefined, "list"]) {
+      const text = JSON.stringify(await render(v))
+      expect(text).toContain("reads 312 lines")
+      expect(text).toContain("/h/a/CLAUDE.md")
+      expect(text).toContain("outside this company")
+    }
+  })
+
+  it("shows no context warning when under budget", async () => {
+    for (const v of [undefined, "list"]) expect(JSON.stringify(await render(v))).not.toContain("before every answer")
+  })
 
   it("opens on the memory map for this company, built from its committed content", async () => {
     const tree = await render()
