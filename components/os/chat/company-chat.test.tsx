@@ -246,3 +246,16 @@ describe("after an answer (C6 fix round 1)", () => {
     expect(restoresDraft({ isNew: false, isRetry: false, stopped: false, unmounted: false })).toBe(false)
   })
 })
+
+describe("the opening line (Ruling 8)", () => {
+  it("an empty chat with an opening line shows the bot asking it, in place of the greeting", () => {
+    const out = html(view({ openingLine: "Hi! I don't know anything about Acme yet. What do you sell, and who to?" }))
+    expect(out).toContain("What do you sell, and who to?")
+    expect(out).not.toContain("Good morning.")
+  })
+
+  it("once the chat has turns, it's gone", () => {
+    const out = html(view({ openingLine: "Hi! opening", thread: buildThread([user]) }))
+    expect(out).not.toContain("Hi! opening")
+  })
+})

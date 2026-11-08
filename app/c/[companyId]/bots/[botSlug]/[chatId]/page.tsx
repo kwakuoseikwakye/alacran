@@ -24,6 +24,7 @@ import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
 import { noticeLines, readMigrationNotice } from "@/lib/migrate/notice"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { firstRunStage, homeHeadline, profileAnsweredFrom, type FirstRunStage } from "@/lib/os/first-run"
+import { openingLineFor } from "@/lib/welcome/steps"
 
 export const dynamic = "force-dynamic"
 
@@ -64,6 +65,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   let headline = agent.name
   let pendingTitle: string | undefined
   let running = false
+  let profileAnswered = true
   if (isFirstBot && guided) {
     const [allPending, firstRun, run, ontology] = await Promise.all([
       listPendingReviews([agent]),
@@ -74,7 +76,8 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
     const pending = allPending.filter((review) => review.agentId === agent.id)
     running = run.running
     pendingTitle = pending[0] ? approvalTitle(pending[0].commandId) : undefined
-    stage = firstRunStage({ aiConnected: ai.connected, profileAnswered: profileAnsweredFrom(ontology), pendingCount: pending.length, running, ...firstRun })
+    profileAnswered = profileAnsweredFrom(ontology)
+    stage = firstRunStage({ aiConnected: ai.connected, profileAnswered, pendingCount: pending.length, running, ...firstRun })
     // A fact waiting to be saved is waiting on the person like any review.
     headline = homeHeadline(stage, pending.length + proposals.filter((p) => p.status === "pending").length)
   }
@@ -87,6 +90,8 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
   const { draft } = await searchParams
   const now = new Date()
+  // Ruling 8: the company's first bot opens an empty chat by asking what the company file is missing.
+  const openingLine = openingLineFor({ isFirstBot, commandSet: guided, empty: turns.length === 0, profileAnswered, companyName: agent.name })
 
   return (
     <main className="native-home home-chat-page" aria-labelledby="home-title">
@@ -142,6 +147,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         proposals={proposals}
         queued={queued}
         tips={chatTips(companyMemory, { canSave: guided, now })}
+        openingLine={openingLine}
         initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
       />
     </main>

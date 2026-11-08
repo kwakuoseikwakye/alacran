@@ -28,19 +28,13 @@ import { restoreCompany } from "@/lib/github/github-actions"
 import { COMPANY_STARTER_PACKS, DEFAULT_COMPANY_STARTER_PACK_ID, getCompanyStarterPack } from "@/lib/company-starter-packs"
 import { COMPANIES_SUBPATH } from "@/lib/branding"
 import type { RegisteredCompany } from "@/lib/companies-registry"
+import { slugifyCompanyName } from "@/lib/welcome/steps"
 
 /** The top-level names adoption can add, straight from the manifest so the
  *  confirmation can't claim something the copy doesn't do. */
 const STARTER_ENTRIES = [...new Set(TEMPLATE_MANIFEST.map((p) => p.split("/")[0]))].join(", ")
 
-/** Turns a company name into a directory-safe leaf, e.g. "Second Co!" -> "second-co". */
-function slugify(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-}
+const slugify = slugifyCompanyName
 
 export type OnboardingTab = "new" | "adopt" | "restore"
 
@@ -98,6 +92,8 @@ export type AddCompanyFormProps = {
   initialPackId?: string
   /** Keep first-run creation focused after onboarding already chose an outcome. */
   guided?: boolean
+  /** Which tab opens first; the welcome screen's links open "adopt" or "restore". */
+  initialTab?: OnboardingTab
 }
 
 const COMPANIES_DIR = COMPANIES_SUBPATH.join("/")
@@ -110,10 +106,11 @@ export function AddCompanyForm({
   defaultOpen,
   initialPackId,
   guided = false,
+  initialTab = "new",
 }: AddCompanyFormProps = {}) {
   const router = useRouter()
   const [open, setOpen] = useState(defaultOpen ?? Boolean(onSuccess || onCancel))
-  const [activeTab, setActiveTab] = useState<OnboardingTab>("new")
+  const [activeTab, setActiveTab] = useState<OnboardingTab>(initialTab)
   const [name, setName] = useState("")
   const [rootPath, setRootPath] = useState("")
   // False until the user edits the path field directly. This keeps the suggested
@@ -535,12 +532,12 @@ export function AddCompanyForm({
           <p className="text-xs text-muted-foreground">
             {pathTouched
               ? "Using your custom path. Please make sure it's a real location on this machine."
-              : `Created in a hidden .alacran folder in your home directory, next to your other companies.`}
+              : "Saved privately on this computer, in Alacrán's own folder, next to your other companies."}
           </p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Saved in a hidden .alacran folder in your home folder. Everything stays on this computer.
+          Saved privately on this computer, in Alacrán&apos;s own folder.
         </p>
       )}
 

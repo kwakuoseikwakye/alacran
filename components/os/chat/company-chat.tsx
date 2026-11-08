@@ -54,6 +54,8 @@ export type CompanyChatProps = {
   tips: string[]
   /** From ?draft=: fills the box when nothing is stored for this chat. Never sent on its own. */
   initialDraft?: string
+  /** The first bot's opening question while the company file is empty (static, no AI call). */
+  openingLine?: string
 }
 
 type Handlers = {
@@ -83,6 +85,7 @@ export type ChatViewProps = {
   proposals: Record<string, ProposalView>
   queued: Record<string, QueuedSend>
   tips: string[]
+  openingLine?: string
   draft: string
   notice: string | null
   announcement: string
@@ -301,6 +304,7 @@ export function CompanyChat(props: CompanyChatProps) {
     proposals: Object.fromEntries(props.proposals.map((p) => [p.id, p])),
     queued: Object.fromEntries(props.queued.map((q) => [q.turnId, q])),
     tips: props.tips,
+    openingLine: props.openingLine,
     draft,
     notice,
     announcement,
@@ -331,7 +335,11 @@ export function ChatView(v: ChatViewProps) {
   return (
     <section className="home-chat" aria-label={`Chat with ${v.botName}`}>
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
-        {empty ? (
+        {empty && v.openingLine ? (
+          <div className="chat-answer">
+            <p>{v.openingLine}</p>
+          </div>
+        ) : empty ? (
           <div className="home-chat-empty">
             <h2>{v.greeting}</h2>
             <p>
