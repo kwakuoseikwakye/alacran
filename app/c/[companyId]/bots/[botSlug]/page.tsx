@@ -12,6 +12,6 @@ export default async function BotPage({ params }: { params: Promise<{ companyId:
   if (!agent) notFound()
   const bot = (await listBots(agent.rootPath)).find((b) => b.slug === botSlug)
   if (!bot) notFound()
-  const [newest] = await listChats(agent.id, bot.slug)
+  const [newest] = await listChats(agent.id, bot.slug, {}, 1)
   redirect(`/c/${encodeURIComponent(agent.id)}/bots/${bot.slug}/${newest?.chatId ?? "new"}`)
 }
