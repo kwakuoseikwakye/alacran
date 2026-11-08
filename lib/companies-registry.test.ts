@@ -81,6 +81,16 @@ describe("companies-registry", () => {
 
   // Without `kind`, the same folder is a company — and companies really do
   // need git (backup, activity feed, commit-on-save).
+  it("writes no createdByApp key unless asked", async () => {
+    const plain = await registerCompanyImpl("Plain", companyDir, registryPath)
+    expect(plain.ok && "createdByApp" in plain.company).toBe(false)
+  })
+
+  it("records createdByApp when asked", async () => {
+    const r = await registerCompanyImpl("Made", companyDir, registryPath, undefined, { createdByApp: true })
+    expect(r.ok && r.company.createdByApp).toBe(true)
+  })
+
   it("still requires git for a normal company", async () => {
     const plain = await mkdtemp(path.join(tmpdir(), "companies-registry-plain2-"))
     try {

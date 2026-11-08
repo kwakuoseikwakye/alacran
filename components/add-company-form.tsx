@@ -26,7 +26,7 @@ import { getCompanyPathStatus } from "@/lib/get-company-path-status"
 import { createCompanyFromTemplate } from "@/lib/create-company-from-template"
 import { restoreCompany } from "@/lib/github/github-actions"
 import { COMPANY_STARTER_PACKS, DEFAULT_COMPANY_STARTER_PACK_ID, getCompanyStarterPack } from "@/lib/company-starter-packs"
-import { COMPANIES_DIR_NAME } from "@/lib/branding"
+import { COMPANIES_SUBPATH } from "@/lib/branding"
 import type { RegisteredCompany } from "@/lib/companies-registry"
 
 /** The top-level names adoption can add, straight from the manifest so the
@@ -100,6 +100,8 @@ export type AddCompanyFormProps = {
   guided?: boolean
 }
 
+const COMPANIES_DIR = COMPANIES_SUBPATH.join("/")
+
 export function AddCompanyForm({
   prominent = false,
   homeDir,
@@ -131,7 +133,7 @@ export function AddCompanyForm({
   useEffect(() => setNativePicker(desktopFolderPicker()), [])
 
   const suggestedPath = homeDir
-    ? `${homeDir}/${COMPANIES_DIR_NAME}${name.trim() ? `/${slugify(name)}` : ""}`
+    ? `${homeDir}/${COMPANIES_DIR}${name.trim() ? `/${slugify(name)}` : ""}`
     : ""
   if (!pathTouched && activeTab !== "adopt" && suggestedPath && suggestedPath !== rootPath) {
     setRootPath(suggestedPath)
@@ -486,7 +488,7 @@ export function AddCompanyForm({
               setRootPath(e.target.value)
               setPathTouched(true)
             }}
-            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR_NAME}/restored-co` : `~/${COMPANIES_DIR_NAME}/restored-co`}
+            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR}/restored-co` : `~/${COMPANIES_DIR}/restored-co`}
           />
         </div>
       )}
@@ -528,17 +530,17 @@ export function AddCompanyForm({
               setRootPath(e.target.value)
               setPathTouched(true)
             }}
-            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR_NAME}/second-co` : `~/${COMPANIES_DIR_NAME}/second-co`}
+            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR}/second-co` : `~/${COMPANIES_DIR}/second-co`}
           />
           <p className="text-xs text-muted-foreground">
             {pathTouched
               ? "Using your custom path. Please make sure it's a real location on this machine."
-              : `Created in an ${COMPANIES_DIR_NAME} folder in your home directory, next to your other companies.`}
+              : `Created in a hidden .alacran folder in your home directory, next to your other companies.`}
           </p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Saved in your {COMPANIES_DIR_NAME} folder, in your home folder. Everything stays on this computer.
+          Saved in a hidden .alacran folder in your home folder. Everything stays on this computer.
         </p>
       )}
 

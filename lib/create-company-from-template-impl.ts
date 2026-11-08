@@ -32,7 +32,7 @@ export async function createCompanyFromTemplateImpl(
     return { ok: false, message: "This path already exists" }
   }
   // Deliberately NOT requiring the immediate parent to exist — the default
-  // suggested path is ~/Alacran/<company>, and ~/Alacran itself doesn't exist
+  // suggested path is ~/.alacran/companies/<company>, and that folder itself doesn't exist
   // until the first company is created. The recursive mkdir below handles any
   // missing intermediate directories; what still has to be rejected is a
   // parent path that exists but isn't a directory, since mkdir -p can't
@@ -118,5 +118,5 @@ export async function createCompanyFromTemplateImpl(
     }
   }
 
-  return registerCompanyImpl(name, rootPath, registryPath)
+  return registerCompanyImpl(name, rootPath, registryPath, undefined, { createdByApp: true })
 }

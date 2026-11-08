@@ -74,6 +74,13 @@ describe("createCompanyFromTemplateImpl", () => {
     await expect(stat(path.join(target, "examples"))).rejects.toThrow()
   })
 
+  it("records that the app created the company", async () => {
+    const target = path.join(targetParentDir, "made-co")
+    const result = await createCompanyFromTemplateImpl("Made Co", target, templateSourceDir, undefined, registryPath, fakeExecFn)
+    expect(result.ok && result.company.createdByApp).toBe(true)
+    expect(JSON.parse(await readFile(registryPath, "utf-8"))[0].createdByApp).toBe(true)
+  })
+
   it("starts portable: shared skills, generated Claude Code and Kiro copies, no flat commands folder", async () => {
     const target = path.join(targetParentDir, "portable-co")
     const result = await createCompanyFromTemplateImpl("Portable Co", target, templateSourceDir, undefined, registryPath, fakeExecFn)
