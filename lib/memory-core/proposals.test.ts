@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { COMPANY_FILE, OTHER_FACTS_KEY, readFacts } from "./company-file"
@@ -325,6 +325,16 @@ describe("AC9: a company with no company file", () => {
       { field: "company_summary.domain", value: "We bake wedding cakes." },
     ])
     expect(git.filter((a) => a.includes("commit"))).toEqual([["-C", root, "commit", "-m", "Save to company file: What the business does", "--", COMPANY_FILE]])
+  })
+
+  it("F5: a symlinked definitions/ is refused before anything is created outside the company", async () => {
+    await rm(path.join(root, "definitions"), { recursive: true })
+    const elsewhere = path.join(base, "elsewhere")
+    await mkdir(elsewhere)
+    await symlink(elsewhere, path.join(root, "definitions"))
+    const p = await propose("We bake wedding cakes.")
+    expect(await keepProposal("acme", p.id, undefined, deps())).toMatchObject({ ok: false, code: "unsafe" })
+    expect(await readdir(elsewhere)).toEqual([])
   })
 
   it("a fact that matches no field goes to other_facts and nowhere else", async () => {

@@ -512,6 +512,12 @@ export async function keepProposal(
 
       const dir = path.dirname(file.target)
       if (state.kind === "missing") {
+        // The nearest existing ancestor must be a real folder inside the company BEFORE mkdir -p creates anything through it.
+        let ancestor = dir
+        while (!(await stat(ancestor).then(() => true, () => false))) ancestor = path.dirname(ancestor)
+        if ((await realpath(ancestor)) !== ancestor) {
+          return refuse("unsafe", "Your company file isn't where Alacrán expects it, so nothing was saved.")
+        }
         await mkdir(dir, { recursive: true })
         if ((await realpath(dir)) !== path.join(file.realRoot, path.dirname(COMPANY_FILE))) {
           return refuse("unsafe", "Your company file isn't where Alacrán expects it, so nothing was saved.")
