@@ -330,3 +330,44 @@ describe("scanThisMac — fix round 1", () => {
   })
 })
 const MAX = 2 * 1024 * 1024
+
+describe("scanThisMac — fix round 2", () => {
+  it("catches a key hidden behind a broken escape, and an uppercase key in a subdomain", async () => {
+    await put(
+      ".cursor/mcp.json",
+      JSON.stringify({
+        mcpServers: {
+          broken: { url: "https://x.com/%zz/%73k-ABCDEFGHIJKLMNOPQRSTUVWX/mcp" },
+          sub: { url: "https://AKIAABCDEFGHIJKLMNOP.example.com/mcp" },
+        },
+      })
+    )
+    const result = await scan()
+    const byName = Object.fromEntries(result.mcp.map((m) => [m.name, m]))
+    for (const n of ["broken", "sub"]) {
+      expect(byName[n], n).toMatchObject({ importable: false, needsKey: true, reason: "The address itself contains a key" })
+      expect(byName[n].url).toBeUndefined()
+    }
+    const json = JSON.stringify(result).toLowerCase()
+    expect(json).not.toContain("abcdefghijklmnopqrstuvwx")
+    expect(json).not.toContain("akiaabcdefghijklmnop")
+  })
+
+  it("hides a skill whose frontmatter name and folder name both look like keys", async () => {
+    const folder = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    const fmName = "sk-ABCDEFGHIJKLMNOPQRSTUVWX"
+    await put(`.claude/skills/${folder}/SKILL.md`, skill(fmName, "x"))
+    await put(`.codex/skills/${folder}2/SKILL.md`, skill("plain", "y"))
+    const result = await scan()
+    const hidden = result.skills.filter((s) => s.name === "(hidden)")
+    expect(hidden).toHaveLength(2) // the folder name alone is enough to hide the second one
+    for (const s of hidden) {
+      expect(s.blocked).toBe("unsafe name")
+      expect(s.path).toBeUndefined()
+      expect(s.description).toBe("")
+    }
+    const json = JSON.stringify(result)
+    expect(json).not.toContain(folder)
+    expect(json).not.toContain(fmName)
+  })
+})

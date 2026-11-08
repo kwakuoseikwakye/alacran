@@ -15,7 +15,7 @@ import { defaultClaudeConfigPath } from "@/lib/trust-company-dir"
  * credential is reported blocked with its description dropped, so the value never reaches the result.
  */
 
-export type SkillCandidate = { name: string; description: string; source: string; path: string; files: number; bytes: number; blocked?: string; alsoIn?: string[] }
+export type SkillCandidate = { name: string; description: string; source: string; path?: string; files: number; bytes: number; blocked?: string; alsoIn?: string[] }
 export type McpCandidate = { name: string; source: string; kind: "remote" | "stdio"; url?: string; needsKey: boolean; importable: boolean; reason?: string }
 export type ScanResult = { skills: SkillCandidate[]; mcp: McpCandidate[]; sources: { label: string; skills: number; tools: number }[] }
 
@@ -37,6 +37,7 @@ const BLOCK = {
   secret: "looks like it contains a password or key",
   name: "unsafe name",
 } as const
+const HIDDEN = "(hidden)"
 const NEEDS_KEY = "needs your key — you'll add it in Connected tools"
 
 const EMPTY = (): ScanResult => ({ skills: [], mcp: [], sources: [] })
@@ -175,8 +176,13 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
   const also = (c: SkillCandidate, source: string) => {
     if (c.source !== source && !c.alsoIn?.includes(source)) c.alsoIn = [...(c.alsoIn ?? []), source]
   }
-  for (const c of found) {
-    if (!c) continue
+  for (const raw of found) {
+    if (!raw) continue
+    const c = scrub(raw)
+    if (c.name === HIDDEN) {
+      skills.push(c) // nothing to match a hidden name on; never merged
+      continue
+    }
     const key = c.name.toLowerCase()
     const at = byName.get(key)
     if (at === undefined) {
@@ -262,7 +268,7 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
 function classify(rawName: string, source: string, url: string | undefined, hasCommand: boolean, secret: boolean): McpCandidate | null {
   if (url === undefined && !hasCommand) return null
   const kind = url === undefined ? ("stdio" as const) : ("remote" as const)
-  if (looksLikeCredential(rawName)) return { name: "(hidden)", source, kind, needsKey: true, importable: false, reason: "The name itself contains a key" }
+  if (looksLikeCredential(rawName)) return { name: HIDDEN, source, kind, needsKey: true, importable: false, reason: "The name itself contains a key" }
   const name = rawName
   if (url === undefined) return { name, source, kind, needsKey: secret, importable: false, reason: "not supported yet" }
 
@@ -278,7 +284,11 @@ function classify(rawName: string, source: string, url: string | undefined, hasC
   u.password = ""
   u.search = ""
   u.hash = ""
-  if (looksLikeCredential(u.host + u.pathname) || looksLikeCredential(safeDecode(u.pathname))) {
+  // `new URL` lowercases the host, so the ORIGINAL authority is checked too; the path is checked raw
+  // and leniently decoded, so one broken escape cannot shield an encoded key behind it.
+  const host = (/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url)?.[1] ?? "").replace(/^.*@/, "")
+  const keyInAddress = [host, lenientDecode(host), u.host, u.pathname, lenientDecode(u.pathname)].some(looksLikeCredential)
+  if (keyInAddress) {
     return { name, source, kind, needsKey: true, importable: false, reason: "The address itself contains a key" }
   }
   const base = { name, source, kind, url: u.toString(), needsKey }
@@ -287,12 +297,17 @@ function classify(rawName: string, source: string, url: string | undefined, hasC
   return needsKey ? { ...base, importable: true, reason: NEEDS_KEY } : { ...base, importable: true }
 }
 
-function safeDecode(s: string): string {
-  try {
-    return decodeURIComponent(s)
-  } catch {
-    return s
-  }
+/** Decodes every valid `%XX` and leaves the rest alone; decodeURIComponent gives up on the first bad one. */
+function lenientDecode(s: string): string {
+  return s.replace(/%[0-9a-f]{2}/gi, (m) => String.fromCharCode(parseInt(m.slice(1), 16)))
+}
+
+/** A skill whose name or path still looks like a key after the frontmatter fallback shows neither. */
+function scrub(c: SkillCandidate): SkillCandidate {
+  if (!looksLikeCredential(c.name) && !looksLikeCredential(c.path ?? "")) return c
+  const { path: _omitted, ...rest } = c
+  void _omitted
+  return { ...rest, name: HIDDEN, description: "", blocked: BLOCK.name }
 }
 
 /**
