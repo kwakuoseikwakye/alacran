@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -66,4 +66,43 @@ describe("stripOperatingGuide", () => {
     const root = await repo(BEFORE + BLOCK)
     expect(await stripOperatingGuide(root, async () => { throw new Error("no git") })).toBe("unreadable")
   })
+  it("reports unreadable for a start marker with no end, leaving the file alone", async () => {
+    const text = BEFORE + "<!-- alacran:operating-guide:start v1 -->\nno end\n"
+    const root = await repo(text)
+    expect(await stripOperatingGuide(root, exec)).toBe("unreadable")
+    expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe(text)
+  })
+})
+
+describe("stripOperatingGuide: never leaves a half-edit (I3)", () => {
+  it("restores the exact original bytes and reports commit-failed when the commit is rejected", async () => {
+    const original = BEFORE + "\n" + BLOCK + AFTER
+    const root = await repo(original)
+    const hook = path.join(root, ".git", "hooks", "pre-commit")
+    await writeFile(hook, "#!/bin/sh\nexit 1\n")
+    await chmod(hook, 0o755)
+    expect(await stripOperatingGuide(root, exec)).toBe("commit-failed")
+    expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe(original)
+    expect(await git(root, "status", "--porcelain")).toBe("")
+  })
+
+  it("is busy, touching nothing, while the company's run lock is held", async () => {
+    const original = BEFORE + BLOCK
+    const root = await repo(original)
+    expect(await stripOperatingGuide(root, exec, async () => true)).toBe("busy")
+    expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe(original)
+  })
+
+  it.each(["MERGE_HEAD", "rebase-merge", "rebase-apply", "index.lock"])(
+    "is busy, touching nothing, while .git/%s exists",
+    async (name) => {
+      const original = BEFORE + BLOCK
+      const root = await repo(original)
+      const p = path.join(root, ".git", name)
+      if (name.startsWith("rebase")) await mkdir(p)
+      else await writeFile(p, "")
+      expect(await stripOperatingGuide(root, exec)).toBe("busy")
+      expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe(original)
+    }
+  )
 })

@@ -221,7 +221,7 @@ export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Pr
   // After the move, so each company is stripped at the path it now lives at.
   const guide: Record<string, StripResult> = {}
   for (const c of await getRegisteredCompanies(deps.registryPath)) {
-    if (c.kind !== "external") guide[c.id] = await stripOperatingGuide(c.rootPath, deps.exec)
+    if (c.kind !== "external") guide[c.id] = await stripOperatingGuide(c.rootPath, deps.exec, () => deps.lockHeld(c.id))
   }
   await mkdir(path.dirname(markerPath), { recursive: true })
   const ranAt = (deps.now ?? (() => new Date()))().toISOString()
