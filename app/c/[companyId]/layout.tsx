@@ -2,7 +2,6 @@ import { notFound } from "next/navigation"
 import { Shell } from "@/components/os/shell"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { openFlagCount } from "@/lib/jobs/view"
 import { countPendingProposals } from "@/lib/memory-core/proposals"
 import { buildCommands } from "@/lib/os/palette-sources"
 import { buildShellAssistant } from "@/lib/os/shell-assistant"
@@ -43,11 +42,9 @@ export default async function CompanyLayout({
   // guaranteed here — the `null` fallback is defensive, not reachable.
   const persona = (await resolvePersona(agent?.rootPath ?? null)).persona
 
-  // Flags unattended jobs raised for a person (lib/jobs/view.ts): two small file reads.
-  // And facts the chat suggested saving (lib/memory-core): one file read.
+  // Facts the chat suggested saving (lib/memory-core): one file read.
   const pendingReviews =
     (await listPendingReviews(agents)).filter((p) => p.agentId === companyId).length +
-    (await openFlagCount(companyId)) +
     (await countPendingProposals(companyId))
 
   // "agents" in the palette sense (a sub-agent WITHIN a company) has no data

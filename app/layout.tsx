@@ -13,7 +13,6 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme"
 import { SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from "@/components/os/sidebar"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { openFlagCount } from "@/lib/jobs/view"
 import { countPendingProposals } from "@/lib/memory-core/proposals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
@@ -73,9 +72,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // has to be here rather than on one page: a result left by a scheduled run
   // is the one thing the user didn't ask for and so isn't already looking at.
   const [agents, voice] = await Promise.all([getEffectiveAgents(), readVoiceSettingsViewImpl()])
-  const jobFlags = (await Promise.all(agents.map((a) => openFlagCount(a.id)))).reduce<number>((sum, n) => sum + n, 0)
   const factsToSave = (await Promise.all(agents.map((a) => countPendingProposals(a.id)))).reduce<number>((sum, n) => sum + n, 0)
-  const pendingReviews = (await listPendingReviews(agents)).length + jobFlags + factsToSave
+  const pendingReviews = (await listPendingReviews(agents)).length + factsToSave
   // The active company for the rail on non-company routes (`/`, `/system/*`).
   // A `/c/[companyId]` route mounts its own <Shell> keyed off the URL instead —
   // see app/c/[companyId]/layout.tsx — and this instance steps aside there.

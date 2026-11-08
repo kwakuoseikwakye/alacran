@@ -53,7 +53,7 @@ export async function createLeadActionImpl(
     const res = await deps.appendLead(root, input)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/funnel`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true, id: res.record.id }
   } catch (err) {
@@ -78,7 +78,7 @@ export async function updateLeadStageActionImpl(
     const res = await deps.updateLeadStage(root, leadId, stage)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/funnel`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true }
   } catch (err) {
@@ -102,7 +102,7 @@ export async function createTransactionActionImpl(
     const res = await deps.appendTransaction(root, input)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/finances`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true, id: res.record.id }
   } catch (err) {
@@ -127,7 +127,7 @@ export async function updateTransactionStatusActionImpl(
     const res = await deps.updateTransactionStatus(root, txnId, status)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/finances`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true }
   } catch (err) {
@@ -151,7 +151,7 @@ export async function createContentItemActionImpl(
     const res = await deps.appendContentItem(root, input)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/content`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true, id: res.record.id }
   } catch (err) {
@@ -176,7 +176,7 @@ export async function updateContentStageActionImpl(
     const res = await deps.updateContentStage(root, itemId, status)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/content`)
+    deps.revalidate(`/c/${companyId}/records`)
     deps.revalidate(`/c/${companyId}/dashboard`)
     return { ok: true }
   } catch (err) {
@@ -270,7 +270,7 @@ export async function createMilestoneActionImpl(
     const res = await deps.appendMilestone(root, input)
     if (!res.ok) return { ok: false, error: res.error }
 
-    deps.revalidate(`/c/${companyId}/roadmap`)
+    deps.revalidate(`/c/${companyId}/records`)
     return { ok: true, id: res.record.id }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }

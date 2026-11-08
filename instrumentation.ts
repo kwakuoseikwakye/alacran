@@ -26,7 +26,6 @@ export async function register(): Promise<void> {
     const { catchUpSessionNotes } = await import("./lib/terminal/auto-session-note")
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
-    const { runDueJobsImpl } = await import("./lib/jobs/sweep")
     const { runDueChatSends } = await import("./lib/chat/send-later")
     // Once per launch: points `alacran-outlook` at THIS install's node and
     // script, so an app update or move never leaves every AI a dead command.
@@ -48,9 +47,6 @@ export async function register(): Promise<void> {
       // it shares with (lib/sharing/shared-file.ts). File reads and, only on a
       // change, one write: no AI run.
       void syncAllSharedKnowledge().catch(() => {})
-      // Unattended jobs (lib/jobs/sweep.ts): the company's own scripts, no AI. A send needs a
-      // policy approved in THIS install's data, so a second server on another data dir sends nothing.
-      void runDueJobsImpl().catch(() => {})
       // "Send it at 3:00 pm" chat messages whose time has come (lib/chat/send-later.ts). Each is taken
       // out of the queue before its AI starts, so a tick can never send one twice.
       void runDueChatSends().catch(() => {})

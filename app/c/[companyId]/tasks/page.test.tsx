@@ -9,13 +9,9 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/lib/get-effective-agents", () => ({ getEffectiveAgents: vi.fn() }))
 vi.mock("@/lib/company-commands/pending-reviews", () => ({ listPendingReviews: vi.fn() }))
-vi.mock("@/lib/content-social/posts", () => ({ listPosts: vi.fn(async () => []) }))
 vi.mock("@/lib/os/first-run-state", () => ({ readFirstRun: vi.fn(async () => ({})) }))
 vi.mock("@/components/os/tasks-board", () => ({ TasksBoard: () => null }))
-vi.mock("@/components/content-social/post-list", () => ({ PostList: () => null }))
 vi.mock("@/components/os/loop-strip", () => ({ LoopStrip: () => null }))
-vi.mock("@/lib/jobs/view", () => ({ openFlags: vi.fn(async () => []) }))
-vi.mock("@/components/os/jobs/job-flag-list", () => ({ JobFlagList: () => null }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []) }))
 vi.mock("@/components/os/chat/save-card", () => ({ SaveCard: () => null }))
 
@@ -53,6 +49,15 @@ describe("Approvals page", () => {
       companyId: "acme",
       reviews: [{ agentId: "acme", commandId: "digest" }],
     })
+  })
+
+  it("a pending make-posts review still reaches the board, with no separate posts section", async () => {
+    const tree = await render({ pending: ["make-posts", "digest"] })
+    expect(ofType(tree, TasksBoard)[0].props).toMatchObject({
+      reviews: [{ commandId: "make-posts" }, { commandId: "digest" }],
+    })
+    expect(JSON.stringify(tree)).not.toContain("Posts to approve")
+    expect(JSON.stringify(tree)).not.toContain("Unattended jobs")
   })
 
   it("an unknown company is a 404 before anything is read", async () => {

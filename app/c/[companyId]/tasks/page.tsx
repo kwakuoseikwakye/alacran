@@ -2,15 +2,11 @@ import path from "node:path"
 import { notFound } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { listPosts } from "@/lib/content-social/posts"
 import { COMPANY_COMMANDS_DATA_DIR } from "@/lib/company-commands/paths"
 import { TasksBoard } from "@/components/os/tasks-board"
-import { PostList } from "@/components/content-social/post-list"
 import { LoopStrip } from "@/components/os/loop-strip"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { savedRecently } from "@/lib/os/first-run"
-import { openFlags } from "@/lib/jobs/view"
-import { JobFlagList } from "@/components/os/jobs/job-flag-list"
 import { listProposals } from "@/lib/memory-core/proposals"
 import { SaveCard } from "@/components/os/chat/save-card"
 
@@ -22,22 +18,11 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
   const agent = agents.find((a) => a.id === companyId)
   if (!agent) notFound()
 
-  // Same read, same filter `app/c/[companyId]/layout.tsx` uses for the
-  // subnav's Tasks badge — the badge counts pending JOBS (one make-posts run
-  // is one badge count), while a make-posts run below shows one card per
-  // waiting post, so the badge number and the card count can legitimately
-  // differ.
+  // Same read, same filter `app/c/[companyId]/layout.tsx` uses for the subnav's Tasks badge.
   const reviews = (await listPendingReviews(agents)).filter((r) => r.agentId === companyId)
   const firstRun = await readFirstRun(path.join(COMPANY_COMMANDS_DATA_DIR, agent.id))
-  // What unattended jobs couldn't decide (v240). Counted in the badge, so it has to be visible here.
-  const jobFlags = await openFlags(agent.id).catch(() => [])
   // Facts the chat suggested saving (lib/memory-core). Never handed to the board, so never part of "Approve All Safe".
   const facts = await listProposals(agent.id, { status: "pending" })
-  const postReviews = reviews.filter((r) => r.commandId === "make-posts")
-  const otherReviews = reviews.filter((r) => r.commandId !== "make-posts")
-  const waitingPosts = postReviews.length
-    ? (await listPosts(agent.rootPath, path.join(COMPANY_COMMANDS_DATA_DIR, agent.id, "make-posts.run.json"))).filter((p) => p.state === "waiting")
-    : []
 
   return (
     <>
@@ -50,12 +35,6 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
         </div>
       </header>
       <div className="dash-content tasks-page">
-        {waitingPosts.length > 0 && (
-          <section aria-labelledby="posts-waiting"><h2 id="posts-waiting">Posts to approve</h2><PostList posts={waitingPosts} agentId={agent.id} empty="" /></section>
-        )}
-        {jobFlags.length > 0 && (
-          <section aria-labelledby="jobs-need-you"><h2 id="jobs-need-you">Unattended jobs need you</h2><JobFlagList companyId={companyId} flags={jobFlags} linkToJobs /></section>
-        )}
         {facts.length > 0 && (
           <section aria-labelledby="facts-to-save" className="tasks-facts">
             <h2 id="facts-to-save">Facts to save</h2>
@@ -63,10 +42,10 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
           </section>
         )}
         <TasksBoard
-          reviews={waitingPosts.length > 0 ? otherReviews : reviews}
+          reviews={reviews}
           companyId={companyId}
           justSaved={savedRecently(firstRun.firstSavedAt)}
-          suppressEmpty={jobFlags.length > 0 || facts.length > 0}
+          suppressEmpty={facts.length > 0}
         />
       </div>
     </>
