@@ -13,7 +13,6 @@ import {
   resolveTopbarBreadcrumbs,
   Topbar,
   PALETTE_OPEN_EVENT,
-  CONDUCTOR_TOGGLE_EVENT,
 } from "./topbar"
 import { NAV_ICONS } from "./icons"
 
@@ -96,9 +95,8 @@ describe("Topbar Breadcrumbs", () => {
     expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
   })
 
-  it("exports custom event constants for command palette and conductor", () => {
+  it("exports the command palette event constant", () => {
     expect(PALETTE_OPEN_EVENT).toBe("alacran:palette")
-    expect(CONDUCTOR_TOGGLE_EVENT).toBe("alacran:conductor-toggle")
   })
 
   // The Search button dispatched this event for a release with nothing
@@ -120,8 +118,8 @@ describe("Topbar (the toolbar)", () => {
     renderToStaticMarkup(React.createElement(Topbar, { companies: [{ id: "c1", name: "Acme" }], activeCompanyId }))
 
   // The sidebar holds the destinations and the company switcher now; the
-  // toolbar is history, the page's name, search and the assistant.
-  it("is one slim row: back, forward, the page name, search and the assistant", () => {
+  // toolbar is history, the page's name, and search.
+  it("is one slim row: back, forward, the page name and search", () => {
     route.pathname = "/c/c1/tasks"
     const html = render()
     expect(html).toContain('class="app-toolbar"')
@@ -129,7 +127,7 @@ describe("Topbar (the toolbar)", () => {
     expect(html).toContain('aria-label="Forward"')
     expect(html).toContain(">Approvals<")
     expect(html).toContain('aria-label="Search"')
-    expect(html).toContain('aria-label="Open the assistant"')
+    expect(html).not.toContain("assistant")
   })
 
   it("carries no shortcut strip and no second company switcher", () => {
@@ -139,10 +137,6 @@ describe("Topbar (the toolbar)", () => {
     expect(html).not.toContain(">More<")
   })
 
-  it("offers the assistant only when there is a company for it to talk about", () => {
-    route.pathname = "/"
-    expect(render(null)).not.toContain('aria-label="Open the assistant"')
-  })
 })
 
 describe("Topbar as the Mac window's drag handle", () => {

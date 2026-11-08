@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react"
+import { ChevronLeft, ChevronRight, Search } from "lucide-react"
 import { NAV_GROUPS } from "@/lib/os/nav"
 
 export const PALETTE_OPEN_EVENT = "alacran:palette"
-export const CONDUCTOR_TOGGLE_EVENT = "alacran:conductor-toggle"
 
 export type BreadcrumbResult = {
   companyLabel: string
@@ -94,12 +93,6 @@ export function openPalette() {
   }
 }
 
-export function toggleConductor() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(CONDUCTOR_TOGGLE_EVENT))
-  }
-}
-
 /** Whether the page has scrolled under the toolbar: the moment it turns to
  *  glass and takes over the page's name from the heading that just left. */
 function useScrolledUnder(): boolean {
@@ -153,11 +146,6 @@ export function Topbar({
           <span>Search</span>
           <kbd>⌘K</kbd>
         </button>
-        {companyId ? (
-          <button type="button" className="app-toolbar-icon" onClick={toggleConductor} aria-label="Open the assistant" title="Assistant">
-            <Sparkles aria-hidden />
-          </button>
-        ) : null}
       </div>
     </header>
   )
