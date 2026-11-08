@@ -214,6 +214,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   partial result.**
 - **A refusal placed before the thing that records progress turns one
   unapproved item into a permanent stop.**
+- **Importing from the Mac never follows a symlink, never copies anything that
+  looks like a secret, and never modifies an original.** Company skills live in
+  `.agents/skills`; the app copies imported skills there (then mirrors), never
+  into `.claude/skills` directly.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode

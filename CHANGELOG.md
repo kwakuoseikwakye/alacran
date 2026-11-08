@@ -14346,3 +14346,61 @@ tests, not on a real old install.
 uncommitted `bots/assistant` into the commit; the per-render stat cost grows
 with chat history (one stat per chat file per bot); renaming a bot re-sorts
 it in the sidebar; the New bot dialog title is centred on a phone.
+
+## v256 (2026-11-09): 1.0.0 phase D, first run and import
+
+**D1 scan.** Read-only scans (injectable `home`, `readFile`, `readdir`, `lstat`)
+of skill folders (`~/.claude/skills` and its synced subfolders, Codex skills
+and prompts, `~/.agents`, Kiro, Kimi) and MCP configs (`~/.claude.json`, Claude
+Desktop, Cursor, Gemini, Codex TOML). Duplicates keep the first source and list
+the rest. A symlinked source root is followed one level; nothing below a root
+is. Skills are checked with `looksLikeCredential`; a hit blocks that skill with
+a plain reason. **Security rounds:** review found URL path and userinfo secrets
+kept, TOML header misattribution, binary files and symlinked buckets, and then
+four contrived bypasses of the pattern checks. The ruling that ended it: an MCP
+address is importable only if the original string is plain (printable ASCII,
+simple host, no `%25`), an allow-list instead of an arms race. An unusual but
+legitimate address is added by hand.
+
+**D2 import.** Skills copy into `dataPath("skills")/<name>/` with a
+`.source.json`; at most 200 files and 2 MB per skill; copy-time re-checks of
+symlinks and credentials, so a file that changed after the scan is still
+caught. MCP imports add the URL to the app pool and nothing else (a boolean
+"needs your key" flag; values are never read into state); stdio entries are
+listed as not supported yet. `importMcpImpl` also returns `notes` for the
+needs-key lines.
+
+**D5 dialog.** One import dialog serves welcome and the bot Skills tab; stuck
+scanning/busy states on rejected actions were fixed.
+
+**D3 per-bot skills.** Skills land in `.agents/skills/<name>` then
+`syncAgentSkills` (ruling: the code's canonical folder wins over the spec's
+`.claude/skills`). Switching on copies once and never overwrites a same-name
+company skill, edits `bot.yaml` through `parseDocument` only, and commits
+exactly what sync wrote or removed plus `mirror.json`, so HEAD stays
+self-consistent; gitignored agent folders are handled via `committablePaths`.
+Switching off only removes the name from `bot.yaml`. The prompt gets a "Skills
+you can use" block after the soul (30 skills / 4 KB cap, inside the budget);
+agents with file access get the `SKILL.md` path, Codex names only. No chat argv
+gains a tool.
+
+**D4 first run.** `/welcome?step=1..3` then the chat; shown only when there are
+no companies, so existing users are never re-onboarded. Type chips map to packs
+(Software to `software-engineering`, else default). Screen 3 renames the
+template's Assistant via `updateBot`. The static opening line shows only on a
+company's first bot while its file has no description, never for external
+companies, and is hidden while the old hero shows. Non-Latin names get a
+generated folder slug; a restore finds its company by registered `rootPath`.
+`OnboardingWelcome` is deleted. Welcome renders full-screen, with the shell's
+check now exact (`/welcome` or `/welcome/...`).
+
+**Not done here.** No real chat answer with skills sent: the prompt block is
+covered by unit tests only. The Antigravity MCP config is not scanned. Inline
+TOML tables are not parsed (ponytail). No live pass yet; the QA pass follows.
+The parent-directory swap race at copy time is accepted (ponytail). Deferred
+minors: `writeTree` uses `w` not `wx` in the library temp dir; a pre-existing
+loose-mode or symlinked library dir is not hardened; special files are skipped
+rather than refused (wrong reason on an fstat mismatch); `readFile` runs before
+the length check; the Skills tab calls `isAppManagedSkillPath` per skill; the
+import dialog does not re-scan on reopen without remount; the same non-Latin
+name twice creates two companies; the toolbar still shows on `/welcome`.

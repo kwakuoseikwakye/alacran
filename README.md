@@ -328,6 +328,38 @@ the first launch) lives in
 [`landing/how-to-use/`](landing/how-to-use/index.html), which also happens
 to be the source for the site's How-to-use page.
 
+## Your first run, and bringing things in from your Mac
+
+A new install opens a short first run, four screens, and then your first chat:
+
+1. **Welcome.** Alacrán checks which AI tools you already have and whether you
+   are signed in. "Skip for now" lets you look around without an AI.
+2. **Your company.** Its name and what kind of business it is (that picks the
+   starter skills). Already have a company folder, or a backup on GitHub? Use
+   those instead.
+3. **Your first bot.** Name your Assistant, or keep the name.
+4. **Chat.** The bot opens by asking what you sell and who to. Nothing is saved
+   until you press **Keep**.
+
+**Bringing in skills and tools from this Mac** (offered on screen 1, in a bot's
+Skills tab, and on the Skills page). Alacrán looks in the places other AI apps
+keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
+places they keep tool connections, and shows you what it found. You choose.
+
+- Your originals are never changed. Alacrán only reads them, and imported
+  skills are copies kept in Alacrán's own library.
+- Shortcuts (symlinks) inside those folders are never followed.
+- Anything that looks like a password or key is blocked, with the reason shown.
+- Tool connections come in as the plain web address only. Keys are never
+  copied: you add them yourself in **Connected tools**.
+- Programs that run on your computer (rather than at a web address) are listed
+  but not supported yet.
+
+**Skills per bot.** In a bot's Skills tab, switching a skill on copies it into
+that company's `.agents/skills` folder, where every AI finds it, and adds it to
+that bot. Switching it off only takes it off that bot. A skill of the same name
+you wrote yourself is never overwritten.
+
 ## How it works
 
 ```mermaid
