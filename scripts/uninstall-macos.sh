@@ -27,15 +27,19 @@ APP_NAME="Alacrán"
 BUNDLE_PATH="/Applications/Alacran.app"
 APP_PATH="$BUNDLE_PATH"
 [ -d "$APP_PATH" ] || APP_PATH="/Applications/$APP_NAME.app" # pre-0.34 accented bundle
-DATA_DIR="$HOME/Library/Application Support/$APP_NAME"
+DATA_DIR="$HOME/Library/Application Support/$APP_NAME" # legacy (pre-1.0)
+NEW_DATA_DIR="$HOME/.alacran"
 
-if [ ! -d "$APP_PATH" ] && [ ! -d "$DATA_DIR" ]; then
+if [ ! -d "$APP_PATH" ] && [ ! -d "$DATA_DIR" ] && [ ! -d "$NEW_DATA_DIR" ]; then
   echo "Nothing to remove — $APP_NAME isn't installed at $APP_PATH."
   exit 0
 fi
 
 echo "This will remove:"
 [ -d "$APP_PATH" ] && echo "  $APP_PATH"
+if [ -d "$NEW_DATA_DIR" ]; then
+  echo "  $NEW_DATA_DIR"
+fi
 if [ -d "$DATA_DIR" ]; then
   echo "  $DATA_DIR"
   echo "  (this is only Alacrán's own registry/settings — your companies' actual"
@@ -51,6 +55,11 @@ fi
 if [ -d "$APP_PATH" ]; then
   rm -rf "$APP_PATH"
   echo "Removed $APP_PATH"
+fi
+
+if [ -d "$NEW_DATA_DIR" ]; then
+  rm -rf "$NEW_DATA_DIR"
+  echo "Removed $NEW_DATA_DIR"
 fi
 
 if [ -d "$DATA_DIR" ]; then

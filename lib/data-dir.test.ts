@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import path from "node:path"
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { resolveDataDirFrom, legacyDataDirs, migrateDataDir } from "./data-dir"
+import { resolveDataDirFrom, legacyDataDirs, migrateDataDir, migrationSources } from "./data-dir"
 
 const CWD = "/Applications/Alacrán.app/Contents/Resources/app"
 const HOME = "/Users/someone"
@@ -81,5 +81,17 @@ describe("migrateDataDir", () => {
     expect(() => migrateDataDir([path.join(newDir, "nope")], newDir)).not.toThrow()
     const boom = { exists: () => true, cp: () => { throw new Error("x") } }
     expect(() => migrateDataDir(["/a", "/b"], "/c", boom)).not.toThrow()
+  })
+
+  it("prefers the app-support copy over the stale in-bundle .data", () => {
+    const home = mk()
+    const bundle = mk()
+    const appSupport = legacyDataDirs({}, home, "darwin")[0]
+    mkdirSync(appSupport, { recursive: true })
+    writeFileSync(path.join(appSupport, "companies.json"), "appsupport")
+    writeFileSync(path.join(bundle, "companies.json"), "bundle")
+    const target = path.join(home, ".alacran")
+    migrateDataDir(migrationSources(bundle, {}, home, "darwin"), target)
+    expect(readFileSync(path.join(target, "companies.json"), "utf8")).toBe("appsupport")
   })
 })

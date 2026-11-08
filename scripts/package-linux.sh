@@ -353,13 +353,14 @@ set -e
 if [ "$1" = "purge" ]; then
   if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     USER_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
-    DATA_DIR="$USER_HOME/.local/share/Alacrán"
-    if [ -n "$USER_HOME" ] && [ -d "$DATA_DIR" ]; then
-      echo "alacran: removing $DATA_DIR"
-      rm -rf "$DATA_DIR"
-    fi
+    for DATA_DIR in "$USER_HOME/.alacran" "$USER_HOME/.local/share/Alacrán"; do
+      if [ -n "$USER_HOME" ] && [ -d "$DATA_DIR" ]; then
+        echo "alacran: removing $DATA_DIR"
+        rm -rf "$DATA_DIR"
+      fi
+    done
   else
-    echo "alacran: couldn't tell which user ran this purge — remove ~/.local/share/Alacrán yourself if you want your company data gone too."
+    echo "alacran: couldn't tell which user ran this purge — remove ~/.alacran and ~/.local/share/Alacrán yourself if you want your company data gone too."
   fi
 fi
 

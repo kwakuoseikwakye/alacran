@@ -63,13 +63,29 @@ export function migrateDataDir(
   }
 }
 
+/**
+ * Copy order matters: with `force: false` the FIRST source wins, so the newer
+ * app-support dir goes before the stale in-bundle `.data`.
+ */
+export function migrationSources(
+  bundleDir: string,
+  env: { XDG_DATA_HOME?: string },
+  home: string,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  return [...legacyDataDirs(env, home, platform), bundleDir]
+}
+
 /** The older in-bundle location. */
 const LEGACY_DIR = path.join(process.cwd(), ".data")
 
 export const DATA_DIR = resolveDataDirFrom(process.env, process.cwd(), homedir())
 
 if (process.env.NODE_ENV === "production" && !process.env.ALACRAN_DATA_DIR?.trim()) {
-  migrateDataDir([LEGACY_DIR, ...legacyDataDirs({ XDG_DATA_HOME: process.env.XDG_DATA_HOME }, homedir())], DATA_DIR)
+  migrateDataDir(
+    migrationSources(LEGACY_DIR, { XDG_DATA_HOME: process.env.XDG_DATA_HOME }, homedir()),
+    DATA_DIR
+  )
 }
 
 /** Resolve a path inside the user-data directory. */
