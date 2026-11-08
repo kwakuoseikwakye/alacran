@@ -7,6 +7,7 @@ import { realBotDeps, retryBotCommitImpl, setBotSkillImpl, updateBotImpl, type B
 import { readBot } from "./bots"
 import { botSkillChoices, readEnabledSkills } from "./skills"
 import { isAppManagedSkillPath } from "@/lib/vendored-skills"
+import { syncAgentSkills } from "@/lib/skills/sync-agent-skills"
 
 const dirs: string[] = []
 const tmp = (p: string) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); dirs.push(d); return d }
@@ -165,6 +166,59 @@ describe("setBotSkillImpl (Review Focus 4)", () => {
       "bots/sales/bot.yaml",
     ])
     expect(r.git("status", "--porcelain")).toBe("")
+  })
+})
+
+describe("setBotSkillImpl fix round 1", () => {
+  it("commits everything the sync did, so a fresh clone's mirror record matches its copies", async () => {
+    const r = makeRepo(); r.libSkill("invoices")
+    r.put(".agents/skills/foo/SKILL.md", "---\nname: foo\ndescription: Foo.\n---\nv1\n")
+    r.put(".agents/skills/bar/SKILL.md", "---\nname: bar\ndescription: Bar.\n---\n")
+    await syncAgentSkills(r.dir)
+    r.git("add", "."); r.git("commit", "-qm", "synced")
+    // The shared copies change without a sync: foo edited, bar removed. Their mirrors in HEAD are now stale.
+    r.put(".agents/skills/foo/SKILL.md", "---\nname: foo\ndescription: Foo.\n---\nv2\n")
+    r.git("add", ".agents/skills/foo"); r.git("rm", "-rq", ".agents/skills/bar"); r.git("commit", "-qm", "edit without sync")
+
+    expect(await setBotSkillImpl("acme", "sales", "invoices", true, r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual(expect.arrayContaining([
+      ".agents/mirror.json", ".agents/skills/invoices/SKILL.md", ".claude/skills/foo/SKILL.md", ".claude/skills/bar/SKILL.md",
+      ".kiro/skills/foo/SKILL.md", ".kiro/skills/bar/SKILL.md", "bots/sales/bot.yaml",
+    ]))
+    expect(r.git("status", "--porcelain")).toBe("")
+
+    const clone = path.join(tmp("bot-skill-clone-"), "c")
+    execFileSync("git", ["clone", "-q", r.dir, clone])
+    expect(fs.existsSync(path.join(clone, ".claude/skills/bar"))).toBe(false)
+    const report = await syncAgentSkills(clone)
+    expect(report.conflicts).toEqual([])
+    expect(report.written).toEqual([])
+    expect(report.removed).toEqual([])
+  })
+
+  it("a bot.yaml write that fails after the copy takes the copy back out and reports the failure", async () => {
+    const r = makeRepo(); r.libSkill("invoices")
+    const before = r.commits()
+    const deps: BotWriteDeps = { ...r.deps, rename: (async (from, to) => (String(to).endsWith("bot.yaml") ? Promise.reject(new Error("disk full")) : fs.promises.rename(from, to))) as typeof fs.promises.rename }
+    expect(await setBotSkillImpl("acme", "sales", "invoices", true, deps)).toMatchObject({ ok: false, message: expect.stringContaining("disk full") })
+    expect(r.commits()).toBe(before)
+    expect(r.exists(".agents/skills/invoices")).toBe(false)
+    expect(r.exists(".claude/skills/invoices")).toBe(false)
+    expect(r.exists(".kiro/skills/invoices")).toBe(false)
+    expect(r.git("status", "--porcelain")).toBe("")
+    expect(await r.skillsOf("sales")).toEqual([])
+  })
+
+  it("a retry never sweeps in a person's own uncommitted skill folder", async () => {
+    const r = makeRepo(); r.libSkill("mine", "The library's version.")
+    r.put(".agents/skills/mine/SKILL.md", "---\nname: mine\ndescription: My own, not committed.\n---\n")
+    const hook = path.join(r.dir, ".git/hooks/pre-commit")
+    fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n"); fs.chmodSync(hook, 0o755)
+    expect(await setBotSkillImpl("acme", "sales", "mine", true, r.deps)).toMatchObject({ ok: true, retry: true })
+    fs.rmSync(hook)
+    expect(await retryBotCommitImpl("acme", "sales", r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual(["bots/sales/bot.yaml"])
+    expect(r.git("status", "--porcelain")).toContain(".agents/")
   })
 })
 

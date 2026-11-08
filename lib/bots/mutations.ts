@@ -9,7 +9,7 @@ import { isPaletteColor } from "@/lib/os/departments/palette"
 import { MAX_NAME, slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
-import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, writeTree } from "@/lib/skills/sync-agent-skills"
+import { CANONICAL_SKILLS_DIR, hashSkillDir, hashTree, MIRROR_DIRS, MIRROR_MANIFEST, readGeneratedMirrors, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
 import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
@@ -256,17 +256,28 @@ export async function deleteBotImpl(companyId: string, slug: string, deps: BotWr
   })
 }
 
-/** The paths a library skill's copy into the company touches; the dirty-path refusal and a retry both use them. */
+/** The paths a library skill's copy into the company touches; the dirty-path refusal uses them. */
 const skillCopyPaths = (name: string) => [`${CANONICAL_SKILLS_DIR}/${name}`, ...MIRROR_DIRS.map((d) => `${d}/${name}`)]
 
-/**
- * Copies a library skill into `.agents/skills/<name>` (read as untrusted: no links, size caps, credential check),
- * then generates the other agents' copies. Returns exactly the paths written for this skill.
- */
-async function copyLibrarySkill(root: string, name: string, deps: BotWriteDeps): Promise<string[]> {
+/** The library's copy of a skill as it lands in a company: read as untrusted (no links, size caps, credential check). */
+async function libraryTree(name: string, deps: BotWriteDeps): Promise<Tree> {
   const tree = await readUntrusted(path.join(deps.libraryDir ?? LIBRARY_DIR(), name))
   // Where it came from on this Mac is the library's business, not the company's history.
   tree.delete(SOURCE_FILE)
+  return tree
+}
+
+const isTracked = async (root: string, rel: string, deps: BotWriteDeps) =>
+  (await git(root, ["ls-files", "--", `:(literal)${rel}`], deps).catch(() => "")).trim() !== ""
+
+/**
+ * Copies a library skill into `.agents/skills/<name>`, then generates the other agents' copies. Returns every
+ * path to commit: the skill, and everything the sync wrote or removed (all app-generated copies plus the manifest).
+ * Committing only this skill's copies would leave HEAD's manifest describing copies HEAD doesn't hold, which a
+ * fresh clone then reads as hand-edited forever.
+ */
+async function copyLibrarySkill(root: string, name: string, deps: BotWriteDeps): Promise<string[]> {
+  const tree = await libraryTree(name, deps)
   const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
   const dest = path.join(dir, name)
   await fs.mkdir(dir, { recursive: true })
@@ -280,9 +291,48 @@ async function copyLibrarySkill(root: string, name: string, deps: BotWriteDeps):
     await fs.rm(tmp, { recursive: true, force: true }).catch(() => {})
     throw err
   }
-  const mirrors = new Set(MIRROR_DIRS.map((d) => `${d}/${name}`))
   const report = await syncAgentSkills(root)
-  return [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written.filter((w) => mirrors.has(w) || w === MIRROR_MANIFEST)]
+  // A removed copy that was never committed has nothing to stage (and a pathspec matching nothing fails git add).
+  const removed: string[] = []
+  for (const rel of report.removed) if (await isTracked(root, rel, deps)) removed.push(rel)
+  return [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written, ...removed]
+}
+
+/**
+ * Undo a copy whose bot.yaml never landed: the skill goes, and the sync takes its generated copies with it. A
+ * manifest the copy created and that now records nothing goes too.
+ */
+async function uncopy(root: string, name: string, manifestBefore: string | null) {
+  await fs.rm(path.join(root, ...CANONICAL_SKILLS_DIR.split("/"), name), { recursive: true, force: true })
+  await syncAgentSkills(root)
+  const manifest = path.join(root, ...MIRROR_MANIFEST.split("/"))
+  if (manifestBefore === null && Object.keys(JSON.parse(await fs.readFile(manifest, "utf8")).skills ?? {}).length === 0) await fs.rm(manifest, { force: true })
+}
+
+/**
+ * Pending changes under the mirror folders that the app made: a copy whose hash still matches the manifest, or a
+ * committed copy that is gone and that HEAD's manifest recorded as generated. A person's own folder is neither.
+ */
+async function pendingGeneratedMirrors(root: string, deps: BotWriteDeps): Promise<string[]> {
+  const generated = await readGeneratedMirrors(root)
+  let headManifest: Record<string, { mirrors?: Record<string, string> }> = {}
+  try {
+    headManifest = JSON.parse(await git(root, ["show", `HEAD:${MIRROR_MANIFEST}`], deps))?.skills ?? {}
+  } catch {
+    // No manifest in HEAD: nothing committed was generated.
+  }
+  const out: string[] = []
+  for (const mirror of MIRROR_DIRS) {
+    const status = await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `:(literal)${mirror}`], deps).catch(() => "")
+    const names = new Set(status.split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, "")).filter((p) => p.startsWith(`${mirror}/`)).map((p) => p.slice(mirror.length + 1).split("/")[0]))
+    for (const name of names) {
+      if (!isSkillName(name)) continue
+      const rel = `${mirror}/${name}`
+      const onDisk = await fs.lstat(path.join(root, ...rel.split("/"))).then(() => true, () => false)
+      if (onDisk ? generated.get(mirror)?.has(name) : headManifest[name]?.mirrors?.[mirror] !== undefined) out.push(rel)
+    }
+  }
+  return out
 }
 
 /**
@@ -325,6 +375,7 @@ export async function setBotSkillImpl(
     const skills = on ? [...bot.skills, skillName] : bot.skills.filter((s) => s !== skillName)
 
     const touched: string[] = []
+    const manifestBefore = copy ? await fs.readFile(path.join(root, ...MIRROR_MANIFEST.split("/")), "utf8").catch(() => null) : null
     if (copy) {
       try {
         touched.push(...(await copyLibrarySkill(root, skillName, deps)))
@@ -332,13 +383,19 @@ export async function setBotSkillImpl(
         return fail(`Couldn't bring that skill into this company: ${errText(err)}`)
       }
     }
-    if (doc) {
-      doc.set("skills", skills)
-      await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
-      touched.push(yamlRel)
-    } else {
-      // Ruling 4: the implicit Assistant is written to disk the first time the owner changes it.
-      touched.push(...(await writeNewBot(root, slug, { ...bot, skills })))
+    try {
+      if (doc) {
+        doc.set("skills", skills)
+        await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
+        touched.push(yamlRel)
+      } else {
+        // Ruling 4: the implicit Assistant is written to disk the first time the owner changes it.
+        touched.push(...(await writeNewBot(root, slug, { ...bot, skills })))
+      }
+    } catch (err) {
+      // No bot names the copy, so nothing is left stranded in the company.
+      if (copy) await uncopy(root, skillName, manifestBefore).catch(() => {})
+      return fail(`Couldn't save the bot: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `${on ? "Switch on" : "Switch off"} skill ${skillName} for bot ${bot.name}`, deps)) }
   })
@@ -372,15 +429,17 @@ export async function retryBotCommitImpl(companyId: string, slug: string, deps: 
       !(await git(root, ["ls-tree", "HEAD", "--", `bots/${DEFAULT_BOT_SLUG}`], deps).catch(() => "")).trim() &&
       (await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `bots/${DEFAULT_BOT_SLUG}`], deps)).trim() !== ""
     if (assistantNew) rels.unshift(`bots/${DEFAULT_BOT_SLUG}`)
-    // A switch-on whose commit failed also left the skill's first copy (and its generated copies) uncommitted.
-    const skillRels: string[] = []
+    // A switch-on whose commit failed also left a library skill's copy and the sync's work uncommitted. Only a
+    // folder that is byte-for-byte the library's copy counts as the app's: a person's own uncommitted skill is never swept in.
+    const copied: string[] = []
     for (const name of ((await readBot(root, slug))?.skills ?? []).filter(isSkillName)) {
-      for (const rel of skillCopyPaths(name)) {
-        if ((await git(root, ["ls-tree", "HEAD", "--", `:(literal)${rel}`], deps).catch(() => "")).trim()) continue
-        if ((await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `:(literal)${rel}`], deps)).trim()) skillRels.push(rel)
-      }
+      const rel = `${CANONICAL_SKILLS_DIR}/${name}`
+      if ((await git(root, ["ls-tree", "HEAD", "--", `:(literal)${rel}`], deps).catch(() => "")).trim()) continue
+      const here = await hashSkillDir(path.join(root, ...rel.split("/")))
+      const lib = await libraryTree(name, deps).then(hashTree, () => null)
+      if (here !== null && here === lib) copied.push(rel)
     }
-    if (skillRels.length) rels.unshift(...skillRels, MIRROR_MANIFEST)
+    if (copied.length) rels.unshift(...copied, ...(await pendingGeneratedMirrors(root, deps)), MIRROR_MANIFEST)
     for (const rel of rels) {
       if (!(await contained(root, path.join(root, rel)))) return fail("That bot's folder points outside this company, so nothing was changed.")
     }

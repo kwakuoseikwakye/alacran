@@ -44,7 +44,7 @@ async function readTree(dir: string, prefix = "", into: Tree = new Map()): Promi
   return into
 }
 
-function hashTree(tree: Tree): string {
+export function hashTree(tree: Tree): string {
   const hash = createHash("sha256")
   for (const rel of [...tree.keys()].sort()) {
     hash.update(`${rel}\0${tree.get(rel)!.data.length}\0`)
