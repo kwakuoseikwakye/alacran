@@ -1,0 +1,72 @@
+import { promises as fs } from "node:fs"
+import path from "node:path"
+import { parse } from "yaml"
+import { AI_EXECUTORS } from "@/lib/ai-executors"
+import { isPaletteColor } from "@/lib/os/departments/palette"
+import {
+  DEFAULT_BOT_COLOR,
+  DEFAULT_BOT_SLUG,
+  SOUL_MAX_CHARS,
+  implicitAssistant,
+  isBotSlug,
+  type BotDef,
+} from "./types"
+
+export * from "./types"
+
+export type BotDeps = {
+  readdir?: (p: string) => Promise<string[]>
+  readFile?: (p: string) => Promise<string>
+  realpath?: (p: string) => Promise<string>
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [])
+
+export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}): Promise<BotDef | null> {
+  if (!isBotSlug(slug)) return null
+  const readFile = deps.readFile ?? ((p) => fs.readFile(p, "utf8"))
+  const realpath = deps.realpath ?? fs.realpath
+  try {
+    const dir = await realpath(path.join(rootPath, "bots", slug))
+    const base = await realpath(path.join(rootPath, "bots"))
+    if (!dir.startsWith(base + path.sep)) return null
+    const raw = parse(await readFile(path.join(dir, "bot.yaml")))
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 40) : slug
+    const agent = typeof raw.agent === "string" && Object.hasOwn(AI_EXECUTORS, raw.agent) ? (raw.agent as BotDef["agent"]) : null
+    const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
+    const soul = await readFile(path.join(dir, "soul.md")).catch(() => "")
+    return {
+      slug,
+      name,
+      color: isPaletteColor(raw.color) ? raw.color.toLowerCase() : DEFAULT_BOT_COLOR,
+      agent,
+      skills: strings(raw.skills),
+      tools: strings(raw.tools),
+      routines: Array.isArray(raw.routines) ? raw.routines : [],
+      voice,
+      soul: soul.slice(0, SOUL_MAX_CHARS),
+      implicit: false,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function listBots(rootPath: string, deps: BotDeps = {}): Promise<BotDef[]> {
+  const readdir = deps.readdir ?? fs.readdir
+  let names: string[] = []
+  try {
+    names = await readdir(path.join(rootPath, "bots"))
+  } catch {
+    /* no bots/ folder */
+  }
+  const bots = (await Promise.all(names.filter(isBotSlug).map((n) => readBot(rootPath, n, deps)))).filter(
+    (b): b is BotDef => b !== null,
+  )
+  if (bots.length === 0) return [implicitAssistant()]
+  return bots.sort(
+    (a, b) =>
+      Number(b.slug === DEFAULT_BOT_SLUG) - Number(a.slug === DEFAULT_BOT_SLUG) || a.name.localeCompare(b.name),
+  )
+}

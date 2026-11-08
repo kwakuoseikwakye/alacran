@@ -62,6 +62,7 @@ export const TEMPLATE_MANIFEST: string[] = [
   "definitions/triage/senders.example.yaml",
   "definitions/triage/repos.example.yaml",
   "records",
+  "bots",
   "secrets",
   "state/README.md",
   "notes/README.md",
