@@ -28,6 +28,8 @@ import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { readinessOf } from "@/lib/executor-readiness"
 import { greetingFor, plainActivityTitle } from "@/lib/os/dashboard/home-copy"
 import { approvalTitle } from "@/lib/os/approval-title"
+import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
+import { noticeLines, readMigrationNotice } from "@/lib/migrate/notice"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { firstRunStage, homeFocus, homeHeadline, profileAnsweredFrom, savedRecently, type FirstRunStage } from "@/lib/os/first-run"
 
@@ -99,6 +101,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
     : [[], { state: "none" }]
   const preferenceOffer = showMemory && executor.enforcesToolScope ? await loadPreferenceOfferFor(agent.id, agent.rootPath) : null
 
+  const migration = await readMigrationNotice()
   const now = new Date()
 
   return (
@@ -114,6 +117,8 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
         </div>
         <AiChip agentId={agent.id} currentExecutorId={executor.id} currentReadiness={readinessOf(ai)} />
       </header>
+
+      {migration && <MigrationNotice lines={noticeLines(migration)} />}
 
       {/* Without a working AI nothing else on this page can happen, so it
           leads, in every stage. */}
