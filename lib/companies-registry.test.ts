@@ -151,8 +151,8 @@ describe("companies-registry", () => {
     expect(await getCompanyPathStatusImpl(missingChild)).toBe("creatable")
   })
 
-  // This is the fresh-install shape: the suggested path is ~/Alacran/<company>
-  // and ~/Alacran doesn't exist yet. Requiring the immediate parent made the
+  // This is the fresh-install shape: the suggested path is ~/.alacran/companies/<company>
+  // and that folder doesn't exist yet. Requiring the immediate parent made the
   // default path fail for every new user, and the UI then reported the
   // misleading "Path does not exist or is not a directory".
   it("getCompanyPathStatusImpl returns 'creatable' when intermediate directories are missing too", async () => {

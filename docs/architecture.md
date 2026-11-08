@@ -258,15 +258,17 @@ update replaces that wholesale.
 
 ```
 $ALACRAN_DATA_DIR                                  (override, any platform)
-~/Library/Application Support/Alacrán/             (macOS, production)
-${XDG_DATA_HOME:-~/.local/share}/Alacrán/          (Linux, production)
+~/.alacran/                                        (macOS and Linux, production)
+~/.alacran/companies/<slug>/                       (companies the app created)
 <repo>/.data/                                      (development — gitignored)
 ```
 
 Dev and production are **separate registries by design**. A company registered
 via `next dev` is invisible in the installed app; that is not a bug, and it
 looks exactly like one. A one-time best-effort `migrateLegacyData()` rescues
-installs that wrote into the old in-bundle path.
+installs that wrote into the old in-bundle path. The old per-platform folders
+(`~/Library/Application Support/Alacrán`, `$XDG_DATA_HOME/Alacrán`) are the
+legacy location: copied to `~/.alacran` once, never written or deleted after.
 
 | File | Holds |
 |---|---|

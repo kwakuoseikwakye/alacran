@@ -14148,3 +14148,40 @@ Left open, parked for the owner, so the pull request stays a draft until they ar
 Not fixed here: the setup wizard rewrites the whole company file and so drops `# source:` comments and `other_facts`; credentials typed into the chat are stored and re-sent in later prompts (only proposals are refused); digests can quote outside chats unfenced; a Keep commits any uncommitted hand edit already in the company file (still only that one file); the dock keeps its own history, timeouts and scope as before. The conversation file grows without bound (reads stay cheap because only the tail is read).
 
 Verified: `tsc`, the full test suite, lint (no new warnings) and a production build, each with `NODE_ENV` unset. No test spawns a real process, reads the real clock for its logic, or writes to the developer's data folder; the chat route's tests drive a fake process and fire its timers by hand.
+
+## v253 (2026-11-08): 1.0.0 phase A, one data folder and a memory the app no longer rewrites
+
+First of the 1.0.0 redesign's phases (design: `2026-11-08-alacran-1-0-design.md`,
+decision: `docs/decisions/2026-11-08-alacran-1-0-redesign.md` in the company
+repo). Nothing here ships until 1.0.0; the user-facing block is written in the
+last phase. Phase A makes the chat branch safe to build on and moves storage.
+
+- **Chat foundation fixes.** Card provenance is decided by the app, not by the
+  model's own text. Claude chat denies write, exec and network tools and loads
+  no MCP servers. Codex chat is also started with no MCP servers, but that flag
+  was not checked against a real binary, so treat it as unverified.
+- **One data folder, `~/.alacran`, on every platform.** The old
+  `~/Library/Application Support/Alacrán` and `$XDG_DATA_HOME/Alacrán` are
+  copied once (never overwriting a file already in `~/.alacran`) and left in
+  place as a fallback. New companies go to `~/.alacran/companies/<slug>` and the
+  registry records `createdByApp`. `ALACRAN_DATA_DIR` and the dev `.data` are
+  unchanged. Uninstall and purge remove `~/.alacran`.
+- **Companies in `~/Alacran` move on first production launch.** A registered
+  company that is a direct child of `~/Alacran` is moved to
+  `~/.alacran/companies` by same-disk `rename`, never copy-then-delete.
+  Skipped, left registered and named in a notice: repos with linked worktrees,
+  a held run lock, a target that already exists, a different disk (`EXDEV`),
+  and every company when `~/Alacran` is itself a git repo (the maintainer's
+  checkout). The registry is rewritten only after a successful rename, and a
+  half-done move is finished on the next launch, so launching twice is safe.
+- **The app stops writing into AGENTS.md.** The "operating guide" block is no
+  longer appended, and is stripped once per company in a single-file commit,
+  skipped when AGENTS.md has uncommitted edits.
+- **Memory budget warning.** "What Alacrán knows" warns when the files an AI
+  always reads (CLAUDE.md and AGENTS.md in the company and its parent folders,
+  plus one level of `@imports`) exceed 200 lines or 24 KB. The cause it
+  targets: Claude Code loads CLAUDE.md from every parent folder, and a 189 KB
+  one in `~/Alacran` sat above every company.
+
+Not done here: the live pass against a real old install, and a real Claude or
+Codex chat to confirm the tool denials end to end.

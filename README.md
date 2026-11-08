@@ -251,15 +251,20 @@ Set `ALACRAN_NO_UPDATE_CHECK=1` if you'd rather turn the check off entirely.
 
 - **Linux**: `sudo apt remove alacran` keeps your data.
   `sudo apt purge alacran` also removes Alacrán's own registry, settings,
-  chat conversations and waiting saves at `~/.local/share/Alacrán`. Either
-  way, your companies' actual files (wherever you put them, by default in
-  `~/Alacran/`) are left untouched.
+  chat conversations and waiting saves at `~/.alacran`, which includes
+  companies the app created for you in `~/.alacran/companies`, so back those
+  up first. Companies you registered from elsewhere are left untouched.
 - **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout, or do it
   by hand: drag `/Applications/Alacran.app` to the Trash, and delete
-  `~/Library/Application Support/Alacrán` too if you want its registry, chat
-  conversations and waiting saves gone.
-  (The app bundle is unaccented and the data folder accented — that really is
-  the spelling of each, not a typo in one of them.)
+  `~/.alacran` too if you want its registry, chat conversations and waiting
+  saves gone. That folder holds companies the app created, so back them up
+  first. (Older versions kept this data in
+  `~/Library/Application Support/Alacrán`; it is copied to `~/.alacran` once
+  on first launch and the old folder is left in place, so delete it too if
+  you want no trace.)
+  On first launch, companies registered from directly inside `~/Alacran/`
+  are moved to `~/.alacran/companies`; one that is unsafe to move (it has git
+  worktrees, a run in progress, or is on another disk) stays where it is.
 
 ## Prerequisites
 
@@ -389,8 +394,8 @@ else:
 
 - **Your data is plain files in your own git repos.** Alacrán stores only
   its own registry and settings, each company's chat conversation, and any
-  saves waiting for your Keep (`~/Library/Application Support/Alacrán` on
-  macOS, `$XDG_DATA_HOME` on Linux), never inside a company folder. Delete
+  saves waiting for your Keep (`~/.alacran` on
+  macOS and Linux), never inside a company folder. Delete
   the app and every company you made is still sitting there, readable
   without it.
 - **Every write is a single-file-scoped commit.** `git add -- <file> && git

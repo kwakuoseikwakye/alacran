@@ -146,8 +146,8 @@ describe("createCompanyFromTemplateImpl", () => {
   })
 
   // Was "fails cleanly if the parent directory doesn't exist either" — that
-  // behavior was the bug. The default suggested path is ~/Alacran/<company>
-  // and ~/Alacran doesn't exist until the first company is created, so
+  // behavior was the bug. The default suggested path is ~/.alacran/companies/<company>
+  // and ~/.alacran/companies may not exist until the first company is created, so
   // refusing a missing intermediate directory broke creation for every new
   // user. mkdir -p handles it.
   it("creates missing intermediate directories rather than refusing", async () => {

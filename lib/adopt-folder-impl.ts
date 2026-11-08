@@ -13,7 +13,7 @@ import { commitFile, gitCommit, type ExecFileFn } from "./git-commit-file"
  * Adopt a folder the user already works in as a full company, in place.
  *
  * The alternative considered and rejected was a wrapper company under
- * ~/Alacran/ holding a symlink to the real folder. It fails twice:
+ * wrapper folder under the app's companies directory holding a symlink to the real folder. It fails twice:
  * `resolveWithinAgentRoot` (path-guard.ts) realpaths both sides and requires
  * containment, so every guarded read/write through the link resolves outside
  * the root and is denied; and `git add -A` stores a symlink as a symlink, so
@@ -21,7 +21,7 @@ import { commitFile, gitCommit, type ExecFileFn } from "./git-commit-file"
  * wrapper while reporting success. Location buys nothing either — v65
  * established that registration alone grants the full feature set
  * (`getEffectiveAgents` maps every registered company to `command-set`), so a
- * folder does not have to live under ~/Alacran/ to be one.
+ * folder does not have to live under ~/.alacran/companies to be one.
  *
  * What this does instead: add the starter files that aren't there, make sure
  * there's a git repo, register it. Additive throughout — `copyNew` is the same
