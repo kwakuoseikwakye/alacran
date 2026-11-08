@@ -44,7 +44,7 @@ export function OutcomeLine({ outcome, companyId, slug, onDone }: { outcome: Out
   if (outcome.kind === "error") return <p role="alert" className="text-sm text-destructive">{outcome.message}</p>
   return (
     <div role="status" className="grid gap-2 text-sm">
-      <p>Saved on this Mac, but not to the company&apos;s history yet.</p>
+      <p>Saved on this computer, but not to the company&apos;s history yet.</p>
       {retryError ? <p className="text-destructive">{retryError}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -118,41 +118,55 @@ export function InstructionsForm({ companyId, slug, initial }: { companyId: stri
   )
 }
 
-export function AgentPicker({ companyId, slug, choices, defaultLabel }: { companyId: string; slug: string; choices: AgentChoices; defaultLabel: string }) {
+export function AgentPicker({ companyId, slug, choices }: { companyId: string; slug: string; choices: AgentChoices }) {
   const router = useRouter()
-  const [selected, setSelected] = useState(choices.selected)
+  const [saved, setSaved] = useState(choices.selected)
+  const [choice, setChoice] = useState(choices.selected)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [pending, start] = useTransition()
-  const options: Array<{ id: AiExecutorId | "default"; label: string }> = [
-    { id: "default", label: `Use the company default (${defaultLabel})` },
+  const options: Array<{ id: AiExecutorId | "default"; label: string; note?: string | null }> = [
+    { id: "default", label: `Use the company default (${choices.defaultLabel})`, note: choices.defaultNote },
     ...choices.eligible,
   ]
 
-  const pick = (id: AiExecutorId | "default") =>
-    start(async () => {
-      const previous = selected
-      setSelected(id)
-      const res = asOutcome(await updateBot(companyId, slug, { agent: id === "default" ? null : id }))
-      setOutcome(res)
-      if (res.kind === "error") setSelected(previous)
-      else router.refresh()
-    })
-
+  // Native radios (arrow keys move the choice); Save applies it, so trying options never writes history.
   return (
-    <div className="grid gap-4">
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!choice) return
+        start(async () => {
+          const res = asOutcome(await updateBot(companyId, slug, { agent: choice === "default" ? null : choice }))
+          setOutcome(res)
+          if (res.kind !== "error") {
+            setSaved(choice)
+            router.refresh()
+          }
+        })
+      }}
+    >
       {choices.note ? <p role="status" className="text-sm">{choices.note}</p> : null}
-      <div role="radiogroup" aria-label="AI for this bot" className="ai-tiles">
-        {options.map((o) => {
-          const on = o.id === selected
-          return (
-            <button key={o.id} type="button" role="radio" aria-checked={on} disabled={pending} onClick={() => (on ? undefined : pick(o.id))} className="ai-tile" data-on={on ? "" : undefined}>
-              <span className="ai-tile-name">{o.label}</span>
-              {on ? <Check className="ai-tile-check" aria-hidden /> : null}
-            </button>
-          )
-        })}
+      <fieldset className="grid gap-2" disabled={pending}>
+        <legend className="mb-2 text-sm font-medium">AI for this bot</legend>
+        <div className="ai-tiles">
+          {options.map((o) => {
+            const on = o.id === choice
+            return (
+              <label key={o.id} className="ai-tile cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2" data-on={on ? "" : undefined}>
+                <input type="radio" name="bot-agent" value={o.id} checked={on} onChange={() => { setChoice(o.id); setOutcome(null) }} className="sr-only" />
+                <span className="ai-tile-name">{o.label}</span>
+                {o.note ? <span className="ai-tile-status">{o.note}</span> : null}
+                {on ? <Check className="ai-tile-check" aria-hidden /> : null}
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending || !choice || choice === saved}>{pending ? "Saving…" : "Save"}</Button>
+        <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => setOutcome({ kind: "saved" })} />
       </div>
-      <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => setOutcome({ kind: "saved" })} />
       {choices.others.length ? (
         <section className="grid gap-2 text-sm">
           <h3 className="font-medium">Add another agent</h3>
@@ -160,7 +174,7 @@ export function AgentPicker({ companyId, slug, choices, defaultLabel }: { compan
             {choices.others.map((o) => (
               <li key={o.id}>
                 <span className="font-medium">{o.label}</span> — <span className="text-muted-foreground">{o.reason}</span>
-                {o.link ? <> <a className="underline underline-offset-2" href={o.link} target="_blank" rel="noreferrer">How to install</a></> : null}
+                {o.link ? <> <a className="underline underline-offset-2" href={o.link} target="_blank" rel="noreferrer">How to install {o.label}</a></> : null}
               </li>
             ))}
           </ul>
@@ -169,6 +183,6 @@ export function AgentPicker({ companyId, slug, choices, defaultLabel }: { compan
           </p>
         </section>
       ) : null}
-    </div>
+    </form>
   )
 }

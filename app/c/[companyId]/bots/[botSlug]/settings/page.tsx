@@ -63,7 +63,7 @@ export default async function BotSettingsPage({
   const editable = agent.kind === "command-set"
   const name = botDisplayName(bot, persona)
   const base = `/c/${encodeURIComponent(agent.id)}/bots/${bot.slug}/settings`
-  const defaultLabel = AI_EXECUTORS[await getAiExecutorIdForAgent(agent.id)].label
+  const defaultId = await getAiExecutorIdForAgent(agent.id)
   // Only a bot saved in the company can be removed, and never the last one.
   const lastBot = bot.implicit || bots.filter((b) => !b.implicit).length <= 1
 
@@ -89,10 +89,10 @@ export default async function BotSettingsPage({
   } else if (tab === "ai") {
     if (editable) {
       const statuses = (await aiExecutorStatusesImpl().catch(() => [])).filter((s) => Object.hasOwn(AI_EXECUTORS, s.id))
-      const choices = botAgentChoices({ statuses, agent: bot.agent, retiredAgent: bot.retiredAgent, defaultLabel })
-      body = <AgentPicker companyId={agent.id} slug={bot.slug} choices={choices} defaultLabel={defaultLabel} />
+      const choices = botAgentChoices({ statuses, agent: bot.agent, retiredAgent: bot.retiredAgent, defaultId })
+      body = <AgentPicker companyId={agent.id} slug={bot.slug} choices={choices} />
     } else {
-      body = <p className="text-sm">Runs on {bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? AI_EXECUTORS[bot.agent].label : defaultLabel}.</p>
+      body = <p className="text-sm">Runs on {bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? AI_EXECUTORS[bot.agent].label : AI_EXECUTORS[defaultId].label}.</p>
     }
   } else {
     const values = readOnlyValues(bot, tab)
@@ -110,9 +110,11 @@ export default async function BotSettingsPage({
 
   return (
     <>
-      <header className="dash-topbar a-rise">
+      {/* No a-rise here: a tab switch re-renders this page, and the fade would replay every time. */}
+      <header className="dash-topbar">
         <div className="flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full font-semibold text-white" style={{ background: bot.color }} aria-hidden>
+          {/* The chat header's glyph, so the bot looks the same in both places. */}
+          <span className="home-chat-glyph shrink-0" style={{ borderColor: bot.color, color: bot.color }} aria-hidden>
             {(Array.from(name)[0] ?? "?").toUpperCase()}
           </span>
           <div>
@@ -127,14 +129,15 @@ export default async function BotSettingsPage({
             Alacrán only opens this folder and doesn’t manage it, so this bot can’t be changed here.
           </p>
         )}
-        <nav aria-label="Bot settings" className="flex flex-wrap gap-1 border-b border-os-border">
+        {/* One row at any width: a phone scrolls the strip sideways rather than wrapping it. */}
+        <nav aria-label="Bot settings" className="flex gap-1 overflow-x-auto border-b border-os-border">
           {TABS.map((t) => (
             <Link
               key={t.id}
               href={t.id === "instructions" ? base : `${base}?tab=${t.id}`}
               prefetch={false}
               aria-current={t.id === tab ? "page" : undefined}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm ${t.id === tab ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${t.id === tab ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
             >
               {t.label}
             </Link>

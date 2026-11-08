@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -30,25 +30,48 @@ export async function createAndOpen(
   return { kind: "saved" }
 }
 
-/** Phase C's "+ New bot": a name and a colour. Templates arrive in a later update. */
-export function NewBotDialog({ companyId, open, onOpenChange }: { companyId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+/** The first palette colour no bot uses yet, so a new bot never starts looking like an existing one. */
+export const freshColor = (taken: string[]) => {
+  const used = new Set(taken.map((c) => c.toLowerCase()))
+  return (DEPARTMENT_PALETTE.find((p) => !used.has(p.hex)) ?? DEPARTMENT_PALETTE[0]).hex
+}
+
+/**
+ * Phase C's "+ New bot": a name and a colour. Templates arrive in a later update.
+ * `onOpenChange(false, true)` means the dialog is closing because it is navigating away.
+ */
+export function NewBotDialog({
+  companyId,
+  open,
+  onOpenChange,
+  takenColors = [],
+}: {
+  companyId: string
+  open: boolean
+  onOpenChange: (open: boolean, leaving?: boolean) => void
+  takenColors?: string[]
+}) {
   const router = useRouter()
   const [name, setName] = useState("")
-  const [color, setColor] = useState<string>(DEPARTMENT_PALETTE[2].hex)
+  const [color, setColor] = useState<string>(() => freshColor(takenColors))
   const [outcome, setOutcome] = useState<NewOutcome | null>(null)
   const [pending, start] = useTransition()
 
+  // Fresh fields on every opening, however it was opened (the "+" or the palette's ?newBot=1).
+  // takenColors is left out on purpose: a re-render while open must not reset what's being typed.
+  useEffect(() => {
+    if (!open) return
+    setName("")
+    setColor(freshColor(takenColors))
+    setOutcome(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
   const change = (o: boolean) => {
-    if (pending) return
-    if (o) {
-      setName("")
-      setColor(DEPARTMENT_PALETTE[2].hex)
-      setOutcome(null)
-    }
-    onOpenChange(o)
+    if (!pending) onOpenChange(o)
   }
   const go = (href: string) => {
-    onOpenChange(false)
+    onOpenChange(false, true)
     router.push(href)
   }
 
@@ -71,7 +94,7 @@ export function NewBotDialog({ companyId, open, onOpenChange }: { companyId: str
           >
             <label className="grid gap-1 text-sm">
               <span className="font-medium">Name</span>
-              <Input value={name} onChange={(e) => { setName(e.target.value); setOutcome(null) }} maxLength={40} required placeholder="Sales" />
+              <Input value={name} onChange={(e) => { setName(e.target.value); setOutcome(null) }} maxLength={40} required placeholder="For example, Bookings" />
             </label>
             <div className="grid gap-2 text-sm">
               <span id="new-bot-color" className="font-medium">Colour</span>

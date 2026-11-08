@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { PanelLeft, Plus, X } from "lucide-react"
+import { PanelLeft, Plus, Settings, X } from "lucide-react"
 import { visibleGroups, hrefFor, activeItem, SIDEBAR_CHATS, type NavItem, type SidebarBot } from "@/lib/os/nav"
 import { listBotChats } from "@/lib/bots/actions"
 import { NAV_ICONS } from "@/components/os/icons"
@@ -392,25 +392,41 @@ export function Sidebar({
                 <div className="app-sidebar-group-head">
                   <p className="app-sidebar-group-label">Bots</p>
                   {canAddBot ? (
-                    <button type="button" onClick={() => setNewBotOpen(true)} aria-label="New bot" title="New bot" className="app-sidebar-add">
+                    <button type="button" onClick={() => setNewBotOpen(true)} className="app-sidebar-add">
                       <Plus aria-hidden strokeWidth={1.8} />
+                      <span>New bot</span>
                     </button>
                   ) : null}
                 </div>
               )}
               {bots.map((bot) => (
                 <Fragment key={bot.slug}>
-                  <SidebarRow
-                    {...shared}
-                    href={botHref(bot.slug)}
-                    slug={`bot:${bot.slug}`}
-                    label={bot.name}
-                    icon={
-                      <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
-                        {(Array.from(bot.name)[0] ?? "").toUpperCase()}
-                      </span>
-                    }
-                  />
+                  <div className="app-sidebar-bot-row" data-open={bot.slug === openBot?.slug ? "" : undefined}>
+                    <SidebarRow
+                      {...shared}
+                      href={botHref(bot.slug)}
+                      slug={`bot:${bot.slug}`}
+                      label={bot.name}
+                      icon={
+                        <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
+                          {(Array.from(bot.name)[0] ?? "").toUpperCase()}
+                        </span>
+                      }
+                    />
+                    {/* Shown on hover or focus, and always for the open bot; a company the app only opens has no settings to change. */}
+                    {!rail && canAddBot ? (
+                      <Link
+                        href={botHref(bot.slug, "/settings")}
+                        prefetch={false}
+                        aria-label={`${bot.name} settings`}
+                        aria-current={open?.bot === bot.slug && open.chat === "settings" ? "page" : undefined}
+                        title={`${bot.name} settings`}
+                        className="app-sidebar-bot-gear"
+                      >
+                        <Settings aria-hidden strokeWidth={1.7} />
+                      </Link>
+                    ) : null}
+                  </div>
                   {!rail && bot.slug === openBot?.slug ? (
                     <div className="app-sidebar-chats" role="group" aria-label={`${bot.name} chats`}>
                       {openChats.map((chat) => (
@@ -478,9 +494,11 @@ export function Sidebar({
         <NewBotDialog
           companyId={effectiveCompanyId}
           open={newBotOpen || newBotAsked}
-          onOpenChange={(o) => {
+          takenColors={bots.map((bot) => bot.color)}
+          onOpenChange={(o, leaving) => {
             setNewBotOpen(o)
-            if (!o && newBotAsked) router.replace(pathname)
+            // Drop ?newBot=1 on a plain close; when the dialog is navigating to the new chat, that push replaces it.
+            if (!o && newBotAsked && !leaving) router.replace(pathname)
           }}
         />
       ) : null}

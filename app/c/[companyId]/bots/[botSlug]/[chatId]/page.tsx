@@ -81,7 +81,8 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const migration = isFirstBot ? await readMigrationNotice() : null
 
   const name = botDisplayName(bot, persona)
-  const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/bots/${bot.slug}/settings?tab=ai` : null
+  const settingsHref = guided ? `/c/${encodeURIComponent(agent.id)}/bots/${bot.slug}/settings` : null
+  const aiHref = settingsHref ? `${settingsHref}?tab=ai` : null
   // The readiness dot is only known for the company's default AI.
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
   const { draft } = await searchParams
@@ -90,14 +91,24 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   return (
     <main className="native-home home-chat-page" aria-labelledby="home-title">
       <header className="home-chat-top">
-        <span className="home-chat-glyph" style={{ borderColor: bot.color, color: bot.color }} aria-hidden>
-          {(name.trim().charAt(0) || "?").toUpperCase()}
-        </span>
+        {/* The bot's settings open from its name (and its glyph); a folder the app only opens has none to change. */}
+        {settingsHref ? (
+          <Link className="home-chat-glyph" href={settingsHref} style={{ borderColor: bot.color, color: bot.color }} aria-hidden tabIndex={-1}>
+            {(name.trim().charAt(0) || "?").toUpperCase()}
+          </Link>
+        ) : (
+          <span className="home-chat-glyph" style={{ borderColor: bot.color, color: bot.color }} aria-hidden>
+            {(name.trim().charAt(0) || "?").toUpperCase()}
+          </span>
+        )}
         <div>
-          <h1 id="home-title">{name}</h1>
+          <h1 id="home-title">{settingsHref ? <Link href={settingsHref} title={`${name} settings`}>{name}</Link> : name}</h1>
           <p>{headline}</p>
         </div>
         <div className="ai-chip">
+        {settingsHref ? (
+          <Link className="ai-chip-btn" href={settingsHref}>Bot settings</Link>
+        ) : null}
         {aiHref ? (
           <Link className="ai-chip-btn" href={aiHref} title={`Choose which AI ${name} uses`}>
             {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}

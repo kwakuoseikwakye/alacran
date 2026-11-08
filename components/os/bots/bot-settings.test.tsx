@@ -11,7 +11,8 @@ vi.mock("@/lib/bots/actions", () => ({ createBot: vi.fn(), updateBot: vi.fn(), d
 
 import { AgentPicker, InstructionsForm, SOUL_HINT, saveInstructions } from "./bot-settings"
 import { DeleteBotDialog } from "./delete-bot-dialog"
-import { createAndOpen } from "./new-bot-dialog"
+import { createAndOpen, freshColor } from "./new-bot-dialog"
+import { NO_CHAT_REASON, type AgentChoices } from "@/lib/bots/agent-choice"
 import { SOUL_MAX_CHARS } from "@/lib/bots/types"
 
 const DRAFT = { name: "Sales", color: "#0369a1", soul: "Be brief." }
@@ -47,23 +48,43 @@ describe("Instructions", () => {
 })
 
 describe("AgentPicker", () => {
-  const choices = {
+  const choices: AgentChoices = {
     eligible: [{ id: "claude-code" as const, label: "Claude Code" }],
-    others: [{ id: "kimi" as const, label: "Kimi Code", reason: "Kimi Code can't answer in chat yet." }, { id: "kiro" as const, label: "Kiro", reason: "Not installed", link: "https://kiro.dev" }],
+    others: [
+      { id: "kimi" as const, label: "Kimi Code", reason: NO_CHAT_REASON },
+      { id: "kiro" as const, label: "Kiro", reason: "Not installed", link: "https://kiro.dev" },
+    ],
     selected: null,
-    note: "aider is no longer offered, so this bot will use Claude Code. Pick one below to change that.",
+    defaultLabel: "Claude Code",
+    defaultNote: null,
+    note: "The AI this bot used (aider) is no longer offered, so this bot uses the company default (Claude Code).",
   }
+  const render = (over: Partial<AgentChoices> = {}) =>
+    renderToStaticMarkup(React.createElement(AgentPicker, { companyId: "acme", slug: "sales", choices: { ...choices, ...over } }))
 
-  it("offers the company default and ready chat agents only; the rest can't be picked", () => {
-    const html = renderToStaticMarkup(React.createElement(AgentPicker, { companyId: "acme", slug: "sales", choices, defaultLabel: "Claude Code" }))
-    const group = html.match(/<div role="radiogroup"[\s\S]*?<\/div>/)![0]
+  it("offers the company default and ready chat agents only, as native radios; the rest can't be picked", () => {
+    const html = render()
+    const group = html.match(/<fieldset[\s\S]*?<\/fieldset>/)![0]
     expect(group).toContain("Use the company default (Claude Code)")
-    expect((group.match(/role="radio"/g) ?? []).length).toBe(2)
+    expect((group.match(/<input type="radio"[^>]*name="bot-agent"/g) ?? []).length).toBe(2)
     expect(group).not.toContain("Kimi Code")
     expect(html).toContain("Add another agent")
-    expect(html).toContain("Kimi Code can&#x27;t answer in chat yet.")
+    expect(html).toContain(choices.note!)
+  })
+
+  it("an install link only for an agent that isn't installed (review fix 3)", () => {
+    const html = render()
+    const kimi = html.match(/<li>[^]*?Kimi Code[^]*?<\/li>/)![0]
+    expect(kimi).toContain("This AI can&#x27;t answer in chat in Alacrán yet.")
+    expect(kimi).not.toContain("<a ")
     expect(html).toContain('href="https://kiro.dev"')
-    expect(html).toContain(choices.note.replace("'", "&#x27;"))
+  })
+
+  it("a company default that can't chat says so on its option (review fix 1)", () => {
+    const html = render({ defaultLabel: "Kimi Code", defaultNote: "Kimi Code can't answer in chat, so pick an agent below." })
+    const group = html.match(/<fieldset[\s\S]*?<\/fieldset>/)![0]
+    expect(group).toContain("Use the company default (Kimi Code)")
+    expect(group).toContain("Kimi Code can&#x27;t answer in chat, so pick an agent below.")
   })
 })
 
@@ -81,6 +102,12 @@ describe("DeleteBotDialog", () => {
 })
 
 describe("New bot", () => {
+  it("starts on a colour no bot uses yet", () => {
+    expect(freshColor([])).toBe("#dc2626")
+    expect(freshColor(["#DC2626", "#b45309"])).toBe("#0369a1")
+    expect(freshColor(["#dc2626", "#b45309", "#0369a1", "#be123c", "#0f766e", "#4d7c0f"])).toBe("#dc2626")
+  })
+
   it("creates the bot and opens a new chat with it", async () => {
     const create = vi.fn(async () => ({ ok: true as const, slug: "sales" }))
     const push = vi.fn()

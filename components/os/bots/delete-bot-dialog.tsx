@@ -16,7 +16,7 @@ import {
 import { deleteBot } from "@/lib/bots/actions"
 import { OutcomeLine, asOutcome, type Outcome } from "./bot-settings"
 
-/** "Remove this bot": its files leave the company (recoverable from history); its chats stay on this Mac. */
+/** "Remove this bot": its files leave the company (recoverable from history); its chats stay on this computer. */
 export function DeleteBotDialog({ companyId, slug, name, disabledReason }: { companyId: string; slug: string; name: string; disabledReason?: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -48,7 +48,7 @@ export function DeleteBotDialog({ companyId, slug, name, disabledReason }: { com
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {name} leaves the sidebar. Its chats stay on this Mac, and its instructions can be recovered from the company&apos;s history.
+              {name} leaves the sidebar. Its chats stay on this computer, and its instructions can be recovered from the company&apos;s history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {outcome && outcome.kind !== "saved" ? (

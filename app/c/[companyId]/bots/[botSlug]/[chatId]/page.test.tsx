@@ -158,10 +158,19 @@ describe("a bot's chat page", () => {
     expect(chatProps(tree)).toMatchObject({ executorId: "claude-code" })
   })
 
+  it("the bot's name, glyph and a written 'Bot settings' link open its settings (review fix 2)", async () => {
+    const tree = await render({ bots: [implicitAssistant(), SALES], botSlug: "sales" })
+    const links = findAll(tree, (el) => el.type === "a" && (el.props as { href?: string }).href === "/c/acme/bots/sales/settings")
+    expect(links).toHaveLength(3)
+    expect(links.map((l) => (l.props as { children: unknown }).children)).toEqual(expect.arrayContaining(["Sales", "Bot settings"]))
+  })
+
   it("a folder the app only opens: the chat works, read-only, with no edit links", async () => {
     const tree = await render({ kind: "external" })
     expect(chatProps(tree)).toMatchObject({ canSave: false })
     expect(text(tree)).not.toContain("settings?tab=ai")
+    expect(text(tree)).not.toContain("/settings")
+    expect(text(tree)).not.toContain("Bot settings")
   })
 })
 

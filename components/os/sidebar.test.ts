@@ -192,11 +192,24 @@ describe("Sidebar", () => {
 
   it("puts a New bot control beside Bots for a company it can write to", () => {
     // A button that opens the new-bot dialog, not a link to some bot's settings.
-    expect(render({ bots: BOTS, canAddBot: true })).toMatch(/<button[^>]*aria-label="New bot"/)
+    // Written out, not a bare icon, while the sidebar is expanded.
+    expect(render({ bots: BOTS, canAddBot: true })).toMatch(/<button type="button" class="app-sidebar-add">[\s\S]*?<span>New bot<\/span><\/button>/)
   })
 
-  it("gives an external company no New bot control", () => {
-    expect(render({ bots: BOTS, canAddBot: false })).not.toContain("New bot")
+  it("gives an external company no New bot control and no bot settings", () => {
+    const html = render({ bots: BOTS, canAddBot: false })
+    expect(html).not.toContain("New bot")
+    expect(html).not.toContain("app-sidebar-bot-gear")
+    expect(html).not.toMatch(/bots\/[a-z]+\/settings/)
+  })
+
+  it("each bot row has a labelled settings link, marked open for the open bot (review fix 2)", () => {
+    route.pathname = "/c/acme/bots/sales/settings"
+    const html = render({ bots: BOTS, canAddBot: true })
+    expect(html).toMatch(/<a href="\/c\/acme\/bots\/assistant\/settings" aria-label="Assistant settings" title="Assistant settings" class="app-sidebar-bot-gear">/)
+    expect(html).toMatch(/<a href="\/c\/acme\/bots\/sales\/settings" aria-label="Sales settings" aria-current="page"/)
+    expect(html).toMatch(/<div class="app-sidebar-bot-row" data-open="">\s*<a href="\/c\/acme\/bots\/sales"/)
+    route.pathname = "/c/acme/dashboard"
   })
 
   it("shows no company pages and no bots on the picker when no company is active", () => {

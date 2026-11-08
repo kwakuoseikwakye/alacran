@@ -51,6 +51,10 @@ describe("bot settings page", () => {
     expect(html).toMatch(/aria-current="page"[^>]*>Instructions</)
     expect(html).toContain('data-stub="instructions"')
     expect(html).toContain("Acme")
+    // One scrolling row of tabs at any width, and no entrance fade to replay on every tab switch.
+    expect(html).toMatch(/<nav aria-label="Bot settings" class="[^"]*overflow-x-auto/)
+    expect(html).not.toContain("flex-wrap gap-1")
+    expect(html).not.toContain("a-rise")
   })
 
   it("?tab= selects the tab; AI probes the agents only on that tab", async () => {
@@ -65,7 +69,7 @@ describe("bot settings page", () => {
 
   it("a bot whose agent was retired shows the fallback note (Review Focus 4)", async () => {
     const html = await render({ tab: "ai", bots: [ASSISTANT, { ...SALES, retiredAgent: "aider" }] })
-    expect(html).toContain("aider is no longer offered, so this bot will use Claude Code.")
+    expect(html).toContain("The AI this bot used (aider) is no longer offered, so this bot uses the company default (Claude Code).")
   })
 
   it("skills, tools, routines and voice are shown read-only for now", async () => {
