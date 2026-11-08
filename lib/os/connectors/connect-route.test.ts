@@ -51,10 +51,10 @@ describe("POST & DELETE /api/connections/connect", () => {
     expect(readEnvLocal(tmp).NOTION_API_KEY).toBe("ntn_secret_123")
   })
 
-  test("a no-connector tile saves its generic key", async () => {
-    const res = await post({ slug: "discord", values: { DISCORD_API_KEY: "dsc-1" } })
+  test("a tile with no live status saves its key", async () => {
+    const res = await post({ slug: "attio", values: { ATTIO_API_KEY: "dsc-1" } })
     expect(res.status).toBe(200)
-    expect(readEnvLocal(tmp).DISCORD_API_KEY).toBe("dsc-1")
+    expect(readEnvLocal(tmp).ATTIO_API_KEY).toBe("dsc-1")
   })
 
   test("rejects unknown slugs, foreign keys, and unsafe values", async () => {
@@ -70,7 +70,7 @@ describe("POST & DELETE /api/connections/connect", () => {
 
   test("DELETE removes exactly the integration keys (disconnect)", async () => {
     await post({ slug: "notion", values: { NOTION_API_KEY: "k1" } })
-    await post({ slug: "discord", values: { DISCORD_API_KEY: "k2" } })
+    await post({ slug: "attio", values: { ATTIO_API_KEY: "k2" } })
     const res = await DELETE(
       new Request("http://127.0.0.1:4319/api/connections/connect", { headers: LOCAL,
         method: "DELETE",
@@ -80,6 +80,6 @@ describe("POST & DELETE /api/connections/connect", () => {
     expect(res.status).toBe(200)
     expect((await res.json()).keySaved).toBe(false)
     expect(readEnvLocal(tmp).NOTION_API_KEY).toBeUndefined()
-    expect(readEnvLocal(tmp).DISCORD_API_KEY).toBe("k2")
+    expect(readEnvLocal(tmp).ATTIO_API_KEY).toBe("k2")
   })
 })

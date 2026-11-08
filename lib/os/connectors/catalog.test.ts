@@ -16,8 +16,8 @@ describe("integrations-catalog.ts", () => {
     const whatsapp = INTEGRATIONS.find((i) => i.slug === "whatsapp")!
     expect(connectKeysFor(whatsapp)).toEqual([]) // Guidance only
 
-    const discord = INTEGRATIONS.find((i) => i.slug === "discord")!
-    expect(connectKeysFor(discord)).toEqual(["DISCORD_API_KEY"])
+    const attio = INTEGRATIONS.find((i) => i.slug === "attio")!
+    expect(connectKeysFor(attio)).toEqual(["ATTIO_API_KEY"])
   })
 
   test("MCP tools return empty envKeys because they connect via .mcp.json directly", () => {
@@ -63,7 +63,7 @@ describe("integrations-catalog.ts", () => {
 
     const apiKeyTools = integrationsByMechanism("api-key")
     expect(apiKeyTools.map((t) => t.slug)).toEqual(
-      expect.arrayContaining(["stripe", "notion", "attio", "hubspot", "beehiiv"])
+      expect.arrayContaining(["stripe", "notion", "attio", "beehiiv"])
     )
   })
 
@@ -85,7 +85,7 @@ describe("integrations-catalog.ts", () => {
     ]
     const savedEnv = {
       NOTION_API_KEY: "secret_val",
-      DISCORD_API_KEY: "disc_val",
+      ATTIO_API_KEY: "attio_val",
     }
     const mcpServers = [{ name: "figma", url: "https://mcp.figma.com/mcp" }]
 
@@ -101,10 +101,10 @@ describe("integrations-catalog.ts", () => {
     expect(slack.connected).toBe(false)
     expect(slack.keySaved).toBe(false)
 
-    // Discord has no connectorId, so connected must be false, but keySaved is true
-    const discord = catalog.find((c) => c.slug === "discord")!
-    expect(discord.connected).toBe(false)
-    expect(discord.keySaved).toBe(true)
+    // Attio reports no live status here, so connected must be false, but keySaved is true
+    const attio = catalog.find((c) => c.slug === "attio")!
+    expect(attio.connected).toBe(false)
+    expect(attio.keySaved).toBe(true)
 
     // Figma is in mcpServers, so connected is true
     const figma = catalog.find((c) => c.slug === "figma")!
