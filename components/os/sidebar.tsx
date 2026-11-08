@@ -218,7 +218,8 @@ export function Sidebar({
       return link && el ? { region, y: link.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop, h: link.offsetHeight } : null
     }
     setHighlight(selected ? (find("main", mainRef.current) ?? find("foot", footRef.current)) : null)
-  }, [selected, rail, advanced, width, effectiveCompanyId, bots, openChats.length])
+  // drawerOpen: the aside is display:none on a phone until the drawer opens, so every row measures 0 before then.
+  }, [selected, rail, drawerOpen, advanced, width, effectiveCompanyId, bots, openChats.length])
 
   // The drawer is modal: focus moves in, Tab stays in, Escape closes.
   useEffect(() => {
