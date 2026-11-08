@@ -20,15 +20,24 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
   if ("redirect" in route) redirect(route.redirect)
 
   if (route.step === 3) {
-    const assistant = (await listBots(route.company.rootPath).catch(() => [])).find((b) => b.slug === "assistant")
+    // The company's FIRST bot, the one its chat opens on: an adopted folder may
+    // carry its own bots/ with no assistant in it. listBots falls back to the
+    // implicit Assistant when there are none, which updateBot then writes.
+    const first = (await listBots(route.company.rootPath).catch(() => []))[0]
     return (
-      <div className="dash-content">
-        <BotScreen key="3" companyId={route.company.id} companyName={route.company.name} initialName={assistant?.name ?? "Assistant"} />
+      <div className="welcome-page dash-content">
+        <BotScreen
+          key="3"
+          companyId={route.company.id}
+          companyName={route.company.name}
+          botSlug={first?.slug ?? "assistant"}
+          initialName={first?.name ?? "Assistant"}
+        />
       </div>
     )
   }
   return (
-    <div className="dash-content">
+    <div className="welcome-page dash-content">
       {route.step === 1 ? <AgentsScreen key="1" /> : <CompanyScreen key="2" homeDir={os.homedir()} />}
     </div>
   )

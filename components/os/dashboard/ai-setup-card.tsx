@@ -14,7 +14,7 @@ export function AiSetupCard({ status }: { status: ToolStatus }) {
   const router = useRouter()
   const installed = !status.installId
   return (
-    <section className="home-first-welcome" aria-labelledby="ai-setup-title">
+    <section className="home-first-welcome ai-setup-card" aria-labelledby="ai-setup-title">
       <span className="home-first-welcome-icon"><Sparkles aria-hidden /></span>
       <div>
         <p>One step left</p>

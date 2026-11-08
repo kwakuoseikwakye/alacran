@@ -112,9 +112,11 @@ export function ImportDialog({
           <p className="text-sm text-muted-foreground">{EMPTY_SCAN_TEXT}</p>
         ) : (
           <div className="space-y-5">
-            {[...bySource].map(([source, list]) => (
-              <section key={source} className="space-y-2" aria-labelledby={`imp-${source}`}>
-                <h3 id={`imp-${source}`} className="text-sm font-medium">{source}</h3>
+            {[...bySource].map(([source, list], i) => (
+              // An index id, not the label: aria-labelledby is a space-separated id
+              // list, so "imp-Claude (synced)" named the region "Claude".
+              <section key={source} className="space-y-2" aria-labelledby={`imp-src-${i}`}>
+                <h3 id={`imp-src-${i}`} className="text-sm font-medium">{source}</h3>
                 <ul className="space-y-2">
                   {list.map((s) => (
                     <li key={keyOf(s.source, s.name)}>
@@ -153,13 +155,15 @@ export function ImportDialog({
                     return (
                       <li key={keyOf(m.source, m.name)}>
                         <label className="flex items-start gap-3 text-sm">
-                          {st !== "unsupported" && (
+                          {st !== "unsupported" ? (
                             <input
                               type="checkbox"
                               className="mt-1 size-4 shrink-0"
                               checked={tools.includes(keyOf(m.source, m.name))}
                               onChange={() => toggle(tools, setTools, keyOf(m.source, m.name))}
                             />
+                          ) : (
+                            <span className="mt-1 size-4 shrink-0" aria-hidden />
                           )}
                           <span className="min-w-0">
                             <span className="block break-words font-medium">{m.name}</span>

@@ -52,14 +52,19 @@ export function slugifyCompanyName(name: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
-/** `<home>/.alacran/companies/<slug>`, the same place "Add a company" suggests. Null when the name has no usable letters. */
-export function companyRootFor(homeDir: string, name: string): string | null {
-  const slug = slugifyCompanyName(name)
-  return slug ? `${homeDir}/${COMPANIES_SUBPATH.join("/")}/${slug}` : null
+/**
+ * `<home>/.alacran/companies/<slug>`, the same place "Add a company" suggests.
+ * A name with no Latin letters or digits ("ガラス工房") still gets a folder:
+ * `company-<short random>`. The display name stays exactly as typed.
+ */
+export function companyRootFor(homeDir: string, name: string, random: () => string = () => crypto.randomUUID().slice(0, 8)): string {
+  const slug = slugifyCompanyName(name) || `company-${random()}`
+  return `${homeDir}/${COMPANIES_SUBPATH.join("/")}/${slug}`
 }
 
 export const NAME_TAKEN_TEXT = "There's already a company with that name on this computer. Try a different name."
-export const NAME_UNUSABLE_TEXT = "Use at least one letter or number in the name."
+export const NAME_MISSING_TEXT = "Type a name for your company."
+export const CREATE_FAILED_TEXT = "Alacrán couldn't create a folder for this company. Try a different name."
 
 type CreateFn = (
   name: string,
@@ -67,20 +72,24 @@ type CreateFn = (
   packId: string
 ) => Promise<{ ok: true; company: { id: string } } | { ok: false; message: string }>
 
-/** Screen 2's button. Errors come back as a plain sentence; nothing throws. */
+/**
+ * Screen 2's button. Every failure comes back as one of two plain sentences and
+ * never carries a path: the underlying messages name folders ("Invalid company
+ * path: cannot target system directory '/…'") that mean nothing to this person.
+ */
 export async function createWelcomeCompany(
   input: { name: string; chip: WelcomeChip | null; homeDir: string },
-  create: CreateFn
+  create: CreateFn,
+  random?: () => string
 ): Promise<{ ok: true; companyId: string } | { ok: false; message: string }> {
   const name = input.name.trim()
-  const rootPath = companyRootFor(input.homeDir, name)
-  if (!name || !rootPath) return { ok: false, message: NAME_UNUSABLE_TEXT }
+  if (!name) return { ok: false, message: NAME_MISSING_TEXT }
   try {
-    const result = await create(name, rootPath, packForChip(input.chip))
+    const result = await create(name, companyRootFor(input.homeDir, name, random), packForChip(input.chip))
     if (result.ok) return { ok: true, companyId: result.company.id }
-    return { ok: false, message: result.message === "This path already exists" ? NAME_TAKEN_TEXT : result.message }
+    return { ok: false, message: result.message === "This path already exists" ? NAME_TAKEN_TEXT : CREATE_FAILED_TEXT }
   } catch {
-    return { ok: false, message: "Something went wrong creating your company. Try again." }
+    return { ok: false, message: CREATE_FAILED_TEXT }
   }
 }
 
@@ -90,26 +99,34 @@ type StartDeps = {
 }
 
 /**
- * Screen 3's button: rename the Assistant only if the name changed, retire the
- * old first-run hero for this company, then hand back where the chat opens.
+ * Screen 3's button: rename the company's first bot only if the name changed
+ * (`keepName` skips it, the way out after a rename fails), retire the old
+ * first-run hero for this company, then hand back where the chat opens.
  */
 export async function startChatting(
-  input: { companyId: string; initialName: string; name: string },
+  input: { companyId: string; botSlug: string; initialName: string; name: string; keepName?: boolean },
   deps: StartDeps
 ): Promise<{ ok: true; href: string } | { ok: false; message: string }> {
-  const name = input.name.trim()
+  const name = input.keepName ? input.initialName : input.name.trim()
   if (!name) return { ok: false, message: "Give your bot a name." }
   try {
     if (name !== input.initialName) {
-      const renamed = await deps.updateBot(input.companyId, "assistant", { name })
+      const renamed = await deps.updateBot(input.companyId, input.botSlug, { name })
       if (!renamed.ok) return { ok: false, message: renamed.message ?? "Couldn't save that name. Try again." }
     }
-    // Best effort: if this fails the old guide shows once, which is only a nudge.
-    await deps.dismissFirstRunGuide(input.companyId).catch(() => null)
   } catch {
     return { ok: false, message: "Couldn't save that name. Try again." }
   }
-  return { ok: true, href: `/c/${encodeURIComponent(input.companyId)}/bots/assistant/new` }
+  // Best effort: if this fails the old guide shows once, which is only a nudge.
+  await deps.dismissFirstRunGuide(input.companyId).catch(() => null)
+  return { ok: true, href: `/c/${encodeURIComponent(input.companyId)}/bots/${encodeURIComponent(input.botSlug)}/new` }
+}
+
+/** Runs `fn` once per ref: the guard against Strict Mode's double-invoked effects. */
+export function once(ref: { current: boolean }, fn: () => void): void {
+  if (ref.current) return
+  ref.current = true
+  fn()
 }
 
 /** Ruling 8: the first bot's empty chat opens with this, while the company file says nothing yet. */
@@ -118,9 +135,11 @@ export function openingLineFor(input: {
   commandSet: boolean
   empty: boolean
   profileAnswered: boolean
+  /** The old first-run hero is on screen (an existing, never-dismissed company): it asks the same thing. */
+  heroShowing: boolean
   companyName: string
 }): string | undefined {
-  if (!input.isFirstBot || !input.commandSet || !input.empty || input.profileAnswered) return undefined
+  if (!input.isFirstBot || !input.commandSet || !input.empty || input.profileAnswered || input.heroShowing) return undefined
   return `Hi! I don't know anything about ${input.companyName} yet. What do you sell, and who to?`
 }
 

@@ -148,7 +148,6 @@
   --terminal-bg: #0a0605;
   --terminal-fg: #d6c8c2;
 
-  --glow-soft: rgba(255, 46, 67, 0.16);
   --glass-edge: rgba(255, 255, 255, 0.1);
   --glass-sheen: rgba(255, 255, 255, 0.12);
 
@@ -354,18 +353,6 @@ h3 {
   }
 }
 
-@keyframes a-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  50% {
-    opacity: 0.9;
-    transform: translate(-50%, -50%) scale(1.12);
-  }
-}
-
 @keyframes a-halo {
   0% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
@@ -433,20 +420,10 @@ h3 {
   animation: a-sweep 1.25s linear infinite;
 }
 
-/* the marketing site's radial halo, reused behind app hero moments */
-.a-glow {
-  position: absolute;
-  left: 50%;
-  top: 42%;
-  width: 620px;
-  height: 620px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(circle, var(--glow-soft) 0%, transparent 62%);
-  animation: a-breathe 7s ease-in-out infinite;
-}
-
+/* The sign-in field next to its button needs room: the card's last column is
+   `auto`, so without a floor the field collapsed to ~40px on a phone and
+   clipped its placeholder on a desktop. */
+.ai-setup-card > :nth-child(3) { min-width: 16rem; }
 .home-first-welcome { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--card)); }
 .home-first-welcome-icon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 11px; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--background)); }
 .home-first-welcome-icon svg { width: 20px; height: 20px; }
@@ -465,6 +442,7 @@ h3 {
 
 @media (max-width: 700px) {
   .home-first-welcome { grid-template-columns: 40px minmax(0, 1fr); }
+  .ai-setup-card > :nth-child(3) { grid-column: 1 / -1; min-width: 0; }
   .first-run-hero > :nth-child(3) { grid-column: 1 / -1; justify-content: center; }
   .home-first-welcome > a { grid-column: 1 / -1; justify-content: center; }
   .home-first-welcome > .home-first-dismiss { grid-column: 2 / -1; justify-self: start; }
@@ -479,8 +457,7 @@ h3 {
   }
   .a-float,
   .a-live,
-  .a-sweep,
-  .a-glow {
+  .a-sweep {
     animation: none;
   }
 }
@@ -2802,6 +2779,10 @@ select option {
    The box keeps the composer's glass (one of the four allowed places); bubbles
    and cards never get any. Motion is off under reduced motion. */
 .home-chat-page { padding-top: 40px; }
+/* The header's subtitle sat flush against whatever card follows it. */
+.home-chat-top + * { margin-top: 20px; }
+/* The first run is the whole window: no sidebar, so no room kept for one. */
+body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 .home-chat-glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 19px; font-weight: 650; }
 .home-chat-top h1 { overflow: hidden; font-size: 26px; font-weight: 650; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }

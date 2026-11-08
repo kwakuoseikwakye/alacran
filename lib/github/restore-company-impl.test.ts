@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { ExecFileFn } from "../git-commit-file"
@@ -50,6 +50,10 @@ describe("restoreCompanyImpl", () => {
     )
 
     expect(result.ok).toBe(true)
+    // The registered company itself, so a caller never has to guess its (random) id from the name.
+    const registry = JSON.parse(await readFile(registryPath, "utf8"))
+    expect(result).toEqual({ ok: true, company: registry[0] })
+    expect(registry[0]).toMatchObject({ name: "Acme Co", rootPath: target })
     const clone = calls.find((c) => c.args[0] === "clone")
     expect(clone!.args).toEqual(["clone", "--", "https://github.com/me/acme.git", target])
   })

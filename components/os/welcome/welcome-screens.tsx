@@ -3,11 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Check, Loader2 } from "lucide-react"
+import { ArrowLeft, Check, Loader2, RefreshCw } from "lucide-react"
 import { AlacranMark } from "@/components/alacran-mark"
 import { AddCompanyForm, type OnboardingTab } from "@/components/add-company-form"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import { ImportDialog } from "@/components/os/import/import-dialog"
+import { summaryText } from "@/components/os/import/import-helpers"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -25,7 +26,9 @@ import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { RegisteredCompany } from "@/lib/companies-registry"
 import {
   WELCOME_CHIPS,
+  NAME_MISSING_TEXT,
   createWelcomeCompany,
+  once,
   sourcesLine,
   startChatting,
   type WelcomeChip,
@@ -65,10 +68,12 @@ export function AgentsScreen() {
 
   const [tools, setTools] = useState<ToolStatus[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [checking, setChecking] = useState(false)
   const inFlight = useRef(false)
   const refresh = useCallback(async () => {
     if (inFlight.current) return
     inFlight.current = true
+    setChecking(true)
     setFailed(false)
     try {
       // recheck, not the memoized read: this fires when someone comes back from installing.
@@ -77,6 +82,7 @@ export function AgentsScreen() {
       setFailed(true)
     } finally {
       inFlight.current = false
+      setChecking(false)
     }
   }, [])
   useEffect(() => {
@@ -94,12 +100,10 @@ export function AgentsScreen() {
 
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [imported, setImported] = useState<string | null>(null)
   const scanned = useRef(false)
-  useEffect(() => {
-    if (scanned.current) return
-    scanned.current = true // Strict Mode double-invoke guard
-    scanThisMacAction().then(setScan, () => setScan(null))
-  }, [])
+  // A real scan of the home folder: once per mount, Strict Mode included.
+  useEffect(() => once(scanned, () => void scanThisMacAction().then(setScan, () => setScan(null))), [])
   const found = scan ? sourcesLine(scan.sources) : ""
 
   const rows = (tools ?? []).filter((t) => chatCapable(t.id) && readinessOf(t) !== "not-installed")
@@ -115,7 +119,7 @@ export function AgentsScreen() {
             Looking for AI on this computer…
           </p>
         ) : null}
-        {failed ? <p className="text-sm text-destructive" role="alert">Couldn&apos;t check this computer just now. Come back to this window to try again.</p> : null}
+        {failed ? <p className="text-sm text-destructive" role="alert">Couldn&apos;t check this computer just now. Press Check again to retry.</p> : null}
         {rows.map((t) => (
           <div key={t.id} className="space-y-2 rounded-lg border border-border p-3">
             <div className="flex items-center justify-between gap-3">
@@ -145,14 +149,29 @@ export function AgentsScreen() {
             <a href="https://claude.com/pricing" target="_blank" rel="noreferrer" className="underline underline-offset-4">See Claude plans</a>
           </p>
         ) : null}
+        {tools !== null || failed ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Just installed or signed in?</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refresh()} disabled={checking}>
+              <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} aria-hidden />
+              {checking ? "Checking…" : "Check again"}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {found ? (
         <div className="space-y-2 rounded-lg border border-border p-3">
           <p className="font-medium">Bring in what you already have</p>
-          <p className="text-sm text-muted-foreground">{found}</p>
-          <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>Bring them in</Button>
-          {importOpen ? <ImportDialog open onOpenChange={setImportOpen} /> : null}
+          {imported ? (
+            <p className="flex items-center gap-1.5 text-sm text-success" role="status"><Check className="h-4 w-4" aria-hidden />{imported}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">{found}</p>
+          )}
+          <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+            {imported ? "Bring in more" : "Bring them in"}
+          </Button>
+          {importOpen ? <ImportDialog open onOpenChange={setImportOpen} onImported={(summary) => setImported(summaryText(summary))} /> : null}
         </div>
       ) : null}
 
@@ -183,6 +202,8 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
+    // Said, not just a disabled button: Enter on an empty field used to do nothing at all.
+    if (!name.trim()) return setError(NAME_MISSING_TEXT)
     setBusy(true)
     setError(null)
     const result = await createWelcomeCompany({ name, chip, homeDir }, createCompanyFromTemplate)
@@ -213,7 +234,7 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
               setError(null)
             }}
             placeholder="e.g. Ama's Catering"
-            required
+            aria-required
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "welcome-company-error" : undefined}
           />
@@ -235,7 +256,7 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
           </div>
         </fieldset>
         {error ? <p id="welcome-company-error" className="text-sm text-destructive" role="alert">{error}</p> : null}
-        <Button type="submit" className="w-full" disabled={busy || !name.trim()}>
+        <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Creating…" : "Create company"}
         </Button>
       </form>
@@ -262,6 +283,7 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
               homeDir={homeDir}
               initialTab={dialogTab}
               onSuccess={added}
+              refreshOnSuccess={false}
               onCancel={() => setDialogTab(null)}
             />
           ) : null}
@@ -273,17 +295,27 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
 
 /* ---------------------------------------------------------------- screen 3 */
 
-export function BotScreen({ companyId, companyName, initialName }: { companyId: string; companyName: string; initialName: string }) {
+export function BotScreen({
+  companyId,
+  companyName,
+  botSlug,
+  initialName,
+}: {
+  companyId: string
+  companyName: string
+  /** The company's first bot: an adopted folder's bots/ may hold no "assistant". */
+  botSlug: string
+  initialName: string
+}) {
   const router = useRouter()
   const [name, setName] = useState(initialName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function start(e: React.FormEvent) {
-    e.preventDefault()
+  async function start(keepName = false) {
     setBusy(true)
     setError(null)
-    const result = await startChatting({ companyId, initialName, name }, { updateBot, dismissFirstRunGuide })
+    const result = await startChatting({ companyId, botSlug, initialName, name, keepName }, { updateBot, dismissFirstRunGuide })
     if (result.ok) {
       router.push(result.href)
       return
@@ -298,15 +330,40 @@ export function BotScreen({ companyId, companyName, initialName }: { companyId: 
       intro={`Your main point of contact for ${companyName}. You can add more bots — sales, marketing, hiring — any time.`}
     >
       <div aria-hidden className="mx-auto grid size-11 place-items-center rounded-full bg-primary text-lg font-bold text-primary-foreground">
-        {(name.trim().charAt(0) || "A").toUpperCase()}
+        {(name.trim().charAt(0) || initialName.charAt(0) || "A").toUpperCase()}
       </div>
-      <form onSubmit={start} className="space-y-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void start()
+        }}
+        className="space-y-4"
+      >
         <div className="space-y-1">
           <label htmlFor="welcome-bot-name" className="text-sm font-medium">Name</label>
-          <Input id="welcome-bot-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={MAX_NAME} />
+          <Input
+            id="welcome-bot-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-required
+            maxLength={MAX_NAME}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "welcome-bot-error" : undefined}
+          />
         </div>
-        {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
-        <Button type="submit" className="w-full" disabled={busy || !name.trim()}>
+        {error ? (
+          // Never a dead end: the name can wait, the chat can't.
+          <div id="welcome-bot-error" role="alert" className="space-y-2 text-sm">
+            <p className="text-destructive">{error}</p>
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              <button type="button" className="underline underline-offset-4" onClick={() => void start(true)} disabled={busy}>
+                Keep the name &ldquo;{initialName}&rdquo; and start chatting
+              </button>
+              <Link href="/" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">Go to your companies</Link>
+            </p>
+          </div>
+        ) : null}
+        <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Opening…" : "Start chatting"}
         </Button>
       </form>

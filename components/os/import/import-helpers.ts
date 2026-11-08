@@ -28,7 +28,15 @@ export const namesOf = (keys: string[]) => [...new Set(keys.map((k) => k.slice(k
 export const SCAN_FAILED_TEXT = "Couldn't look at this Mac just now."
 export const IMPORT_FAILED_TEXT = "Something went wrong bringing them in. Try again."
 
-export const reasonLine = (m: McpCandidate) => (m.reason ? sentence(m.reason) + "." : "Not supported yet.")
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Why a tool can't come in, as a sentence. A local (stdio) tool says what it would do. */
+export const reasonLine = (m: McpCandidate) =>
+  m.kind === "stdio"
+    ? "Can't bring this in yet: it runs a program on your computer."
+    : m.reason
+      ? capital(sentence(m.reason)) + "."
+      : "Not supported yet."
 
 /** Headline only; skipped items and notes render as a list from `skippedLines` / `noteLines`. */
 export function summaryText(s: ImportSummary): string {

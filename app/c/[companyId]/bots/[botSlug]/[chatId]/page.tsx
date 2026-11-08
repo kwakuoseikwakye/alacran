@@ -90,8 +90,10 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
   const { draft } = await searchParams
   const now = new Date()
+  const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null
+  const heroShowing = heroStage !== null
   // Ruling 8: the company's first bot opens an empty chat by asking what the company file is missing.
-  const openingLine = openingLineFor({ isFirstBot, commandSet: guided, empty: turns.length === 0, profileAnswered, companyName: agent.name })
+  const openingLine = openingLineFor({ isFirstBot, commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })
 
   return (
     <main className="native-home home-chat-page" aria-labelledby="home-title">
@@ -127,8 +129,8 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
 
       {migration && <MigrationNotice lines={noticeLines(migration)} />}
       {isFirstBot && !ai.connected && <AiSetupCard status={ai} />}
-      {(stage === "describe" || stage === "review" || stage === "first-draft") && (
-        <FirstRunHero stage={stage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
+      {heroStage && (
+        <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
       )}
 
       <CompanyChat

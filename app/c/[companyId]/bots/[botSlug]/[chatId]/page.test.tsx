@@ -243,11 +243,12 @@ describe("the first chat's opening line (Ruling 8)", () => {
   })
 
   it("not once the company is described, the chat has turns, it's another bot, or the folder is external", async () => {
-    expect(chatProps(await render({ answered: true })).openingLine).toBeUndefined()
+    const firstRun = { dismissedAt: longAgo }
+    expect(chatProps(await render({ answered: true, firstRun })).openingLine).toBeUndefined()
     vi.mocked(readRecentTurns).mockResolvedValueOnce([{ v: 1, id: "t1", role: "user", text: "hi", at: "2026-11-05T10:00:00Z" }] as never)
-    expect(chatProps(await render()).openingLine).toBeUndefined()
-    expect(chatProps(await render({ bots: [implicitAssistant(), SALES], botSlug: "sales" })).openingLine).toBeUndefined()
-    expect(chatProps(await render({ kind: "external" })).openingLine).toBeUndefined()
+    expect(chatProps(await render({ firstRun })).openingLine).toBeUndefined()
+    expect(chatProps(await render({ bots: [implicitAssistant(), SALES], botSlug: "sales", firstRun })).openingLine).toBeUndefined()
+    expect(chatProps(await render({ kind: "external", firstRun })).openingLine).toBeUndefined()
   })
 
   it("a company the welcome flow created (guide dismissed) gets the line, not the old hero", async () => {
@@ -256,7 +257,9 @@ describe("the first chat's opening line (Ruling 8)", () => {
     expect(chatProps(tree).openingLine).toBe(LINE)
   })
 
-  it("an existing, never-dismissed company keeps the old hero", async () => {
-    expect(ofType(await render({ answered: false }), FirstRunHero)).toHaveLength(1)
+  it("an existing, never-dismissed company keeps the old hero, and the line stays hidden while it shows", async () => {
+    const tree = await render({ chatId: "new", answered: false })
+    expect(ofType(tree, FirstRunHero)).toHaveLength(1)
+    expect(chatProps(tree).openingLine).toBeUndefined()
   })
 })

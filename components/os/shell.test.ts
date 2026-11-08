@@ -54,3 +54,11 @@ describe("Shell's phone strip", () => {
     expect(strip(render(0))).not.toContain("rounded-full bg-primary")
   })
 })
+
+describe("the first run", () => {
+  it("/welcome is full-screen: no sidebar and no phone strip", () => {
+    route.pathname = "/welcome"
+    expect(render()).toBe("")
+    route.pathname = "/c/acme/bots/sales/new"
+  })
+})

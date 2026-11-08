@@ -38,6 +38,8 @@ describe("import helpers", () => {
   it("reason line has one period and a fallback", () => {
     expect(reasonLine(tool("s", { reason: "Looks unusual." }))).toBe("Looks unusual.")
     expect(reasonLine(tool("s", {}))).toBe("Not supported yet.")
+    expect(reasonLine(tool("s", { reason: "only secure (https) addresses are supported" }))).toBe("Only secure (https) addresses are supported.")
+    expect(reasonLine(tool("s", { kind: "stdio", importable: false, reason: "not supported yet" }))).toBe("Can't bring this in yet: it runs a program on your computer.")
   })
   it("recognises an empty scan", () => {
     expect(isEmptyScan({ skills: [], mcp: [], sources: [] })).toBe(true)

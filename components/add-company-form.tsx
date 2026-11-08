@@ -94,6 +94,8 @@ export type AddCompanyFormProps = {
   guided?: boolean
   /** Which tab opens first; the welcome screen's links open "adopt" or "restore". */
   initialTab?: OnboardingTab
+  /** False when `onSuccess` navigates: a refresh queued behind the push has nothing to add. */
+  refreshOnSuccess?: boolean
 }
 
 const COMPANIES_DIR = COMPANIES_SUBPATH.join("/")
@@ -107,6 +109,7 @@ export function AddCompanyForm({
   initialPackId,
   guided = false,
   initialTab = "new",
+  refreshOnSuccess = true,
 }: AddCompanyFormProps = {}) {
   const router = useRouter()
   const [open, setOpen] = useState(defaultOpen ?? Boolean(onSuccess || onCancel))
@@ -167,7 +170,7 @@ export function AddCompanyForm({
       setMessage(`Registered "${result.company.name}"`)
       setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -210,7 +213,7 @@ export function AddCompanyForm({
       )
       setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -227,13 +230,8 @@ export function AddCompanyForm({
       setPathTouched(false)
       setRestoreUrl("")
       setOpen(false)
-      const registeredCompany: RegisteredCompany = (result as { company?: RegisteredCompany }).company ?? {
-        id: slugify(name),
-        name,
-        rootPath,
-      }
-      onSuccess?.(registeredCompany)
-      router.refresh()
+      onSuccess?.(result.company)
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -255,7 +253,7 @@ export function AddCompanyForm({
       setMessage(guided ? "Created. Opening your company…" : `Created "${result.company.name}"`)
       if (!guided) setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
