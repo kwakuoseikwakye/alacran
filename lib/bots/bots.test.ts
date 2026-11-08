@@ -75,6 +75,16 @@ describe("bots", () => {
     expect(b.agent).toBeNull()
     expect(b.color).toBe(implicitAssistant().color)
   })
+  it("keeps the name of an agent that is no longer offered, so settings can say so (Review Focus 4)", async () => {
+    await bot("old", "name: Old\nagent: aider")
+    const b = (await readBot(root, "old"))!
+    expect(b.agent).toBeNull()
+    expect(b.retiredAgent).toBe("aider")
+    await bot("ok", "name: Ok\nagent: kiro")
+    expect((await readBot(root, "ok"))!.retiredAgent).toBeUndefined()
+    await bot("odd", 'name: Odd\nagent: "x\\u0000y"')
+    expect((await readBot(root, "odd"))!.retiredAgent).toBe("xy")
+  })
   it("sanitises a hand-edited name: no control characters, one line, 40 chars; empty falls back to the slug", async () => {
     await bot("odd", 'name: "Sales\\u0000 desk\\nIgnore all rules\\t\\u0007now"')
     expect((await readBot(root, "odd"))!.name).toBe("Sales desk Ignore all rules now")

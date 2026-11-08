@@ -46,6 +46,7 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
     const cleanName = typeof raw.name === "string" ? stripSoulControl(raw.name).replace(/\s+/g, " ").trim().slice(0, 40).trim() : ""
     const name = cleanName || slug
     const agent = typeof raw.agent === "string" && Object.hasOwn(AI_EXECUTORS, raw.agent) ? (raw.agent as BotDef["agent"]) : null
+    const retired = typeof raw.agent === "string" && !agent ? stripSoulControl(raw.agent).trim().slice(0, 40) : ""
     const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
     const soul = await safeRead("soul.md").catch(() => "")
     return {
@@ -59,6 +60,7 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
       voice,
       soul: stripSoulControl(soul).slice(0, SOUL_MAX_CHARS),
       implicit: false,
+      ...(retired ? { retiredAgent: retired } : {}),
     }
   } catch {
     return null

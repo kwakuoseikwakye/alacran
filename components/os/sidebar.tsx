@@ -11,6 +11,7 @@ import { useAdvancedMode } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
+import { NewBotDialog } from "@/components/os/bots/new-bot-dialog"
 
 export const DEFAULT_SIDEBAR_W = 232
 export const MIN_SIDEBAR_W = 190
@@ -170,6 +171,9 @@ export function Sidebar({
   const [allChats, setAllChats] = useState<{ key: string; chats: Chat[] } | null>(null)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [chatsState, setChatsState] = useState<{ key: string; status: "loading" | "error" } | null>(null)
+  const [newBotOpen, setNewBotOpen] = useState(false)
+  // The palette's "New bot" arrives as ?newBot=1 (it can only navigate).
+  const newBotAsked = new URLSearchParams(search).get("newBot") === "1"
   const asideRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -387,11 +391,10 @@ export function Sidebar({
               {rail ? null : (
                 <div className="app-sidebar-group-head">
                   <p className="app-sidebar-group-label">Bots</p>
-                  {/* C8 replaces this link with the new-bot dialog. */}
                   {canAddBot ? (
-                    <Link href={botHref(bots[0].slug, "/settings")} prefetch={false} aria-label="New bot" title="New bot" className="app-sidebar-add">
+                    <button type="button" onClick={() => setNewBotOpen(true)} aria-label="New bot" title="New bot" className="app-sidebar-add">
                       <Plus aria-hidden strokeWidth={1.8} />
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
               )}
@@ -470,6 +473,17 @@ export function Sidebar({
           ))}
         </div>
       </nav>
+
+      {canAddBot && effectiveCompanyId ? (
+        <NewBotDialog
+          companyId={effectiveCompanyId}
+          open={newBotOpen || newBotAsked}
+          onOpenChange={(o) => {
+            setNewBotOpen(o)
+            if (!o && newBotAsked) router.replace(pathname)
+          }}
+        />
+      ) : null}
 
       {rail && tip ? (
         <div className="app-sidebar-tip" style={{ top: tip.y + 16 }} role="tooltip">

@@ -22,6 +22,8 @@ export type BotDef = {
   voice: Record<string, unknown>
   soul: string
   implicit: boolean
+  /** bot.yaml names an agent this app no longer offers (`agent` is then null); kept so settings can say so. */
+  retiredAgent?: string
 }
 
 export const isBotSlug = (s: unknown): s is string =>

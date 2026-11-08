@@ -39,7 +39,7 @@ describe("buildCommands", () => {
       ["Chat with Assistant", "/c/acme/bots/assistant"],
       ["Chat with Sales", "/c/acme/bots/sales"],
     ])
-    expect(cmds.find((c) => c.id === "new-bot")?.href).toBe("/c/acme/bots/assistant/settings")
+    expect(cmds.find((c) => c.id === "new-bot")?.href).toBe("/c/acme/bots/assistant/new?newBot=1")
   })
 
   it("offers no New bot for an external company, and no bots without a company", () => {

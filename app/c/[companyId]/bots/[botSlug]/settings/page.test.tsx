@@ -1,0 +1,101 @@
+import { describe, it, expect, vi } from "vitest"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+globalThis.React = React
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, prefetch: _p, ...rest }: { href: string; children: React.ReactNode; prefetch?: boolean }) => React.createElement("a", { href, ...rest }, children),
+}))
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("notFound")
+  },
+}))
+vi.mock("@/lib/get-effective-agents", () => ({ getEffectiveAgents: vi.fn() }))
+vi.mock("@/lib/bots/bots", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/bots/bots")>()), listBots: vi.fn() }))
+vi.mock("@/lib/assistant/resolve-persona", () => ({ readPersonaForCompany: vi.fn(async () => null) }))
+vi.mock("@/lib/ai-executor-registry", () => ({ getAiExecutorIdForAgent: vi.fn(async () => "claude-code") }))
+vi.mock("@/lib/connect/connect-status-impl", () => ({ aiExecutorStatusesImpl: vi.fn(async () => []) }))
+vi.mock("@/components/os/bots/bot-settings", () => ({
+  InstructionsForm: (p: { initial: { name: string } }) => React.createElement("div", { "data-stub": "instructions", "data-name": p.initial.name }),
+  AgentPicker: (p: { choices: { note: string | null } }) => React.createElement("div", { "data-stub": "agent-picker", "data-note": p.choices.note ?? "" }),
+  SOUL_HINT: "hint",
+}))
+vi.mock("@/components/os/bots/delete-bot-dialog", () => ({
+  DeleteBotDialog: (p: { disabledReason?: string }) => React.createElement("div", { "data-stub": "delete", "data-disabled": p.disabledReason ?? "" }),
+}))
+
+import BotSettingsPage from "./page"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { listBots, implicitAssistant, type BotDef } from "@/lib/bots/bots"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
+import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
+
+const SALES: BotDef = { ...implicitAssistant(), slug: "sales", name: "Sales", color: "#0369a1", implicit: false, skills: ["write-proposal"] }
+const ASSISTANT: BotDef = { ...implicitAssistant(), implicit: false }
+
+async function render(o: { kind?: string; bots?: BotDef[]; slug?: string; tab?: string } = {}) {
+  vi.mocked(getEffectiveAgents).mockResolvedValue([{ id: "acme", name: "Acme", rootPath: "/fake/acme", kind: o.kind ?? "command-set" }] as never)
+  vi.mocked(listBots).mockResolvedValue(o.bots ?? [ASSISTANT, SALES])
+  const el = await BotSettingsPage({
+    params: Promise.resolve({ companyId: "acme", botSlug: o.slug ?? "sales" }),
+    searchParams: Promise.resolve(o.tab ? { tab: o.tab } : {}),
+  })
+  return renderToStaticMarkup(el)
+}
+
+describe("bot settings page", () => {
+  it("shows the six tabs, Instructions first by default", async () => {
+    const html = await render()
+    for (const t of ["Instructions", "AI", "Skills", "Tools", "Routines", "Voice"]) expect(html).toContain(`>${t}</a>`)
+    expect(html).toMatch(/aria-current="page"[^>]*>Instructions</)
+    expect(html).toContain('data-stub="instructions"')
+    expect(html).toContain("Acme")
+  })
+
+  it("?tab= selects the tab; AI probes the agents only on that tab", async () => {
+    vi.mocked(aiExecutorStatusesImpl).mockClear()
+    await render()
+    expect(aiExecutorStatusesImpl).not.toHaveBeenCalled()
+    const html = await render({ tab: "ai" })
+    expect(html).toMatch(/aria-current="page"[^>]*>AI</)
+    expect(html).toContain('data-stub="agent-picker"')
+    expect(html).not.toContain('data-stub="instructions"')
+  })
+
+  it("a bot whose agent was retired shows the fallback note (Review Focus 4)", async () => {
+    const html = await render({ tab: "ai", bots: [ASSISTANT, { ...SALES, retiredAgent: "aider" }] })
+    expect(html).toContain("aider is no longer offered, so this bot will use Claude Code.")
+  })
+
+  it("skills, tools, routines and voice are shown read-only for now", async () => {
+    const html = await render({ tab: "skills" })
+    expect(html).toContain("write-proposal")
+    expect(html).toContain("You’ll be able to change this in a later update.")
+  })
+
+  it("the last bot can't be removed; another can", async () => {
+    expect(await render()).toContain('data-disabled=""')
+    expect(await render({ bots: [SALES] })).toMatch(/data-disabled="[^"]+"/)
+    expect(await render({ bots: [implicitAssistant()], slug: "assistant" })).toMatch(/data-disabled="[^"]+"/)
+  })
+
+  it("the implicit Assistant is named as the person named it", async () => {
+    vi.mocked(readPersonaForCompany).mockResolvedValueOnce({ assistantName: "Ama" } as never)
+    const html = await render({ bots: [implicitAssistant()], slug: "assistant" })
+    expect(html).toContain('data-name="Ama"')
+  })
+
+  it("an external company is read-only and says why", async () => {
+    const html = await render({ kind: "external" })
+    expect(html).not.toContain('data-stub="instructions"')
+    expect(html).not.toContain('data-stub="delete"')
+    expect(html).toContain("Alacrán only opens this folder")
+    const ai = await render({ kind: "external", tab: "ai" })
+    expect(ai).not.toContain('data-stub="agent-picker"')
+  })
+
+  it("an unknown bot is not found", async () => {
+    await expect(render({ slug: "nope" })).rejects.toThrow("notFound")
+  })
+})

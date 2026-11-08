@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
 // object, so next/image's dev-mode size check throws. Only fires when
 // NODE_ENV isn't "production" — CI, not a shell that exports it.
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
-vi.mock("@/lib/bots/actions", () => ({ listBotChats: async () => ({ ok: true, chats: [] }) }))
+vi.mock("@/lib/bots/actions", () => ({ listBotChats: async () => ({ ok: true, chats: [] }), createBot: async () => ({ ok: false, message: "" }), retryBotCommit: async () => ({ ok: true }) }))
 
 import {
   clampSidebarWidth,
@@ -191,7 +191,8 @@ describe("Sidebar", () => {
   })
 
   it("puts a New bot control beside Bots for a company it can write to", () => {
-    expect(render({ bots: BOTS, canAddBot: true })).toMatch(/href="\/c\/acme\/bots\/assistant\/settings"[^>]*aria-label="New bot"/)
+    // A button that opens the new-bot dialog, not a link to some bot's settings.
+    expect(render({ bots: BOTS, canAddBot: true })).toMatch(/<button[^>]*aria-label="New bot"/)
   })
 
   it("gives an external company no New bot control", () => {

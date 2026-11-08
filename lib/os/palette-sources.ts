@@ -55,11 +55,11 @@ export function buildCommands(input: {
         keywords: `bot chat ${b.slug}`,
       }))
     : []
-  // ponytail: points at the first bot's settings until C8's new-bot dialog replaces it.
+  // The palette can only navigate; the sidebar opens the new-bot dialog on ?newBot=1.
   const first = input.bots?.[0]
   const newBot: PaletteCommand[] =
     companyId && input.canAddBot && first
-      ? [{ id: "new-bot", label: "New bot", hint: "add", href: `/c/${companyId}/bots/${first.slug}/settings`, keywords: "add create bot" }]
+      ? [{ id: "new-bot", label: "New bot", hint: "add", href: `/c/${companyId}/bots/${first.slug}/new?newBot=1`, keywords: "add create bot" }]
       : []
 
   return [...nav, ...bots, ...newBot, ...companies, ...agents]
