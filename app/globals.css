@@ -498,6 +498,7 @@ h3 {
   .home-first-welcome { grid-template-columns: 40px minmax(0, 1fr); }
   .first-run-hero > :nth-child(3) { grid-column: 1 / -1; justify-content: center; }
   .home-first-welcome > a { grid-column: 1 / -1; justify-content: center; }
+  .home-first-welcome > .home-first-dismiss { grid-column: 2 / -1; justify-self: start; }
 }
 
 @media (prefers-reduced-motion: reduce) {
