@@ -2818,13 +2818,6 @@ select option {
 .mh-btn:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 560px) { .mh-row { grid-template-columns: 1fr; } .mh-fix { justify-items: start; } .mh-fix small { text-align: left; } }
 
-/* v236: Home's "Learn from my feedback" offer (components/os/dashboard/preferences-offer.tsx) */
-.pref-offer { margin: 16px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--muted); display: grid; gap: 8px; justify-items: start; }
-.pref-offer p { margin: 0; }
-.pref-offer small { color: var(--muted-foreground); font-size: 12px; }
-.pref-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-control); background: transparent; color: var(--foreground); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.pref-btn:disabled { opacity: 0.6; cursor: default; }
-
 /* Memory map, alive (components/os/brain/memory-map-motion.ts): "always knows"
    halos breathe, unsure facts flicker, sparks cross links and the dot they
    reach flares. Reduced motion keeps the map still. */

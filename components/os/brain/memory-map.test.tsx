@@ -25,6 +25,8 @@ describe("confirmDraft", () => {
     expect(confirmDraft({ label: "Release bottleneck", summary: "Unconfirmed." })).toBe("Is this right? Release bottleneck: Unconfirmed.")
     expect(confirmDraft({ label: "Pricing", summary: "" })).toBe("Is this right? Pricing")
     expect(confirmDraft({ label: "x", summary: "y".repeat(2000) }).length).toBe(500)
+    expect(Array.from(confirmDraft({ label: "x", summary: "🍰".repeat(1000) })).length).toBe(500)
+    expect(confirmDraft({ label: "x", summary: "🍰".repeat(1000) })).not.toMatch(/[\uD800-\uDBFF]$/)
   })
 })
 

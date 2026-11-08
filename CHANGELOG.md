@@ -14331,3 +14331,18 @@ preferences offer, AI chip component, `offer-load`, `plainActivityTitle`,
 **Left open.** Renaming a bot re-sorts it in the sidebar. The skills, tools,
 routines and voice tabs are read-only until Phase D/E. Advanced mode
 defaulting on contradicts the Settings copy (Phase F).
+
+**Not done here.** A QA live pass did run (dashboard redirect and sidebar,
+creating a bot, bot settings save/AI list/unsaved/remove, Brain confirm
+prefill, removed-route redirects, phone drawer, an external company left
+untouched; no app console errors). But no real chat answer was sent in any
+live pass: the per-bot answer path is covered by unit tests with stubbed
+spawns. A real chat on a per-bot Codex or Kiro agent has never run, so their
+read-only denials are unverified end to end, and Codex's MCP flag is
+unverified against a binary. The legacy-chat migration ran only in unit
+tests, not on a real old install.
+
+**Open ledger items.** Retrying a failed save can sweep a hand-made,
+uncommitted `bots/assistant` into the commit; the per-render stat cost grows
+with chat history (one stat per chat file per bot); renaming a bot re-sorts
+it in the sidebar; the New bot dialog title is centred on a phone.

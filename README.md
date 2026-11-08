@@ -95,7 +95,8 @@ no address bar.
   company has bots, each bot has chats, and each bot has its own
   instructions and its own AI. Every company starts with one called
   **Assistant**, and conversations from before the update were carried over
-  into it. Ask about the business and get a written answer from its own files, with a chip
+  into it. Removing a bot deletes its instructions from the company folder
+  (recoverable from history); its chats stay on this computer. Ask about the business and get a written answer from its own files, with a chip
   for each file it used that opens the file read-only. Tell it something new
   and it offers a **Save card**: what your company file says now, what it would
   say, and why. Nothing is written until you press **Keep** (or change the

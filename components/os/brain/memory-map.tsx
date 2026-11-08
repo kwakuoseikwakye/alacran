@@ -86,7 +86,7 @@ function TypeDot({ type }: { type: MemoryNodeType }) {
 
 /** The question a "Confirm this fact" click puts in the chat box; short enough for any chat's limit. */
 export function confirmDraft(node: Pick<MemoryNode, "label" | "summary">): string {
-  return `Is this right? ${node.label}${node.summary ? `: ${node.summary}` : ""}`.slice(0, 500)
+  return Array.from(`Is this right? ${node.label}${node.summary ? `: ${node.summary}` : ""}`).slice(0, 500).join("")
 }
 
 export function MemoryMap({
