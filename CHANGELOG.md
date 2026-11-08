@@ -14293,7 +14293,7 @@ superseded).
 derived from the first message. Executor scratch folders moved to
 `chat-scratch/<company>/<executor>` so a bot slug cannot collide with an
 executor id. The lock is now per chat: two chats answer at once, and a
-send-later into a chat that is answering waits. The read-only chat contract
+send-later that fires while its chat is answering is taken off the queue and saved as a failed turn the person can retry; it is not retried automatically. The read-only chat contract
 is unchanged (`chatArgs`, `CHAT_DENIED`, `--strict-mcp-config`, Kiro's scope
 file, non-scoped agents never run in the company folder, app-decided card
 provenance), and a per-bot agent goes through the same `answer()` path. The
@@ -14328,7 +14328,7 @@ auto-sends. The unused Home dashboard pieces (saved notice, memory card,
 preferences offer, AI chip component, `offer-load`, `plainActivityTitle`,
 `homeFocus`) were removed.
 
-**Left open.** Renaming a bot re-sorts it in the sidebar. The skills, tools,
+**Left open.** The skills, tools,
 routines and voice tabs are read-only until Phase D/E. Advanced mode
 defaulting on contradicts the Settings copy (Phase F).
 
