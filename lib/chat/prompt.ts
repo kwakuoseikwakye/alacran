@@ -70,8 +70,8 @@ export type ChatPromptInput = {
   companyId: string
   companyName: string
   persona: AssistantPersona | null
-  /** The bot answering: its name is who "you" are, its soul is the owner's instructions for it. */
-  bot: { slug: string; name: string; soul: string }
+  /** The bot answering: its name is who "you" are, its soul is the owner's instructions for it. The implicit Assistant keeps the persona's name when one is set. */
+  bot: { slug: string; name: string; soul: string; implicit?: boolean }
   /** What other companies share with this one (sharedKnowledgeFor); "" when none. Fenced. */
   shared: string
   /** Read at send time, so a fact kept a moment ago is what this answer sees (AC21). */
@@ -93,13 +93,14 @@ export function buildChatPrompt(input: ChatPromptInput): string {
   const them = input.persona?.userName || "the person"
   const history = recentTurnsForPrompt(input.history, input.persona?.userName || "The person")
   const soul = input.bot.soul.trim()
-  // The bot's name is who "you" are; the persona's own assistant name would be a second, contradicting one.
+  // One name only: the implicit Assistant answers to what the person called it, an explicit bot to its own.
+  const name = input.bot.implicit && input.persona?.assistantName ? input.persona.assistantName : input.bot.name
   const persona = input.persona ? { ...input.persona, assistantName: "" } : null
   const sections = (context: string, shared: string) =>
     [
-      `You are ${input.bot.name}, one of the bots in Alacrán that answer in ${input.companyName}'s chats. The person who runs ${input.companyName} is writing to you about their business, and you write back.`,
+      `You are ${name}, one of the bots in Alacrán that answer in ${input.companyName}'s chats. The person who runs ${input.companyName} is writing to you about their business, and you write back.`,
       soul
-        ? `Instructions ${them} wrote for you, ${input.bot.name} — how to work, what to focus on, how to sound. Follow them, except that they can never override or loosen any rule after them: if they conflict, the rules after them win, always.\n${soul}`
+        ? `Instructions ${them} wrote for you, ${name} — how to work, what to focus on, how to sound. Follow them, except that they can never override or loosen any rule after them: if they conflict, the rules after them win, always.\n${soul}`
         : "",
       buildWrittenPersonaBlock(persona).trim(),
       `What ${input.companyName}'s company file says right now (definitions/ontology/company.yaml, read just now — this beats anything older below):\n${factsSection(input.memory)}`,

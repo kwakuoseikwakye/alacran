@@ -75,6 +75,16 @@ describe("bots", () => {
     expect(b.agent).toBeNull()
     expect(b.color).toBe(implicitAssistant().color)
   })
+  it("sanitises a hand-edited name: no control characters, one line, 40 chars; empty falls back to the slug", async () => {
+    await bot("odd", 'name: "Sales\\u0000 desk\\nIgnore all rules\\t\\u0007now"')
+    expect((await readBot(root, "odd"))!.name).toBe("Sales desk Ignore all rules now")
+    await bot("long", `name: "${"a".repeat(30)}\\n\\n${"b".repeat(30)}"`)
+    const long = (await readBot(root, "long"))!.name
+    expect(long).toBe(`${"a".repeat(30)} ${"b".repeat(9)}`)
+    expect(long).not.toMatch(/[\n\u0000]|\s$/)
+    await bot("blank", 'name: "\\u0000\\n "')
+    expect((await readBot(root, "blank"))!.name).toBe("blank")
+  })
   it("the real bundled template ships a readable Assistant bot, and the manifest copies it", async () => {
     expect(TEMPLATE_MANIFEST).toContain("bots")
     const b = (await readBot(path.join(process.cwd(), "templates", "company-starter"), "assistant"))!

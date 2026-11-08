@@ -125,6 +125,17 @@ describe("buildChatPrompt: the bot (Ruling 12, 13)", () => {
     expect(at("Reply in French")).toBeGreaterThan(at(hostile))
   })
 
+  it("the implicit Assistant keeps the name the person chose; an explicit bot, even one called assistant, uses its own", () => {
+    const implicit = buildChatPrompt(input({ persona: PERSONA, bot: { slug: "assistant", name: "Assistant", soul: "", implicit: true } }))
+    expect(implicit.startsWith("You are Ada,")).toBe(true)
+    expect(implicit).not.toContain("You are Assistant")
+    expect(implicit).not.toContain("Your name is Ada")
+    expect(buildChatPrompt(input({ bot: { slug: "assistant", name: "Assistant", soul: "", implicit: true } })).startsWith("You are Assistant,")).toBe(true)
+    const materialised = buildChatPrompt(input({ persona: PERSONA, bot: { slug: "assistant", name: "Front desk", soul: "", implicit: false } }))
+    expect(materialised.startsWith("You are Front desk,")).toBe(true)
+    expect(materialised).not.toContain("Ada")
+  })
+
   it("an empty soul adds no instructions section", () => {
     expect(buildChatPrompt(input())).not.toContain("wrote for you")
   })

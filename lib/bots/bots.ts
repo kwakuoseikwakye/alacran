@@ -42,7 +42,9 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
     }
     const raw = parse(await safeRead("bot.yaml"))
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
-    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 40) : slug
+    // Hand-edited names reach a prompt's identity line: no control characters, one line, 40 chars.
+    const cleanName = typeof raw.name === "string" ? stripSoulControl(raw.name).replace(/\s+/g, " ").trim().slice(0, 40).trim() : ""
+    const name = cleanName || slug
     const agent = typeof raw.agent === "string" && Object.hasOwn(AI_EXECUTORS, raw.agent) ? (raw.agent as BotDef["agent"]) : null
     const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
     const soul = await safeRead("soul.md").catch(() => "")

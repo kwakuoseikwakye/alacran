@@ -24,7 +24,7 @@ import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
-import { appendTurn, chatLockFile, ensureChatDir, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, readRecentTurns, type ChatRef } from "./conversation"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
@@ -37,7 +37,6 @@ export const TOTAL_LIMIT_MS = 300_000
 export const KILL_GRACE_MS = 5_000
 const MAX_OUTPUT_CHARS = 100_000
 const MAX_STDERR_CHARS = 20_000
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 type Stream = { on: (event: "data", listener: (chunk: Buffer | string) => void) => unknown } | null
 export type ChatChild = {
@@ -164,7 +163,7 @@ export async function startChatAnswer(
   signal?: AbortSignal
 ): Promise<ChatStart> {
   const d = resolve(deps)
-  const agent = SAFE_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
+  const agent = COMPANY_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
   if (!agent) return refuse(404, "I can't find that company.")
   if (!isBotSlug(input.botSlug) || typeof input.chatId !== "string" || !TURN_ID.test(input.chatId)) return refuse(400, "That chat couldn't be found, so nothing was sent.")
   if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
@@ -276,7 +275,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     companyId: agent.id,
     companyName: agent.name,
     persona,
-    bot: { slug: bot.slug, name: bot.name, soul: bot.soul },
+    bot: { slug: bot.slug, name: bot.name, soul: bot.soul, implicit: bot.implicit },
     memory,
     context,
     shared,
