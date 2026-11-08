@@ -20,7 +20,7 @@ export type MigrateChatsDeps = {
   dataDir: string
   markerPath: string
   newId?: () => string
-  copy?: typeof copyFile
+  copy?: (src: string, dest: string, mode?: number) => Promise<void>
 }
 
 const isFile = (o: unknown): o is Record<string, string> => !!o && typeof o === "object"
