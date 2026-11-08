@@ -182,9 +182,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Under `set -euo pipefail` the `&&` form aborts the build on the happy path.
 - **`lsof -ti tcp:PORT` matches client sockets too.** Scope it to
   `-sTCP:LISTEN` or a stale-server sweep kills the user's browser.
-- **The macOS bundle is `Alacran.app` (unaccented); the data directory is
-  `~/Library/Application Support/Alacrán` (accented).** The asymmetry is
-  deliberate; "fixing" either orphans real companies or re-breaks launch.
+- **The macOS bundle is `Alacran.app` (unaccented); production data lives in
+  `~/.alacran` on every platform.** The accented
+  `~/Library/Application Support/Alacrán` (and Linux's `$XDG_DATA_HOME/Alacrán`)
+  is the LEGACY location, only read once to copy from, never written or deleted.
 - **A macOS launch verdict must come from a human double-click or the crash
   logs.** An `open`-launched app from an automated shell exits 0 without
   running.
