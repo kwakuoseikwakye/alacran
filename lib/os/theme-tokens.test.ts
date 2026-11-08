@@ -73,9 +73,8 @@ describe("design tokens in globals.css", () => {
     expect(css).not.toMatch(/::selection\s*\{[^}]*background:\s*var\(--primary\)/)
   })
 
-  it("declares sidebar and conductor layout variables", () => {
+  it("declares the sidebar layout variable", () => {
     expect(css).toContain("--sidebar-w: 232px")
-    expect(css).toContain("--conductor-w: 0px")
   })
 
   it("maps os-* utility tokens in @theme inline", () => {
