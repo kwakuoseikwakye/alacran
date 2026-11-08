@@ -87,7 +87,7 @@ export function ImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Bring in skills from this Mac</DialogTitle>
+          <DialogTitle>Bring in skills from this computer</DialogTitle>
           <DialogDescription>
             Alacrán makes copies. The originals stay exactly where they are.
           </DialogDescription>

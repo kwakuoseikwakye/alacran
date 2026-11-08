@@ -273,7 +273,7 @@ export function SkillsPanel({
         </section>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" onClick={() => setImporting(true)}>Bring in skills from this Mac</Button>
+        <Button type="button" variant="outline" onClick={() => setImporting(true)}>Bring in skills from this computer</Button>
         {pending ? <span role="status" className="text-sm text-muted-foreground">Saving…</span> : null}
         <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => { setOutcome({ kind: "saved" }); router.refresh() }} />
       </div>

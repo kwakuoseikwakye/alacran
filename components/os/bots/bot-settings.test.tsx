@@ -140,7 +140,7 @@ describe("Skills (Ruling 5)", () => {
     expect(html).toContain(MANAGED_MARK)
     expect(html.match(/role="switch"/g)).toHaveLength(3)
     expect(html).toMatch(/aria-checked="true"[^>]*id="bot-skill-invoices"|id="bot-skill-invoices"[^>]*aria-checked="true"/)
-    expect(html).toContain("Bring in skills from this Mac")
+    expect(html).toContain("Bring in skills from this computer")
     expect(html).not.toContain("data-import-dialog")
   })
   it("an external company gets a read-only list of what is on, with no switches and no import", () => {

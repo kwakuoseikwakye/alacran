@@ -43,6 +43,6 @@ describe("import helpers", () => {
   })
   it("recognises an empty scan", () => {
     expect(isEmptyScan({ skills: [], mcp: [], sources: [] })).toBe(true)
-    expect(EMPTY_SCAN_TEXT).toBe("Nothing to bring in from this Mac.")
+    expect(EMPTY_SCAN_TEXT).toBe("Nothing to bring in from this computer.")
   })
 })

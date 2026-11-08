@@ -3,7 +3,7 @@ import type { McpCandidate, ScanResult, SkillCandidate } from "@/lib/import/scan
 export type Skipped = { name: string; reason: string }
 export type ImportSummary = { skills: number; tools: number; skipped: Skipped[]; notes: string[] }
 
-export const EMPTY_SCAN_TEXT = "Nothing to bring in from this Mac."
+export const EMPTY_SCAN_TEXT = "Nothing to bring in from this computer."
 
 export const isEmptyScan = (s: ScanResult) => s.skills.length === 0 && s.mcp.length === 0
 
