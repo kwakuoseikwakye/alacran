@@ -371,3 +371,30 @@ describe("scanThisMac — fix round 2", () => {
     expect(json).not.toContain(fmName)
   })
 })
+
+describe("scanThisMac — fix round 3", () => {
+  const UNUSUAL = "This address looks unusual, so Alacrán won't copy it. Add it by hand in Connected tools."
+  it("refuses any address that is not plain, and still imports a normal one", async () => {
+    await put(
+      ".cursor/mcp.json",
+      JSON.stringify({
+        mcpServers: {
+          double: { url: "https://x.com/%2573k-ABCDEFGHIJKLMNOPQRSTUVWX/mcp" },
+          mixed: { url: "https://x.com/%25%37%33k-ABCDEFGHIJKLMNOPQRSTUVWX/mcp" },
+          fullwidth: { url: "https://ＡＫＩＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰ.example.com/mcp" },
+          tab: { url: "https://AKIA\tBCDEFGHIJKLMNOP.example.com/mcp" },
+          normal: { url: "https://mcp.normal-example.com:8443/v1/mcp" },
+        },
+      })
+    )
+    const result = await scan()
+    const byName = Object.fromEntries(result.mcp.map((m) => [m.name, m]))
+    for (const n of ["double", "mixed", "fullwidth", "tab"]) {
+      expect(byName[n], n).toMatchObject({ kind: "remote", importable: false, reason: UNUSUAL })
+      expect(byName[n].url, n).toBeUndefined()
+    }
+    expect(byName.normal).toMatchObject({ url: "https://mcp.normal-example.com:8443/v1/mcp", importable: true, needsKey: false })
+    const json = JSON.stringify(result)
+    for (const v of ["ABCDEFGHIJKLMNOPQRSTUVWX", "ＡＫＩＡ", "BCDEFGHIJKLMNOP", "akia"]) expect(json, v).not.toContain(v)
+  })
+})

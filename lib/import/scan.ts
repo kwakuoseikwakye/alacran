@@ -38,6 +38,7 @@ const BLOCK = {
   name: "unsafe name",
 } as const
 const HIDDEN = "(hidden)"
+const UNUSUAL = "This address looks unusual, so Alacrán won't copy it. Add it by hand in Connected tools."
 const NEEDS_KEY = "needs your key — you'll add it in Connected tools"
 
 const EMPTY = (): ScanResult => ({ skills: [], mcp: [], sources: [] })
@@ -272,6 +273,17 @@ function classify(rawName: string, source: string, url: string | undefined, hasC
   const name = rawName
   if (url === undefined) return { name, source, kind, needsKey: secret, importable: false, reason: "not supported yet" }
 
+  // Allow-list, not a pattern hunt: only a plain address is ever copied. Printable ASCII only, a host of
+  // letters/digits/dots/dashes (optional port), and no double encoding in the path. Anything else may be
+  // hiding a key in a form no credential pattern will match, so it is refused with no `url` returned.
+  const parts = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(url)
+  const plain =
+    /^[\x21-\x7e]+$/.test(url) &&
+    !!parts &&
+    /^[A-Za-z0-9.-]+(:[0-9]+)?$/.test(parts[2].replace(/^.*@/, "")) &&
+    !/%25/i.test(parts[3])
+  if (!plain) return { name, source, kind, needsKey: true, importable: false, reason: UNUSUAL }
+
   let u: URL
   try {
     u = new URL(url)
@@ -286,8 +298,8 @@ function classify(rawName: string, source: string, url: string | undefined, hasC
   u.hash = ""
   // `new URL` lowercases the host, so the ORIGINAL authority is checked too; the path is checked raw
   // and leniently decoded, so one broken escape cannot shield an encoded key behind it.
-  const host = (/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url)?.[1] ?? "").replace(/^.*@/, "")
-  const keyInAddress = [host, lenientDecode(host), u.host, u.pathname, lenientDecode(u.pathname)].some(looksLikeCredential)
+  const host = parts[2].replace(/^.*@/, "")
+  const keyInAddress = [host, u.host, u.host.toUpperCase(), u.pathname, lenientDecode(u.pathname)].some(looksLikeCredential)
   if (keyInAddress) {
     return { name, source, kind, needsKey: true, importable: false, reason: "The address itself contains a key" }
   }
