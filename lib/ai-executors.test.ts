@@ -324,7 +324,7 @@ describe("ai-executors", () => {
         bashPatterns: [],
       })
       expect(args).toContain("--skip-git-repo-check")
-      expect(args).toEqual(["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "test"])
+      expect(args).toEqual(["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "workspace-write", "test"])
     })
   })
 })
@@ -513,7 +513,7 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
   it("Kiro runs under its own chat agent, Codex is read-only, Kimi and Antigravity cannot chat", () => {
     expect(ARGV.kiro).toEqual(["chat", "--no-interactive", "--agent", KIRO_CHAT_AGENT_NAME, "PROMPT"])
     expect(KIRO_CHAT_AGENT_NAME).not.toBe(KIRO_AGENT_NAME)
-    expect(ARGV.codex).toEqual(["exec", "--skip-git-repo-check", "--sandbox", "read-only", "PROMPT"])
+    expect(ARGV.codex).toEqual(["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "read-only", "PROMPT"])
     expect(ARGV.kimi).toBeNull()
     expect(ARGV["google-antigravity"]).toBeNull()
   })

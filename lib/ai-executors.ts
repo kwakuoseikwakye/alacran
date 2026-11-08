@@ -488,7 +488,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // lists; never `workspace-write` for a chat. A completed read-only answer
     // has not been run from this app (a parked live check), and the chat runs
     // it in a per-company empty folder, never the company's own.
-    chatArgs: (prompt) => ["exec", "--skip-git-repo-check", "--sandbox", "read-only", prompt],
+    // `-c mcp_servers={}` (a TOML override) empties the machine-global MCP list in ~/.codex/config.toml:
+    // MCP calls run outside the sandbox. Not verified against a binary (codex is not installed here).
+    chatArgs: (prompt) => ["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "read-only", prompt],
     chatStream: null,
     label: "Codex CLI",
     binaryName: "codex",
