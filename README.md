@@ -91,8 +91,11 @@ no address bar.
 
 ## What it actually does
 
-- **Chat with your company on Home.** Each company's Home is a chat. Ask
-  about the business and get a written answer from its own files, with a chip
+- **Chat with your company's bots on Home.** Home is bots and chats: each
+  company has bots, each bot has chats, and each bot has its own
+  instructions and its own AI. Every company starts with one called
+  **Assistant**, and conversations from before the update were carried over
+  into it. Ask about the business and get a written answer from its own files, with a chip
   for each file it used that opens the file read-only. Tell it something new
   and it offers a **Save card**: what your company file says now, what it would
   say, and why. Nothing is written until you press **Keep** (or change the
@@ -307,7 +310,8 @@ once-a-day version check you can turn off.
    time, then writes `definitions/ontology/company.yaml` for you. Or click
    **Let Alacrán write it up** and your AI drafts it: you read it in
    **Approvals** and nothing is saved until you approve it.
-4. **Talk to it on Home.** Home is your company's chat. Ask what it knows,
+4. **Talk to a bot on Home.** Home is your company's bots and their chats
+   (you start with Assistant). Ask what it knows,
    or tell it something new: it offers to save it to your company file, and
    nothing is saved until you press **Keep**.
 5. **Not sure what's next? Click Get Started.** Your AI reads what's

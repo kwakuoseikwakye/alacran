@@ -137,7 +137,7 @@ export default async function BotSettingsPage({
               href={t.id === "instructions" ? base : `${base}?tab=${t.id}`}
               prefetch={false}
               aria-current={t.id === tab ? "page" : undefined}
-              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${t.id === tab ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm ${t.id === tab ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
             >
               {t.label}
             </Link>

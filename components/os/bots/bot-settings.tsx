@@ -165,6 +165,7 @@ export function AgentPicker({ companyId, slug, choices }: { companyId: string; s
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending || !choice || choice === saved}>{pending ? "Saving…" : "Save"}</Button>
+        {choice && choice !== saved && !pending ? <span className="text-sm text-muted-foreground">Unsaved changes</span> : null}
         <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => setOutcome({ kind: "saved" })} />
       </div>
       {choices.others.length ? (

@@ -14269,3 +14269,65 @@ only the terminal, not the chat; decide in Phase C. Fold-ins here: the
 unused `AssistantSetup` export and its CSS are gone, and
 `changelog-route.test.ts` gets a 30 s timeout because it parses this whole
 file and flaked at 5 s under full-suite load.
+
+## v255 (2026-11-08): 1.0.0 phase C, bots
+
+Home stops being one chat per company and becomes bots and chats: a company
+has bots, a bot has chats, and each bot carries its own instructions and AI.
+
+**Bots (C1, C2).** A bot is `bots/<slug>/bot.yaml` plus `soul.md` in the
+company repo (`lib/bots`). The slug must match `SLUG_PATTERN` and be at most
+40 characters; a hand-edited or GitHub-sourced `bot.yaml` with a bad slug
+(`../x`), a symlink out of the folder, control characters or a huge soul is
+skipped or capped (soul 8,000 characters), never followed. A company with no
+`bots/` folder gets an implicit **Assistant**, written to disk only the first
+time it is edited or the first bot is created. Every write resolves the
+registered company root, checks containment, takes the shared repo lock,
+refuses over uncommitted changes, and is one `commitFile`; a failed commit
+reads "Saved locally". Nothing is ever written into an external company.
+Colour is stored as the palette hex, not an id (the Ruling 5 wording was
+superseded).
+
+**Chats (C3, C5).** Conversations live in `~/.alacran/chats/<company>/<bot>/
+<chat>.jsonl` (dir 0700, file 0600, append-only, tail-read). Titles are
+derived from the first message. Executor scratch folders moved to
+`chat-scratch/<company>/<executor>` so a bot slug cannot collide with an
+executor id. The lock is now per chat: two chats answer at once, and a
+send-later into a chat that is answering waits. The read-only chat contract
+is unchanged (`chatArgs`, `CHAT_DENIED`, `--strict-mcp-config`, Kiro's scope
+file, non-scoped agents never run in the company folder, app-decided card
+provenance), and a per-bot agent goes through the same `answer()` path. The
+prompt order is bot identity line, soul, persona and hard rules (stated as not
+overridable), then the rest; shared knowledge enters inside the nonce fence
+and counts toward the budget. The implicit Assistant keeps a persona's
+`assistantName`; explicit bots use their own name. A bot whose agent is gone
+gets the normal not-installed failure; the AI tab shows the fallback note.
+
+**Migration (C4).** Old `chat/<company>/conversation.jsonl` and
+`send-later.json` are merged into Assistant, per company (one failing company
+no longer blocks the rest), progress recorded atomically, carried-over sends
+recorded after a successful merge. Old files stay in place.
+
+**Pages and navigation (C6, C7).** `/c/:id/bots/:bot` redirects to the newest
+chat or `/new`; chats are `/c/:id/bots/:bot/:chatId`; `/c/:id/dashboard`
+redirects to the first bot, so removed-page redirects chain. The chat API is
+`POST /api/chat/[companyId]/[botSlug]/[chatId]`. The URL changes when the
+first answer ends, not right after the POST, because an early change
+remounts the page and stops the answer. Sidebar: bots, the selected bot's
+newest chats, company pages, then tools. On a phone the Menu opens the full
+sidebar as a drawer.
+
+**Bot settings (C8).** Six tabs; Instructions and AI work, the rest show
+stored values read-only. Delete is `git rm` of `bots/<slug>/` plus a commit
+(chats stay on disk); the last bot cannot be deleted. Only agents that can
+chat and are ready are offered.
+
+**Carried (C9).** The Brain map's "Confirm this fact" opens the first bot's
+new chat with `?draft=` prefilled ("Is this right? ..."); the chat never
+auto-sends. The unused Home dashboard pieces (saved notice, memory card,
+preferences offer, AI chip component, `offer-load`, `plainActivityTitle`,
+`homeFocus`) were removed.
+
+**Left open.** Renaming a bot re-sorts it in the sidebar. The skills, tools,
+routines and voice tabs are read-only until Phase D/E. Advanced mode
+defaulting on contradicts the Settings copy (Phase F).
