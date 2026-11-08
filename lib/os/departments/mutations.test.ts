@@ -6,7 +6,6 @@ import { execFileSync } from "node:child_process"
 import { addRecord, createDepartment, editDepartment, planRemoval, removeDepartment, retryCommit, realDeps, type Deps } from "./mutations"
 import { readDefinitions } from "./definitions"
 import { defaultExecFile } from "@/lib/default-exec-file"
-import { addGuide } from "@/lib/guide/refresh"
 
 const dirs: string[] = []
 function makeRepo() {
@@ -490,75 +489,20 @@ describe("removeDepartment hardening", () => {
   })
 })
 
-describe("department changes keep the operating guide fresh", () => {
+describe("department changes never touch AGENTS.md", () => {
   const AGREEMENT = "# Working agreement\n\nOwner rules.\n"
-  async function guided() {
-    const repo = makeRepo()
-    fs.writeFileSync(path.join(repo.dir, "AGENTS.md"), AGREEMENT)
-    repo.git("add", "."); repo.git("commit", "-qm", "agreement")
-    await addGuide(repo.dir, { exec: defaultExecFile })
-    repo.git("add", "."); repo.git("commit", "-qm", "guide")
-    return repo
-  }
-  it("create rewrites the block and puts AGENTS.md in the same commit", async () => {
-    const { dir, git, read } = await guided()
-    const r = await createDepartment(dir, legal)
-    expect(r).toMatchObject({ ok: true, committed: true, guide: { status: "updated" } })
-    expect(filesIn(git)).toEqual(["AGENTS.md", "definitions/departments.yaml", "records/legal/.gitkeep"])
-    expect(read("AGENTS.md").startsWith(AGREEMENT)).toBe(true)
-    expect(read("AGENTS.md")).toContain("- Legal: Contracts and compliance. (records/legal/)")
-  })
-  it("edit updates the line and remove drops it, each in its own single commit", async () => {
-    const { dir, git, read } = await guided()
-    await createDepartment(dir, legal)
-    const rev = (readDefinitions(dir) as { revision: string }).revision
-    await editDepartment(dir, { slug: "legal", name: "Legal Affairs", purpose: "Updated.", color: "#be123c", expectedRevision: rev })
-    expect(filesIn(git)).toEqual(["AGENTS.md", "definitions/departments.yaml"])
-    expect(read("AGENTS.md")).toContain("- Legal Affairs: Updated. (records/legal/)")
-    const plan = (await planRemoval(dir, "legal")) as unknown as { plan: never; revision: string }
-    await removeDepartment(dir, { slug: "legal", expectedRevision: plan.revision, confirm: plan.plan })
-    expect(filesIn(git)).toContain("AGENTS.md")
-    expect(read("AGENTS.md")).not.toContain("Legal Affairs")
-  })
-  it("a company with no block is untouched: AGENTS.md is not in the commit and not changed", async () => {
+  it("create leaves AGENTS.md alone and out of the commit, and returns no guide", async () => {
     const { dir, git, read } = makeRepo()
     fs.writeFileSync(path.join(dir, "AGENTS.md"), AGREEMENT); git("add", "."); git("commit", "-qm", "agreement")
     const r = await createDepartment(dir, legal)
-    expect(r).toMatchObject({ ok: true, committed: true, guide: { status: "absent" } })
+    expect(r).toMatchObject({ ok: true, committed: true })
+    expect(r).not.toHaveProperty("guide")
     expect(filesIn(git)).toEqual(["definitions/departments.yaml", "records/legal/.gitkeep"])
     expect(read("AGENTS.md")).toBe(AGREEMENT)
   })
-  it("a hand-edited block never blocks the department and is left byte-for-byte", async () => {
-    const { dir, git, read } = await guided()
-    fs.writeFileSync(path.join(dir, "AGENTS.md"), read("AGENTS.md").replace("Read the company's", "Read my"))
-    git("add", "."); git("commit", "-qm", "owner edit")
-    const before = read("AGENTS.md")
-    const r = await createDepartment(dir, legal)
-    expect(r).toMatchObject({ ok: true, committed: true, guide: { status: "needs-attention", reason: "edited" } })
-    expect(filesIn(git)).toEqual(["definitions/departments.yaml", "records/legal/.gitkeep"])
-    expect(read("AGENTS.md")).toBe(before)
-  })
-  it("uncommitted owner edits to AGENTS.md are neither rewritten nor swept into the commit", async () => {
-    const { dir, git, read } = await guided()
-    fs.writeFileSync(path.join(dir, "AGENTS.md"), read("AGENTS.md") + "\nowner scribble\n")
-    const r = await createDepartment(dir, legal)
-    expect(r).toMatchObject({ ok: true, committed: true, guide: { status: "needs-attention", reason: "dirty" } })
-    expect(filesIn(git)).not.toContain("AGENTS.md")
-    expect(git("status", "--porcelain")).toContain("AGENTS.md")
-  })
-  it("when the combined commit fails, the retry can commit AGENTS.md too", async () => {
-    const { dir, git } = await guided()
-    const failing: Deps = { ...realDeps, exec: (cmd, args) => (args.includes("commit") ? Promise.reject(new Error("hook said no")) : defaultExecFile(cmd, args)) }
-    const r = await createDepartment(dir, legal, failing)
-    expect(r).toMatchObject({ ok: true, committed: false })
-    const saved = r as { commitPaths: string[]; commitMessage: string }
-    expect(saved.commitPaths).toContain("AGENTS.md")
-    expect(await retryCommit(dir, saved.commitPaths, saved.commitMessage)).toEqual({ ok: true })
-    expect(filesIn(git)).toEqual(["AGENTS.md", "definitions/departments.yaml", "records/legal/.gitkeep"])
-  })
   it("retryCommit still refuses other root files", async () => {
     const { dir } = makeRepo()
-    for (const p of ["README.md", "agents.md", "AGENTS.md/", "./AGENTS.md", "AGENTS.md "]) {
+    for (const p of ["README.md", "agents.md", "AGENTS.md", "AGENTS.md/", "./AGENTS.md", "AGENTS.md "]) {
       expect(await retryCommit(dir, [p], "m")).toMatchObject({ ok: false, code: "invalid" })
     }
   })

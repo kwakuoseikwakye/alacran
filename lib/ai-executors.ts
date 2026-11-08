@@ -189,8 +189,8 @@ export type AiExecutor = {
    * CLAUDE.md points at AGENTS.md); its project skills are documented under
    * .claude/skills. Codex, Kimi Code, and Antigravity document project
    * AGENTS.md instructions and `.agents/skills`; Kiro documents AGENTS.md
-   * steering and `.kiro/skills`. See the dated source table in
-   * lib/guide/executor-coverage.ts (read 2026-10-04). Those documents do not
+   * steering and `.kiro/skills`. Vendor docs read
+   * 2026-10-04. Those documents do not
    * establish what every unattended app launch loads, so measured behaviour
    * remains separate. `openInteractiveTerminalImpl` seeds
    * COMPANY_CONTEXT_PRIMER unless this executor explicitly opts in below.
@@ -328,8 +328,7 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     },
     // Documented Claude Code project context: CLAUDE.md (→ AGENTS.md via its
     // import directive), plus .claude/commands and .claude/skills. This flag
-    // remains a separate runtime decision; coverage behaviour is recorded in
-    // lib/guide/executor-coverage.ts. Vendor docs read 2026-10-04:
+    // remains a separate runtime decision; Vendor docs read 2026-10-04:
     // https://code.claude.com/docs/en/memory
     autoLoadsCompanyContext: true,
     buildSignInArgs: (email) => (email ? ["auth", "login", "--email", email] : ["auth", "login"]),

@@ -23,8 +23,6 @@ vi.mock("@/lib/connect/connect-status-impl", () => ({ companyAiStatusImpl: vi.fn
 vi.mock("@/lib/ai-executor-registry", () => ({ resolveAiExecutorForAgent: vi.fn(async () => ({ id: "claude-code", enforcesToolScope: true })) }))
 vi.mock("@/lib/executor-readiness", () => ({ readinessOf: vi.fn(() => "ready") }))
 vi.mock("@/lib/os/first-run-state", () => ({ readFirstRun: vi.fn() }))
-vi.mock("@/lib/guide/observe", () => ({ observeGuide: vi.fn() }))
-vi.mock("@/components/os/guide/guide-home-row", () => ({ GuideHomeRow: () => null }))
 vi.mock("@/lib/os/memory-items", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/os/memory-items")>()),
   listMemoryItems: vi.fn(async () => [
@@ -59,8 +57,6 @@ import { checkRunLockStatus } from "@/lib/company-commands/run-lock"
 import { getCompanyOntologyImpl } from "@/lib/get-company-ontology-impl"
 import { companyAiStatusImpl } from "@/lib/connect/connect-status-impl"
 import { readFirstRun } from "@/lib/os/first-run-state"
-import { observeGuide } from "@/lib/guide/observe"
-import { GuideHomeRow } from "@/components/os/guide/guide-home-row"
 import { CompanyChat } from "@/components/os/chat/company-chat"
 import { readRecentTurns } from "@/lib/chat/conversation"
 import { listProposals } from "@/lib/memory-core/proposals"
@@ -72,15 +68,12 @@ type Scene = {
   pending?: string[]
   running?: boolean
   firstRun?: { firstSavedAt?: string; dismissedAt?: string }
-  guide?: "none" | "proposal" | "dismissed"
 }
-
-const GUIDE_COUNTS = { new: 2, reworded: 1, removed: 1 }
 
 const ANSWERS = { domain: "We cater events in Accra.", stakeholders: [], valueFlow: { input: "", transform: "", output: "" }, bottleneck: "" }
 
 async function render(scene: Scene = {}) {
-  const s = { kind: "command-set", aiConnected: true, answered: false, pending: [] as string[], running: false, firstRun: {}, guide: "none", ...scene }
+  const s = { kind: "command-set", aiConnected: true, answered: false, pending: [] as string[], running: false, firstRun: {}, ...scene }
   vi.mocked(getEffectiveAgents).mockResolvedValue([{ id: "acme", name: "Acme", rootPath: "/fake/acme", kind: s.kind }] as never)
   vi.mocked(listPendingReviews).mockResolvedValue(s.pending.map((commandId) => ({ agentId: "acme", commandId })))
   vi.mocked(companyAiStatusImpl).mockResolvedValue({ id: "claude-code", label: "Claude Code", connected: s.aiConnected, detail: "", guidance: { steps: [] } } as never)
@@ -89,14 +82,6 @@ async function render(scene: Scene = {}) {
     (s.answered ? { ok: true, answers: ANSWERS } : { ok: false, message: "no saved company.yaml yet", nothingSaved: true }) as never
   )
   vi.mocked(readFirstRun).mockResolvedValue(s.firstRun)
-  vi.mocked(observeGuide).mockResolvedValue(
-    (s.guide === "none"
-      ? { result: { kind: "none", state: { state: "up-to-date" } }, dismissed: false }
-      : {
-          result: { kind: "proposal", proposal: { id: "a".repeat(64), baseBodyHash: "b".repeat(64), groups: [], counts: GUIDE_COUNTS, oldBody: "", newBody: "" } },
-          dismissed: s.guide === "dismissed",
-        }) as never
-  )
   return DashboardPage({ params: Promise.resolve({ companyId: "acme" }) })
 }
 
@@ -248,53 +233,6 @@ describe("Home (DashboardPage)", () => {
     const tree = await render({ kind: "external" })
     expect(ofType(tree, MemoryCard)).toHaveLength(0)
     expect(listMemoryItems).not.toHaveBeenCalled()
-  })
-
-  it("a stale guide in the steady state: one row with the counts, counted in the headline, and not 'caught up'", async () => {
-    const tree = await render({ firstRun: { firstSavedAt: longAgo }, guide: "proposal" })
-    const rows = ofType(tree, GuideHomeRow)
-    expect(rows).toHaveLength(1)
-    expect(rows[0].props).toMatchObject({ companyId: "acme", counts: GUIDE_COUNTS })
-    const html = text(tree)
-    expect(html).toContain("One thing needs your attention.")
-    expect(html).not.toContain("You're all caught up")
-    expect(html).not.toContain("What needs your attention")
-  })
-
-  it("a stale guide beside a waiting command review: both rows show and the headline counts both", async () => {
-    const tree = await render({ firstRun: { firstSavedAt: longAgo }, pending: ["digest"], guide: "proposal" })
-    expect(ofType(tree, GuideHomeRow)).toHaveLength(1)
-    const html = text(tree)
-    expect(html).toContain("2 things need your attention.")
-    expect(html).toContain("Save your weekly summary")
-    expect(html).toContain("What needs your attention")
-  })
-
-  it("a dismissed guide proposal shows no row, and Home is caught up", async () => {
-    const tree = await render({ firstRun: { firstSavedAt: longAgo }, guide: "dismissed" })
-    expect(ofType(tree, GuideHomeRow)).toHaveLength(0)
-    expect(text(tree)).toContain("You're all caught up")
-  })
-
-  it("while the first-run hero leads, the guide neither competes nor changes the headline", async () => {
-    const tree = await render({ answered: false, guide: "proposal" })
-    expect(ofType(tree, FirstRunHero)).toHaveLength(1)
-    expect(ofType(tree, GuideHomeRow)).toHaveLength(0)
-    expect(text(tree)).toContain("Let's set up your business.")
-  })
-
-  it("a stale guide still shows when the AI has disconnected, like any waiting approval", async () => {
-    const tree = await render({ aiConnected: false, answered: false, guide: "proposal" })
-    expect(ofType(tree, AiSetupCard)).toHaveLength(1)
-    expect(ofType(tree, GuideHomeRow)).toHaveLength(1)
-    expect(text(tree)).toContain("One thing needs your attention.")
-  })
-
-  it("a folder the app only opens never checks or shows a guide", async () => {
-    vi.mocked(observeGuide).mockClear()
-    const tree = await render({ kind: "external", guide: "proposal" })
-    expect(observeGuide).not.toHaveBeenCalled()
-    expect(ofType(tree, GuideHomeRow)).toHaveLength(0)
   })
 
   it("the AI setup card still shows once the guide is done, if the AI later disconnects", async () => {

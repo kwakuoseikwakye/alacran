@@ -6,9 +6,6 @@ import { Badge } from '@/components/os/badge';
 import { readSkillsCatalog } from '@/lib/os/skills/catalog';
 import { getActiveCompanyRoot } from '@/lib/os/active-company';
 import { getEffectiveAgents } from '@/lib/get-effective-agents';
-import { observeGuide } from '@/lib/guide/observe';
-import type { GuideState } from '@/lib/guide/refresh';
-import { GuideCard } from '@/components/os/guide/guide-card';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +23,6 @@ export default async function SkillsPage({
   if (!companyRoot) {
     notFound();
   }
-
-  const view = await observeGuide({ id: companyId, rootPath: companyRoot });
-  const guide: GuideState = view.result.kind === 'proposal' ? { state: 'stale' } : view.result.state;
-  const counts = view.result.kind === 'proposal' ? view.result.proposal.counts : null;
 
   const activeAgent = agents.find((a) => a.id === companyId);
   const skills = await readSkillsCatalog(
@@ -50,8 +43,6 @@ export default async function SkillsPage({
           </Badge>
         }
       />
-
-      <GuideCard companyId={companyId} state={guide} counts={counts} dismissed={view.dismissed} />
 
       <SkillsCanvas
         skills={skills}

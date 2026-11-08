@@ -30,9 +30,7 @@ import { readinessOf } from "@/lib/executor-readiness"
 import { greetingFor, plainActivityTitle } from "@/lib/os/dashboard/home-copy"
 import { approvalTitle } from "@/lib/os/approval-title"
 import { readFirstRun } from "@/lib/os/first-run-state"
-import { attentionRowsShow, firstRunStage, homeFocus, homeHeadline, profileAnsweredFrom, savedRecently, type FirstRunStage } from "@/lib/os/first-run"
-import { observeGuide } from "@/lib/guide/observe"
-import { GuideHomeRow } from "@/components/os/guide/guide-home-row"
+import { firstRunStage, homeFocus, homeHeadline, profileAnsweredFrom, savedRecently, type FirstRunStage } from "@/lib/os/first-run"
 
 export const dynamic = "force-dynamic"
 
@@ -51,7 +49,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
   const agent = agents.find((candidate) => candidate.id === companyId)
   if (!agent) notFound()
   const dataDir = path.join(COMPANY_COMMANDS_DATA_DIR, agent.id)
-  const [allPending, ai, adapters, executor, firstRun, run, ontology, guide] = await Promise.all([
+  const [allPending, ai, adapters, executor, firstRun, run, ontology] = await Promise.all([
     listPendingReviews([agent]),
     companyAiStatusImpl(agent.id),
     getEffectiveAdapters(),
@@ -59,8 +57,6 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
     readFirstRun(dataDir),
     checkRunLockStatus(dataDir),
     getCompanyOntologyImpl(agent.id),
-    // Read-only; a folder the app only opens never has a guide to check.
-    agent.kind === "command-set" ? observeGuide(agent) : Promise.resolve(null),
   ])
   const pending = allPending.filter((review) => review.agentId === companyId)
   const first = pending[0]
@@ -85,10 +81,6 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
         ...firstRun,
       })
     : "done"
-  // A stale guide is one more thing waiting, but only where Home shows its plain rows: while the first-run hero
-  // leads, nothing else competes with it. First-run itself still counts command reviews only.
-  const guideProposal =
-    guide && guide.result.kind === "proposal" && !guide.dismissed && attentionRowsShow(stage) ? guide.result.proposal : null
   // The chat's own reads: four file reads, no subprocess and no AI, so this page stays cheap on every render.
   const [turns, proposals, queued, companyMemory] = await Promise.all([
     readRecentTurns(agent.id),
@@ -98,7 +90,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
   ])
   // A fact waiting to be saved is waiting on the person like any review, so it is counted and never "caught up".
   const facts = proposals.filter((p) => p.status === "pending").length
-  const attention = pending.length + (guideProposal ? 1 : 0) + facts
+  const attention = pending.length + facts
   const focus = homeFocus(stage, attention)
   // The memory card is the steady state: it would compete with the hero while
   // that leads, and an external folder has no memory the app manages.
@@ -189,7 +181,6 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
             )}
           </section>
         )}
-        {guideProposal && <GuideHomeRow companyId={companyId} counts={guideProposal.counts} />}
 
         {showMemory && <MemoryCard companyId={companyId} items={memory} health={health} />}
         {preferenceOffer && <PreferencesOffer companyId={companyId} offer={preferenceOffer} />}

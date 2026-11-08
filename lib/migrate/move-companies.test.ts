@@ -281,6 +281,7 @@ describe("runCompanyMoveOnce", () => {
     expect(JSON.parse(await readFile(marker, "utf-8"))).toEqual({
       ranAt: "2026-11-08T09:00:00.000Z",
       outcomes: [{ id: "a", from: root, to: target }],
+      guide: { a: "absent" },
     })
 
     const markerBefore = await readFile(marker, "utf-8")
@@ -290,6 +291,31 @@ describe("runCompanyMoveOnce", () => {
     const replan = await planCompanyMoves(await readRegistry(), deps())
     expect(replan).toEqual([{ id: "a", from: target, skipped: "not-under-old-folder" }])
     expect(await exists(path.join(target, "AGENTS.md"))).toBe(true)
+  })
+
+  it("strips the operating guide at the company's NEW path, skips external folders, records guide results", async () => {
+    const root = await makeCompany("acme")
+    const block = "<!-- alacran:operating-guide:start v1 -->\nx\n<!-- alacran:operating-guide:end -->\n"
+    await writeFile(path.join(root, "AGENTS.md"), `# acme\n${block}`)
+    const ext = path.join(home, "elsewhere")
+    await mkdir(ext, { recursive: true })
+    await writeFile(path.join(ext, "AGENTS.md"), `# ext\n${block}`)
+    await writeRegistry([
+      { id: "a", name: "Acme", rootPath: root },
+      { id: "e", name: "Ext", rootPath: ext, kind: "external" },
+    ])
+    const target = path.join(home, ".alacran", "companies", "acme")
+    const calls: string[][] = []
+    const exec: MoveDeps["exec"] = async (_c, args) => {
+      calls.push(args)
+      return { stdout: args.includes("worktree") ? ONE_WORKTREE(args[1]) : "", stderr: "" }
+    }
+    const marker = path.join(dataDir, "migration-1.0.json")
+    await runCompanyMoveOnce(deps({ exec }), marker)
+    expect(JSON.parse(await readFile(marker, "utf-8")).guide).toEqual({ a: "stripped" })
+    expect(await readFile(path.join(target, "AGENTS.md"), "utf-8")).toBe("# acme\n")
+    expect(await readFile(path.join(ext, "AGENTS.md"), "utf-8")).toContain("operating-guide")
+    expect(calls.some((a) => a[1] === target && a.includes("commit"))).toBe(true)
   })
 
   it("writes the marker even when there is nothing to move", async () => {

@@ -4,14 +4,13 @@ import path from "node:path"
 import yaml from "yaml"
 import { commitFile, gitCommit, type ExecFileFn } from "@/lib/git-commit-file"
 import { defaultExecFile } from "@/lib/default-exec-file"
-import { AGENTS_REL, refreshGuide, type GuideRefresh } from "@/lib/guide/refresh"
 import { DEFINITIONS_REL, readDefinitions, revisionOf } from "./definitions"
 import { contained, dirtyPaths, trackedUnder, withFileLock } from "./safety"
 import { APP_OWNED_SLUGS, BUILT_IN_SLUGS, SLUG_PATTERN, pickSlug, slugify, validateFields } from "./rules"
 
 export type FailureCode = "invalid" | "exists" | "folder-exists" | "folder-case" | "not-found" | "conflict" | "malformed" | "unsafe" | "dirty" | "stale" | "failed"
 export type Failure = { ok: false; code: FailureCode; error: string }
-export type Saved = { ok: true; slug: string; committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; guide?: GuideRefresh }
+export type Saved = { ok: true; slug: string; committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string }
 export type Deps = { exec: ExecFileFn; rename: typeof fs.rename; now: () => Date }
 export const realDeps: Deps = { exec: defaultExecFile, rename: fs.rename, now: () => new Date() }
 
@@ -60,15 +59,9 @@ export async function commit(root: string, slug: string, paths: string[], commit
   }
 }
 
-/** After the primary write succeeded: refresh the guide (never throws) and return the commit paths including AGENTS.md when it changed. */
-async function withGuide(root: string, paths: string[], deps: Deps): Promise<{ paths: string[]; guide: GuideRefresh }> {
-  const guide = await refreshGuide(root, { exec: deps.exec })
-  return { paths: guide.status === "updated" ? [...paths, AGENTS_REL] : paths, guide }
-}
-
 const FILE_NAME = /^(?:\.gitkeep|[A-Za-z0-9][A-Za-z0-9._-]*)$/ // .gitkeep is the placeholder create writes
 function allowedRetryPath(p: string): boolean {
-  if (p === DEFINITIONS_REL || p === AGENTS_REL) return true
+  if (p === DEFINITIONS_REL) return true
   const parts = p.split("/")
   if (parts[0] !== "records") return false
   if (parts.length === 3 && parts[1] === ".archive") return SLUG_PATTERN.test(parts[2])
@@ -217,8 +210,7 @@ async function create(root: string, input: { name: string; purpose: string; colo
     await undoCreate(root, slug, madeFolder, wroteKeep)
     return fail("failed", `Couldn't create the department: ${message(err)}`)
   }
-  const g = await withGuide(root, paths, deps)
-  return { ...(await commit(root, slug, g.paths, `feat(departments): add ${name}`, deps)), guide: g.guide }
+  return commit(root, slug, paths, `feat(departments): add ${name}`, deps)
 }
 
 /** Remove only what this operation made, and only if it is still just our placeholder. */
@@ -250,8 +242,7 @@ export function editDepartment(
       if (next === null) return fail("not-found", "That department isn't in the definitions file.")
       const failure = await replaceDefinitions(root, input.expectedRevision, next, deps)
       if (failure) return failure
-      const g = await withGuide(root, [DEFINITIONS_REL], deps)
-      return { ...(await commit(root, input.slug, g.paths, `chore(departments): update ${v.value.name}`, deps)), guide: g.guide }
+      return commit(root, input.slug, [DEFINITIONS_REL], `chore(departments): update ${v.value.name}`, deps)
     } catch (err) {
       return fail("failed", `Couldn't save the change: ${message(err)}`)
     }
@@ -452,8 +443,7 @@ export function removeDepartment(
           return fail("failed", `Nothing was removed: ${message(err)}`)
         }
       }
-      const g = await withGuide(root, commitPaths, deps)
-      return { ...(await commit(root, input.slug, g.paths, `chore(departments): remove ${input.slug}${target ? ` (records archived to ${target})` : ""}`, deps)), guide: g.guide }
+      return commit(root, input.slug, commitPaths, `chore(departments): remove ${input.slug}${target ? ` (records archived to ${target})` : ""}`, deps)
     } catch (err) {
       return fail("failed", `Couldn't remove the department: ${message(err)}`)
     }

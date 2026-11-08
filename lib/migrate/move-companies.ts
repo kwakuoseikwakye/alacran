@@ -5,6 +5,7 @@ import { COMPANIES_SUBPATH } from "../branding"
 import { getRegisteredCompanies, type RegisteredCompany } from "../companies-registry"
 import { runLockPath } from "../company-commands/run-lock"
 import { defaultExecFile } from "../default-exec-file"
+import { stripOperatingGuide, type StripResult } from "./strip-operating-guide"
 import type { ExecFileFn } from "../terminal-launch-command"
 import { defaultClaudeConfigPath, renameTrustedDir } from "../trust-company-dir"
 
@@ -217,9 +218,14 @@ export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Pr
   const outcomes = await applyCompanyMoves(await planCompanyMoves(companies, deps), deps)
   // A half-done move must be retried, and the marker would block that.
   if (outcomes.some((o) => o.skipped === "moved-registry-pending")) return outcomes
+  // After the move, so each company is stripped at the path it now lives at.
+  const guide: Record<string, StripResult> = {}
+  for (const c of await getRegisteredCompanies(deps.registryPath)) {
+    if (c.kind !== "external") guide[c.id] = await stripOperatingGuide(c.rootPath, deps.exec)
+  }
   await mkdir(path.dirname(markerPath), { recursive: true })
   const ranAt = (deps.now ?? (() => new Date()))().toISOString()
-  await writeFile(markerPath, JSON.stringify({ ranAt, outcomes }, null, 2), "utf-8")
+  await writeFile(markerPath, JSON.stringify({ ranAt, outcomes, guide }, null, 2), "utf-8")
   return outcomes
 }
 

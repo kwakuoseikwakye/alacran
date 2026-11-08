@@ -81,9 +81,8 @@ vi.mock("@/lib/ask-company-impl", async (importOriginal) => {
   }
 })
 
-// "What's waiting?" is answered locally from these two sources: no command review, but one stale operating guide.
-vi.mock("@/lib/company-commands/pending-reviews", () => ({ listPendingReviews: async () => [] }))
-vi.mock("@/lib/guide/observe", () => ({ guidePendingCount: async () => 1 }))
+// "What's waiting?" is answered locally from this source: one command review waiting.
+vi.mock("@/lib/company-commands/pending-reviews", () => ({ listPendingReviews: async () => [{ agentId: "acme", commandId: "digest" }] }))
 
 // The route's own comment says it: never let an automated pass trigger a
 // real headless agent run. `spawn` is mocked to a fake child process that
@@ -165,7 +164,7 @@ describe("POST /api/assistant/stream", () => {
   })
 
   describe("local status answers", () => {
-    it("counts a waiting guide update when asked what is waiting, as the sidebar badge does", async () => {
+    it("counts a waiting command review when asked what is waiting, as the sidebar badge does", async () => {
       const res = await POST(streamRequest({ question: "What is waiting for my approval?", scope: "acme" }))
       expect(res.status).toBe(200)
       const text = await res.text()

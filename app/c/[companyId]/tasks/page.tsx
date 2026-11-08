@@ -9,8 +9,6 @@ import { PostList } from "@/components/content-social/post-list"
 import { LoopStrip } from "@/components/os/loop-strip"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { savedRecently } from "@/lib/os/first-run"
-import { observeGuide } from "@/lib/guide/observe"
-import { GuideProposalCard } from "@/components/os/guide/guide-proposal-card"
 import { openFlags } from "@/lib/jobs/view"
 import { JobFlagList } from "@/components/os/jobs/job-flag-list"
 import { listProposals } from "@/lib/memory-core/proposals"
@@ -31,9 +29,6 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
   // differ.
   const reviews = (await listPendingReviews(agents)).filter((r) => r.agentId === companyId)
   const firstRun = await readFirstRun(path.join(COMPANY_COMMANDS_DATA_DIR, agent.id))
-  // A stale guide waits here too, as a card of its own (it is not a command run). Read-only; "Not now" hides it.
-  const guide = await observeGuide(agent)
-  const guideProposal = guide.result.kind === "proposal" && !guide.dismissed ? guide.result.proposal : null
   // What unattended jobs couldn't decide (v240). Counted in the badge, so it has to be visible here.
   const jobFlags = await openFlags(agent.id).catch(() => [])
   // Facts the chat suggested saving (lib/memory-core). Never handed to the board, so never part of "Approve All Safe".
@@ -67,12 +62,11 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
             {facts.map((proposal) => <SaveCard key={proposal.id} companyId={companyId} proposal={proposal} />)}
           </section>
         )}
-        <GuideProposalCard companyId={companyId} proposal={guideProposal} />
         <TasksBoard
           reviews={waitingPosts.length > 0 ? otherReviews : reviews}
           companyId={companyId}
           justSaved={savedRecently(firstRun.firstSavedAt)}
-          suppressEmpty={guideProposal !== null || jobFlags.length > 0 || facts.length > 0}
+          suppressEmpty={jobFlags.length > 0 || facts.length > 0}
         />
       </div>
     </>

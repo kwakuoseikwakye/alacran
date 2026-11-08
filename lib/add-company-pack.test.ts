@@ -59,11 +59,11 @@ describe("addCompanyPackImpl", () => {
     expect(skills).toContain("copywriting") // kept
   })
 
-  it("takes the company's lock, so it waits for a department or guide change already in progress", async () => {
+  it("takes the company's lock, so it waits for a department change already in progress", async () => {
     await marketingCompany()
     let release!: () => void
     const holding = new Promise<void>((resolve) => { release = resolve })
-    const held = withFileLock(lockKey(root), () => holding) // another writer is mid-flight: a department change, a guide approval
+    const held = withFileLock(lockKey(root), () => holding) // another writer is mid-flight: a department change
     let finished = false
     const adding = addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, async () => ({ stdout: "", stderr: "" })).then((r) => {
       finished = true
@@ -82,46 +82,16 @@ describe("addCompanyPackImpl", () => {
     expect(await readdir(path.join(root, ".claude", "commands"))).toContain("plan-feature.md")
   })
 
-  it("refreshes an existing operating guide and commits AGENTS.md with the pack", async () => {
+  it("never writes AGENTS.md: a company's agreement is the owner's alone", async () => {
     await marketingCompany()
-    const { renderGuide } = await import("./guide/render")
-    const { applyGuide } = await import("./guide/apply")
-    const { readGuideInputs } = await import("./guide/inventory")
-    const agreement = "# Agreement\n\nOwner rules.\n"
-    const first = applyGuide(agreement, renderGuide((await readGuideInputs(root, PACKS_ROOT)).inputs), "append")
-    if (!first.ok) throw new Error("setup")
-    await writeFile(path.join(root, "AGENTS.md"), first.text, "utf-8")
-
+    await writeFile(path.join(root, "AGENTS.md"), "# Agreement\n", "utf-8")
     const calls: string[][] = []
     const exec = async (_cmd: string, args: string[]) => { calls.push(args); return { stdout: "", stderr: "" } }
     const result = await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, exec)
-
-    expect(result).toMatchObject({ ok: true, guide: { status: "updated" } })
-    const text = await readFile(path.join(root, "AGENTS.md"), "utf-8")
-    expect(text.startsWith(agreement)).toBe(true)
-    expect(text).toContain("Software engineering")
-    const commit = calls.find((a) => a.includes("commit"))!
-    expect(commit.join(" ")).toContain("AGENTS.md")
-  })
-  it("leaves AGENTS.md alone for a company with no operating guide", async () => {
-    await marketingCompany()
-    await writeFile(path.join(root, "AGENTS.md"), "# Agreement\n", "utf-8")
-    const result = await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, async () => ({ stdout: "", stderr: "" }))
-    expect(result).toMatchObject({ ok: true, guide: { status: "absent" } })
+    expect(result).toMatchObject({ ok: true })
+    expect(result).not.toHaveProperty("guide")
     expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Agreement\n")
-  })
-  it("a hand-edited guide never blocks the pack and is left as written", async () => {
-    await marketingCompany()
-    const { renderGuide } = await import("./guide/render")
-    const { applyGuide } = await import("./guide/apply")
-    const { readGuideInputs } = await import("./guide/inventory")
-    const first = applyGuide("# A\n", renderGuide((await readGuideInputs(root, PACKS_ROOT)).inputs), "append")
-    if (!first.ok) throw new Error("setup")
-    const edited = first.text.replace("Read the company's", "Read my")
-    await writeFile(path.join(root, "AGENTS.md"), edited, "utf-8")
-    const result = await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, async () => ({ stdout: "", stderr: "" }))
-    expect(result).toMatchObject({ ok: true, guide: { status: "needs-attention", reason: "edited" } })
-    expect(await readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe(edited)
+    expect(calls.find((x) => x.includes("commit"))!.join(" ")).not.toContain("AGENTS.md")
   })
 
   describe("in a company that already moved its commands to .agents/skills", () => {

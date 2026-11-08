@@ -8,8 +8,6 @@ import { Input } from "@/components/ui/input"
 import { MAX_NAME, MAX_PURPOSE } from "@/lib/os/departments/rules"
 import { editDepartmentAction, planRemovalAction, removeDepartmentAction } from "@/lib/os/departments/actions"
 import type { RemovalPlan } from "@/lib/os/departments/mutations"
-import type { GuideRefresh } from "@/lib/guide/refresh"
-import { GuideNote, guideNoteText } from "@/components/os/guide/guide-note"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
 import { OfficeSign } from "./office-sign"
@@ -25,7 +23,7 @@ export function EditDepartmentDialog({
   const [error, setError] = useState<string | null>(null)
   const [removal, setRemoval] = useState<{ plan: RemovalPlan; revision: string } | null>(null)
   const [pending, start] = useTransition()
-  const [unsaved, setUnsaved] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; guide?: GuideRefresh; next: () => void } | null>(null)
+  const [unsaved, setUnsaved] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; next: () => void } | null>(null)
 
   const keepRef = useRef<HTMLButtonElement>(null)
   const removeRef = useRef<HTMLButtonElement>(null)
@@ -42,7 +40,7 @@ export function EditDepartmentDialog({
       const res = await editDepartmentAction(companyId, { slug, name, purpose, color, expectedRevision: revision })
       if (!res.ok) return setError(res.error)
       const done = () => { setOpen(false); router.refresh() }
-      if (!res.committed || guideNoteText(res.guide)) return setUnsaved({ ...res, next: done })
+      if (!res.committed) return setUnsaved({ ...res, next: done })
       done()
     })
   }
@@ -62,7 +60,7 @@ export function EditDepartmentDialog({
       const res = await removeDepartmentAction(companyId, { slug, expectedRevision: removal.revision, confirm: removal.plan })
       if (!res.ok) return setError(res.error)
       const done = () => { setOpen(false); router.push(`/c/${companyId}/records`) }
-      if (!res.committed || guideNoteText(res.guide)) return setUnsaved({ ...res, next: done })
+      if (!res.committed) return setUnsaved({ ...res, next: done })
       done()
     })
   }
@@ -77,7 +75,6 @@ export function EditDepartmentDialog({
         </DialogHeader>
         {unsaved ? (
           <div className="grid gap-3">
-            <GuideNote guide={unsaved.guide} />
             {unsaved.committed ? (
               <div className="flex justify-end"><Button onClick={unsaved.next}>Continue</Button></div>
             ) : (

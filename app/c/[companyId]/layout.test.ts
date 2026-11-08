@@ -36,7 +36,7 @@ vi.mock("@/lib/get-effective-agents", () => ({
   ],
 }))
 
-// Hermetic badge inputs: one review for this company, one for another, and a waiting guide update.
+// Hermetic badge inputs: one review for this company, one for another.
 vi.mock("@/lib/company-commands/pending-reviews", () => ({
   listPendingReviews: async () => [
     { agentId: "acme", commandId: "digest" },
@@ -44,7 +44,6 @@ vi.mock("@/lib/company-commands/pending-reviews", () => ({
   ],
 }))
 
-vi.mock("@/lib/guide/observe", () => ({ guidePendingCount: async () => 1 }))
 vi.mock("@/lib/jobs/view", () => ({ openFlagCount: async () => 0 }))
 const countPendingProposals = vi.fn(async () => 0)
 vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
@@ -100,20 +99,20 @@ describe("CompanyLayout", () => {
     expect(assistant.persona).not.toBeNull()
   })
 
-  it("counts this company's command reviews plus a waiting guide update in the badge, and not another company's", async () => {
+  it("counts this company's command reviews in the badge, and not another company's", async () => {
     const element = await CompanyLayout({
       children: null,
       params: Promise.resolve({ companyId: "acme" }),
     })
 
-    // One acme review + the guide. The other company's review is not this badge's.
-    expect(findShellProps(element)?.pendingReviews).toBe(2)
+    // One acme review. The other company's review is not this badge's.
+    expect(findShellProps(element)?.pendingReviews).toBe(1)
   })
 
   it("counts facts the chat suggested saving in the badge (AC10)", async () => {
     countPendingProposals.mockResolvedValueOnce(1)
     const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
-    expect(findShellProps(element)?.pendingReviews).toBe(3)
+    expect(findShellProps(element)?.pendingReviews).toBe(2)
   })
 
   it("passes elevenlabsAgentReady through to the dock, false by default", async () => {

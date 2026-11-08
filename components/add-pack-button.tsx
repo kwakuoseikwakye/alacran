@@ -13,7 +13,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { addCompanyPack } from "@/lib/company-packs"
-import { guideNoteText } from "@/components/os/guide/guide-note"
 
 export const ADD_PACK_BLURB =
   "Adds another starter pack's ready-made commands and skills to this company — say your marketing company now builds websites too. It only adds; anything already here, including your own edits, is left exactly as it is. What your company IS never changes."
@@ -33,19 +32,16 @@ export function AddPackButton({
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [note, setNote] = useState<string | null>(null)
 
   async function handleAdd(packId: string) {
     setPending(packId)
     setMessage(null)
-    setNote(null)
     const result = await addCompanyPack(agentId, packId)
     setPending(null)
     if (!result.ok) {
       setMessage(result.message)
       return
     }
-    setNote(guideNoteText(result.guide))
     setOpen(false)
     router.refresh()
   }
@@ -56,7 +52,6 @@ export function AddPackButton({
         Add a starter pack
       </Button>
       {message && <p className="text-xs text-destructive">{message}</p>}
-      {note && <p role="status" className="text-xs text-muted-foreground">{note}</p>}
 
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>

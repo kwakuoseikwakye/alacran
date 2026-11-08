@@ -8,8 +8,6 @@ import { Input } from "@/components/ui/input"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 import { MAX_NAME, MAX_PURPOSE, slugify } from "@/lib/os/departments/rules"
 import { createDepartmentAction } from "@/lib/os/departments/actions"
-import type { GuideRefresh } from "@/lib/guide/refresh"
-import { GuideNote, guideNoteText } from "@/components/os/guide/guide-note"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
 import { OfficeSign } from "./office-sign"
@@ -33,7 +31,7 @@ export function AddDepartmentDialog({
   const [color, setColor] = useState<string>(DEPARTMENT_PALETTE[2].hex)
   const [adopt, setAdopt] = useState(adoptExisting)
   const [error, setError] = useState<{ code: string; text: string } | null>(null)
-  const [notice, setNotice] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; slug: string; guide?: GuideRefresh } | null>(null)
+  const [notice, setNotice] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; slug: string } | null>(null)
   const [pending, start] = useTransition()
   // One id per dialog session: a double click or retry can never create two departments.
   const operationId = useRef(crypto.randomUUID())
@@ -55,7 +53,7 @@ export function AddDepartmentDialog({
         if (res.code !== "folder-exists") operationId.current = crypto.randomUUID()
         return
       }
-      if (!res.committed || guideNoteText(res.guide)) {
+      if (!res.committed) {
         setNotice(res)
         return
       }
@@ -76,7 +74,6 @@ export function AddDepartmentDialog({
         </DialogHeader>
         {notice ? (
           <div className="grid gap-3">
-            <GuideNote guide={notice.guide} />
             {notice.committed ? (
               <div className="flex justify-end"><Button onClick={() => { setOpen(false); router.push(`/c/${companyId}/records/${notice.slug}`) }}>Continue</Button></div>
             ) : (
