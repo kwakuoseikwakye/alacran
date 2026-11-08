@@ -10,11 +10,17 @@ import {
   defaultToolSelection,
   EMPTY_SCAN_TEXT,
   isEmptyScan,
+  keyOf,
+  namesOf,
   NEEDS_KEY_NOTE,
+  noteLines,
+  reasonLine,
+  runImport,
+  SCAN_FAILED_TEXT,
+  skippedLines,
   summaryText,
   toolState,
   type ImportSummary,
-  type Skipped,
 } from "./import-helpers"
 
 export function ImportDialog({
@@ -27,50 +33,50 @@ export function ImportDialog({
   onImported?: (summary: ImportSummary) => void
 }): React.ReactElement {
   const [scan, setScan] = useState<ScanResult | null>(null)
+  const [scanFailed, setScanFailed] = useState(false)
   const [skills, setSkills] = useState<string[]>([])
   const [tools, setTools] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
+  const [summary, setSummary] = useState<ImportSummary | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const startedRef = useRef(false)
+
+  function runScan() {
+    setScan(null)
+    setScanFailed(false)
+    scanThisMacAction().then(
+      (s) => {
+        setScan(s)
+        setSkills(defaultSkillSelection(s.skills))
+        setTools(defaultToolSelection(s.mcp))
+      },
+      () => setScanFailed(true)
+    )
+  }
 
   useEffect(() => {
     if (!open || startedRef.current) return
     startedRef.current = true // Strict Mode double-invoke guard
-    void scanThisMacAction().then((s) => {
-      setScan(s)
-      setSkills(defaultSkillSelection(s.skills))
-      setTools(defaultToolSelection(s.mcp))
-    })
+    runScan()
   }, [open])
 
-  const toggle = (list: string[], set: (v: string[]) => void, name: string) =>
-    set(list.includes(name) ? list.filter((n) => n !== name) : [...list, name])
+  const toggle = (list: string[], set: (v: string[]) => void, key: string) =>
+    set(list.includes(key) ? list.filter((n) => n !== key) : [...list, key])
 
   async function bringIn() {
     setBusy(true)
-    const skipped: Skipped[] = []
-    const notes: string[] = []
-    let skillCount = 0
-    let toolCount = 0
-    if (skills.length) {
-      const r = await importSkills(skills)
-      if ("imported" in r) {
-        skillCount = r.imported.length
-        skipped.push(...r.skipped)
-      } else skipped.push({ name: "skills", reason: r.message })
+    setError(null)
+    try {
+      const r = await runImport(namesOf(skills), namesOf(tools), { importSkills, importMcp })
+      if ("error" in r) {
+        setError(r.error) // keep the list so they can retry
+        return
+      }
+      setSummary(r.summary)
+      onImported?.(r.summary)
+    } finally {
+      setBusy(false)
     }
-    if (tools.length) {
-      const r = await importMcp(tools)
-      if ("added" in r) {
-        toolCount = r.added.length
-        skipped.push(...r.skipped)
-        notes.push(...r.notes.map((n) => `${n.name}: ${n.note}.`))
-      } else skipped.push({ name: "tools", reason: r.message })
-    }
-    const summary = { skills: skillCount, tools: toolCount, skipped, notes }
-    setResult(summaryText(summary))
-    setBusy(false)
-    onImported?.(summary)
   }
 
   const bySource = new Map<string, NonNullable<typeof scan>["skills"]>()
@@ -87,27 +93,38 @@ export function ImportDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {!scan ? (
+        {scanFailed ? (
+          <p className="text-sm text-muted-foreground">{SCAN_FAILED_TEXT}</p>
+        ) : !scan ? (
           <p className="text-sm text-muted-foreground">Looking at this Mac…</p>
-        ) : result ? (
-          <p className="text-sm" role="status">{result}</p>
+        ) : summary ? (
+          <div className="space-y-2 text-sm" role="status">
+            <p>{summaryText(summary)}</p>
+            {[...skippedLines(summary), ...noteLines(summary)].length > 0 && (
+              <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                {[...skippedLines(summary), ...noteLines(summary)].map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         ) : isEmptyScan(scan) ? (
           <p className="text-sm text-muted-foreground">{EMPTY_SCAN_TEXT}</p>
         ) : (
           <div className="space-y-5">
             {[...bySource].map(([source, list]) => (
-              <section key={source} className="space-y-2">
-                <h3 className="text-sm font-medium">{source}</h3>
+              <section key={source} className="space-y-2" aria-labelledby={`imp-${source}`}>
+                <h3 id={`imp-${source}`} className="text-sm font-medium">{source}</h3>
                 <ul className="space-y-2">
                   {list.map((s) => (
-                    <li key={s.name}>
+                    <li key={keyOf(s.source, s.name)}>
                       <label className="flex items-start gap-3 text-sm">
                         <input
                           type="checkbox"
                           className="mt-1 size-4 shrink-0"
                           disabled={!!s.blocked}
-                          checked={skills.includes(s.name)}
-                          onChange={() => toggle(skills, setSkills, s.name)}
+                          checked={skills.includes(keyOf(s.source, s.name))}
+                          onChange={() => toggle(skills, setSkills, keyOf(s.source, s.name))}
                         />
                         <span className="min-w-0">
                           <span className="block break-words font-medium">{s.name}</span>
@@ -134,14 +151,14 @@ export function ImportDialog({
                   {scan.mcp.map((m) => {
                     const st = toolState(m)
                     return (
-                      <li key={`${m.source}:${m.name}`}>
+                      <li key={keyOf(m.source, m.name)}>
                         <label className="flex items-start gap-3 text-sm">
                           {st !== "unsupported" && (
                             <input
                               type="checkbox"
                               className="mt-1 size-4 shrink-0"
-                              checked={tools.includes(m.name)}
-                              onChange={() => toggle(tools, setTools, m.name)}
+                              checked={tools.includes(keyOf(m.source, m.name))}
+                              onChange={() => toggle(tools, setTools, keyOf(m.source, m.name))}
                             />
                           )}
                           <span className="min-w-0">
@@ -150,7 +167,7 @@ export function ImportDialog({
                               {st === "needs-key"
                                 ? NEEDS_KEY_NOTE
                                 : st === "unsupported"
-                                  ? `Not supported yet${m.reason ? `: ${m.reason}` : "."}`
+                                  ? reasonLine(m)
                                   : `From ${m.source}`}
                             </span>
                           </span>
@@ -164,12 +181,16 @@ export function ImportDialog({
           </div>
         )}
 
+        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+
         <DialogFooter>
-          {result || (scan && isEmptyScan(scan)) ? (
+          {scanFailed ? (
+            <Button onClick={runScan}>Try again</Button>
+          ) : summary || (scan && isEmptyScan(scan)) ? (
             <Button onClick={() => onOpenChange(false)}>Done</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>Not now</Button>
+              <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Not now</Button>
               <Button disabled={!scan || busy || nothingPicked} onClick={() => void bringIn()}>
                 {busy ? "Bringing them in…" : "Bring them in"}
               </Button>
