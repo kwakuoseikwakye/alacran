@@ -4,6 +4,7 @@ import { fenceNotice, fenceUntrusted } from "@/lib/company-commands/prefetch/unt
 import { OTHER_FACTS_KEY } from "@/lib/memory-core/company-file"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { botDisplayName } from "@/lib/bots/types"
 import type { ChatTurn } from "./thread"
 
 /**
@@ -94,7 +95,7 @@ export function buildChatPrompt(input: ChatPromptInput): string {
   const history = recentTurnsForPrompt(input.history, input.persona?.userName || "The person")
   const soul = input.bot.soul.trim()
   // One name only: the implicit Assistant answers to what the person called it, an explicit bot to its own.
-  const name = input.bot.implicit && input.persona?.assistantName ? input.persona.assistantName : input.bot.name
+  const name = botDisplayName(input.bot, input.persona)
   const persona = input.persona ? { ...input.persona, assistantName: "" } : null
   const sections = (context: string, shared: string) =>
     [

@@ -144,9 +144,9 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
  * otherwise (none set, retired, or no chat mode) the company's default. The
  * same answer() path either way, so the read-only rules cannot differ.
  */
-async function executorFor(d: Deps, agentId: string, bot: BotDef): Promise<AiExecutor> {
+export async function botExecutor(agentId: string, bot: Pick<BotDef, "agent">, resolveExecutor: (agentId: string) => Promise<AiExecutor> = resolveAiExecutorForAgent): Promise<AiExecutor> {
   const own = bot.agent && Object.hasOwn(AI_EXECUTORS, bot.agent) ? AI_EXECUTORS[bot.agent] : null
-  return own?.chatArgs ? own : d.resolveExecutor(agentId)
+  return own?.chatArgs ? own : resolveExecutor(agentId)
 }
 
 /**
@@ -236,7 +236,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     emit({ type: "end", answer: a })
     return a
   }
-  const executor = await executorFor(d, agent.id, bot)
+  const executor = await botExecutor(agent.id, bot, d.resolveExecutor)
   const label = executor.label
   const fail = (failure: ClassifiedFailure, text = "") =>
     save(

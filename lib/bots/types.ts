@@ -41,3 +41,7 @@ export function implicitAssistant(): BotDef {
     implicit: true,
   }
 }
+
+/** Who the bot is to the person: the implicit Assistant answers to the name they gave it, any other bot to its own. */
+export const botDisplayName = (bot: { name: string; implicit?: boolean }, persona: { assistantName?: string } | null) =>
+  bot.implicit && persona?.assistantName ? persona.assistantName : bot.name

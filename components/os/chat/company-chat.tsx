@@ -8,7 +8,6 @@ import { Composer } from "@/components/os/composer"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { Thinking } from "@/components/os/thinking"
 import { ProposalCard } from "@/components/assistant/proposal-card"
-import { AiExecutorPicker } from "@/components/ai-executor-picker"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import type { InstallableId } from "@/lib/install-tool-impl"
 import type { ProposalView } from "@/lib/memory-core/proposals"
@@ -36,13 +35,16 @@ export type CompanyChatProps = {
   companyId: string
   /** Which bot answers, and in which of its chats. */
   botSlug: string
-  chatId: string
-  /** No message has been saved in this chat yet: its draft is the bot's "new chat" draft. */
-  isNewChat?: boolean
+  /** Who answers, as the person knows it (botDisplayName). */
+  botName: string
+  /** "new": no chat yet; its id is made on the first send. */
+  chatId: string | "new"
   companyName: string
   greeting: string
   /** The company holds saved facts (command-set): only then do Save cards exist. */
   canSave: boolean
+  /** The bot's AI tab; null where nothing may be edited (an external company). */
+  aiHref: string | null
   executorId: string
   nowIso: string
   initialTurns: ChatTurn[]
@@ -50,6 +52,8 @@ export type CompanyChatProps = {
   proposals: ProposalView[]
   queued: QueuedSend[]
   tips: string[]
+  /** From ?draft=: fills the box when nothing is stored for this chat. Never sent on its own. */
+  initialDraft?: string
 }
 
 type Handlers = {
@@ -66,6 +70,8 @@ type Handlers = {
 export type ChatViewProps = {
   companyId: string
   companyName: string
+  botName: string
+  aiHref: string | null
   greeting: string
   canSave: boolean
   executorId: string
@@ -93,11 +99,14 @@ export type ChatViewProps = {
  * never re-keyed, so the 15-second refresh changes none of them.
  */
 export function CompanyChat(props: CompanyChatProps) {
-  const { companyId, botSlug, chatId, executorId } = props
-  const draftChat = props.isNewChat ? "new" : chatId
+  const { companyId, botSlug, executorId } = props
+  const draftChat = props.chatId
+  const isNew = props.chatId === "new"
+  // A new chat gets its id on the first send (Ruling 7) and keeps it for every send after.
+  const chatIdRef = useRef<string | null>(isNew ? null : props.chatId)
   const router = useRouter()
   const [state, dispatch] = useReducer(chatReducer, props.initialTurns, initialChatState)
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useState(props.initialDraft ?? "")
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
   const abortRef = useRef<AbortController | null>(null)
@@ -140,7 +149,20 @@ export function CompanyChat(props: CompanyChatProps) {
     }
   }
 
+  function chatId(): string {
+    chatIdRef.current ??= crypto.randomUUID()
+    return chatIdRef.current
+  }
+
+  /** After an answer: a chat that now exists on disk moves to its own address (dropping any ?draft=); otherwise just re-read. */
+  function settle(saved: boolean) {
+    if (saved && (isNew || props.initialDraft !== undefined)) {
+      router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
+    } else router.refresh()
+  }
+
   async function run(text: string, turnId: string, isRetry: boolean) {
+    const id = chatId()
     const answerId = crypto.randomUUID()
     answerIdRef.current = answerId
     stoppedRef.current = false
@@ -149,7 +171,7 @@ export function CompanyChat(props: CompanyChatProps) {
     setNotice(null)
     let res: Response
     try {
-      res = await fetch(`/api/chat/${[companyId, botSlug, chatId].map(encodeURIComponent).join("/")}`, {
+      res = await fetch(`/api/chat/${[companyId, botSlug, id].map(encodeURIComponent).join("/")}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnId, answerId, text }),
@@ -172,6 +194,9 @@ export function CompanyChat(props: CompanyChatProps) {
       }
       return
     }
+    // A stream means the message is saved. The move to the chat's own address
+    // waits for the answer to end: a different address is a different page,
+    // and leaving the page ends the answer's process.
     let ended = false
     try {
       const reader = res.body.getReader()
@@ -190,7 +215,6 @@ export function CompanyChat(props: CompanyChatProps) {
             dispatch({ type: "end", answer: event.answer })
             // Said once, when it is finished — never word by word.
             setAnnouncement(event.answer.failure?.message ?? event.answer.text)
-            router.refresh()
           }
         }
       }
@@ -198,6 +222,7 @@ export function CompanyChat(props: CompanyChatProps) {
       // The connection dropped; handled below.
     }
     if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
+    settle(true)
   }
 
   const on: Handlers = {
@@ -236,12 +261,12 @@ export function CompanyChat(props: CompanyChatProps) {
       void run(text, turnId, true)
     },
     async sendLater(turnId) {
-      const result = await sendChatLater(companyId, botSlug, chatId, turnId)
+      const result = await sendChatLater(companyId, botSlug, chatId(), turnId)
       setNotice(result.message)
       if (result.ok) router.refresh()
     },
     async cancelLater(turnId) {
-      const result = await cancelChatLater(companyId, botSlug, chatId, turnId)
+      const result = await cancelChatLater(companyId, botSlug, chatId(), turnId)
       setNotice(result.message)
       router.refresh()
     },
@@ -255,6 +280,8 @@ export function CompanyChat(props: CompanyChatProps) {
   return ChatView({
     companyId,
     companyName: props.companyName,
+    botName: props.botName,
+    aiHref: props.aiHref,
     greeting: props.greeting,
     canSave: props.canSave,
     executorId,
@@ -278,15 +305,15 @@ export function CompanyChat(props: CompanyChatProps) {
 export function ChatView(v: ChatViewProps) {
   const empty = v.thread.length === 0
   return (
-    <section className="home-chat" aria-label={`Chat with ${v.companyName}`}>
+    <section className="home-chat" aria-label={`Chat with ${v.botName}`}>
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
         {empty ? (
           <div className="home-chat-empty">
             <h2>{v.greeting}</h2>
             <p>
               {v.canSave
-                ? `Ask anything about ${v.companyName}, or tell me something new and I'll offer to save it to your company file.`
-                : `Ask anything about ${v.companyName}.`}
+                ? `Ask ${v.botName} anything about ${v.companyName}, or tell me something new and I'll offer to save it to your company file.`
+                : `Ask ${v.botName} anything about ${v.companyName}.`}
             </p>
           </div>
         ) : (
@@ -321,8 +348,8 @@ export function ChatView(v: ChatViewProps) {
         onSend={() => v.on.send(v.draft)}
         onStop={v.on.stop}
         busy={Boolean(v.live)}
-        placeholder={`Message ${v.companyName}…`}
-        label={`Message ${v.companyName}`}
+        placeholder={`Message ${v.botName}…`}
+        label={`Message ${v.botName}`}
       />
     </section>
   )
@@ -431,12 +458,12 @@ function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; us
                 </button>
               )
             case "switch-ai":
-              return (
-                <details key={button} className="chat-switch">
-                  <summary>Switch AI</summary>
-                  <AiExecutorPicker agentId={v.companyId} currentExecutorId={executorId} onChanged={v.on.refresh} />
-                </details>
-              )
+              // The bot's own AI tab: a bot can run on a different AI from the company's default.
+              return v.aiHref ? (
+                <Link key={button} href={v.aiHref}>
+                  Switch AI
+                </Link>
+              ) : null
             case "sign-in":
               return failure.canSignIn ? (
                 <SignInButton key={button} executorId={executorId} label="Sign in again" />

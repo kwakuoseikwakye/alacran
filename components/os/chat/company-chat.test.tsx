@@ -5,16 +5,16 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }) }))
+vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement("a", { href }, children) }))
 vi.mock("@/components/assistant/proposal-card", () => ({
   ProposalCard: ({ proposal }: { proposal: { commandId: string } }) => React.createElement("div", { "data-proposal-card": proposal.commandId }),
 }))
-vi.mock("@/components/ai-executor-picker", () => ({ AiExecutorPicker: () => null }))
 vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignInButton: () => null }))
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { ChatAnswerText, ChatView, type ChatViewProps } from "./company-chat"
+import { ChatAnswerText, ChatView, CompanyChat, type ChatViewProps } from "./company-chat"
 import { SourceChip } from "./source-chip"
 import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
 
@@ -24,6 +24,8 @@ function view(over: Partial<ChatViewProps> = {}): ChatViewProps {
   return {
     companyId: "acme",
     companyName: "Acme",
+    botName: "Acme",
+    aiHref: "/c/acme/bots/assistant/settings?tab=ai",
     greeting: "Good morning.",
     canSave: true,
     executorId: "claude-code",
@@ -181,5 +183,44 @@ describe("styles (AC40)", () => {
     expect(block).not.toContain("backdrop-filter")
     expect(block).toContain("prefers-reduced-motion: reduce")
     expect(block).toContain("max-width: 560px")
+  })
+})
+
+describe("a page per bot chat (C6)", () => {
+  it("speaks as the bot, by its own name", () => {
+    const out = html(view({ botName: "Ama" }))
+    expect(out).toContain('placeholder="Message Ama…"')
+    expect(out).toContain('aria-label="Chat with Ama"')
+    expect(out).toContain("Ask Ama anything about Acme")
+  })
+
+  it("Switch AI is a link to the bot's own AI tab, not the company picker", () => {
+    const failed: AssistantTurn = { ...withJob, cards: [], text: "", status: "failed", failure: { kind: "unsupported", message: "That AI can't answer here." } }
+    const out = html(view({ thread: buildThread([user, failed]) }))
+    expect(out).toContain('<a href="/c/acme/bots/assistant/settings?tab=ai">Switch AI</a>')
+    expect(out).not.toContain("<summary>Switch AI")
+  })
+
+  it("a company with no edit rights gets no Switch AI link", () => {
+    const failed: AssistantTurn = { ...withJob, cards: [], text: "", status: "failed", failure: { kind: "unsupported", message: "That AI can't answer here." } }
+    expect(html(view({ thread: buildThread([user, failed]), aiHref: null }))).not.toContain("Switch AI")
+  })
+
+  it("?draft= arrives in the box and is never sent", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const out = renderToStaticMarkup(
+      React.createElement(CompanyChat, {
+        companyId: "acme", botSlug: "assistant", botName: "Assistant", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+        aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [], tips: [],
+        initialDraft: "We moved to Kumasi.",
+      })
+    )
+    expect(out).toMatch(/<textarea[^>]*>We moved to Kumasi\.<\/textarea>/)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+  })
+
+  it("a stored draft wins over ?draft=", () => {
+    expect(readFileSync(path.join(process.cwd(), "components/os/chat/company-chat.tsx"), "utf-8")).toMatch(/if \(saved\) setDraft\(saved\)/)
   })
 })
