@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createBotImpl, deleteBotImpl, updateBotImpl, type BotInput } from "./mutations"
+import { createBotImpl, deleteBotImpl, retryBotCommitImpl, updateBotImpl, type BotInput } from "./mutations"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
 // the try/catch is here anyway so a surprise can only ever reach the client as a sentence (v91).
@@ -25,4 +25,8 @@ export async function updateBot(companyId: string, slug: string, input: Partial<
 
 export async function deleteBot(companyId: string, slug: string) {
   return run(companyId, () => deleteBotImpl(companyId, slug))
+}
+
+export async function retryBotCommit(companyId: string, slug: string) {
+  return run(companyId, () => retryBotCommitImpl(companyId, slug))
 }

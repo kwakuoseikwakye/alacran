@@ -10,7 +10,7 @@ import { MAX_NAME, slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
 import { listBots, readBot } from "./bots"
-import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug } from "./types"
+import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
@@ -29,7 +29,8 @@ const CONTROL = /[\u0000-\u001f\u007f]/
 /** Validates whichever fields are present; returns the normalised ones. */
 function validate(input: Partial<Record<keyof BotInput, unknown>>): { ok: true; value: Partial<BotInput> } | Fail {
   const value: Partial<BotInput> = {}
-  if ("name" in input) {
+  // A field whose value is undefined is absent, so `{ name: undefined }` can never clear or rename anything.
+  if (input.name !== undefined) {
     const name = typeof input.name === "string" ? input.name.trim() : ""
     if (!name) return fail("Give the bot a name.")
     if (name.length > MAX_NAME) return fail(`Keep the name to ${MAX_NAME} characters or fewer.`)
@@ -38,17 +39,18 @@ function validate(input: Partial<Record<keyof BotInput, unknown>>): { ok: true; 
     if (CONTROL.test(name)) return fail("The name must be a single line.")
     value.name = name
   }
-  if ("color" in input) {
+  if (input.color !== undefined) {
     if (!isPaletteColor(input.color)) return fail("Pick one of the colours offered.")
     value.color = input.color.toLowerCase()
   }
-  if ("agent" in input) {
+  if (input.agent !== undefined) {
     const a = input.agent
     if (a !== null && !(typeof a === "string" && Object.hasOwn(AI_EXECUTORS, a))) return fail("Pick one of the AI agents offered.")
     value.agent = a as AiExecutorId | null
   }
-  if ("soul" in input && input.soul !== undefined) {
+  if (input.soul !== undefined) {
     if (typeof input.soul !== "string") return fail("The instructions must be text.")
+    if (stripSoulControl(input.soul) !== input.soul) return fail("The instructions contain characters that can't be saved. Remove them and try again.")
     if (input.soul.length > SOUL_MAX_CHARS) return fail(`Keep the instructions to ${SOUL_MAX_CHARS.toLocaleString("en-US")} characters or fewer.`)
     value.soul = input.soul
   }
@@ -88,6 +90,12 @@ async function locked<T extends { ok: boolean }>(companyId: string, deps: BotWri
 }
 
 async function refuseUnsafe(root: string, rels: string[], deps: BotWriteDeps): Promise<Fail | null> {
+  // bots/ itself must be a real folder (or not exist yet): never write through a symlink, even one that stays inside.
+  const bots = await fs.lstat(path.join(root, "bots")).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null
+    throw err
+  })
+  if (bots && !bots.isDirectory()) return fail("The bots folder isn't a plain folder, so nothing was changed.")
   for (const rel of rels) {
     if (!(await contained(root, path.join(root, rel)))) return fail("That bot's folder points outside this company, so nothing was changed.")
   }
@@ -108,12 +116,15 @@ async function replaceFile(file: string, text: string, deps: BotWriteDeps) {
   }
 }
 
-async function commit(root: string, paths: string[], msg: string, deps: BotWriteDeps): Promise<{ message?: string }> {
+type Committed = { message?: string; retry?: true }
+const savedLocally = (err: unknown): Committed => ({ message: `Saved locally; history update failed: ${errText(err)}`, retry: true })
+
+async function commit(root: string, paths: string[], msg: string, deps: BotWriteDeps): Promise<Committed> {
   try {
     await commitFile(root, paths, msg, deps.exec)
     return {}
   } catch (err) {
-    return { message: `Saved locally; history update failed: ${errText(err)}` }
+    return savedLocally(err)
   }
 }
 
@@ -139,15 +150,15 @@ export async function createBotImpl(
   companyId: string,
   input: Omit<BotInput, "soul"> & { soul?: string },
   deps: BotWriteDeps = realBotDeps,
-): Promise<{ ok: true; slug: string; message?: string } | Fail> {
+): Promise<({ ok: true; slug: string } & Committed) | Fail> {
   return locked(companyId, deps, "create the bot", async (root) => {
-    const v = validate({ name: input.name, color: input.color, agent: input.agent, soul: input.soul ?? "" })
+    const v = validate({ name: input.name ?? "", color: input.color ?? null, agent: input.agent ?? null, soul: input.soul ?? "" })
     if (!v.ok) return v
     const bot = v.value as BotInput
     if (!(await contained(root, path.join(root, "bots")))) return fail("The bots folder points outside this company, so nothing was changed.")
     const existing = await fs.readdir(path.join(root, "bots")).catch(() => [] as string[])
     // A company with no bots on disk shows an implicit Assistant; it is written alongside the first new bot so it doesn't vanish.
-    const withAssistant = (await onDisk(root)).length === 0 && !existing.includes(DEFAULT_BOT_SLUG)
+    const withAssistant = (await onDisk(root)).length === 0 && !existing.some((e) => e.toLowerCase() === DEFAULT_BOT_SLUG)
     const slug = pickBotSlug(bot.name, new Set([...existing.map((e) => e.toLowerCase()), DEFAULT_BOT_SLUG]))
     const slugs = withAssistant ? [DEFAULT_BOT_SLUG, slug] : [slug]
     const unsafe = await refuseUnsafe(root, slugs.map((s) => `bots/${s}`), deps)
@@ -169,7 +180,7 @@ export async function updateBotImpl(
   slug: string,
   input: Partial<BotInput>,
   deps: BotWriteDeps = realBotDeps,
-): Promise<{ ok: true; message?: string } | Fail> {
+): Promise<({ ok: true } & Committed) | Fail> {
   return locked(companyId, deps, "save the bot", async (root) => {
     if (!isBotSlug(slug)) return fail("That isn't a bot.")
     const v = validate(input)
@@ -218,7 +229,7 @@ export async function updateBotImpl(
   })
 }
 
-export async function deleteBotImpl(companyId: string, slug: string, deps: BotWriteDeps = realBotDeps): Promise<{ ok: true; message?: string } | Fail> {
+export async function deleteBotImpl(companyId: string, slug: string, deps: BotWriteDeps = realBotDeps): Promise<({ ok: true } & Committed) | Fail> {
   return locked(companyId, deps, "remove the bot", async (root) => {
     if (!isBotSlug(slug)) return fail("That isn't a bot.")
     const rel = `bots/${slug}`
@@ -236,7 +247,60 @@ export async function deleteBotImpl(companyId: string, slug: string, deps: BotWr
       await gitCommit(root, ["commit", "-m", msg, "--", rel], deps.exec)
       return { ok: true as const }
     } catch (err) {
-      return { ok: true as const, message: `Saved locally; history update failed: ${errText(err)}` }
+      return { ok: true as const, ...savedLocally(err) }
+    }
+  })
+}
+
+async function git(root: string, args: string[], deps: BotWriteDeps): Promise<string> {
+  return (await deps.exec("git", ["-C", root, ...args])).stdout
+}
+
+/** The bot's name as last committed, for a "Remove bot" message after the folder is gone. */
+async function committedName(root: string, slug: string, deps: BotWriteDeps): Promise<string> {
+  try {
+    const name = yaml.parse(await git(root, ["show", `HEAD:bots/${slug}/bot.yaml`], deps))?.name
+    return typeof name === "string" && name.trim() ? name.trim() : slug
+  } catch {
+    return slug
+  }
+}
+
+/**
+ * Commit whatever is pending for exactly bots/<slug>: an add, an edit, or a staged removal left behind by a
+ * "Saved locally" result. Anything else in the repo is never swept in. Nothing pending is a no-op.
+ */
+export async function retryBotCommitImpl(companyId: string, slug: string, deps: BotWriteDeps = realBotDeps): Promise<{ ok: true } | Fail> {
+  return locked(companyId, deps, "save to history", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    const rels = [`bots/${slug}`]
+    // The first bot in a company is written beside the Assistant in one commit; a retry finishes both.
+    const assistantNew =
+      slug !== DEFAULT_BOT_SLUG &&
+      !(await git(root, ["ls-tree", "HEAD", "--", `bots/${DEFAULT_BOT_SLUG}`], deps).catch(() => "")).trim() &&
+      (await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `bots/${DEFAULT_BOT_SLUG}`], deps)).trim() !== ""
+    if (assistantNew) rels.unshift(`bots/${DEFAULT_BOT_SLUG}`)
+    for (const rel of rels) {
+      if (!(await contained(root, path.join(root, rel)))) return fail("That bot's folder points outside this company, so nothing was changed.")
+    }
+    const specs = rels.map((r) => `:(literal)${r}`)
+    const pending = await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", ...specs], deps)
+    if (!pending.trim()) return { ok: true as const }
+
+    const st = await fs.lstat(path.join(root, rels[rels.length - 1])).catch(() => null)
+    const inHead = (await git(root, ["ls-tree", "HEAD", "--", `bots/${slug}`], deps).catch(() => "")).trim() !== ""
+    // Stage only paths git can still see: after `git rm`, a pathspec matching nothing makes `git add` fail.
+    for (const rel of rels) {
+      const spec = `:(literal)${rel}`
+      const onDisk = await fs.lstat(path.join(root, rel)).then(() => true, () => false)
+      if (onDisk || (await git(root, ["ls-files", "--", spec], deps)).trim()) await git(root, ["add", "-A", "--", spec], deps)
+    }
+    const msg = !st ? `Remove bot ${await committedName(root, slug, deps)}` : `${inHead ? "Update" : "Add"} bot ${(await readBot(root, slug))?.name ?? slug}`
+    try {
+      await gitCommit(root, ["commit", "-m", msg, "--", ...specs], deps.exec)
+      return { ok: true as const }
+    } catch (err) {
+      return fail(`History update failed again: ${errText(err)}`)
     }
   })
 }

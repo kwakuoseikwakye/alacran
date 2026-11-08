@@ -6,6 +6,9 @@ export const DEFAULT_BOT_SLUG = "assistant"
 // Same shape as departments (rules.ts imports only the pure palette); max 40 chars.
 export const BOT_SLUG_PATTERN = SLUG_PATTERN
 export const SOUL_MAX_CHARS = 8_000
+/** NUL and C0 controls other than tab, newline and carriage return, plus DEL: never part of instructions a person wrote. */
+const SOUL_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
+export const stripSoulControl = (s: string) => s.replace(SOUL_CONTROL, "")
 export const DEFAULT_BOT_COLOR: string = DEPARTMENT_PALETTE[0].hex
 
 export type BotDef = {

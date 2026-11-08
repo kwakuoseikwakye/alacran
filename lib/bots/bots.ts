@@ -8,6 +8,7 @@ import {
   DEFAULT_BOT_SLUG,
   SOUL_MAX_CHARS,
   implicitAssistant,
+  stripSoulControl,
   isBotSlug,
   type BotDef,
 } from "./types"
@@ -54,7 +55,7 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
       tools: strings(raw.tools),
       routines: Array.isArray(raw.routines) ? raw.routines : [],
       voice,
-      soul: soul.slice(0, SOUL_MAX_CHARS),
+      soul: stripSoulControl(soul).slice(0, SOUL_MAX_CHARS),
       implicit: false,
     }
   } catch {
