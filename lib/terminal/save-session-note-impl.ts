@@ -129,10 +129,9 @@ export async function prepareSessionNote(
    * **What it used to do, and what that cost.** It refused, correctly
    * reasoning that re-snapshotting `before` now would fold the unreviewed note
    * into the new baseline and drop it out of the approval queue while it still
-   * sat on disk. True, but the conclusion was wrong: the refusal sits BEFORE
-   * `setNotedFingerprint` in `catchUpSessionNotes`, so the 60-second tick
-   * retried and refused forever, and its message was discarded by a caller
-   * that keeps only `started`. Measured on a real machine: one unapproved note
+   * sat on disk. True, but the conclusion was wrong: the refusal sat BEFORE
+   * the step that records progress, so the background retry refused forever,
+   * and its message was discarded by a caller that keeps only `started`. Measured on a real machine: one unapproved note
    * per company on 2026-08-30 stopped every company from remembering anything
    * for three days, with nothing anywhere saying so.
    *

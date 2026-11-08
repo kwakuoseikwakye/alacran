@@ -201,7 +201,7 @@ export function MemoryMap({
   }, [noteOpen, selectedId])
 
   return (
-    // Full page lifts the map (and any note opened from it) over the whole window, above the assistant dock.
+    // Full page lifts the map (and any note opened from it) over the whole window.
     <div className={full ? "fixed inset-0 z-[55] flex flex-col bg-os-bg" : "contents"}>
       {noteNode && note && (
         <MemoryNoteView

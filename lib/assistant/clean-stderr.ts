@@ -66,13 +66,13 @@ export function explainAssistantFailure(message: string, executorLabel: string):
   return message
 }
 
-// One set of patterns for the dock's sentence above and the chat's failure kind below.
+// One set of patterns for the sentence above and the chat's failure kind below.
 const NOT_INSTALLED = /\bENOENT\b|command not found/i
 const SIGNED_OUT = /not logged in|please run \/login|invalid api key|unauthori[sz]ed|\b401\b|login required/i
 const OUT_OF_USAGE = /usage limit|session limit|rate limit|\b429\b|quota/i
 const OFFLINE = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|network (error|is unreachable)/i
 const EXITED = /^Process exited with code \d+$/
-// Claude's own wording ("5-hour limit reached ∙ resets 3pm"); the chat only — the dock's sentence is unchanged.
+// Claude's own wording ("5-hour limit reached ∙ resets 3pm"); the chat only.
 const LIMIT_REACHED = /\blimit reached\b/i
 
 /**

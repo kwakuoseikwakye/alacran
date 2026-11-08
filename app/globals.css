@@ -2177,10 +2177,8 @@ select option {
 .asst-setup-hint a:hover { text-decoration: underline; }
 
 /* ---------------------------------------------------------------- Brain
-   Ruling 11: the assistant dock and Ruling-10's expand mode shrink
-   `.app-shell-main` to as little as ~400px while never changing the browser
-   viewport, so every rule in here keys off the CONTAINER these elements sit
-   in (`container-type: inline-size` below), never a `@media` breakpoint —
+   The workbench pane can be much narrower than the browser viewport, so
+   every rule in here keys off the CONTAINER these elements sit in (`container-type: inline-size` below), never a `@media` breakpoint —
    the same pattern `.company-actions` already uses. */
 .brain-page {
   container-type: inline-size;
@@ -2212,9 +2210,8 @@ select option {
 }
 
 /* --------------------------------------------------------------- Dashboard
-   Container query, not `md:`/`@media` — Ruling 11's pattern, same as
-   `.comms-lanes` above. The tile grid is exactly the shape that bites: a
-   fixed column count crushes to slivers when the dock is open+expanded. */
+   Container query, not `md:`/`@media`: the tile grid is exactly the shape
+   that bites, a fixed column count crushes to slivers in a narrow pane. */
 .dashboard-page {
   container-type: inline-size;
 }

@@ -4,7 +4,7 @@ import { desktopMic } from "./desktop-mic"
 /**
  * Whether the Assistant may use the microphone at all — Preferences › Voice.
  *
- * Off unless the user has turned it on. The assistant is docked on every
+ * Off unless the user has turned it on. The assistant is available on every
  * company page, and with no switch it opened the microphone (and, in the mac
  * shell, asked macOS for it) on every visit whether or not anyone meant to
  * talk. Typing a question works either way.

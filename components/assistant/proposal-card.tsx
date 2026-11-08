@@ -10,7 +10,7 @@ import { PendingDispatchStrip } from "./pending-dispatch-strip"
 import { VerifyProposalCard } from "./verify-proposal-card"
 
 /**
- * One place that picks the card for a proposal, so the dock, the voice stage and the old stage never disagree.
+ * One place that picks the card for a proposal, so every surface that shows a proposal agrees.
  * onActed fires the moment the owner presses the card's action (not when it finishes), so a host can refuse to offer it twice.
  */
 export function ProposalCard({ proposal, companyName, onActed }: { proposal: ActionProposal; companyName?: string; onActed?: () => void }) {

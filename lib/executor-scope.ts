@@ -9,7 +9,7 @@ import { KIRO_AGENT_NAME, KIRO_CHAT_AGENT_NAME, type AiExecutorBuildArgsInput, t
  *
  * This lives here rather than as a `prepareScope` field on AiExecutor for a
  * reason that is easy to rediscover the hard way: `lib/ai-executors.ts` is
- * imported by CLIENT components (network-graph.tsx, company-ownership-sheet.tsx,
+ * imported by CLIENT components (company-ownership-sheet.tsx,
  * ai-executor-picker.tsx) for labels, so it must stay free of `node:fs` and
  * `node:path` or `next build` fails to bundle it — tsc and vitest both pass
  * regardless, so the build is the only thing that catches it. Keep that module

@@ -20,7 +20,7 @@ type State =
  *
  * It exists only when the owner switched this company on and the task passed the gate check; the
  * server checks both again before typing anything. Cancelling, pressing Esc, saying "cancel", closing
- * the dock or ending the call all stop it, and a stop never sends. It starts counting when it mounts
+ * the host or ending the call all stop it, and a stop never sends. It starts counting when it mounts
  * and tells its host straight away (`onActed`), so a host that remounts it shows "already acted" rather
  * than counting down a second time.
  */

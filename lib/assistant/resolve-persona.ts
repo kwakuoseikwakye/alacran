@@ -6,10 +6,8 @@ export type ReadCompanyPersonaFn = (agentRootPath: string) => Promise<AssistantP
 export type ReadMachinePersonaFn = () => Promise<AssistantPersona | null>
 
 /**
- * Company-first resolution for the two ask paths (askCompanyImpl's
- * per-company question, askAllCompaniesImpl's cross-company one, and the
- * streaming route both back) and for anywhere else that needs to know who
- * the assistant is *for a given company*: a company that has set its own
+ * Company-first resolution for the chat answer and anywhere else that needs
+ * to know who the assistant is *for a given company*: a company that has set its own
  * persona (`definitions/integrations/assistant.yaml`, via
  * `company-persona.ts`) is answered by it; everyone else falls back to the
  * machine-wide one from `voice.json` (via `settings-impl.ts`), and a
@@ -40,8 +38,7 @@ export async function resolvePersona(
 
 /**
  * Adapter matching `ReadPersonaFn`'s shape (`lib/ask-company-impl.ts`) — the
- * persona alone, not the source — for the two ask paths that only ever
- * wanted the value and previously read it straight off `settings-impl.ts`.
+ * persona alone, not the source — for callers that only want the value.
  */
 export async function readPersonaForCompany(agentRootPath: string | null): Promise<AssistantPersona | null> {
   return (await resolvePersona(agentRootPath)).persona

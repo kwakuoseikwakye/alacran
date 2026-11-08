@@ -154,8 +154,8 @@ export type AiExecutor = {
   buildInteractiveIntroArgs?: (introPrompt: string) => string[]
   /**
    * How to hand a prompt back to a conversation that has already ended, so the
-   * agent that was actually there can answer it. Powers automatic session
-   * notes (the background writer was removed in 1.0).
+   * agent that was actually there can answer it. Used by the session-note
+   * writer.
    *
    * Absent means this executor cannot resume, the same convention
    * `buildInteractiveIntroArgs` uses — never a flag invented to make one look
@@ -226,7 +226,7 @@ export type AiExecutor = {
    *
    * Kiro's edit scope lives in an agent config FILE rather than argv, so
    * something has to write it — but this module is imported by client
-   * components (network-graph.tsx, company-ownership-sheet.tsx,
+   * components (company-ownership-sheet.tsx,
    * ai-executor-picker.tsx) for labels, and a `node:fs` import here fails
    * `next build` while passing both tsc and vitest. Keep this module
    * isomorphic; the writers live in lib/executor-scope.ts.
@@ -399,7 +399,7 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
     // `-p` auto-approves every tool (see buildArgs below) and no read-only mode
-    // has been measured, so the chat does not run here; the dock still answers.
+    // has been measured, so the chat does not run here.
     chatArgs: null,
     chatStream: null,
     label: "Kimi Code",

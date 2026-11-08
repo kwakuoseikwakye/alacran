@@ -5,7 +5,7 @@ import path from "node:path"
  * Two facts about one company's first run, kept in that company's run-data
  * directory beside its run records (`listPendingReviews` only reads
  * `*.run.json`, so this file cannot be mistaken for one). Own file, own
- * writers, the split `session-note-status.json` already uses.
+ * writers, one writer per file.
  */
 export type FirstRunState = { firstSavedAt?: string; dismissedAt?: string }
 

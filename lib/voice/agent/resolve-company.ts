@@ -4,8 +4,8 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "")
 
 /**
  * A named company must match exactly (case-insensitive); an unknown name never falls back to the
- * dock's company, because the card would then carry another company's words. With no name, the
- * dock's company is used, and scope "all" with no name asks which one.
+ * current company, because the card would then carry another company's words. With no name, the
+ * current company is used, and scope "all" with no name asks which one.
  */
 export function resolveCompany(
   rawName: unknown,
