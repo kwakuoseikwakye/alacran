@@ -9,7 +9,6 @@ import { isPaletteColor } from "@/lib/os/departments/palette"
 import { MAX_NAME, MAX_PURPOSE } from "@/lib/os/departments/rules"
 import { ColorPicker } from "@/components/os/departments/color-picker"
 import { HistoryNotice } from "@/components/os/departments/history-notice"
-import { OfficeSign } from "@/components/os/departments/office-sign"
 
 type Status = "loading" | "idle" | "saving" | "history-failed" | "saved" | "dismissed"
 type Loaded = { department: DepartmentDefinition; revision: string }
@@ -115,7 +114,6 @@ export function EditDepartmentProposalCard({ proposal, onActed }: { proposal: Ac
           <label className="grid gap-1"><span className="font-medium">What is it for?</span>
             <input className="rounded border border-border bg-background px-2 py-1" value={shownPurpose} onChange={(e) => setPurpose(e.target.value)} maxLength={MAX_PURPOSE} disabled={!editable} /></label>
           {editable && <ColorPicker value={shownColor} onChange={setColor} name={pickerName} />}
-          <OfficeSign slug={loaded.department.slug} name={shownName} color={shownColor} />
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}

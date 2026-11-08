@@ -13,7 +13,6 @@ import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
 import { SavedNotice } from "@/components/os/dashboard/saved-notice"
 import { MemoryCard } from "@/components/os/dashboard/memory-card"
 import { PreferencesOffer } from "@/components/os/dashboard/preferences-offer"
-import { OfficeCard } from "@/components/os/dashboard/office-card"
 import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import type { MemoryHealth } from "@/lib/os/memory-health/types"
 import { loadPreferenceOfferFor } from "@/lib/os/preferences/offer-load"
@@ -184,9 +183,6 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
 
         {showMemory && <MemoryCard companyId={companyId} items={memory} health={health} />}
         {preferenceOffer && <PreferencesOffer companyId={companyId} offer={preferenceOffer} />}
-
-        {/* Who is working right now, for every user. */}
-        <OfficeCard companyId={companyId} />
 
         <section className="native-recent" aria-labelledby="recent-title">
           <div className="native-section-head"><h2 id="recent-title">Recent</h2><span>{formattedDate()}</span></div>

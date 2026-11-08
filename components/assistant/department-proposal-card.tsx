@@ -6,9 +6,8 @@ import { useRouter } from "next/navigation"
 import type { ActionProposal } from "@/lib/assistant/action-envelope"
 import { createDepartmentAction, retryCommitAction } from "@/lib/os/departments/actions"
 import { DEPARTMENT_PALETTE, isPaletteColor } from "@/lib/os/departments/palette"
-import { MAX_NAME, MAX_PURPOSE, slugify } from "@/lib/os/departments/rules"
+import { MAX_NAME, MAX_PURPOSE } from "@/lib/os/departments/rules"
 import { ColorPicker } from "@/components/os/departments/color-picker"
-import { OfficeSign } from "@/components/os/departments/office-sign"
 
 type Status = "idle" | "running" | "created" | "history-failed" | "dismissed" | "error"
 
@@ -84,7 +83,6 @@ export function DepartmentProposalCard({ proposal, companyName, onActed }: { pro
         <label className="grid gap-1"><span className="font-medium">What is it for?</span>
           <input className="rounded border border-border bg-background px-2 py-1" value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={MAX_PURPOSE} disabled={!editable} /></label>
         {editable && <ColorPicker value={color} onChange={setColor} name={`proposal-color-${operationId.current}`} />}
-        <OfficeSign slug={slugify(name) || "department"} name={name} color={color} />
       </div>
       {error && <p role="alert" className="mt-2 text-destructive">{error.text}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">

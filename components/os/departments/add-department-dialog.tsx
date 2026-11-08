@@ -10,7 +10,6 @@ import { MAX_NAME, MAX_PURPOSE, slugify } from "@/lib/os/departments/rules"
 import { createDepartmentAction } from "@/lib/os/departments/actions"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
-import { OfficeSign } from "./office-sign"
 
 export function AddDepartmentDialog({
   companyId,
@@ -70,7 +69,7 @@ export function AddDepartmentDialog({
       <DialogContent aria-describedby="add-dept-desc">
         <DialogHeader>
           <DialogTitle>Add a department</DialogTitle>
-          <DialogDescription id="add-dept-desc">A place to keep one kind of record, with a room in your office once it holds records.</DialogDescription>
+          <DialogDescription id="add-dept-desc">A place to keep one kind of record.</DialogDescription>
         </DialogHeader>
         {notice ? (
           <div className="grid gap-3">
@@ -95,7 +94,6 @@ export function AddDepartmentDialog({
               <span id="add-color-label" className="mb-1 font-medium">Colour</span>
               <ColorPicker value={color} onChange={setColor} labelledBy="add-color-label" />
             </div>
-            <div className="grid gap-1 text-sm"><span className="font-medium">Office sign</span><OfficeSign slug={slugPreview || "department"} name={name} color={color} /></div>
             {error?.code === "folder-exists" && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" checked={adopt} onChange={(e) => setAdopt(e.target.checked)} className="mt-1" />

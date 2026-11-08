@@ -10,7 +10,6 @@ import { editDepartmentAction, planRemovalAction, removeDepartmentAction } from 
 import type { RemovalPlan } from "@/lib/os/departments/mutations"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
-import { OfficeSign } from "./office-sign"
 
 export function EditDepartmentDialog({
   companyId, slug, initial, revision,
@@ -88,7 +87,7 @@ export function EditDepartmentDialog({
             ) : (
               <p>
                 {initial.name} has {removal.plan.fileCount} {removal.plan.fileCount === 1 ? "file" : "files"}. They are not deleted: the whole folder moves to
-                {" "}<code>{removal.plan.archiveTarget}</code> and the department disappears from Records and your office.
+                {" "}<code>{removal.plan.archiveTarget}</code> and the department disappears from Records.
               </p>
             )}
             {error && <p role="alert" className="text-destructive">{error}</p>}
@@ -102,7 +101,6 @@ export function EditDepartmentDialog({
             <label className="grid gap-1 text-sm"><span className="font-medium">Name</span><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME} required /></label>
             <label className="grid gap-1 text-sm"><span className="font-medium">What is it for?</span><Input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={MAX_PURPOSE} required /></label>
             <div className="grid gap-2 text-sm"><span id="edit-color-label" className="mb-1 font-medium">Colour</span><ColorPicker value={color} onChange={setColor} name="edit-color" labelledBy="edit-color-label" /></div>
-            <div className="grid gap-1 text-sm"><span className="font-medium">Office sign</span><OfficeSign slug={slug} name={name} color={color} /></div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
               <Button ref={removeRef} type="button" variant="ghost" className="text-destructive" onClick={askToRemove} disabled={pending}>Remove department…</Button>
