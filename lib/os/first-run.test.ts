@@ -4,7 +4,6 @@ import {
   firstRunStage,
   homeHeadline,
   attentionRowsShow,
-  homeFocus,
   profileAnsweredFrom,
   runEndedEmpty,
   savedRecently,
@@ -76,25 +75,6 @@ describe("attentionRowsShow", () => {
     expect(attentionRowsShow("done")).toBe(true)
     expect(attentionRowsShow("connect-ai")).toBe(true)
     for (const stage of ["describe", "review", "first-draft"] as const) expect(attentionRowsShow(stage)).toBe(false)
-  })
-})
-
-describe("homeFocus", () => {
-  it("shows a waiting approval in the steady state and when the AI has disconnected, so it is never swallowed", () => {
-    expect(homeFocus("done", 1)).toBe("review")
-    expect(homeFocus("connect-ai", 2)).toBe("review")
-  })
-
-  it("shows the caught-up card only when the guide is done and nothing is waiting", () => {
-    expect(homeFocus("done", 0)).toBe("caught-up")
-    expect(homeFocus("connect-ai", 0)).toBe("none")
-  })
-
-  it("shows neither while the hero is leading", () => {
-    for (const stage of ["describe", "review", "first-draft"] as const) {
-      expect(homeFocus(stage, 0)).toBe("none")
-      expect(homeFocus(stage, 1)).toBe("none")
-    }
   })
 })
 

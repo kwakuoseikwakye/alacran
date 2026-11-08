@@ -58,18 +58,6 @@ export function attentionRowsShow(stage: FirstRunStage): boolean {
 }
 
 /**
- * Which of Home's two plain cards shows. A waiting approval is never hidden by
- * the guide's own state: it shows in the steady state and when the AI has
- * disconnected (the hero is absent then). While the hero leads it carries the
- * waiting item's title itself, so neither card shows.
- */
-export function homeFocus(stage: FirstRunStage, pendingCount: number): "review" | "caught-up" | "none" {
-  if (pendingCount > 0 && attentionRowsShow(stage)) return "review"
-  if (pendingCount === 0 && stage === "done") return "caught-up"
-  return "none"
-}
-
-/**
  * "Profile answered" is NOT "company.yaml exists": a starter pack ships an
  * example file, so it exists on day one. The wizard's own saved answers are the
  * signal — `nothingSaved` while the file is still just the example. A `<<TODO>>`
