@@ -28,7 +28,7 @@ type Tree = Map<string, { data: Buffer; mode: number }>
 type Manifest = { version: 1; skills: Record<string, { mirrors: Record<string, string> }> }
 
 /** A skill's folder name becomes a path segment, so nothing that can climb or hide is accepted. */
-const SAFE_NAME = /^[^./\\][^/\\]*$/
+export const SAFE_NAME = /^[^./\\][^/\\]*$/
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/
 
 async function readTree(dir: string, prefix = "", into: Tree = new Map()): Promise<Tree> {
