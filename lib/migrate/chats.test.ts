@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { migrateLegacyChatsOnce } from "./chats"
-import { listQueuedSends } from "@/lib/chat/send-later"
+import { cancelChatSend, listQueuedSends } from "@/lib/chat/send-later"
 
 const ID1 = "11111111-1111-4111-8111-111111111111"
 const ID2 = "22222222-2222-4222-8222-222222222222"
@@ -93,5 +93,18 @@ describe("migrateLegacyChatsOnce", () => {
     expect(await readdir(path.join(dir, "chats", "beta", "assistant"))).toHaveLength(1)
     const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
     expect(q).toHaveLength(1)
+  })
+
+  it("never brings back a send the user cancelled while a company keeps failing", async () => {
+    const bad = async (a: string, b: string, m?: number) => {
+      if (a.includes("beta")) throw new Error("disk")
+      return copyFile(a, b, m)
+    }
+    const deps = { dataDir: dir, markerPath: marker, newId: mk([ID1, ID2, ID1, ID2]), copy: bad }
+    await migrateLegacyChatsOnce(deps)
+    const ref = { companyId: "acme", botSlug: "assistant", chatId: ID1 }
+    await cancelChatSend(ref, "t1", { dataDir: path.join(dir, "chats") })
+    await migrateLegacyChatsOnce(deps)
+    expect(await listQueuedSends(ref, { dataDir: path.join(dir, "chats") })).toEqual([])
   })
 })

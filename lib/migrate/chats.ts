@@ -23,7 +23,7 @@ export type MigrateChatsDeps = {
   copy?: (src: string, dest: string, mode?: number) => Promise<void>
 }
 
-const isFile = (o: unknown): o is Record<string, string> => !!o && typeof o === "object"
+type Progress = { ids: Record<string, string>; merged: string[] }
 
 async function findCopy(dir: string, bytes: Buffer): Promise<string | undefined> {
   for (const f of await readdir(dir).catch(() => [] as string[])) {
@@ -45,12 +45,18 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
   const oldRoot = path.join(deps.dataDir, "chat")
   const newRoot = path.join(deps.dataDir, "chats")
   const progressPath = `${deps.markerPath}.progress`
-  let progress: Record<string, string> = {}
+  let state: Progress = { ids: {}, merged: [] }
   try {
     const p = JSON.parse(await readFile(progressPath, "utf-8"))
-    if (isFile(p)) progress = p
+    if (p && typeof p.ids === "object" && p.ids && Array.isArray(p.merged)) state = p
   } catch {
     // First attempt.
+  }
+  const progress = state.ids
+  const saveProgress = async () => {
+    const tmp = `${progressPath}.tmp`
+    await writeFile(tmp, JSON.stringify(state), { mode: 0o600 })
+    await rename(tmp, progressPath)
   }
   let names: string[]
   try {
@@ -73,9 +79,7 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
         // A lost or garbled progress file must not mean a second copy: reuse an id whose chat already holds these exact bytes.
         const existing = await findCopy(path.join(newRoot, companyId, DEFAULT_BOT_SLUG), await readFile(src))
         progress[companyId] = existing ?? newId()
-        const tmp = `${progressPath}.tmp`
-        await writeFile(tmp, JSON.stringify(progress), { mode: 0o600 })
-        await rename(tmp, progressPath)
+        await saveProgress()
       }
       const ref = { companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[companyId] }
       const dest = chatFile(ref, { dataDir: newRoot })
@@ -105,13 +109,18 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
   }
   const moved: QueuedSend[] = []
   for (const e of entries as Record<string, string>[]) {
-    if (e && typeof e.companyId === "string" && typeof e.turnId === "string" && progress[e.companyId] && copied.includes(e.companyId)) {
+    if (e && typeof e.companyId === "string" && typeof e.turnId === "string" && progress[e.companyId] && copied.includes(e.companyId) && !state.merged.includes(e.turnId)) {
       moved.push({ companyId: e.companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[e.companyId], turnId: e.turnId, sendAt: e.sendAt, label: e.label, queuedAt: e.queuedAt })
     }
   }
   // Merged on every run for the companies that copied, so one permanently failing company never holds the others' sends.
   // ponytail: an entry taken for sending whose answer turn was never saved (crash) can be re-merged here and sent once more.
-  if (moved.length && !(await mergeQueuedSends(moved, { dataDir: newRoot }))) return null
+  if (moved.length) {
+    // Recorded BEFORE the merge: a turn merged once is never merged again, so a send the user cancelled in the new queue stays cancelled.
+    state.merged.push(...moved.map((m) => m.turnId))
+    await saveProgress()
+    if (!(await mergeQueuedSends(moved, { dataDir: newRoot }))) return null
+  }
   if (failed) return null
 
   await mkdir(path.dirname(deps.markerPath), { recursive: true })
