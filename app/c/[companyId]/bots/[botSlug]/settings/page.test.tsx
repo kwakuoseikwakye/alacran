@@ -17,7 +17,7 @@ vi.mock("@/lib/assistant/resolve-persona", () => ({ readPersonaForCompany: vi.fn
 vi.mock("@/lib/ai-executor-registry", () => ({ getAiExecutorIdForAgent: vi.fn(async () => "claude-code") }))
 vi.mock("@/lib/connect/connect-status-impl", () => ({ aiExecutorStatusesImpl: vi.fn(async () => []) }))
 vi.mock("@/components/os/bots/bot-settings", () => ({
-  InstructionsForm: (p: { initial: { name: string } }) => React.createElement("div", { "data-stub": "instructions", "data-name": p.initial.name }),
+  InstructionsForm: (p: { initial: { name: string }; shownAs?: string }) => React.createElement("div", { "data-stub": "instructions", "data-name": p.initial.name, "data-shown-as": p.shownAs ?? "" }),
   AgentPicker: (p: { choices: { note: string | null } }) => React.createElement("div", { "data-stub": "agent-picker", "data-note": p.choices.note ?? "" }),
   SOUL_HINT: "hint",
 }))
@@ -84,10 +84,12 @@ describe("bot settings page", () => {
     expect(await render({ bots: [implicitAssistant()], slug: "assistant" })).toMatch(/data-disabled="[^"]+"/)
   })
 
-  it("the implicit Assistant is named as the person named it", async () => {
+  it("the implicit Assistant is shown as the person named it, while the form keeps the stored name", async () => {
     vi.mocked(readPersonaForCompany).mockResolvedValueOnce({ assistantName: "Ama" } as never)
     const html = await render({ bots: [implicitAssistant()], slug: "assistant" })
-    expect(html).toContain('data-name="Ama"')
+    expect(html).toContain("<h1>Ama</h1>")
+    expect(html).toContain('data-name="Assistant"')
+    expect(html).toContain('data-shown-as="Ama"')
   })
 
   it("an external company is read-only and says why", async () => {
