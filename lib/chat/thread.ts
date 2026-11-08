@@ -202,7 +202,8 @@ export function describeTransportFailure(input: { status?: number; error?: unkno
   }
 }
 
-export const draftKey = (companyId: string) => `alacran.chat.draft.${companyId}`
+/** Per chat: "new" is the unsent draft of a chat that has no id yet. */
+export const draftKey = (ref: { companyId: string; botSlug: string; chatId: string | "new" }) => `alacran.chat.draft.${ref.companyId}.${ref.botSlug}.${ref.chatId}`
 
 const WEEK_MS = 7 * 86_400_000
 const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`)

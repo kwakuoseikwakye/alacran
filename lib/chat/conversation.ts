@@ -1,10 +1,12 @@
-import { appendFile, mkdir, open } from "node:fs/promises"
+import { appendFile, mkdir, open, readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
-import { isChatTurn, type ChatTurn } from "./thread"
+import { isBotSlug } from "@/lib/bots/types"
+import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
 
 /**
- * Each company's chat, one JSON line per turn, in the app's data folder —
+ * Each bot chat, one JSON line per turn, at <root>/<company>/<bot>/<chatId>.jsonl
+ * in the app's data folder —
  * never inside the company folder, so talking changes nothing the company's
  * git can see. Owner-only.
  *
@@ -44,14 +46,27 @@ async function defaultOpenFile(file: string): Promise<OpenedFile | null> {
   }
 }
 
-const chatRoot = (deps: ConversationDeps) => deps.dataDir ?? dataPath("chat")
-export const companyChatDir = (companyId: string, deps: ConversationDeps = {}) => path.join(chatRoot(deps), companyId)
-export const conversationFile = (companyId: string, deps: ConversationDeps = {}) => path.join(companyChatDir(companyId, deps), "conversation.jsonl")
-/** Held while an answer is being written for this company — by the route and by send-later alike. */
-export const answerLockFile = (companyId: string, deps: ConversationDeps = {}) => path.join(companyChatDir(companyId, deps), "answer.lock")
+export type ChatRef = { companyId: string; botSlug: string; chatId: string }
+/** Same shape the answer path accepts for a company id. */
+export const COMPANY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+export const isChatRef = (ref: ChatRef) => COMPANY_ID.test(ref.companyId) && isBotSlug(ref.botSlug) && TURN_ID.test(ref.chatId)
 
-export async function ensureChatDir(companyId: string, deps: ConversationDeps = {}): Promise<string> {
-  const dir = companyChatDir(companyId, deps)
+export const chatsRoot = (deps: ConversationDeps = {}) => deps.dataDir ?? dataPath("chats")
+/** Every segment that becomes a path is shape-checked here, so no caller can build an escaping one. */
+export function botChatsDir(companyId: string, botSlug: string, deps: ConversationDeps = {}): string {
+  if (!COMPANY_ID.test(companyId) || !isBotSlug(botSlug)) throw new Error("Not a chat this app keeps.")
+  return path.join(chatsRoot(deps), companyId, botSlug)
+}
+function checked(ref: ChatRef, deps: ConversationDeps): string {
+  if (!isChatRef(ref)) throw new Error("Not a chat this app keeps.")
+  return botChatsDir(ref.companyId, ref.botSlug, deps)
+}
+export const chatFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.jsonl`)
+/** Held while an answer is being written in this chat — by the route and by send-later alike. */
+export const chatLockFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.lock`)
+
+export async function ensureChatDir(ref: ChatRef, deps: ConversationDeps = {}): Promise<string> {
+  const dir = checked(ref, deps)
   await mkdir(dir, { recursive: true, mode: 0o700 })
   return dir
 }
@@ -61,9 +76,9 @@ export async function ensureChatDir(companyId: string, deps: ConversationDeps = 
  * first, so the torn line never swallows this record and every earlier
  * readable turn stays readable.
  */
-export async function appendTurn(companyId: string, turn: ChatTurn, deps: ConversationDeps = {}): Promise<void> {
-  await ensureChatDir(companyId, deps)
-  const file = conversationFile(companyId, deps)
+export async function appendTurn(ref: ChatRef, turn: ChatTurn, deps: ConversationDeps = {}): Promise<void> {
+  await ensureChatDir(ref, deps)
+  const file = chatFile(ref, deps)
   const opened = await (deps.openFile ?? defaultOpenFile)(file)
   let lead = ""
   if (opened) {
@@ -83,14 +98,14 @@ export async function appendTurn(companyId: string, turn: ChatTurn, deps: Conver
  * are skipped; a missing file is an empty conversation. Never throws.
  */
 export async function readRecentTurns(
-  companyId: string,
+  ref: ChatRef,
   opts: { maxBytes?: number; maxRecords?: number } = {},
   deps: ConversationDeps = {}
 ): Promise<ChatTurn[]> {
   const { maxBytes = READ_MAX_BYTES, maxRecords = READ_MAX_RECORDS } = opts
   let opened: OpenedFile | null = null
   try {
-    opened = await (deps.openFile ?? defaultOpenFile)(conversationFile(companyId, deps))
+    opened = await (deps.openFile ?? defaultOpenFile)(chatFile(ref, deps))
     if (!opened || opened.size === 0) return []
     const start = Math.max(0, opened.size - maxBytes)
     let text = (await opened.read(start, opened.size - start)).toString("utf-8")
@@ -109,6 +124,48 @@ export async function readRecentTurns(
     return turns.slice(-maxRecords)
   } catch {
     return []
+  } finally {
+    await opened?.close().catch(() => {})
+  }
+}
+
+export type ChatSummary = { chatId: string; title: string; updatedAt: string }
+export const LIST_MAX_CHATS = 50
+const TITLE_MAX_CHARS = 60
+/** A user message is at most 4,000 characters, so its JSON line fits well inside this. */
+const FIRST_LINE_BYTES = 32 * 1024
+
+/**
+ * A bot's chats, newest first, at most 50. The title is derived, never stored:
+ * the first message's first 60 characters. Plain reads only. Never throws.
+ */
+export async function listChats(companyId: string, botSlug: string, deps: ConversationDeps = {}): Promise<ChatSummary[]> {
+  try {
+    const dir = botChatsDir(companyId, botSlug, deps)
+    const ids = (await readdir(dir)).filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
+    const dated = await Promise.all(
+      ids.map(async (chatId) => ({ chatId, mtime: await stat(path.join(dir, `${chatId}.jsonl`)).then((s) => s.mtimeMs, () => -1) }))
+    )
+    const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, LIST_MAX_CHATS)
+    return await Promise.all(
+      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, botSlug, chatId }, deps), updatedAt: new Date(mtime).toISOString() }))
+    )
+  } catch {
+    return []
+  }
+}
+
+async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
+  let opened: OpenedFile | null = null
+  try {
+    opened = await (deps.openFile ?? defaultOpenFile)(chatFile(ref, deps))
+    if (!opened) return "New chat"
+    const first = (await opened.read(0, Math.min(opened.size, FIRST_LINE_BYTES))).toString("utf-8").split("\n")[0]
+    const turn = JSON.parse(first)
+    const text = isChatTurn(turn) && turn.role === "user" ? turn.text.replace(/\s+/g, " ").trim() : ""
+    return text ? text.slice(0, TITLE_MAX_CHARS) : "New chat"
+  } catch {
+    return "New chat"
   } finally {
     await opened?.close().catch(() => {})
   }

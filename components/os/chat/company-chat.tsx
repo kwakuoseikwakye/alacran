@@ -34,6 +34,11 @@ import { SourceChip } from "./source-chip"
 
 export type CompanyChatProps = {
   companyId: string
+  /** Which bot answers, and in which of its chats. */
+  botSlug: string
+  chatId: string
+  /** No message has been saved in this chat yet: its draft is the bot's "new chat" draft. */
+  isNewChat?: boolean
   companyName: string
   greeting: string
   /** The company holds saved facts (command-set): only then do Save cards exist. */
@@ -88,7 +93,8 @@ export type ChatViewProps = {
  * never re-keyed, so the 15-second refresh changes none of them.
  */
 export function CompanyChat(props: CompanyChatProps) {
-  const { companyId, executorId } = props
+  const { companyId, botSlug, chatId, executorId } = props
+  const draftChat = props.isNewChat ? "new" : chatId
   const router = useRouter()
   const [state, dispatch] = useReducer(chatReducer, props.initialTurns, initialChatState)
   const [draft, setDraft] = useState("")
@@ -107,12 +113,12 @@ export function CompanyChat(props: CompanyChatProps) {
   // Text typed and not sent comes back after a reload or another page.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(draftKey(companyId))
+      const saved = localStorage.getItem(draftKey({ companyId, botSlug, chatId: draftChat }))
       if (saved) setDraft(saved)
     } catch {
       // Storage can be off; the box simply starts empty.
     }
-  }, [companyId])
+  }, [companyId, botSlug, draftChat])
 
   // Leaving the page ends the answer's process.
   useEffect(() => () => abortRef.current?.abort(), [])
@@ -126,8 +132,9 @@ export function CompanyChat(props: CompanyChatProps) {
   function storeDraft(value: string) {
     setDraft(value)
     try {
-      if (value) localStorage.setItem(draftKey(companyId), value)
-      else localStorage.removeItem(draftKey(companyId))
+      const key = draftKey({ companyId, botSlug, chatId: draftChat })
+      if (value) localStorage.setItem(key, value)
+      else localStorage.removeItem(key)
     } catch {
       // As above.
     }
@@ -142,7 +149,7 @@ export function CompanyChat(props: CompanyChatProps) {
     setNotice(null)
     let res: Response
     try {
-      res = await fetch(`/api/chat/${encodeURIComponent(companyId)}`, {
+      res = await fetch(`/api/chat/${[companyId, botSlug, chatId].map(encodeURIComponent).join("/")}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnId, answerId, text }),
@@ -229,12 +236,12 @@ export function CompanyChat(props: CompanyChatProps) {
       void run(text, turnId, true)
     },
     async sendLater(turnId) {
-      const result = await sendChatLater(companyId, turnId)
+      const result = await sendChatLater(companyId, botSlug, chatId, turnId)
       setNotice(result.message)
       if (result.ok) router.refresh()
     },
     async cancelLater(turnId) {
-      const result = await cancelChatLater(companyId, turnId)
+      const result = await cancelChatLater(companyId, botSlug, chatId, turnId)
       setNotice(result.message)
       router.refresh()
     },

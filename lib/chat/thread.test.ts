@@ -71,8 +71,10 @@ describe("describeTransportFailure (AC33)", () => {
 })
 
 describe("draftKey (AC17)", () => {
-  it("is per company", () => {
-    expect(draftKey("acme")).not.toBe(draftKey("other"))
+  it("is per chat: company, bot and chat each tell drafts apart", () => {
+    const ref = { companyId: "acme", botSlug: "assistant", chatId: "11111111-2222-4333-8444-555555555555" }
+    const keys = [ref, { ...ref, companyId: "other" }, { ...ref, botSlug: "sales" }, { ...ref, chatId: "new" }].map(draftKey)
+    expect(new Set(keys).size).toBe(4)
   })
 })
 

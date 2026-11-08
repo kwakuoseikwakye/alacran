@@ -6,7 +6,9 @@ import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
-import type { AiExecutor } from "@/lib/ai-executors"
+import { AI_EXECUTORS, type AiExecutor } from "@/lib/ai-executors"
+import { listBots, isBotSlug, type BotDef } from "@/lib/bots/bots"
+import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
 import { hasChatScopeWriter, prepareChatScope } from "@/lib/executor-scope"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
@@ -22,7 +24,7 @@ import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
-import { answerLockFile, appendTurn, ensureChatDir, readRecentTurns } from "./conversation"
+import { appendTurn, chatLockFile, ensureChatDir, readRecentTurns, type ChatRef } from "./conversation"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
@@ -57,14 +59,23 @@ export type ChatDeps = {
   startTimer?: (ms: number, fire: () => void) => () => void
   now?: () => Date
   newId?: () => string
+  /** The chats root (conversation.ts's `chatsRoot`). */
   dataDir?: string
+  /** Where an AI that can't be held to read-only runs, away from the company's files. */
+  scratchDir?: string
   execFile?: ExecFileFn
   readPersona?: (rootPath: string) => Promise<AssistantPersona | null>
   gatherContext?: (rootPath: string, question: string) => Promise<string>
   memory?: MemoryCoreDeps
   answerLocally?: (question: string, agent: Agent) => Promise<string | null>
   newNonce?: () => string
+  /** A company's bot by slug; the implicit Assistant when the company has no bots folder. */
+  readBot?: (rootPath: string, slug: string) => Promise<BotDef | null>
+  sharedKnowledge?: (agentId: string) => Promise<string>
 }
+
+/** listBots, not readBot: a company with no bots/ still has its implicit Assistant. */
+const defaultReadBot = async (rootPath: string, slug: string) => (await listBots(rootPath)).find((b) => b.slug === slug) ?? null
 
 const resolve = (deps: ChatDeps) => ({
   agents: deps.agents ?? getEffectiveAgents,
@@ -78,7 +89,8 @@ const resolve = (deps: ChatDeps) => ({
     }),
   now: deps.now ?? (() => new Date()),
   newId: deps.newId ?? randomUUID,
-  dataDir: deps.dataDir ?? dataPath("chat"),
+  dataDir: deps.dataDir ?? dataPath("chats"),
+  scratchDir: deps.scratchDir ?? dataPath("chat-scratch"),
   execFile: deps.execFile ?? defaultExecFile,
   readPersona: deps.readPersona ?? readPersonaForCompany,
   gatherContext: deps.gatherContext ?? ((root: string, question: string) => gatherSingleCompanyContext(root, undefined, undefined, { question })),
@@ -87,6 +99,8 @@ const resolve = (deps: ChatDeps) => ({
     deps.answerLocally ??
     ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
   newNonce: deps.newNonce ?? newFenceNonce,
+  readBot: deps.readBot ?? defaultReadBot,
+  sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
 })
 type Deps = ReturnType<typeof resolve>
 
@@ -94,12 +108,13 @@ type Deps = ReturnType<typeof resolve>
  * Where a chat answer runs, derived from facts the executor already declares
  * rather than a list of ids: an AI whose read-only scope is in its argv
  * (Claude Code) runs in the company folder; every other one runs in its own
- * empty folder for this company, so an AI that cannot be held to read-only
- * never has the company's files under it.
+ * empty folder for this company (`<scratchDir>/<company>/<executor>`, apart
+ * from the chats so a bot slug can never name it), so an AI that cannot be
+ * held to read-only never has the company's files under it.
  */
-export async function chatCwd(executor: AiExecutor, rootPath: string, companyId: string, dataDir: string): Promise<{ cwd: string; readFrom: string | null }> {
+export async function chatCwd(executor: AiExecutor, rootPath: string, companyId: string, scratchDir: string): Promise<{ cwd: string; readFrom: string | null }> {
   if (executor.enforcesToolScope && !hasChatScopeWriter(executor.id)) return { cwd: rootPath, readFrom: rootPath }
-  const cwd = path.join(dataDir, companyId, executor.id)
+  const cwd = path.join(scratchDir, companyId, executor.id)
   await mkdir(cwd, { recursive: true, mode: 0o700 })
   // Kiro's read-only agent may read the company by its absolute path (a parked live check); Codex gets none.
   return { cwd, readFrom: hasChatScopeWriter(executor.id) ? rootPath : null }
@@ -126,14 +141,24 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
 }
 
 /**
+ * The bot's own AI when it names one that can answer read-only in the chat;
+ * otherwise (none set, retired, or no chat mode) the company's default. The
+ * same answer() path either way, so the read-only rules cannot differ.
+ */
+async function executorFor(d: Deps, agentId: string, bot: BotDef): Promise<AiExecutor> {
+  const own = bot.agent && Object.hasOwn(AI_EXECUTORS, bot.agent) ? AI_EXECUTORS[bot.agent] : null
+  return own?.chatArgs ? own : d.resolveExecutor(agentId)
+}
+
+/**
  * One chat answer. Everything that can refuse does so BEFORE the message is
  * saved, with a status and one plain sentence, so the text goes back in the
  * box. After that the message is saved first (AC14), the answer is written
- * under a per-company lock that also spans send-later, and the answer is saved
+ * under a per-chat lock that also spans send-later, and the answer is saved
  * however it ends — finished, stopped or failed — before the lock is released.
  */
 export async function startChatAnswer(
-  input: { companyId: string; turnId: unknown; text: unknown; answerId?: unknown },
+  input: { companyId: string; botSlug: unknown; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown },
   deps: ChatDeps = {},
   onEvent: (event: ChatEvent) => void = () => {},
   signal?: AbortSignal
@@ -141,6 +166,7 @@ export async function startChatAnswer(
   const d = resolve(deps)
   const agent = SAFE_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
   if (!agent) return refuse(404, "I can't find that company.")
+  if (!isBotSlug(input.botSlug) || typeof input.chatId !== "string" || !TURN_ID.test(input.chatId)) return refuse(400, "That chat couldn't be found, so nothing was sent.")
   if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
   // The page names its answer up front, so its own "stopped" copy and the saved one are the same turn.
   const answerId = typeof input.answerId === "string" && TURN_ID.test(input.answerId) ? input.answerId : d.newId()
@@ -150,11 +176,14 @@ export async function startChatAnswer(
     return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
   }
   if (text.includes("\0")) return refuse(400, "That message has a character that can't be sent, so it's still in the box.")
+  const bot = await d.readBot(agent.rootPath, input.botSlug).catch(() => null)
+  if (!bot) return refuse(404, "I can't find that bot.")
 
+  const ref: ChatRef = { companyId: agent.id, botSlug: bot.slug, chatId: input.chatId }
   const convo = { dataDir: d.dataDir }
-  const lock = answerLockFile(agent.id, convo)
+  const lock = chatLockFile(ref, convo)
   try {
-    await ensureChatDir(agent.id, convo)
+    await ensureChatDir(ref, convo)
     if (!(await acquireLock(lock))) return refuse(409, "I'm still answering your last message, so wait for that to finish first.")
   } catch {
     return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
@@ -163,11 +192,11 @@ export async function startChatAnswer(
   let turn: UserTurn
   let history: ChatTurn[]
   try {
-    const earlier = await readRecentTurns(agent.id, {}, convo)
+    const earlier = await readRecentTurns(ref, {}, convo)
     const existing = earlier.find((t): t is UserTurn => t.role === "user" && t.id === input.turnId)
     // Try again: the same message, never a second copy of it.
     turn = existing ?? { v: 1, id: input.turnId, role: "user", text, at: d.now().toISOString() }
-    if (!existing) await appendTurn(agent.id, turn, convo)
+    if (!existing) await appendTurn(ref, turn, convo)
     history = earlier.filter((t) => t.id !== turn.id && !(t.role === "assistant" && t.replyTo === turn.id))
   } catch {
     await releaseLock(lock)
@@ -182,10 +211,10 @@ export async function startChatAnswer(
     }
   }
   emit({ type: "start", turn })
-  const done = answer(d, agent, turn, answerId, history, emit, signal)
+  const done = answer(d, agent, bot, ref, turn, answerId, history, emit, signal)
     .catch(async () => {
       const fallback = failedTurn(d, answerId, turn, "unknown", chatFailure("other", "The AI"), "")
-      await appendTurn(agent.id, fallback, convo).catch(() => {})
+      await appendTurn(ref, fallback, convo).catch(() => {})
       emit({ type: "end", answer: fallback })
       return fallback
     })
@@ -201,14 +230,14 @@ type RunEnd =
   | { end: "error"; error: NodeJS.ErrnoException }
   | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[] }
 
-async function answer(d: Deps, agent: Agent, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
+async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
   const convo = { dataDir: d.dataDir }
   const save = async (a: AssistantTurn) => {
-    await appendTurn(agent.id, a, convo).catch(() => {})
+    await appendTurn(ref, a, convo).catch(() => {})
     emit({ type: "end", answer: a })
     return a
   }
-  const executor = await d.resolveExecutor(agent.id)
+  const executor = await executorFor(d, agent.id, bot)
   const label = executor.label
   const fail = (failure: ClassifiedFailure, text = "") =>
     save(
@@ -228,7 +257,7 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, answerId: string, h
   let cwd: string
   let readFrom: string | null
   try {
-    ;({ cwd, readFrom } = await chatCwd(executor, agent.rootPath, agent.id, d.dataDir))
+    ;({ cwd, readFrom } = await chatCwd(executor, agent.rootPath, agent.id, d.scratchDir))
     await prepareChatScope(executor.id, cwd)
   } catch (err) {
     // No read-only scope, no run: Kiro with an unwritten agent file runs unscoped.
@@ -236,18 +265,21 @@ async function answer(d: Deps, agent: Agent, turn: UserTurn, answerId: string, h
   }
 
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [memory, context, persona] = await Promise.all([
+  const [memory, context, persona, shared] = await Promise.all([
     readMemory(agent.id, memDeps),
     d.gatherContext(agent.rootPath, turn.text).catch(() => ""),
     d.readPersona(agent.rootPath).catch(() => null),
+    d.sharedKnowledge(agent.id).catch(() => ""),
   ])
   const canSave = agent.kind === "command-set"
   const prompt = buildChatPrompt({
     companyId: agent.id,
     companyName: agent.name,
     persona,
+    bot: { slug: bot.slug, name: bot.name, soul: bot.soul },
     memory,
     context,
+    shared,
     history,
     message: turn.text,
     canSave,

@@ -6,7 +6,7 @@ const json = (status: number, message: string) =>
   new Response(JSON.stringify({ ok: false, message }), { status, headers: { "Content-Type": "application/json" } })
 
 /**
- * POST /api/chat/<companyId>: one message in, the answer out as an event
+ * POST /api/chat/<companyId>/<botSlug>/<chatId>: one message in, the answer out as an event
  * stream. A refusal is JSON `{ ok: false, message }` with a status, sent
  * before anything is saved; after that, everything is an event.
  *
@@ -15,7 +15,7 @@ const json = (status: number, message: string) =>
  * closing or Stop) both end the AI process through one controller. Never
  * throws.
  */
-export async function handleChatPost(request: Request, companyId: string, deps: ChatDeps = {}): Promise<Response> {
+export async function handleChatPost(request: Request, companyId: string, botSlug: string, chatId: string, deps: ChatDeps = {}): Promise<Response> {
   try {
     const refusal = refuseNonLocal(request)
     if (refusal) return refusal
@@ -51,7 +51,7 @@ export async function handleChatPost(request: Request, companyId: string, deps: 
       }
     }
 
-    const started = await startChatAnswer({ companyId, turnId: body.turnId, text: body.text, answerId: body.answerId }, deps, send, stop.signal)
+    const started = await startChatAnswer({ companyId, botSlug, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId }, deps, send, stop.signal)
     if (!started.ok) {
       open = false
       void stream.cancel().catch(() => {})

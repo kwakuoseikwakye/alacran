@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -18,7 +19,8 @@ import type { MemoryHealth } from "@/lib/os/memory-health/types"
 import { loadPreferenceOfferFor } from "@/lib/os/preferences/offer-load"
 import { listMemoryItems } from "@/lib/os/memory-items"
 import { CompanyChat } from "@/components/os/chat/company-chat"
-import { readRecentTurns } from "@/lib/chat/conversation"
+import { listChats, readRecentTurns } from "@/lib/chat/conversation"
+import { listBots } from "@/lib/bots/bots"
 import { listQueuedSends } from "@/lib/chat/send-later"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
 import { chatTips } from "@/lib/chat/thread"
@@ -82,11 +84,15 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
         ...firstRun,
       })
     : "done"
-  // The chat's own reads: four file reads, no subprocess and no AI, so this page stays cheap on every render.
+  // Until the bot pages land (Phase C6), Home is the first bot's newest chat,
+  // or a fresh one when it has none. Plain file reads, no subprocess, no AI.
+  const botSlug = (await listBots(agent.rootPath))[0].slug
+  const newest = (await listChats(agent.id, botSlug))[0]
+  const chat = { companyId: agent.id, botSlug, chatId: newest?.chatId ?? randomUUID() }
   const [turns, proposals, queued, companyMemory] = await Promise.all([
-    readRecentTurns(agent.id),
+    newest ? readRecentTurns(chat) : Promise.resolve([]),
     listProposals(agent.id),
-    listQueuedSends(agent.id),
+    listQueuedSends(chat),
     readMemory(agent.id),
   ])
   // A fact waiting to be saved is waiting on the person like any review, so it is counted and never "caught up".
@@ -141,6 +147,9 @@ export default async function DashboardPage({ params }: { params: Promise<{ comp
       <CompanyChat
         key={companyId}
         companyId={companyId}
+        botSlug={chat.botSlug}
+        chatId={chat.chatId}
+        isNewChat={!newest}
         companyName={agent.name}
         greeting={greetingFor(now.getHours())}
         canSave={guided}

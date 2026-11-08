@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { appendFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises"
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, conversationFile, readRecentTurns, READ_MAX_BYTES, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatFile, chatLockFile, listChats, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
+
+const ACME: ChatRef = { companyId: "acme", botSlug: "assistant", chatId: "11111111-2222-4333-8444-555555555555" }
+const chat = (n: number, over: Partial<ChatRef> = {}): ChatRef => ({ ...ACME, chatId: `${String(n).padStart(8, "0")}-2222-4333-8444-555555555555`, ...over })
 
 let dataDir: string
 let deps: ConversationDeps
@@ -24,41 +27,66 @@ afterEach(async () => {
 
 describe("appendTurn (AC14)", () => {
   it("writes owner-only under the data folder, one JSON line per turn", async () => {
-    await appendTurn("acme", user(1), deps)
-    await appendTurn("acme", answer(1), deps)
-    const file = conversationFile("acme", deps)
+    await appendTurn(ACME, user(1), deps)
+    await appendTurn(ACME, answer(1), deps)
+    const file = chatFile(ACME, deps)
     expect(file.startsWith(dataDir)).toBe(true)
     expect((await stat(file)).mode & 0o777).toBe(0o600)
     expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700)
     expect((await readFile(file, "utf-8")).trim().split("\n")).toHaveLength(2)
-    expect((await readRecentTurns("acme", {}, deps)).map((t) => t.id)).toEqual(["u-1", "a-1"])
+    expect((await readRecentTurns(ACME, {}, deps)).map((t) => t.id)).toEqual(["u-1", "a-1"])
   })
 
   it("keeps each company's conversation apart (AC17)", async () => {
-    await appendTurn("acme", user(1), deps)
-    await appendTurn("other", user(2), deps)
-    expect((await readRecentTurns("acme", {}, deps)).map((t) => t.id)).toEqual(["u-1"])
+    await appendTurn(ACME, user(1), deps)
+    await appendTurn({ ...ACME, companyId: "other" }, user(2), deps)
+    expect((await readRecentTurns(ACME, {}, deps)).map((t) => t.id)).toEqual(["u-1"])
+  })
+
+  it("keeps two chats of one bot apart, and one chat of two bots apart", async () => {
+    await appendTurn(chat(1), user(1), deps)
+    await appendTurn(chat(2), user(2), deps)
+    await appendTurn(chat(1, { botSlug: "sales" }), user(3), deps)
+    expect((await readRecentTurns(chat(1), {}, deps)).map((t) => t.id)).toEqual(["u-1"])
+    expect((await readRecentTurns(chat(2), {}, deps)).map((t) => t.id)).toEqual(["u-2"])
+    expect((await readRecentTurns(chat(1, { botSlug: "sales" }), {}, deps)).map((t) => t.id)).toEqual(["u-3"])
+    expect(chatFile(chat(1), deps)).toBe(path.join(dataDir, "acme", "assistant", `${chat(1).chatId}.jsonl`))
+    expect(chatLockFile(chat(1), deps)).toBe(path.join(dataDir, "acme", "assistant", `${chat(1).chatId}.lock`))
+  })
+
+  it.each([
+    ["company", { companyId: "../x" }],
+    ["bot", { botSlug: "../x" }],
+    ["bot with capitals", { botSlug: "Sales" }],
+    ["chat", { chatId: "../../etc/passwd" }],
+  ])("refuses a bad %s segment: no path, no write, an empty read", async (_n, over) => {
+    const bad = { ...ACME, ...over }
+    expect(() => chatFile(bad, deps)).toThrow()
+    expect(() => chatLockFile(bad, deps)).toThrow()
+    await expect(appendTurn(bad, user(1), deps)).rejects.toThrow()
+    expect(await readRecentTurns(bad, {}, deps)).toEqual([])
+    expect(await listChats(bad.companyId, bad.botSlug, deps)).toEqual([])
   })
 })
 
 describe("readRecentTurns (AC16)", () => {
   it("skips a torn last line and garbage lines, and never throws", async () => {
-    const file = conversationFile("acme", deps)
+    const file = chatFile(ACME, deps)
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, [JSON.stringify(user(1)), "not json", JSON.stringify({ v: 1, id: "x", role: "nobody" }), JSON.stringify(answer(1)), `{"v":1,"id":"u-2","role":"us`].join("\n"))
-    expect((await readRecentTurns("acme", {}, deps)).map((t) => t.id)).toEqual(["u-1", "a-1"])
+    expect((await readRecentTurns(ACME, {}, deps)).map((t) => t.id)).toEqual(["u-1", "a-1"])
   })
 
   it("an append after a torn line keeps every earlier readable turn and makes the new one readable", async () => {
-    const file = conversationFile("acme", deps)
-    await appendTurn("acme", user(1), deps)
+    const file = chatFile(ACME, deps)
+    await appendTurn(ACME, user(1), deps)
     await appendFile(file, `{"v":1,"id":"u-2","ro`)
-    await appendTurn("acme", user(3), deps)
-    expect((await readRecentTurns("acme", {}, deps)).map((t) => t.id)).toEqual(["u-1", "u-3"])
+    await appendTurn(ACME, user(3), deps)
+    expect((await readRecentTurns(ACME, {}, deps)).map((t) => t.id)).toEqual(["u-1", "u-3"])
   })
 
   it("with thousands of turns, returns only the most recent 200, in order, reading only the last 256 KiB", async () => {
-    const file = conversationFile("acme", deps)
+    const file = chatFile(ACME, deps)
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, Array.from({ length: 5000 }, (_, i) => JSON.stringify(user(i + 1, `message ${i + 1} ${"x".repeat(200)}`))).join("\n") + "\n")
     const reads: Array<{ position: number; length: number }> = []
@@ -80,7 +108,7 @@ describe("readRecentTurns (AC16)", () => {
         return opened
       },
     }
-    const turns = await readRecentTurns("acme", {}, spy)
+    const turns = await readRecentTurns(ACME, {}, spy)
     expect(turns).toHaveLength(200)
     expect(turns[0].id).toBe("u-4801")
     expect(turns[199].id).toBe("u-5000")
@@ -89,6 +117,37 @@ describe("readRecentTurns (AC16)", () => {
   })
 
   it("a missing conversation is empty", async () => {
-    expect(await readRecentTurns("nobody", {}, deps)).toEqual([])
+    expect(await readRecentTurns({ ...ACME, companyId: "nobody" }, {}, deps)).toEqual([])
+  })
+})
+
+describe("listChats", () => {
+  it("newest first, titled by the first message's first 60 characters", async () => {
+    await appendTurn(chat(1), user(1, "What do we sell?"), deps)
+    await appendTurn(chat(1), answer(1), deps)
+    await appendTurn(chat(2), user(2, `  A long\nquestion ${"y".repeat(100)}`), deps)
+    await utimes(chatFile(chat(1), deps), new Date("2026-11-01"), new Date("2026-11-01"))
+    await utimes(chatFile(chat(2), deps), new Date("2026-11-02"), new Date("2026-11-02"))
+    const list = await listChats("acme", "assistant", deps)
+    expect(list.map((c) => c.chatId)).toEqual([chat(2).chatId, chat(1).chatId])
+    expect(list[0].title).toBe(`A long question ${"y".repeat(44)}`)
+    expect(list[0].title).toHaveLength(60)
+    expect(list[1]).toEqual({ chatId: chat(1).chatId, title: "What do we sell?", updatedAt: new Date("2026-11-01").toISOString() })
+  })
+
+  it("caps at 50, ignores files that aren't chats, and is empty for a bot with none", async () => {
+    for (let n = 1; n <= 53; n++) await appendTurn(chat(n), user(n), deps)
+    const dir = path.dirname(chatFile(ACME, deps))
+    await writeFile(path.join(dir, "notes.txt"), "x")
+    await writeFile(path.join(dir, `${ACME.chatId}.lock`), "1")
+    expect(await listChats("acme", "assistant", deps)).toHaveLength(50)
+    expect(await listChats("acme", "sales", deps)).toEqual([])
+  })
+
+  it("an unreadable first line is still listed, as New chat", async () => {
+    const file = chatFile(ACME, deps)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, "garbage\n")
+    expect(await listChats("acme", "assistant", deps)).toEqual([{ chatId: ACME.chatId, title: "New chat", updatedAt: expect.any(String) }])
   })
 })

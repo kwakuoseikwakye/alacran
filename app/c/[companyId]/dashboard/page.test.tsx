@@ -36,7 +36,11 @@ vi.mock("@/components/os/dashboard/first-run-hero", () => ({ FirstRunHero: () =>
 vi.mock("@/components/os/dashboard/ai-chip", () => ({ AiChip: () => null }))
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
 vi.mock("@/components/os/composer", () => ({ Composer: () => null, ComposerSuggestions: () => null }))
-vi.mock("@/lib/chat/conversation", () => ({ readRecentTurns: vi.fn(async () => []) }))
+vi.mock("@/lib/chat/conversation", () => ({
+  readRecentTurns: vi.fn(async () => []),
+  listChats: vi.fn(async () => [{ chatId: "cccccccc-2222-4333-8444-555555555555", title: "hi", updatedAt: "2026-11-05T10:00:00.000Z" }]),
+}))
+vi.mock("@/lib/bots/bots", () => ({ listBots: vi.fn(async () => [{ slug: "assistant", name: "Assistant" }]) }))
 vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
 vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))

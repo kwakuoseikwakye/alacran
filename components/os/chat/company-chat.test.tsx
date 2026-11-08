@@ -142,7 +142,7 @@ describe("failures (AC15, AC32)", () => {
     }
     const thread = buildThread([user, failed])
     expect(html(view({ thread }))).toContain("Send it at 3:00 pm")
-    const queued = html(view({ thread, queued: { u1: { companyId: "acme", turnId: "u1", sendAt: "2026-11-05T15:00:00Z", label: "3:00 pm", queuedAt: "" } } }))
+    const queued = html(view({ thread, queued: { u1: { companyId: "acme", botSlug: "assistant", chatId: "cccccccc-2222-4333-8444-555555555555", turnId: "u1", sendAt: "2026-11-05T15:00:00Z", label: "3:00 pm", queuedAt: "" } } }))
     expect(queued).toContain("It will go at 3:00 pm.")
     expect(queued).toContain("Cancel")
   })

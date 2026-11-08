@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { dataPath } from "@/lib/data-dir"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, readRecentTurns } from "./conversation"
+import { appendTurn, chatsRoot, isChatRef, readRecentTurns, type ChatRef } from "./conversation"
 import { startChatAnswer, type ChatDeps } from "./answer"
 import { TURN_ID, type AssistantTurn, type ChatTurn } from "./thread"
 
@@ -17,10 +16,11 @@ import { TURN_ID, type AssistantTurn, type ChatTurn } from "./thread"
  * A message queued while the app was closed goes at the first check after the
  * time — the person's "send it then".
  */
-export type QueuedSend = { companyId: string; turnId: string; sendAt: string; label: string; queuedAt: string }
+export type QueuedSend = { companyId: string; botSlug: string; chatId: string; turnId: string; sendAt: string; label: string; queuedAt: string }
 type Queue = { v: 1; entries: QueuedSend[] }
 
 export type SendLaterDeps = {
+  /** The chats root; the queue and its lock live in it. */
   dataDir?: string
   now?: () => Date
   sleep?: (ms: number) => Promise<void>
@@ -31,7 +31,7 @@ export type SendLaterDeps = {
 }
 
 const resolve = (deps: SendLaterDeps = {}) => ({
-  dataDir: deps.dataDir ?? dataPath("chat"),
+  dataDir: chatsRoot({ dataDir: deps.dataDir }),
   now: deps.now ?? (() => new Date()),
   sleep: deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
   newId: deps.newId ?? randomUUID,
@@ -42,7 +42,6 @@ type Deps = ReturnType<typeof resolve>
 
 /** Margin after the printed time, so the first attempt lands after the allowance is back. */
 const AFTER_RESET_MS = 60_000
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 const queueFile = (d: Deps) => path.join(d.dataDir, "send-later.json")
 
@@ -50,7 +49,13 @@ async function readQueue(d: Deps): Promise<Queue> {
   try {
     const o = JSON.parse(await readFile(queueFile(d), "utf-8")) as Queue
     if (o && o.v === 1 && Array.isArray(o.entries)) {
-      return { v: 1, entries: o.entries.filter((e) => e && typeof e.companyId === "string" && typeof e.turnId === "string" && typeof e.sendAt === "string") }
+      // An entry from before chats were per bot has no botSlug/chatId: dropped here, never thrown on (the 1.0 migration rewrites them first).
+      return {
+        v: 1,
+        entries: o.entries.filter(
+          (e) => e && typeof e.companyId === "string" && typeof e.botSlug === "string" && typeof e.chatId === "string" && typeof e.turnId === "string" && typeof e.sendAt === "string" && isChatRef(e)
+        ),
+      }
     }
   } catch {
     // Missing or unreadable: nothing queued. A write moves an unreadable file aside below.
@@ -82,16 +87,18 @@ const latestAnswer = (turns: ChatTurn[], turnId: string) =>
 
 export type SendLaterResult = { ok: true; message: string; sendAt: string; label: string } | { ok: false; message: string }
 
-export async function queueChatSend(companyId: string, turnId: string, deps?: SendLaterDeps): Promise<SendLaterResult> {
+const sameChat = (e: QueuedSend, ref: ChatRef) => e.companyId === ref.companyId && e.botSlug === ref.botSlug && e.chatId === ref.chatId
+
+export async function queueChatSend(ref: ChatRef, turnId: string, deps?: SendLaterDeps): Promise<SendLaterResult> {
   const d = resolve(deps)
-  if (!SAFE_ID.test(companyId) || !TURN_ID.test(turnId)) return { ok: false, message: "That message isn't in this conversation any more." }
-  const turns = await readRecentTurns(companyId, {}, { dataDir: d.dataDir })
+  if (!isChatRef(ref) || !TURN_ID.test(turnId)) return { ok: false, message: "That message isn't in this conversation any more." }
+  const turns = await readRecentTurns(ref, {}, { dataDir: d.dataDir })
   if (!turns.some((t) => t.role === "user" && t.id === turnId)) return { ok: false, message: "That message isn't in this conversation any more." }
   const failure = latestAnswer(turns, turnId)?.failure
   if (failure?.kind !== "out-of-usage" || !failure.resetAt || !failure.resetLabel) {
     return { ok: false, message: "There's no reset time to wait for, so use Try again instead." }
   }
-  const entry: QueuedSend = { companyId, turnId, sendAt: failure.resetAt, label: failure.resetLabel, queuedAt: d.now().toISOString() }
+  const entry: QueuedSend = { companyId: ref.companyId, botSlug: ref.botSlug, chatId: ref.chatId, turnId, sendAt: failure.resetAt, label: failure.resetLabel, queuedAt: d.now().toISOString() }
   const done = await withQueueLock(d, async () => {
     const queue = await readQueue(d)
     if (!queue.entries.some((e) => e.turnId === turnId)) {
@@ -103,11 +110,11 @@ export async function queueChatSend(companyId: string, turnId: string, deps?: Se
   return { ok: true, message: `It will go at ${entry.label}.`, sendAt: entry.sendAt, label: entry.label }
 }
 
-export async function cancelChatSend(companyId: string, turnId: string, deps?: SendLaterDeps): Promise<{ ok: boolean; message: string }> {
+export async function cancelChatSend(ref: ChatRef, turnId: string, deps?: SendLaterDeps): Promise<{ ok: boolean; message: string }> {
   const d = resolve(deps)
   const removed = await withQueueLock(d, async () => {
     const queue = await readQueue(d)
-    const left = queue.entries.filter((e) => !(e.companyId === companyId && e.turnId === turnId))
+    const left = queue.entries.filter((e) => !(sameChat(e, ref) && e.turnId === turnId))
     if (left.length === queue.entries.length) return false
     await writeQueue(d, { v: 1, entries: left })
     return true
@@ -117,8 +124,8 @@ export async function cancelChatSend(companyId: string, turnId: string, deps?: S
 }
 
 /** One file read, no subprocess: safe on every render. */
-export async function listQueuedSends(companyId: string, deps?: SendLaterDeps): Promise<QueuedSend[]> {
-  return (await readQueue(resolve(deps))).entries.filter((e) => e.companyId === companyId)
+export async function listQueuedSends(ref: ChatRef, deps?: SendLaterDeps): Promise<QueuedSend[]> {
+  return (await readQueue(resolve(deps))).entries.filter((e) => sameChat(e, ref))
 }
 
 /** Runs on the server's minute tick and at launch. */
@@ -133,19 +140,20 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
   })
   for (const entry of due ?? []) {
     const convo = { dataDir: d.dataDir }
-    const turns = await readRecentTurns(entry.companyId, {}, convo)
+    const ref: ChatRef = { companyId: entry.companyId, botSlug: entry.botSlug, chatId: entry.chatId }
+    const turns = await readRecentTurns(ref, {}, convo)
     const user = turns.find((t) => t.role === "user" && t.id === entry.turnId)
     const latest = latestAnswer(turns, entry.turnId)
     // Gone, or answered again since it was queued (Try again worked): nothing to send.
     if (!user || (latest && (latest.status !== "failed" || latest.at > entry.queuedAt))) continue
-    const started = await d.start({ companyId: entry.companyId, turnId: entry.turnId, text: user.text }, { ...d.chat, dataDir: d.dataDir })
+    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text }, { ...d.chat, dataDir: d.dataDir })
     if (started.ok) {
       await started.done
       continue
     }
-    // Busy, or the company is gone: the outcome still lands in the conversation, and nothing retries it.
+    // Busy, or the company or bot is gone: the outcome still lands in the chat, and nothing retries it.
     await appendTurn(
-      entry.companyId,
+      ref,
       {
         v: 1,
         id: d.newId(),

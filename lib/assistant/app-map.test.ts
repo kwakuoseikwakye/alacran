@@ -18,10 +18,12 @@ describe("buildAppMapBlock", () => {
   })
 
   // v252: Home is the chat, and there is no separate Ask page to send anyone to.
-  it("describes Home as the company's chat and names no Ask page", () => {
+  it("describes Home as the first bot's chat, each bot's own chats, and names no Ask page", () => {
     const block = buildAppMapBlock()
     expect(block).not.toContain("Ask Alacrán")
-    expect(block).toMatch(/Home: the company's chat\./)
+    expect(block).toMatch(/Home: opens the company's first bot's chat\./)
+    expect(block).toContain("each bot has its own chats at /c/<id>/bots/<bot>")
+    expect(buildAppMapBlock("/c/acme/bots/sales", "Acme")).toContain("on the Bots page of Acme")
     expect(block).toContain("nothing reaches the company file until they press Keep")
     expect(buildAppMapBlock("/c/acme/dashboard", "Acme")).toContain("on the Home page of Acme")
   })

@@ -12,7 +12,8 @@ import { NAV_GROUPS } from "../os/nav"
  * adding a page never makes the assistant claim it doesn't exist.
  */
 const PAGE_PURPOSE: Record<string, string> = {
-  dashboard: "Home: the company's chat. The person writes questions about the company and gets written answers from its own files; telling it something new offers a Save card, and nothing reaches the company file until they press Keep. The company at a glance sits below the chat.",
+  dashboard: "Home: opens the company's first bot's chat.",
+  bots: "Bots: each bot has its own chats at /c/<id>/bots/<bot>, its own instructions and its own AI agent. The person writes questions about the company and gets written answers from its own files; telling a bot something new offers a Save card, and nothing reaches the company file until they press Keep.",
   tasks: "Approvals: every draft a job wrote and every fact the chat suggested saving, waiting for the person to keep or discard. Nothing is saved to the company until it is approved here.",
   records: "Records: the company's own record folders and any departments the person added, kept up to date by jobs.",
   agents: "Company profile: the company's details, and which AI agent runs its jobs.",
