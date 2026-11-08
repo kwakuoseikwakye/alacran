@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { chmod, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises"
+import { chmod, lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -514,8 +514,8 @@ export async function keepProposal(
       if (state.kind === "missing") {
         // The nearest existing ancestor must be a real folder inside the company BEFORE mkdir -p creates anything through it.
         let ancestor = dir
-        while (!(await stat(ancestor).then(() => true, () => false))) ancestor = path.dirname(ancestor)
-        if ((await realpath(ancestor)) !== ancestor) {
+        while (!(await lstat(ancestor).then(() => true, () => false))) ancestor = path.dirname(ancestor)
+        if ((await realpath(ancestor).catch(() => null)) !== ancestor) {
           return refuse("unsafe", "Your company file isn't where Alacrán expects it, so nothing was saved.")
         }
         await mkdir(dir, { recursive: true })

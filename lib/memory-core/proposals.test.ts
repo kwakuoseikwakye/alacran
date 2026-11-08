@@ -337,6 +337,14 @@ describe("AC9: a company with no company file", () => {
     expect(await readdir(elsewhere)).toEqual([])
   })
 
+  it("F5: a dangling definitions symlink is the same plain refusal, not a throw", async () => {
+    await rm(path.join(root, "definitions"), { recursive: true })
+    await symlink(path.join(base, "nowhere"), path.join(root, "definitions"))
+    const p = await propose("We bake wedding cakes.")
+    expect(await keepProposal("acme", p.id, undefined, deps())).toMatchObject({ ok: false, code: "unsafe" })
+    expect(await exists(path.join(base, "nowhere"))).toBe(false)
+  })
+
   it("a fact that matches no field goes to other_facts and nowhere else", async () => {
     const before = readFacts(PROFILE)
     const p = await propose("Our secret sauce is mango", "pricing.secret_sauce")

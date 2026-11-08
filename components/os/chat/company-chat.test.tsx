@@ -115,6 +115,15 @@ describe("job cards (AC27)", () => {
     expect(replayed).not.toContain("data-proposal-card")
     expect(replayed).toContain("Suggested: Weekly digest")
   })
+
+  it("a job card the app marked outside says so, live or replayed, and an ordinary one does not", () => {
+    const outside: AssistantTurn = { ...withJob, cards: [{ ...withJob.cards[0], outside: true } as AssistantTurn["cards"][number]] }
+    const thread = buildThread([user, outside])
+    for (const liveAnswers of [["a1"], []]) {
+      expect(html(view({ thread, liveAnswers }))).toContain("This came from a message someone sent, not from you.")
+    }
+    expect(html(view({ thread: buildThread([user, withJob]), liveAnswers: ["a1"] }))).not.toContain("came from a message")
+  })
 })
 
 describe("failures (AC15, AC32)", () => {

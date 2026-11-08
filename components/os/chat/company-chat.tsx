@@ -321,6 +321,11 @@ export function ChatView(v: ChatViewProps) {
   )
 }
 
+/** The same warning SaveCard shows: the app, not the model, decided this came from outside text. */
+function OutsideLine() {
+  return <p className="save-card-outside">This came from a message someone sent, not from you.</p>
+}
+
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   if (v.live && v.live.turnId === entry.user.id) {
     return (
@@ -366,11 +371,15 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
         ) : card.kind === "job" ? (
           // Only a card that arrived while this page was open can be pressed; a reopened one is a plain line.
           v.liveAnswers.includes(answer.id) ? (
-            <ProposalCard key={`job-${i}`} proposal={card.proposal} companyName={v.companyName} />
+            <div key={`job-${i}`}>
+              <ProposalCard proposal={card.proposal} companyName={v.companyName} />
+              {card.outside ? <OutsideLine /> : null}
+            </div>
           ) : (
-            <p key={`job-${i}`} className="chat-suggested">
-              Suggested: {card.proposal.label}
-            </p>
+            <div key={`job-${i}`}>
+              <p className="chat-suggested">Suggested: {card.proposal.label}</p>
+              {card.outside ? <OutsideLine /> : null}
+            </div>
           )
         ) : (
           <p key={`note-${i}`} className="chat-note">
