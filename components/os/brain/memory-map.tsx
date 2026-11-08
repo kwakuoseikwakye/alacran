@@ -11,13 +11,12 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force"
-import { ASSISTANT_OPEN_EVENT } from "@/components/os/assistant-dock"
+import { useRouter } from "next/navigation"
 import { HUB_FOLDERS } from "@/lib/os/brain/memory-hubs"
 import type { KnowledgeState, MemoryGraph, MemoryNode, MemoryNodeType } from "@/lib/os/brain/memory-graph-types"
 import { buildLinkIndex } from "@/lib/os/brain/memory-links"
 import {
   TYPE_COLOR,
-  confirmFactPrompt,
   fitTransform,
   isLandmark,
   labelSize,
@@ -103,6 +102,7 @@ export function MemoryMap({
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? initialNote?.id ?? null)
   const [focusState, setFocusState] = useState<KnowledgeState | null>(null)
+  const router = useRouter()
   const [full, setFull] = useState(false)
   const [note, setNote] = useState<{ id: string; text: string | null; failed: boolean } | null>(
     initialNote ? { ...initialNote, failed: false } : null
@@ -143,10 +143,8 @@ export function MemoryMap({
       return next
     })
 
-  const confirmFact = (node: MemoryNode) => {
-    // The assistant docks beside the page, so leave full page or it opens out of sight.
-    setFull(false)
-    window.dispatchEvent(new CustomEvent(ASSISTANT_OPEN_EVENT, { detail: { companyId, prompt: confirmFactPrompt(node) } }))
+  const confirmFact = () => {
+    router.push(`/c/${companyId}/dashboard`)
   }
 
   // Selecting a node and focusing a stat clear each other, so whichever the person did last is what lights up.
@@ -381,7 +379,7 @@ function SidePanel({
         {unsure && (
           <button
             type="button"
-            title="Open a chat to settle this fact and update company.yaml"
+            title="Open the Home chat to settle this fact and update company.yaml"
             onClick={() => onConfirm(node)}
             className="rounded-lg bg-os-accent px-3 py-2 text-os-accent-foreground"
           >

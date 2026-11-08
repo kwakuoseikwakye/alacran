@@ -22,7 +22,7 @@ describe("resolveActiveCompany", () => {
 describe("legacyRedirect", () => {
   it("sends machine-scoped routes to /system regardless of active company", () => {
     expect(legacyRedirect("/connect", null)).toBe("/system/connectors")
-        expect(legacyRedirect("/settings", null)).toBe("/system/settings")
+    expect(legacyRedirect("/settings", null)).toBe("/system/settings")
   })
 
   it("sends company-scoped routes into the active company", () => {

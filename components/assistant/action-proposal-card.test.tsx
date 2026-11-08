@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import React from "react"
 globalThis.React = React
 
-import { ActionProposalCard } from "./action-proposal-card"
+import { ActionProposalCard, deptLink } from "./action-proposal-card"
 import { runCompanyCommand } from "@/lib/company-commands/run-company-command"
 import { runPreflightCheckAction } from "@/lib/os/doctor/preflight-actions"
 
@@ -192,5 +192,13 @@ describe("ActionProposalCard", () => {
     const str = JSON.stringify(el)
     expect(str).not.toContain('"disabled":true')
     expect(str).not.toContain("Fill in every box first")
+  })
+})
+
+describe("deptLink", () => {
+  it("sends a lead or transaction to Records and a post to Approvals", () => {
+    expect(deptLink("create_lead", "acme")).toBe("/c/acme/records")
+    expect(deptLink("create_transaction", "acme")).toBe("/c/acme/records")
+    expect(deptLink("create_content", "acme")).toBe("/c/acme/tasks")
   })
 })

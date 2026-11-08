@@ -26,6 +26,11 @@ const SETUP_LABELS: Record<string, string> = {
   bottleneck: "Biggest bottleneck",
 }
 
+/** Where a saved proposal's records live now: leads and transactions in Records, posts as approvals. */
+export function deptLink(actionType: string, companyId: string): string {
+  return `/c/${companyId}/${actionType === "create_lead" || actionType === "create_transaction" ? "records" : "tasks"}`
+}
+
 export function ActionProposalCard({
   proposal,
   onExecuted,
@@ -142,15 +147,6 @@ export function ActionProposalCard({
       setErrorMessage(err instanceof Error ? err.message : String(err))
     }
   }
-
-  const deptLink =
-    proposal.actionType === "create_lead"
-      ? `/c/${proposal.companyId}/funnel`
-      : proposal.actionType === "create_transaction"
-        ? `/c/${proposal.companyId}/finances`
-        : proposal.actionType === "create_content"
-          ? `/c/${proposal.companyId}/content`
-          : `/c/${proposal.companyId}/tasks`
 
   return (
     <div
@@ -280,7 +276,7 @@ export function ActionProposalCard({
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <span>Saved to your records.</span>
             <Link
-              href={deptLink}
+              href={deptLink(proposal.actionType ?? "", proposal.companyId ?? "")}
               className="inline-flex items-center gap-1 text-emerald-400 underline hover:text-emerald-300 ml-1 text-xs"
             >
               View saved records <ArrowRight className="w-3 h-3" />

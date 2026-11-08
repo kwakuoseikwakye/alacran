@@ -24,7 +24,7 @@ describe("removed company pages redirect to the Home chat", () => {
   })
 
   it("leaves kept routes alone", async () => {
-    for (const p of ["/c/acme/brain", "/c/acme/dashboard", "/c/acme/ask", "/c/acme/organisation", "/c/acme/files"]) {
+    for (const p of ["/c/acme/brain", "/c/acme/dashboard", "/c/acme/ask", "/c/acme/records", "/c/acme/tasks", "/c/acme/files", "/c/acme/social-x"]) {
       expect(await match(p)).toBeNull()
     }
   })

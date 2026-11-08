@@ -89,7 +89,7 @@ describe("Sidebar", () => {
   it("adds the Developer group in advanced mode", () => {
     route.advanced = true
     const html = render()
-    for (const label of ["Developer", "Terminal", "Departments", "Automations", "Skills", "Analytics", "Diagnostics"]) {
+    for (const label of ["Developer", "Terminal", "Skills"]) {
       expect(html).toContain(`>${label}<`)
     }
   })

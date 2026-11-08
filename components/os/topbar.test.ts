@@ -26,43 +26,13 @@ describe("Topbar Breadcrumbs", () => {
     expect(label("/c/c1/dashboard")).toBe("Home")
     expect(label("/c/c1/tasks")).toBe("Approvals")
     expect(label("/c/c1/records")).toBe("Records")
-    expect(label("/c/c1/workflows")).toBe("Automations")
-    expect(label("/c/c1/finances")).toBe("Money in & out")
-    expect(label("/c/c1/content-social")).toBe("Content & social")
+    expect(label("/c/c1/skills")).toBe("Skills")
   })
 
-  it("resolves org and workflows section breadcrumbs", () => {
+  it("resolves brain and agents breadcrumb labels", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
-    expect(resolveTopbarBreadcrumbs("/c/c1/org", "c1", companies).sectionLabel).toBe("Departments")
-    expect(resolveTopbarBreadcrumbs("/c/c1/workflows", "c1", companies).sectionLabel).toBe("Automations")
-  })
-
-  it("resolves operational pipeline, distribution, brain, and agents breadcrumb labels", () => {
-    const companies = [{ id: "c1", name: "Acme Corp" }]
-    expect(resolveTopbarBreadcrumbs("/c/c1/funnel", "c1", companies).sectionLabel).toBe("Leads & customers")
-    expect(resolveTopbarBreadcrumbs("/c/c1/social", "c1", companies).sectionLabel).toBe("Distribution")
     expect(resolveTopbarBreadcrumbs("/c/c1/brain", "c1", companies).sectionLabel).toBe("What Alacrán knows")
     expect(resolveTopbarBreadcrumbs("/c/c1/agents", "c1", companies).sectionLabel).toBe("Company profile")
-  })
-
-  it("has icon components for org and workflows in NAV_ICONS", () => {
-    expect(NAV_ICONS.Users).toBeDefined()
-    expect(NAV_ICONS.Workflow).toBeDefined()
-  })
-
-  it("resolves doctor subroute to System Doctor label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/doctor", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Diagnostics")
-  })
-
-  it("resolves roadmap subroute to Roadmap label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/roadmap", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Roadmap")
-  })
-
-  it("resolves analytics subroute to Analytics label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/analytics", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Analytics")
   })
 
   it("resolves skills subroute to Skills label", () => {
@@ -90,14 +60,14 @@ describe("Topbar Breadcrumbs", () => {
   })
 
   it("resolves company scoped section breadcrumb", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/c1/finances", "c1", [{ id: "c1", name: "Acme Corp" }])
+    const crumb = resolveTopbarBreadcrumbs("/c/c1/records", "c1", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("Acme Corp")
-    expect(crumb.sectionLabel).toBe("Money in & out")
+    expect(crumb.sectionLabel).toBe("Records")
   })
 
   it("computes target route when switching company", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/c1/finances", "c1", [{ id: "c1", name: "Acme Corp" }])
-    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/finances")
+    const crumb = resolveTopbarBreadcrumbs("/c/c1/records", "c1", [{ id: "c1", name: "Acme Corp" }])
+    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/records")
   })
 
   it("falls back to company id when name is not found in companies list", () => {
@@ -120,9 +90,8 @@ describe("Topbar Breadcrumbs", () => {
     expect(crumb.sectionLabel).toBe("Connected tools")
     expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/dashboard")
 
-    const crumb2 = resolveTopbarBreadcrumbs("/system/network", "c1", [{ id: "c1", name: "Acme" }])
+    const crumb2 = resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }])
     expect(crumb2.companyLabel).toBe("Acme")
-    expect(crumb2.sectionLabel).toBe("Network")
     expect(resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }]).sectionLabel).toBe("Preferences")
     expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
   })

@@ -14,28 +14,20 @@ import { NAV_GROUPS } from "../os/nav"
 const PAGE_PURPOSE: Record<string, string> = {
   dashboard: "Home: the company's chat. The person writes questions about the company and gets written answers from its own files; telling it something new offers a Save card, and nothing reaches the company file until they press Keep. The company at a glance sits below the chat.",
   tasks: "Approvals: every draft a job wrote and every fact the chat suggested saving, waiting for the person to keep or discard. Nothing is saved to the company until it is approved here.",
-  records: "Records: the departments' data (money, leads, content, social, inquiries), kept up to date by jobs.",
+  records: "Records: the company's own record folders and any departments the person added, kept up to date by jobs.",
   agents: "Company profile: the company's details, and which AI agent runs its jobs.",
   connectors: "Connected tools: Google, GitHub, Notion, chats and the other tools jobs can read from.",
   settings: "Preferences: appearance, the assistant's name and language, voice and the microphone switch, advanced mode, updates.",
   files: "Files: the company's folder, browsable.",
   terminal: "Terminal: live AI assistant and command-line sessions in the company's folder, in a grid or one at a time. 'Save what we learned' asks an assistant session to write itself up as a note for approval.",
   brain: "What Alacrán knows: the company's memory — facts, decisions and notes — as a plain list, with a map view too.",
-  org: "Departments: the company's departments and what each one owns.",
-  workflows: "Automations: jobs that run on a schedule, like the daily message check or a weekly digest.",
   skills: "Skills: the commands and skills the company's AI agent can use.",
-  analytics: "Analytics: numbers over time.",
-  doctor: "Diagnostics: checks that the company's folder and tools are healthy.",
-  finances: "Money in & out: the ledger, with an audit job that drafts recommendations.",
-  funnel: "Leads & customers: the sales pipeline, with a job that researches prospects.",
-  comms: "Communications & inquiries: a job reads the chat, email and Notion checks and drafts a reply card for every message still waiting. The person approves a draft, copies it, sends it themselves, then marks it replied — Alacrán never sends anything.",
-  "content-social": "Content & social: posts, articles and audience snapshots.",
   activity: "Activity: what happened recently, across jobs and commits.",
 }
 
 const NAV_LABEL = new Map(NAV_GROUPS.flatMap((g) => g.items).map((i) => [i.slug, i.label]))
 
-/** `/c/acme/finances` → `finances`; `/settings` → `settings`; `/c/acme` → `dashboard`. */
+/** `/c/acme/records` → `records`; `/settings` → `settings`; `/c/acme` → `dashboard`. */
 export function pageSlugFromPath(pathname: string | undefined): string | null {
   if (!pathname) return null
   const parts = pathname.split("?")[0].split("/").filter(Boolean)

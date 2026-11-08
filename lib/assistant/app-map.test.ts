@@ -27,14 +27,23 @@ describe("buildAppMapBlock", () => {
   })
 
   it("says which page the person asked from", () => {
-    expect(buildAppMapBlock("/c/acme/comms", "Acme")).toContain("on the Communications & inquiries page of Acme")
+    expect(buildAppMapBlock("/c/acme/records", "Acme")).toContain("on the Records page of Acme")
     expect(buildAppMapBlock()).not.toContain("Right now")
+  })
+})
+
+describe("buildAppMapBlock removed pages", () => {
+  it("names no page that no longer exists", () => {
+    const block = buildAppMapBlock()
+    for (const gone of ["Departments:", "Automations", "Analytics", "Diagnostics", "Money in & out", "Leads & customers", "Content & social", "Communications & inquiries", "(money, leads"]) {
+      expect(block).not.toContain(gone)
+    }
   })
 })
 
 describe("pageSlugFromPath", () => {
   it("reads company and machine-wide routes", () => {
-    expect(pageSlugFromPath("/c/acme/finances")).toBe("finances")
+    expect(pageSlugFromPath("/c/acme/records")).toBe("records")
     expect(pageSlugFromPath("/c/acme")).toBe("dashboard")
     expect(pageSlugFromPath("/settings?x=1")).toBe("settings")
     expect(pageSlugFromPath(undefined)).toBeNull()

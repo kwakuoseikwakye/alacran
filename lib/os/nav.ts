@@ -15,23 +15,11 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
  *  route is what a destination means unless it is explicitly machine-wide. */
 
 /**
- * `advancedOnly` has existed on this type since simple mode shipped and was
- * never set on a single item, so simple mode still rendered all 21
- * destinations — the mechanism was built and left unwired.
- *
- * What stays in simple mode is what a business owner has a word for: their
- * companies, a dashboard, their company's own details, the things waiting on
- * their approval, the tools they connect, and settings. Everything hidden
- * assumes either terminal literacy (Terminal, Workflows, Skills, System
- * Doctor) or a vocabulary the app invented (Knowledge Core, Org & Gate,
- * Value Pipeline, Distribution).
- *
- * The five departments are hidden here and NOT hidden from the product: every
- * one of them is a tile on the dashboard that links straight through. That is
- * what keeps this inside the standing rule — hiding a card must never remove
- * the only control that reaches it. When records can be written from the UI
- * rather than only by an agent, this should become dynamic (show a department
- * once it holds anything) rather than a static flag.
+ * `advancedOnly` hides an item in simple mode. What stays in simple mode is
+ * what a business owner has a word for: their companies, Home (the chat), the
+ * things waiting on their approval, their company's own details, the tools
+ * they connect, and settings. Terminal and Skills assume terminal literacy,
+ * so only advanced mode lists them.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -55,21 +43,15 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   // Advanced mode's pages, shown in the sidebar under "Developer". The sidebar
   // replaced the advanced top strip and its More menu (2026-09-28), so this
-  // group holds every page those two reached — hiding one here removes the
-  // only way to it. Terminal is first: the phone nav takes this group's first
-  // item as its "More" tab. Files has no entry here (removed on request); its
-  // route still exists.
+  // group holds every page still reachable from advanced mode. Terminal is
+  // first: the phone nav takes this group's first item as its "More" tab.
+  // Files has no entry here (removed on request); its route still exists.
   {
     id: "advanced",
     label: "Developer",
     items: [
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
-      { slug: "org", advancedOnly: true, label: "Departments", icon: "Users", scope: "company" },
-      { slug: "workflows", advancedOnly: true, label: "Automations", icon: "Workflow", scope: "company" },
-      { slug: "jobs", advancedOnly: true, label: "Unattended jobs", icon: "CalendarClock", scope: "company" },
       { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
-      { slug: "analytics", advancedOnly: true, label: "Analytics", icon: "BarChart3", scope: "company" },
-      { slug: "doctor", advancedOnly: true, label: "Diagnostics", icon: "Activity", scope: "company" },
     ],
   },
 ]
@@ -95,7 +77,6 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
   if (segments[0] === "c") slug = segments[2]
   else if (segments[0] === "system") slug = segments[1]
   if (!slug) return null
-  if (["funnel", "finances", "content"].includes(slug)) slug = "records"
   return ALL_ITEMS.find((i) => i.slug === slug) ?? null
 }
 

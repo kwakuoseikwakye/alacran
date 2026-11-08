@@ -15,17 +15,6 @@ export type BreadcrumbResult = {
   targetPathForCompany: (companyId: string) => string
 }
 
-/** Pages the menu doesn't list: the departments carry the names the Records
- *  hub gives them. Everything else takes its menu label, so the bar and the
- *  sidebar never name one page two ways, and the bar never shows a URL slug. */
-const SECTION_LABELS: Record<string, string> = {
-  roadmap: "Roadmap",
-  funnel: "Leads & customers",
-  finances: "Money in & out",
-  "content-social": "Content & social",
-  social: "Distribution",
-}
-
 function navLabel(slug: string): string | undefined {
   return NAV_GROUPS.flatMap((group) => group.items).find((item) => item.slug === slug)?.label
 }
@@ -41,7 +30,7 @@ export function resolveTopbarBreadcrumbs(
     // These pages are machine-wide, but the company strip stays under them, so
     // the switcher keeps naming the company you came from rather than "system".
     const match = activeCompanyId ? companies.find((c) => c.id === activeCompanyId) : null
-    const sectionLabel = ({ settings: "Preferences", connectors: "Connected tools", network: "Network" } as Record<string, string>)[section] ?? section
+    const sectionLabel = ({ settings: "Preferences", connectors: "Connected tools" } as Record<string, string>)[section] ?? section
     return {
       companyLabel: match ? match.name : "All companies",
       sectionLabel,
@@ -57,49 +46,13 @@ export function resolveTopbarBreadcrumbs(
       const match = companies.find((c) => c.id === compId)
       const companyLabel = match ? match.name : compId
       const section = segments[2] || "dashboard"
-      const sectionLabel = SECTION_LABELS[section] ?? navLabel(section) ?? section
+      const sectionLabel = navLabel(section) ?? section
       return {
         companyLabel,
         sectionLabel,
         section: sectionLabel,
         targetPathForCompany: (newId: string) => `/c/${newId}/${section}`,
       }
-    }
-  }
-
-  if (pathname === "/doctor" || pathname.startsWith("/doctor/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "System Doctor",
-      section: "System Doctor",
-      targetPathForCompany: (newId: string) => `/c/${newId}/doctor`,
-    }
-  }
-
-  if (pathname === "/roadmap" || pathname.startsWith("/roadmap/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "Roadmap",
-      section: "Roadmap",
-      targetPathForCompany: (newId: string) => `/c/${newId}/roadmap`,
-    }
-  }
-
-  if (pathname === "/analytics" || pathname.startsWith("/analytics/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "Analytics",
-      section: "Analytics",
-      targetPathForCompany: (newId: string) => `/c/${newId}/analytics`,
     }
   }
 

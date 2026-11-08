@@ -23,12 +23,8 @@ describe("NAV_GROUPS", () => {
   it("keeps every technical page in the Developer group, for advanced mode only", () => {
     const developer = NAV_GROUPS.find((group) => group.id === "advanced")!
     expect(developer.label).toBe("Developer")
-    expect(developer.items.map((item) => item.label)).toEqual([
-      "Terminal", "Departments", "Automations", "Unattended jobs", "Skills", "Analytics", "Diagnostics",
-    ])
-    expect(developer.items.map((item) => item.slug)).toEqual([
-      "terminal", "org", "workflows", "jobs", "skills", "analytics", "doctor",
-    ])
+    expect(developer.items.map((item) => item.label)).toEqual(["Terminal", "Skills"])
+    expect(developer.items.map((item) => item.slug)).toEqual(["terminal", "skills"])
     expect(developer.items.every((item) => item.advancedOnly)).toBe(true)
   })
 
@@ -46,7 +42,7 @@ describe("NAV_GROUPS", () => {
 describe("hrefFor", () => {
   it("scopes company destinations to the active company", () => {
     expect(hrefFor(find("dashboard"), "acme")).toBe("/c/acme/dashboard")
-    expect(hrefFor(find("workflows"), "acme")).toBe("/c/acme/workflows")
+    expect(hrefFor(find("skills"), "acme")).toBe("/c/acme/skills")
   })
 
   // Home is the company's chat (v252); the old Ask page redirects there and has no menu item.
@@ -71,12 +67,21 @@ describe("activeItem", () => {
     expect(activeItem("/c/acme/tasks")?.slug).toBe("tasks")
     expect(activeItem("/c/acme/agents")?.slug).toBe("agents")
     expect(activeItem("/c/acme/brain")?.slug).toBe("brain")
-    expect(activeItem("/c/acme/workflows")?.slug).toBe("workflows")
+    expect(activeItem("/c/acme/skills")?.slug).toBe("skills")
     expect(activeItem("/system/settings")?.slug).toBe("settings")
   })
 
   it("matches a nested route to its parent item", () => {
     expect(activeItem("/c/acme/skills/some-skill")?.slug).toBe("skills")
+  })
+
+  // Removed department pages redirect to Home, so none of them lights Records.
+  it("no longer maps removed department slugs onto Records", () => {
+    for (const slug of ["funnel", "finances", "content"]) expect(activeItem(`/c/acme/${slug}`)).toBeNull()
+  })
+
+  it("keeps Terminal first in Developer: the phone nav's More tab", () => {
+    expect(mobileNavItems(true).at(-1)?.slug).toBe("terminal")
   })
 
   it("marks Home active on Home, where the chat lives", () => {
@@ -112,7 +117,7 @@ describe("visibleGroups", () => {
     expect(visibleGroups(true).flatMap((group) => group.items)).toHaveLength(
       NAV_GROUPS.flatMap((group) => group.items).length
     )
-    expect(visibleGroups(true).find((group) => group.id === "advanced")?.items).toHaveLength(7)
+    expect(visibleGroups(true).find((group) => group.id === "advanced")?.items).toHaveLength(2)
   })
 
   it("drops groups that would render empty", () => {

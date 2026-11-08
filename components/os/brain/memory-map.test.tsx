@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
