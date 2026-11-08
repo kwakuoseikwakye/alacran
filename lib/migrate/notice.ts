@@ -10,11 +10,11 @@ export type MigrationNotice = {
   guideIssues: { name: string; reason: string }[]
 }
 
-const COULDNT_FINISH = "we couldn't finish; it still works where it is"
+const COULDNT_FINISH = "we couldn't finish, but it still works where it is"
 // A total Record: a new MoveSkipReason fails tsc until it has a plain sentence.
 const REASON: Record<Exclude<MoveSkipReason, "not-under-old-folder">, string> = {
   "has-worktrees": "it's used by other copies of the project",
-  "run-in-progress": "it was busy; we'll try again next time",
+  "run-in-progress": "it was busy, so we'll try again next time",
   "target-exists": "a folder with that name already exists",
   "different-disk": "it's on a different disk",
   "old-folder-is-a-repo": "your Alacran folder is a code project, so nothing was moved",
@@ -25,7 +25,6 @@ const REASON: Record<Exclude<MoveSkipReason, "not-under-old-folder">, string> = 
 }
 // `stripped`/`absent` say nothing; `busy` is retried silently.
 const GUIDE_ISSUES: StripResult[] = ["dirty", "unreadable", "commit-failed"]
-const GUIDE_REASON = "it's harmless"
 
 export async function readMigrationNotice(
   deps: { markerPath?: string; registryPath?: string } = {},
@@ -38,7 +37,7 @@ export async function readMigrationNotice(
     return null
   }
   const names = new Map((await getRegisteredCompanies(deps.registryPath)).map((c) => [c.id, c.name]))
-  const nameOf = (id: string) => names.get(id) ?? id
+  const nameOf = (id: string) => names.get(id) ?? "One of your companies"
   const notice: MigrationNotice = { moved: [], stayed: [], guideIssues: [] }
   for (const o of marker.outcomes) {
     if (o?.skipped === "not-under-old-folder") continue
@@ -46,17 +45,16 @@ export async function readMigrationNotice(
     else if (o?.to) notice.moved.push({ name: nameOf(o.id), to: o.to })
   }
   for (const [id, result] of Object.entries(marker.guide ?? {})) {
-    if (GUIDE_ISSUES.includes(result)) notice.guideIssues.push({ name: nameOf(id), reason: GUIDE_REASON })
+    if (GUIDE_ISSUES.includes(result)) notice.guideIssues.push({ name: nameOf(id), reason: "harmless" })
   }
   return notice.moved.length || notice.stayed.length || notice.guideIssues.length ? notice : null
 }
 
 export function noticeLines(n: MigrationNotice): string[] {
   const lines: string[] = []
-  const s = (k: number, one: string, many: string) => (k === 1 ? one : many)
-  if (n.moved.length) lines.push(`We moved ${n.moved.length} ${s(n.moved.length, "company", "companies")} into Alacrán's private folder.`)
-  if (n.stayed.length)
-    lines.push(`${n.stayed.length} stayed where ${s(n.stayed.length, "it was", "they were")}: ${n.stayed.map((x) => `${x.name} — ${x.reason}`).join("; ")}.`)
-  for (const g of n.guideIssues) lines.push(`We couldn't tidy one of Alacrán's old notes in ${g.name}; ${g.reason}.`)
+  if (n.moved.length) lines.push(`We moved ${n.moved.length} ${n.moved.length === 1 ? "company" : "companies"} into Alacrán's private folder.`)
+  else if (n.stayed.length) lines.push("Your companies stayed where they were.")
+  for (const s of n.stayed) lines.push(`${s.name} stayed where it was: ${s.reason}.`)
+  if (n.guideIssues.length) lines.push("A few old Alacrán notes couldn't be tidied. They're harmless.")
   return lines
 }

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { FolderInput } from "lucide-react"
 
 const KEY = "alacran:migration-1.0-dismissed"
 
@@ -16,20 +17,24 @@ export function MigrationNotice({ lines }: { lines: string[] }) {
   }, [])
   if (!shown) return null
   return (
-    <section className="home-first-welcome" aria-label="What the update changed" role="status">
+    <section className="home-first-welcome" aria-label="What the update changed">
+      <span className="home-first-welcome-icon" aria-hidden>
+        <FolderInput />
+      </span>
       <div>
-        <h2>What the update changed</h2>
-        {lines.map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}
-        <button
-          type="button"
-          onClick={() => {
-            try { localStorage.setItem(KEY, "1") } catch {}
-            setShown(false)
-          }}
-        >
-          Got it
-        </button>
+        <p>What the update changed</p>
+        {lines.map((l, i) => <span key={i}>{l}</span>)}
       </div>
+      <button
+        type="button"
+        className="home-first-dismiss"
+        onClick={() => {
+          try { localStorage.setItem(KEY, "1") } catch {}
+          setShown(false)
+        }}
+      >
+        Got it, hide this
+      </button>
     </section>
   )
 }

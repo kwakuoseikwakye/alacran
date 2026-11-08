@@ -47,13 +47,34 @@ describe("readMigrationNotice", () => {
     })
     const n = await read()
     expect(n?.moved).toEqual([{ name: "Acme Co", to: "/b" }])
-    expect(n?.stayed).toEqual([{ name: "gone", reason: "it's used by other copies of the project" }])
-    expect(n?.guideIssues.map((g) => g.name)).toEqual(["Acme Co", "gone"])
+    expect(n?.stayed).toEqual([{ name: "One of your companies", reason: "it's used by other copies of the project" }])
+    expect(n?.guideIssues.map((g) => g.name)).toEqual(["Acme Co", "One of your companies"])
     expect(noticeLines(n!)).toEqual([
       "We moved 1 company into Alacrán's private folder.",
-      "1 stayed where it was: gone — it's used by other copies of the project.",
-      "We couldn't tidy one of Alacrán's old notes in Acme Co; it's harmless.",
-      "We couldn't tidy one of Alacrán's old notes in gone; it's harmless.",
+      "One of your companies stayed where it was: it's used by other copies of the project.",
+      "A few old Alacrán notes couldn't be tidied. They're harmless.",
     ])
+  })
+})
+
+describe("noticeLines", () => {
+  it("pluralises the headline, one line per stayed company, nothing moved", async () => {
+    await write({
+      ranAt: "x",
+      outcomes: [
+        { id: "acme", from: "/a", to: "/b" },
+        { id: "acme", from: "/a", to: "/c" },
+        { id: "acme", from: "/a", skipped: "run-in-progress" },
+        { id: "acme", from: "/a", skipped: "git-timeout" },
+      ],
+    })
+    const lines = noticeLines((await read())!)
+    expect(lines[0]).toBe("We moved 2 companies into Alacrán's private folder.")
+    expect(lines.slice(1)).toEqual([
+      "Acme Co stayed where it was: it was busy, so we'll try again next time.",
+      "Acme Co stayed where it was: we couldn't finish, but it still works where it is.",
+    ])
+    await write({ ranAt: "x", outcomes: [{ id: "acme", from: "/a", skipped: "different-disk" }] })
+    expect(noticeLines((await read())!)[0]).toBe("Your companies stayed where they were.")
   })
 })
