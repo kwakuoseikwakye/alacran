@@ -353,14 +353,25 @@ set -e
 if [ "$1" = "purge" ]; then
   if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     USER_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
-    for DATA_DIR in "$USER_HOME/.alacran" "$USER_HOME/.local/share/Alacrán"; do
-      if [ -n "$USER_HOME" ] && [ -d "$DATA_DIR" ]; then
-        echo "alacran: removing $DATA_DIR"
-        rm -rf "$DATA_DIR"
+    # ~/.alacran/companies holds the user's own company repositories (1.0+):
+    # never removed by a purge, only the app's own data beside them.
+    if [ -n "$USER_HOME" ] && [ -d "$USER_HOME/.alacran" ]; then
+      COMPANIES_DIR="$USER_HOME/.alacran/companies"
+      if [ -d "$COMPANIES_DIR" ] && [ -n "$(ls -A "$COMPANIES_DIR")" ]; then
+        echo "alacran: removing Alacrán's own data from $USER_HOME/.alacran"
+        find "$USER_HOME/.alacran" -mindepth 1 -maxdepth 1 ! -name companies -exec rm -rf {} +
+        echo "alacran: kept your companies in $COMPANIES_DIR — delete that folder yourself if you want them gone."
+      else
+        echo "alacran: removing $USER_HOME/.alacran"
+        rm -rf "$USER_HOME/.alacran"
       fi
-    done
+    fi
+    if [ -n "$USER_HOME" ] && [ -d "$USER_HOME/.local/share/Alacrán" ]; then
+      echo "alacran: removing $USER_HOME/.local/share/Alacrán"
+      rm -rf "$USER_HOME/.local/share/Alacrán"
+    fi
   else
-    echo "alacran: couldn't tell which user ran this purge — remove ~/.alacran and ~/.local/share/Alacrán yourself if you want your company data gone too."
+    echo "alacran: couldn't tell which user ran this purge — remove ~/.local/share/Alacrán and everything in ~/.alacran except companies/ yourself if you want Alacrán's data gone. ~/.alacran/companies holds your companies."
   fi
 fi
 

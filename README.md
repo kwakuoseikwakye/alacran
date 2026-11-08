@@ -251,14 +251,15 @@ Set `ALACRAN_NO_UPDATE_CHECK=1` if you'd rather turn the check off entirely.
 
 - **Linux**: `sudo apt remove alacran` keeps your data.
   `sudo apt purge alacran` also removes Alacrán's own registry, settings,
-  chat conversations and waiting saves at `~/.alacran`, which includes
-  companies the app created for you in `~/.alacran/companies`, so back those
-  up first. Companies you registered from elsewhere are left untouched.
-- **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout, or do it
-  by hand: drag `/Applications/Alacran.app` to the Trash, and delete
-  `~/.alacran` too if you want its registry, chat conversations and waiting
-  saves gone. That folder holds companies the app created, so back them up
-  first. (Older versions kept this data in
+  chat conversations and waiting saves from `~/.alacran`, but **keeps your
+  companies** in `~/.alacran/companies` and says so. Delete that folder
+  yourself if you want them gone. Companies you registered from elsewhere are
+  never touched.
+- **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout. It removes
+  the app and everything in `~/.alacran` except `~/.alacran/companies`, which
+  holds your companies and is kept. By hand: drag `/Applications/Alacran.app`
+  to the Trash and delete what you want from `~/.alacran`, leaving `companies`
+  unless you mean to delete your companies too. (Older versions kept this data in
   `~/Library/Application Support/Alacrán`; it is copied to `~/.alacran` once
   on first launch and the old folder is left in place, so delete it too if
   you want no trace.)
