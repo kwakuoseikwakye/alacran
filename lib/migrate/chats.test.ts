@@ -107,4 +107,17 @@ describe("migrateLegacyChatsOnce", () => {
     await migrateLegacyChatsOnce(deps)
     expect(await listQueuedSends(ref, { dataDir: path.join(dir, "chats") })).toEqual([])
   })
+
+  it("records a carried-over send only after it lands: a failed merge is retried next run", async () => {
+    const bad = async (a: string, b: string, m?: number) => {
+      if (a.includes("beta")) throw new Error("disk")
+      return copyFile(a, b, m)
+    }
+    const deps = { dataDir: dir, markerPath: marker, newId: mk([ID1, ID2, ID1, ID2]), copy: bad }
+    await migrateLegacyChatsOnce({ ...deps, merge: async () => false })
+    expect(JSON.parse(await readFile(`${marker}.progress`, "utf-8")).merged).toEqual([])
+    await migrateLegacyChatsOnce(deps)
+    const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
+    expect(q.map((e) => e.turnId)).toEqual(["t1"])
+  })
 })

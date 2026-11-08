@@ -20,6 +20,7 @@ export type MigrateChatsDeps = {
   dataDir: string
   markerPath: string
   newId?: () => string
+  merge?: typeof mergeQueuedSends
   copy?: (src: string, dest: string, mode?: number) => Promise<void>
 }
 
@@ -116,10 +117,11 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
   // Merged on every run for the companies that copied, so one permanently failing company never holds the others' sends.
   // ponytail: an entry taken for sending whose answer turn was never saved (crash) can be re-merged here and sent once more.
   if (moved.length) {
-    // Recorded BEFORE the merge: a turn merged once is never merged again, so a send the user cancelled in the new queue stays cancelled.
+    // Recorded only AFTER the merge landed: a lock timeout records nothing and the next launch retries.
+    // ponytail: a crash between merge and record re-merges next launch; a still-queued entry is deduped, a fired one is skipped by send-later's answered-turn guard, only one cancelled inside that window could return.
+    if (!(await (deps.merge ?? mergeQueuedSends)(moved, { dataDir: newRoot }))) return null
     state.merged.push(...moved.map((m) => m.turnId))
     await saveProgress()
-    if (!(await mergeQueuedSends(moved, { dataDir: newRoot }))) return null
   }
   if (failed) return null
 
