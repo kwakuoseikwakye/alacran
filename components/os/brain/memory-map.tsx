@@ -84,13 +84,21 @@ function TypeDot({ type }: { type: MemoryNodeType }) {
   return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: TYPE_COLOR[type] }} />
 }
 
+/** The question a "Confirm this fact" click puts in the chat box; short enough for any chat's limit. */
+export function confirmDraft(node: Pick<MemoryNode, "label" | "summary">): string {
+  return `Is this right? ${node.label}${node.summary ? `: ${node.summary}` : ""}`.slice(0, 500)
+}
+
 export function MemoryMap({
   companyId,
+  firstBotSlug,
   graph,
   initialSelectedId = null,
   initialNote,
 }: {
   companyId: string
+  /** The company's first bot, from the server; the chat that opens with the question. */
+  firstBotSlug: string
   graph: MemoryGraph
   /** Lets a static render show the side panel; the page leaves it unset. */
   initialSelectedId?: string | null
@@ -144,7 +152,8 @@ export function MemoryMap({
     })
 
   const confirmFact = () => {
-    router.push(`/c/${companyId}/dashboard`)
+    if (!selected) return
+    router.push(`/c/${companyId}/bots/${firstBotSlug}/new?draft=${encodeURIComponent(confirmDraft(selected))}`)
   }
 
   // Selecting a node and focusing a stat clear each other, so whichever the person did last is what lights up.
