@@ -14332,6 +14332,8 @@ preferences offer, AI chip component, `offer-load`, `plainActivityTitle`,
 routines and voice tabs are read-only until Phase D/E. Advanced mode
 defaulting on contradicts the Settings copy (Phase F).
 
+**Final review fixes.** A git-cloned skill used to import with its `.git` and land in the company as an empty gitlink; both walks now skip `.git` (folder or file) and `.DS_Store` through one helper, and skipped entries do not count toward the caps. A skill without frontmatter now lists under its folder name, names over 100 characters are refused ("name too long"), names with control characters are blocked ("unsafe name"), and the copy says "this computer".
+
 **Not done here.** A QA live pass did run (dashboard redirect and sidebar,
 creating a bot, bot settings save/AI list/unsaved/remove, Brain confirm
 prefill, removed-route redirects, phone drawer, an external company left
@@ -14370,7 +14372,7 @@ caught. MCP imports add the URL to the app pool and nothing else (a boolean
 listed as not supported yet. `importMcpImpl` also returns `notes` for the
 needs-key lines.
 
-**D5 dialog.** One import dialog serves welcome and the bot Skills tab; stuck
+**D5 dialog.** One import dialog serves welcome, the bot Skills tab and the Skills page; stuck
 scanning/busy states on rejected actions were fixed.
 
 **D3 per-bot skills.** Skills land in `.agents/skills/<name>` then
@@ -14390,13 +14392,13 @@ no companies, so existing users are never re-onboarded. Type chips map to packs
 template's Assistant via `updateBot`. The static opening line shows only on a
 company's first bot while its file has no description, never for external
 companies, and is hidden while the old hero shows. Non-Latin names get a
-generated folder slug; a restore finds its company by registered `rootPath`.
+generated folder slug; a restore uses the company `restoreCompanyImpl` returns.
 `OnboardingWelcome` is deleted. Welcome renders full-screen, with the shell's
 check now exact (`/welcome` or `/welcome/...`).
 
 **Not done here.** No real chat answer with skills sent: the prompt block is
 covered by unit tests only. The Antigravity MCP config is not scanned. Inline
-TOML tables are not parsed (ponytail). No live pass yet; the QA pass follows.
+TOML tables are not parsed (ponytail). The live pass ran, 9/9: welcome, import (including the blocked symlink and key skills), a needs-key tool stored URL-only with no secret in the data dir, company creation, rename, the opening line, the sign-in banner at 390px, and a skill switch-on commit.
 The parent-directory swap race at copy time is accepted (ponytail). Deferred
 minors: `writeTree` uses `w` not `wx` in the library temp dir; a pre-existing
 loose-mode or symlinked library dir is not hardened; special files are skipped

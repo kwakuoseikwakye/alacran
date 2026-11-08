@@ -54,7 +54,7 @@ sudo apt install ./Alacran.deb
 
 Then open **Alacrán** from your applications menu.
 
-**First launch:** a short checklist makes sure you have Git and one AI tool (Claude Code is the default and installs from a button). Then you add your company and answer four questions. [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
+**First launch:** four short screens: check your AI tool (Claude Code is the default and installs from a button), name your company, name your first bot, then chat. [Your first run](#your-first-run-and-bringing-things-in-from-your-mac) covers it and [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
 
 ## A look inside
 
@@ -301,20 +301,16 @@ once-a-day version check you can turn off.
 
 ## Quick start
 
-1. **Open Alacrán.** A fresh install starts empty and walks you through a
-   short onboarding screen with a dependency checklist.
-2. **Add a company.** Type a path that doesn't exist yet and Alacrán offers
-   to scaffold it from a starter pack. Type a path to an existing directory
-   (with `.git` already in it) and it simply registers it.
-3. **Answer four questions.** The setup wizard asks what the business does,
-   who it serves, how value flows through it, and what's eating up your
-   time, then writes `definitions/ontology/company.yaml` for you. Or click
-   **Let Alacrán write it up** and your AI drafts it: you read it in
-   **Approvals** and nothing is saved until you approve it.
-4. **Talk to a bot on Home.** Home is your company's bots and their chats
-   (you start with Assistant). Ask what it knows,
-   or tell it something new: it offers to save it to your company file, and
-   nothing is saved until you press **Keep**.
+1. **Check your AI tool.** A fresh install opens on a welcome screen that
+   checks which AI tools you have and whether you are signed in, and installs
+   Claude Code from a button if you need it.
+2. **Name your company.** Give it a name and a kind of business, which picks
+   the starter skills. Already have a company folder or a GitHub backup? Use
+   that instead.
+3. **Name your first bot.** Keep "Assistant" or pick your own name.
+4. **Chat.** The bot opens by asking what you sell and who to. Nothing is
+   saved until you press **Keep**. See
+   [Your first run](#your-first-run-and-bringing-things-in-from-your-mac).
 5. **Not sure what's next? Click Get Started.** Your AI reads what's
    actually been set up for this company and tells you, in plain language,
    what it can help with.
