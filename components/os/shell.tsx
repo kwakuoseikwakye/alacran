@@ -75,7 +75,7 @@ export function Shell({
 
   if (rootFallback && pathname.startsWith("/c/")) return null
   // The first run is full-screen: there is nothing to navigate to yet.
-  if (pathname.startsWith("/welcome")) return null
+  if (pathname === "/welcome" || pathname.startsWith("/welcome/")) return null
 
   const current = activeItem(pathname, searchParams.toString())
 

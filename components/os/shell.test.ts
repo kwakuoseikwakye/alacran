@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
@@ -56,9 +56,19 @@ describe("Shell's phone strip", () => {
 })
 
 describe("the first run", () => {
-  it("/welcome is full-screen: no sidebar and no phone strip", () => {
-    route.pathname = "/welcome"
-    expect(render()).toBe("")
+  afterEach(() => {
     route.pathname = "/c/acme/bots/sales/new"
+  })
+
+  it("/welcome is full-screen: no sidebar and no phone strip", () => {
+    for (const p of ["/welcome", "/welcome/"]) {
+      route.pathname = p
+      expect(render()).toBe("")
+    }
+  })
+
+  it("a path that merely starts with the letters is not the first run", () => {
+    route.pathname = "/welcomed"
+    expect(render()).not.toBe("")
   })
 })
