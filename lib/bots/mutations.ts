@@ -419,8 +419,9 @@ export async function setBotToolImpl(
 ): Promise<({ ok: true } & Committed) | Fail> {
   return locked(companyId, deps, on ? "give the bot the tool" : "take the tool away", async (root) => {
     if (!isBotSlug(slug)) return fail("That isn't a bot.")
-    if (typeof toolId !== "string" || !TOOL_ID.test(toolId)) return fail("That isn't a tool.")
     if (typeof on !== "boolean") return fail("Choose on or off.")
+    // Removing is harmless, so a hand-edited grant that doesn't match the id format can still be taken away.
+    if (typeof toolId !== "string" || !(on ? TOOL_ID.test(toolId) : toolId.length > 0 && toolId.length <= 200)) return fail("That isn't a tool.")
     const yamlRel = `bots/${slug}/bot.yaml`
     const current = await readBot(root, slug)
     const bot = current ?? (await listBots(root)).find((b) => b.implicit && b.slug === slug)

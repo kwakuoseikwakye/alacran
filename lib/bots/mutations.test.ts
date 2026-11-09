@@ -522,4 +522,12 @@ describe("setBotToolImpl", () => {
     await updateBotImpl("acme", "assistant", { name: "Helper" }, r.deps)
     expect((await readBot(r.dir, "assistant"))?.tools).toEqual(["mcp:figma"])
   })
+  it("a hand-edited grant outside the id format can be removed, but not added", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: Assistant\ntools: [figma, \"mcp:a.b\"]\n"); r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "a")
+    expect(await setBotToolImpl("acme", "assistant", "figma", true, r.deps)).toMatchObject({ ok: false })
+    expect(await setBotToolImpl("acme", "assistant", "figma", false, r.deps)).toEqual({ ok: true })
+    expect((await readBot(r.dir, "assistant"))?.tools).toEqual(["mcp:a.b"])
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml"])
+  })
 })

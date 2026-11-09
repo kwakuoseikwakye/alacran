@@ -343,7 +343,6 @@ export function VoicePanel({ companyId, slug, initial, preferencesOn }: { compan
   )
 }
 
-
 export const TERMINAL_ONLY_NOTE = "This bot’s AI can’t use connected tools in chat yet. Tools work from Terminal only."
 
 /** What a tool's row says under its name. Pure, so it is testable without a DOM. */

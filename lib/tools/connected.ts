@@ -18,11 +18,13 @@ export type ConnectedDeps = {
   /** H5 wires Composio; until then there are none. */
   composioTools: () => Promise<ConnectedTool[]>
 }
+const TOOL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i
 const realDeps: ConnectedDeps = { readServers: (root) => readMcpServers(root), composioTools: async () => [] }
 
 export async function listConnectedTools(root: string, deps: ConnectedDeps = realDeps): Promise<ConnectedTool[]> {
   const servers = await deps.readServers(root).catch(() => [])
-  const mcp = servers.map((s): ConnectedTool => {
+  // Excluded: a name outside the grant-id format can't be granted. Our own writer validates names, so only hand-added entries hit this.
+  const mcp = servers.filter((s) => TOOL_NAME.test(s.name)).map((s): ConnectedTool => {
     const preset = MCP_PRESETS.find((p) => p.name === s.name && p.url === s.url)
     const readTools = preset ? READ_TOOLS[preset.name] ?? [] : []
     return { id: `mcp:${s.name}`, kind: "mcp", name: s.name, label: preset?.label ?? s.name, url: s.url, readTools, inChat: readTools.length ? "reads" : "custom" }

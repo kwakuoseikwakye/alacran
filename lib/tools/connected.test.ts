@@ -14,6 +14,9 @@ describe("listConnectedTools", () => {
     expect(out[1]).toMatchObject({ id: "mcp:mine", readTools: [], inChat: "custom" })
     expect(out[2]).toMatchObject({ id: "mcp:canva", inChat: "custom" })
   })
+  it("a server whose name can't be a grant id is left out", async () => {
+    expect(await listConnectedTools("/x", deps([{ name: "a.b", url: "https://x.example/mcp" }]))).toEqual([])
+  })
   it("a preset with no verified list is not 'reads'", async () => {
     expect((await listConnectedTools("/x", deps([{ name: "vercel", url: "https://mcp.vercel.com" }])))[0].inChat).toBe("custom")
   })

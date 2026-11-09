@@ -29,7 +29,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]["id"]
 
-/** One bot's settings (Ruling 11):  */
+/** One bot's settings (Ruling 11). */
 export default async function BotSettingsPage({
   params,
   searchParams,
