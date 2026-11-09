@@ -31,7 +31,7 @@ function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai" | "
   const text = (v: unknown) => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null)
   if (tab === "tools") return bot.tools
   if (tab === "routines") {
-    return bot.routines.map((r) => (r && typeof r === "object" && "name" in r ? text((r as { name: unknown }).name) : text(r)) ?? "A routine")
+    return bot.routines.map((r) => r.name)
   }
   return Object.entries(bot.voice).flatMap(([k, v]) => (text(v) === null ? [] : [`${k}: ${text(v)}`]))
 }

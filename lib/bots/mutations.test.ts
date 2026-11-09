@@ -3,7 +3,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, realBotDeps, type BotWriteDeps } from "./mutations"
+import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, saveRoutineImpl, deleteRoutineImpl, realBotDeps, type BotWriteDeps } from "./mutations"
+import { setRoutineOnImpl } from "./routines"
 import { listBots, readBot, SOUL_MAX_CHARS } from "./bots"
 import { defaultExecFile } from "@/lib/default-exec-file"
 
@@ -275,5 +276,105 @@ describe("fix round 1", () => {
     expect(await createBotImpl("acme", sales, r.deps)).toMatchObject({ ok: false })
     expect(await updateBotImpl("acme", "assistant", { soul: "x" }, r.deps)).toMatchObject({ ok: false })
     expect(fs.readdirSync(path.join(r.dir, "elsewhere"))).toEqual([])
+  })
+})
+
+describe("routines on a bot", () => {
+  const routine = { name: "Morning brief", prompt: "What changed overnight?", time: "07:00", days: [1, 2, 3, 4, 5] }
+  const withData = (r: ReturnType<typeof makeRepo>) => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-mut-data-"))
+    dirs.push(dataDir)
+    return { deps: { ...r.deps, dataDir }, dataDir }
+  }
+
+  it("add: id from the name, one commit of bot.yaml, unknown keys kept", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    r.put("bots/assistant/bot.yaml", "# kept\nname: Assistant\nfuture: thing\n"); r.git("add", "."); r.git("commit", "-qm", "x")
+    const { deps } = withData(r)
+    const before = r.commits()
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toEqual({ ok: true, id: "morning-brief" })
+    expect(r.commits()).toBe(before + 1)
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml"])
+    expect(r.read("bots/assistant/bot.yaml")).toContain("# kept")
+    expect(r.read("bots/assistant/bot.yaml")).toContain("future: thing")
+    expect((await readBot(r.dir, "assistant"))?.routines).toEqual([{ id: "morning-brief", ...routine }])
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toEqual({ ok: true, id: "morning-brief-2" })
+  })
+  it("refuses a sixth routine", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    const { deps } = withData(r)
+    for (let i = 0; i < 5; i++) expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toMatchObject({ ok: true })
+    const before = r.commits()
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toMatchObject({ ok: false })
+    expect(r.commits()).toBe(before)
+  })
+  it("edit by id keeps the id and the entry's own unknown keys", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: Assistant\nroutines:\n  - id: daily\n    name: Daily\n    prompt: Hi\n    time: \"08:00\"\n    note: mine\n")
+    r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "x")
+    const { deps } = withData(r)
+    expect(await saveRoutineImpl("acme", "assistant", { id: "daily", ...routine }, deps)).toEqual({ ok: true, id: "daily" })
+    expect((await readBot(r.dir, "assistant"))?.routines).toEqual([{ id: "daily", ...routine }])
+    expect(r.read("bots/assistant/bot.yaml")).toContain("note: mine")
+    expect(r.lastSubject()).toBe("Update routine Morning brief for bot Assistant")
+  })
+  it("refuses editing an id that isn't there, or that two entries share", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: Assistant\nroutines:\n  - { id: dup, name: A, prompt: x, time: \"08:00\" }\n  - { id: dup, name: B, prompt: y, time: \"09:00\" }\n")
+    r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "x")
+    const { deps } = withData(r)
+    const before = r.commits()
+    expect(await saveRoutineImpl("acme", "assistant", { id: "dup", ...routine }, deps)).toMatchObject({ ok: false })
+    expect(await saveRoutineImpl("acme", "assistant", { id: "ghost", ...routine }, deps)).toMatchObject({ ok: false })
+    expect(r.commits()).toBe(before)
+  })
+  it.each([
+    [{ time: "7:00" }], [{ time: "24:00" }], [{ prompt: "x".repeat(4001) }], [{ prompt: "a\u0000b" }], [{ prompt: "  " }],
+    [{ name: "two\nlines" }], [{ name: "n".repeat(61) }], [{ name: "" }], [{ days: [] }], [{ days: [7] }], [{ days: "mon" }], [{ id: "../x" }],
+  ])("refuses bad input %j and writes nothing", async (bad) => {
+    const r = makeRepo(); r.seedAssistant()
+    const { deps } = withData(r)
+    const before = r.commits()
+    expect(await saveRoutineImpl("acme", "assistant", { ...routine, ...(bad as object) } as never, deps)).toMatchObject({ ok: false })
+    expect(r.commits()).toBe(before)
+    expect(r.git("status", "--porcelain")).toBe("")
+  })
+  it("refuses an external company", async () => {
+    const r = makeRepo("external"); r.seedAssistant()
+    const { deps } = withData(r)
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toMatchObject({ ok: false })
+    expect(r.read("bots/assistant/bot.yaml")).toBe("name: Assistant\n")
+  })
+  it("the implicit Assistant materialises with its first routine", async () => {
+    const r = makeRepo()
+    const { deps } = withData(r)
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toEqual({ ok: true, id: "morning-brief" })
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml", "bots/assistant/soul.md"])
+    const bot = await readBot(r.dir, "assistant")
+    expect(bot?.implicit).toBe(false)
+    expect(bot?.routines.map((x) => x.id)).toEqual(["morning-brief"])
+  })
+  it("delete removes the definition in one commit and its on-this-computer switch", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    const { deps, dataDir } = withData(r)
+    await saveRoutineImpl("acme", "assistant", routine, deps)
+    await saveRoutineImpl("acme", "assistant", { ...routine, name: "Other" }, deps)
+    expect(await setRoutineOnImpl("acme", "assistant", "morning-brief", true, deps)).toEqual({ ok: true })
+    expect(await setRoutineOnImpl("acme", "assistant", "other", true, deps)).toEqual({ ok: true })
+    const before = r.commits()
+    expect(await deleteRoutineImpl("acme", "assistant", "morning-brief", deps)).toEqual({ ok: true })
+    expect(r.commits()).toBe(before + 1)
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml"])
+    expect(r.lastSubject()).toBe("Remove routine Morning brief from bot Assistant")
+    expect((await readBot(r.dir, "assistant"))?.routines.map((x) => x.id)).toEqual(["other"])
+    expect(JSON.parse(fs.readFileSync(path.join(dataDir, "routines-on.json"), "utf8"))).toEqual({ "acme:assistant:other": true })
+    expect(await deleteRoutineImpl("acme", "assistant", "morning-brief", deps)).toMatchObject({ ok: false })
+  })
+  it("delete refuses an external company", async () => {
+    const r = makeRepo("external")
+    r.put("bots/assistant/bot.yaml", "name: Assistant\nroutines:\n  - { id: d, name: D, prompt: x, time: \"08:00\" }\n"); r.git("add", "."); r.git("commit", "-qm", "x")
+    const { deps } = withData(r)
+    expect(await deleteRoutineImpl("acme", "assistant", "d", deps)).toMatchObject({ ok: false })
+    expect(r.read("bots/assistant/bot.yaml")).toContain("id: d")
   })
 })

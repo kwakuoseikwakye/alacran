@@ -13,6 +13,7 @@ import {
   isTemplateId,
   type BotDef,
 } from "./types"
+import { parseRoutines } from "./routines"
 
 export * from "./types"
 
@@ -50,6 +51,7 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
     const retired = typeof raw.agent === "string" && !agent ? stripSoulControl(raw.agent).trim().slice(0, 40) : ""
     const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
     const soul = await safeRead("soul.md").catch(() => "")
+    const { routines, skipped } = parseRoutines(raw.routines)
     return {
       slug,
       name,
@@ -57,7 +59,8 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
       agent,
       skills: strings(raw.skills),
       tools: strings(raw.tools),
-      routines: Array.isArray(raw.routines) ? raw.routines : [],
+      routines,
+      ...(skipped ? { routinesSkipped: skipped } : {}),
       voice,
       soul: stripSoulControl(soul).slice(0, SOUL_MAX_CHARS),
       implicit: false,

@@ -25,13 +25,13 @@ import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
-import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, type ChatRef } from "./conversation"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
 
-export const MAX_MESSAGE_LENGTH = 4_000
+export { MAX_MESSAGE_LENGTH }
 /** No byte on stdout or stderr for this long ends the run: a non-streaming AI prints nothing until it is done, so this is also its whole-answer budget. */
 export const IDLE_LIMIT_MS = 120_000
 export const TOTAL_LIMIT_MS = 300_000

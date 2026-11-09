@@ -17,6 +17,8 @@ import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
  * tail is read. Rotate it when a real file gets big enough to matter on disk.
  */
 export const MAX_TURN_TEXT = 40_000
+/** The longest message a person (or a routine) sends in one go. Lives here, not in answer.ts, so bot routines can share it without loading the chat runner. */
+export const MAX_MESSAGE_LENGTH = 4_000
 export const READ_MAX_BYTES = 256 * 1024
 export const READ_MAX_RECORDS = 200
 

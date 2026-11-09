@@ -1,4 +1,5 @@
 import type { AiExecutorId } from "@/lib/ai-executors"
+import type { Routine } from "./routines"
 import { MAX_NAME, SLUG_PATTERN } from "@/lib/os/departments/rules"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 
@@ -38,7 +39,9 @@ export type BotDef = {
   agent: AiExecutorId | null
   skills: string[]
   tools: string[]
-  routines: unknown[]
+  routines: Routine[]
+  /** Entries in bot.yaml's `routines:` that couldn't be read (skipped, never thrown). */
+  routinesSkipped?: number
   voice: Record<string, unknown>
   soul: string
   implicit: boolean

@@ -14,12 +14,14 @@ import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
+import { checkRoutineFields, forgetRoutineOn, MAX_ROUTINES, type Routine } from "./routines"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, checkBotName, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
 /** `libraryDir`: Alacrán's own skills library (D2), where a switched-on skill the company lacks is copied from. */
-export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string }
+/** `dataDir`: app data, where a deleted routine's on-this-computer switch is dropped. */
+export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string }
 export const realBotDeps: BotWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
 
 type Fail = { ok: false; message: string }
@@ -56,20 +58,25 @@ export function validateBotInput(input: Partial<Record<keyof BotInput, unknown>>
   return { ok: true, value }
 }
 
-export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
-  const base = slugify(name) || "bot"
+/** `slugify(name)` (or `fallback`), suffixed -2, -3... until free; always within the 40-char slug limit. */
+function pickSlug(name: string, fallback: string, free: (slug: string) => boolean): string {
+  const base = slugify(name) || fallback
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? "" : `-${n}`
     const slug = `${base.slice(0, 40 - suffix.length).replace(/-+$/, "")}${suffix}`
-    if (!RESERVED_BOT_SLUGS.has(slug) && !taken.has(slug)) return slug
+    if (free(slug)) return slug
   }
 }
 
+export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
+  return pickSlug(name, "bot", (slug) => !RESERVED_BOT_SLUGS.has(slug) && !taken.has(slug))
+}
 
-type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string }
+
+type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string; routines?: Routine[] }
 
 function botYaml(b: NewBot): string {
-  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: [], voice: {} })
+  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: b.routines ?? [], voice: {} })
 }
 
 /** The registered company's root, refusing anything Alacrán doesn't manage. */
@@ -393,6 +400,99 @@ export async function setBotSkillImpl(
       return fail(`Couldn't save the bot: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `${on ? "Switch on" : "Switch off"} skill ${skillName} for bot ${bot.name}`, deps)) }
+  })
+}
+
+/** bot.yaml parsed for an edit, plus its `routines:` list node (created when absent). */
+function routinesNode(before: string): { doc: yaml.Document; seq: yaml.YAMLSeq } | Fail {
+  const doc = yaml.parseDocument(before)
+  if (doc.errors.length || !yaml.isMap(doc.contents)) return fail("bot.yaml can't be read. Fix it by hand first.")
+  const node = doc.get("routines", true)
+  if (node === undefined || (yaml.isScalar(node) && node.value === null)) doc.set("routines", doc.createNode([]))
+  else if (!yaml.isSeq(node)) return fail("bot.yaml's routines isn't a list. Fix it by hand first.")
+  return { doc, seq: doc.get("routines", true) as yaml.YAMLSeq }
+}
+const entryId = (item: unknown) => (yaml.isMap(item) ? item.get("id") : undefined)
+
+/**
+ * Adds a routine (no `id`: one is made from the name) or edits one by `id`. Only bot.yaml changes, in one
+ * pathspec-scoped commit; other keys, comments and an edited entry's own extra keys are kept. Whether it runs
+ * is a separate, per-computer choice (routines.ts), so a saved routine starts paused.
+ */
+export async function saveRoutineImpl(
+  companyId: string,
+  slug: string,
+  input: unknown,
+  deps: BotWriteDeps = realBotDeps,
+): Promise<({ ok: true; id: string } & Committed) | Fail> {
+  return locked(companyId, deps, "save the routine", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    const v = checkRoutineFields(input)
+    if (!v.ok) return v
+    const editId = (input as { id?: unknown }).id
+    if (editId !== undefined && !isBotSlug(editId)) return fail("That isn't a routine.")
+    const yamlRel = `bots/${slug}/bot.yaml`
+    const current = await readBot(root, slug)
+    const bot = current ?? (await listBots(root)).find((b) => b.implicit && b.slug === slug)
+    if (!bot) return fail("That bot doesn't exist, or its bot.yaml can't be read. Fix it by hand first.")
+    const unsafe = await refuseUnsafe(root, [current ? yamlRel : `bots/${slug}`], deps)
+    if (unsafe) return unsafe
+
+    const parsed = current ? routinesNode(await fs.readFile(path.join(root, yamlRel), "utf8")) : null
+    if (parsed && "ok" in parsed) return parsed
+    const ids = parsed ? parsed.seq.items.map(entryId) : []
+    let id: string
+    if (editId !== undefined) {
+      const n = ids.filter((x) => x === editId).length
+      if (n === 0) return fail("That routine doesn't exist any more.")
+      if (n > 1) return fail("Two routines in bot.yaml share this id. Fix it by hand first.")
+      id = editId
+    } else {
+      if (bot.routines.length >= MAX_ROUTINES) return fail(`A bot can have at most ${MAX_ROUTINES} routines.`)
+      id = pickSlug(v.value.name, "routine", (s) => !ids.includes(s))
+    }
+    const routine: Routine = { id, ...v.value }
+
+    let touched: string[]
+    if (parsed) {
+      const { doc, seq } = parsed
+      if (editId !== undefined) {
+        const item = seq.items.find((it) => entryId(it) === id) as yaml.YAMLMap
+        for (const k of ["name", "prompt", "time", "days"] as const) item.set(k, doc.createNode(routine[k]))
+      } else {
+        seq.add(doc.createNode(routine))
+      }
+      await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
+      touched = [yamlRel]
+    } else {
+      // Ruling 4 (Phase C): the implicit Assistant is written to disk the first time the owner changes it.
+      touched = await writeNewBot(root, slug, { ...bot, routines: [routine] })
+    }
+    const msg = `${editId !== undefined ? "Update" : "Add"} routine ${routine.name} for bot ${bot.name}`
+    return { ok: true as const, id, ...(await commit(root, touched, msg, deps)) }
+  })
+}
+
+/** Removes a routine from bot.yaml (one commit), then drops its on-this-computer switch, best-effort. */
+export async function deleteRoutineImpl(companyId: string, slug: string, id: string, deps: BotWriteDeps = realBotDeps): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, "remove the routine", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    if (!isBotSlug(id)) return fail("That isn't a routine.")
+    const yamlRel = `bots/${slug}/bot.yaml`
+    const current = await readBot(root, slug)
+    if (!current) return fail("That routine doesn't exist any more.")
+    const unsafe = await refuseUnsafe(root, [yamlRel], deps)
+    if (unsafe) return unsafe
+    const parsed = routinesNode(await fs.readFile(path.join(root, yamlRel), "utf8"))
+    if ("ok" in parsed) return parsed
+    const kept = parsed.seq.items.filter((it) => entryId(it) !== id)
+    if (kept.length === parsed.seq.items.length) return fail("That routine doesn't exist any more.")
+    parsed.seq.items = kept
+    await replaceFile(path.join(root, yamlRel), parsed.doc.toString({ lineWidth: 0 }), deps)
+    const name = current.routines.find((r) => r.id === id)?.name ?? id
+    const committed = await commit(root, [yamlRel], `Remove routine ${name} from bot ${current.name}`, deps)
+    await forgetRoutineOn(companyId, slug, id, { dataDir: deps.dataDir }).catch(() => {})
+    return { ok: true as const, ...committed }
   })
 }
 

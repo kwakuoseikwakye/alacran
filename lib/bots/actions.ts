@@ -13,7 +13,8 @@ import { createBotFromImportedSkillImpl, createBotFromTemplateImpl } from "./fro
 import { listBots } from "./bots"
 import { listBotTemplates, type BotTemplate } from "./templates"
 import { oneLine } from "./types"
-import { createBotImpl, deleteBotImpl, retryBotCommitImpl, setBotSkillImpl, updateBotImpl, type BotInput } from "./mutations"
+import { createBotImpl, deleteBotImpl, deleteRoutineImpl, retryBotCommitImpl, saveRoutineImpl, setBotSkillImpl, updateBotImpl, type BotInput } from "./mutations"
+import { setRoutineOnImpl } from "./routines"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
 // the try/catch is here anyway so a surprise can only ever reach the client as a sentence (v91).
@@ -50,6 +51,20 @@ export async function deleteBot(companyId: string, slug: string) {
 
 export async function setBotSkill(companyId: string, slug: string, skillName: string, on: boolean) {
   return run(companyId, () => setBotSkillImpl(companyId, slug, skillName, on))
+}
+
+/** Add (no `id`) or edit (by `id`) a routine; every field is validated in the Impl. */
+export async function saveRoutine(companyId: string, botSlug: string, routine: { id?: string; name: string; prompt: string; time: string; days?: number[] }) {
+  return run(companyId, () => saveRoutineImpl(companyId, botSlug, routine))
+}
+
+export async function deleteRoutine(companyId: string, botSlug: string, routineId: string) {
+  return run(companyId, () => deleteRoutineImpl(companyId, botSlug, routineId))
+}
+
+/** On this computer only: writes app data, never the company. */
+export async function setRoutineOn(companyId: string, botSlug: string, routineId: string, on: boolean) {
+  return run(companyId, () => setRoutineOnImpl(companyId, botSlug, routineId, on))
 }
 
 export async function retryBotCommit(companyId: string, slug: string) {
