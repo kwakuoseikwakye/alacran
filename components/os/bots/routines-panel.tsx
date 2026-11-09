@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { deleteRoutine, runRoutine, saveRoutine, setRoutineOn } from "@/lib/bots/actions"
 import { EVERY_DAY, MAX_ROUTINES, ROUTINE_NAME_MAX, checkRoutineFields, type Routine } from "@/lib/bots/routine-def"
-import { MAX_MESSAGE_LENGTH } from "@/lib/chat/conversation"
+import { MAX_MESSAGE_LENGTH } from "@/lib/chat/limits"
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 export const USAGE_NOTE = "Each run uses this bot’s AI and counts toward your plan’s usage. Routines are paused by default on every computer."

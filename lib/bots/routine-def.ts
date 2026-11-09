@@ -1,4 +1,4 @@
-import { MAX_MESSAGE_LENGTH } from "@/lib/chat/conversation"
+import { MAX_MESSAGE_LENGTH } from "@/lib/chat/limits"
 import { isBotSlug, stripSoulControl } from "./types"
 
 /** A message a bot sends itself on a schedule (Ruling 3). Saved in bot.yaml; whether it runs is per computer. */

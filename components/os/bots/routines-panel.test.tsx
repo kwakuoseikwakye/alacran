@@ -56,3 +56,14 @@ describe("submitRoutine", () => {
     expect(await submitRoutine(save, "acme", "sales", draft)).toBe("No.")
   })
 })
+
+describe("Routines tab stays client-safe", () => {
+  // A client component that reaches node:fs fails `next build` while tsc and vitest stay green.
+  it("imports nothing that loads Node modules", async () => {
+    const { readFile } = await import("node:fs/promises")
+    for (const f of ["components/os/bots/routines-panel.tsx", "lib/bots/routine-def.ts", "lib/bots/types.ts", "lib/chat/limits.ts"]) {
+      const src = await readFile(f, "utf8")
+      expect(src, f).not.toMatch(/from "(node:|@\/lib\/chat\/conversation|@\/lib\/data-dir)/)
+    }
+  })
+})
