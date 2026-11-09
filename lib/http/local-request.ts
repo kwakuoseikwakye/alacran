@@ -40,6 +40,11 @@
 
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/
 
+/** Pure, no Node imports: `middleware.ts` (edge runtime) uses it to pin every request, pages and server actions included. */
+export function isLoopbackHost(host: string | null | undefined): boolean {
+  return !!host && LOOPBACK_HOST.test(host)
+}
+
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
 function refuse(error: string, status: number): Response {
@@ -54,8 +59,7 @@ function refuse(error: string, status: number): Response {
  * which sends no Origin): it carries its own per-run bearer pass instead of question 2.
  */
 export function refuseNonLoopbackHost(request: Request): Response | null {
-  const host = request.headers.get("host")
-  return host && LOOPBACK_HOST.test(host) ? null : refuse("Forbidden", 403)
+  return isLoopbackHost(request.headers.get("host")) ? null : refuse("Forbidden", 403)
 }
 
 /**

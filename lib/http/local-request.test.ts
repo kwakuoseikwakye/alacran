@@ -93,3 +93,27 @@ describe("refuseNonLocal", () => {
     expect(ok(req({ method: "GET", host: "[::1]:4319" }))).toBe(true)
   })
 })
+
+describe("isLoopbackHost (middleware.ts pins every request with it)", () => {
+  it("accepts loopback literals with or without a port", async () => {
+    const { isLoopbackHost } = await import("./local-request")
+    for (const h of ["127.0.0.1", "127.0.0.1:4319", "localhost", "localhost:3000", "[::1]", "[::1]:4319"]) expect(isLoopbackHost(h)).toBe(true)
+  })
+  it("refuses rebound and look-alike hosts, and a missing Host", async () => {
+    const { isLoopbackHost } = await import("./local-request")
+    for (const h of ["evil.com", "evil.com:4319", "127.0.0.1.evil.com", "localhost.evil.com", "127.0.0.1:4319.evil.com", "0.0.0.0:4319", "", null, undefined]) expect(isLoopbackHost(h)).toBe(false)
+  })
+})
+
+describe("middleware", () => {
+  it("passes a loopback Host and refuses any other with a plain-text 403", async () => {
+    const { NextRequest } = await import("next/server")
+    const { middleware } = await import("@/middleware")
+    const mk = (host: string) => new NextRequest("http://127.0.0.1:4319/", { headers: { host } })
+    expect(middleware(mk("127.0.0.1:4319")).status).toBe(200)
+    const r = middleware(mk("evil.com:4319"))
+    expect(r.status).toBe(403)
+    expect(r.headers.get("content-type")).toBe("text/plain")
+    expect(await r.text()).toBe("Forbidden")
+  })
+})
