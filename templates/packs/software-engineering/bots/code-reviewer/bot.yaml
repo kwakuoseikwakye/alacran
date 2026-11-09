@@ -1,0 +1,15 @@
+name: Code reviewer
+color: "#dc2626"
+skills:
+  - code-review
+  - plan-feature
+  - debug-issue
+  - write-tests
+  - prep-release
+  - code-reviewer
+  - test-master
+  - feature-forge
+template:
+  id: software-engineering/code-reviewer
+  purpose: Reviews changes, plans features and helps track down bugs, in plain words.
+  try: "Review my latest changes and tell me what to worry about."

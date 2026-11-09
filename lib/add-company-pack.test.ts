@@ -43,6 +43,13 @@ afterEach(async () => {
 })
 
 describe("addCompanyPackImpl", () => {
+  it("never copies the pack's bots/ gallery templates into the company", async () => {
+    await marketingCompany()
+    const result = await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, async () => ({ stdout: "", stderr: "" }))
+    expect(result.ok).toBe(true)
+    expect(await readdir(root)).not.toContain("bots")
+  })
+
   it("adds a second pack's commands and skills without disturbing the first", async () => {
     await marketingCompany()
     const result = await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, async () => ({

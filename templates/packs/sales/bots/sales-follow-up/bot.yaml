@@ -1,0 +1,10 @@
+name: Sales follow-up
+color: "#0369a1"
+skills:
+  - follow-up-lead
+  - pipeline-review
+  - draft-proposal
+template:
+  id: sales/sales-follow-up
+  purpose: Keeps your leads warm by drafting follow-ups and showing where each deal stands.
+  try: "Who should I follow up with this week, and what should I say?"
