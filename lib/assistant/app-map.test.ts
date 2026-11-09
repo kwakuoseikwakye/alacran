@@ -46,9 +46,12 @@ describe("buildAppMapBlock removed pages", () => {
 describe("buildAppMapBlock preferences", () => {
   it("describes Preferences by its groups", () => {
     const line = buildAppMapBlock().split("\n").find((l) => l.includes("Preferences")) ?? ""
-    expect(line).toContain("You:")
-    expect(line).toContain("App:")
-    expect(line).toContain("advanced mode")
+    const at = ["You:", "AI:", "Your data:", "App:"].map((g) => line.indexOf(g))
+    expect(at.every((i) => i > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    for (const s of ["AI agents", "skills library", "Connected tools", "where Alacrán keeps", "backup to GitHub", "advanced mode"]) {
+      expect(line).toContain(s)
+    }
   })
 })
 

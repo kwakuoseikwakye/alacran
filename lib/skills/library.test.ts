@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { scanThisMac } from "@/lib/import/scan"
-import { importMcpImpl, importSkillsImpl, listLibrary } from "./library"
+import { importMcpImpl, importSkillsImpl, listLibrary, removeLibrarySkillImpl } from "./library"
 
 let root: string
 let home: string
@@ -232,5 +232,55 @@ describe("importMcpImpl", () => {
     res = await importMcpImpl(["docs"], deps())
     expect(res.skipped).toEqual([{ name: "docs", reason: "already in your tools" }])
     expect(await readFile(poolPath, "utf-8")).not.toContain(secret)
+  })
+})
+
+describe("removeLibrarySkillImpl", () => {
+  async function inLibrary(name: string) {
+    await mkdir(path.join(libraryDir, name, "sub"), { recursive: true })
+    await writeFile(path.join(libraryDir, name, "SKILL.md"), md(name))
+    await writeFile(path.join(libraryDir, name, "sub", "x.md"), "x")
+  }
+
+  it("removes just that folder from the library", async () => {
+    await inLibrary("writer")
+    await inLibrary("editor")
+    await expect(removeLibrarySkillImpl("writer", { libraryDir })).resolves.toEqual({ ok: true })
+    expect(await libEntries()).toEqual(["editor"])
+  })
+
+  it("never touches a company's copy of the same skill", async () => {
+    await inLibrary("writer")
+    const company = path.join(root, "company", ".agents", "skills", "writer")
+    await mkdir(company, { recursive: true })
+    await writeFile(path.join(company, "SKILL.md"), md("writer"))
+    await removeLibrarySkillImpl("writer", { libraryDir })
+    expect(await readFile(path.join(company, "SKILL.md"), "utf-8")).toBe(md("writer"))
+  })
+
+  it.each(["", ".", "..", "../outside", "a/b", "a\\b", ".hidden", "x".repeat(101), 7, null])(
+    "refuses the name %#",
+    async (name) => {
+      await inLibrary("writer")
+      await expect(removeLibrarySkillImpl(name as string, { libraryDir })).resolves.toEqual({ ok: false, message: expect.any(String) })
+      expect(await libEntries()).toEqual(["writer"])
+    }
+  )
+
+  it("refuses a symlink and leaves its target alone", async () => {
+    await mkdir(libraryDir, { recursive: true })
+    await writeFile(path.join(outside, "keep.md"), "keep")
+    await symlink(outside, path.join(libraryDir, "linked"))
+    const res = await removeLibrarySkillImpl("linked", { libraryDir })
+    expect(res.ok).toBe(false)
+    expect(await readFile(path.join(outside, "keep.md"), "utf-8")).toBe("keep")
+    expect((await lstat(path.join(libraryDir, "linked"))).isSymbolicLink()).toBe(true)
+  })
+
+  it("refuses a plain file and a name not in the library", async () => {
+    await mkdir(libraryDir, { recursive: true })
+    await writeFile(path.join(libraryDir, "loose"), "x")
+    expect((await removeLibrarySkillImpl("loose", { libraryDir })).ok).toBe(false)
+    expect(await removeLibrarySkillImpl("ghost", { libraryDir })).toEqual({ ok: false, message: "That skill isn't in your library." })
   })
 })

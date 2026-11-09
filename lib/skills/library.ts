@@ -64,6 +64,35 @@ export async function listLibrary(deps: Pick<LibraryDeps, "libraryDir"> = {}): P
   return out
 }
 
+/**
+ * Takes one skill out of the app's library. Only that folder: a company that already uses the skill
+ * has its own copy in its repo, and nothing here reaches it. The name is the client's, so it is
+ * checked like an import name, and a link is refused rather than followed or unlinked.
+ */
+export async function removeLibrarySkillImpl(
+  name: string,
+  deps: Pick<LibraryDeps, "libraryDir"> = {}
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const lib = deps.libraryDir ?? LIBRARY_DIR()
+  if (typeof name !== "string" || name.length === 0 || name.length > 100 || !SAFE_NAME.test(name)) {
+    return { ok: false, message: "That isn't a skill name." }
+  }
+  const target = path.resolve(lib, name)
+  if (path.dirname(target) !== path.resolve(lib)) return { ok: false, message: "That isn't a skill name." }
+  const st = await lstat(target).catch(() => null)
+  if (!st) return { ok: false, message: "That skill isn't in your library." }
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    return { ok: false, message: "That entry isn't a skill folder Alacrán made, so it was left alone." }
+  }
+  // The folder itself is not a link, so its real parent must be the library's real path.
+  if (path.dirname(await realpath(target)) !== (await realpath(lib))) {
+    return { ok: false, message: "That entry isn't a skill folder Alacrán made, so it was left alone." }
+  }
+  // rm unlinks links found inside the folder; it never follows them.
+  await rm(target, { recursive: true })
+  return { ok: true }
+}
+
 export async function importSkillsImpl(
   names: string[],
   deps: LibraryDeps = {}

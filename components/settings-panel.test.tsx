@@ -5,37 +5,117 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/voice/voice-actions", () => ({ saveAssistantExecutor: vi.fn(), saveAutoDispatch: vi.fn() }))
 vi.mock("@/lib/updates/update-actions", () => ({ checkForUpdatesNow: vi.fn(), performUpdate: vi.fn(), restartApp: vi.fn() }))
+const { recheckConnectStatus, getBackupStates, getCompanyRemote, removeLibrarySkill, removeCompany } = vi.hoisted(() => ({
+  recheckConnectStatus: vi.fn(),
+  getBackupStates: vi.fn(),
+  getCompanyRemote: vi.fn(),
+  removeLibrarySkill: vi.fn(),
+  removeCompany: vi.fn(),
+}))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock("@/lib/connect/connect-actions", () => ({ recheckConnectStatus }))
+vi.mock("@/lib/github/github-actions", () => ({ getBackupStates, getCompanyRemote, backupCompany: vi.fn() }))
+vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn(), importMcp: vi.fn(), scanThisMacAction: vi.fn() }))
+vi.mock("@/lib/remove-company", () => ({ removeCompany }))
 
 import { SettingsPanel } from "./settings-panel"
+import type { PreferencesCompany } from "./settings-sections"
+import type { ToolStatus } from "@/lib/connect/connect-status-impl"
+import type { LibrarySkill } from "@/lib/skills/library"
 
 // Components here rely on the automatic JSX runtime; this test file compiles classic.
 ;(globalThis as { React?: typeof React }).React = React
 
+const AI_STATUSES: ToolStatus[] = [
+  { id: "claude-code", label: "Claude Code", connected: true, detail: "", guidance: { steps: [] } },
+  { id: "codex", label: "Codex", connected: false, needsSignIn: true, detail: "", guidance: { steps: [] } },
+  { id: "kimi", label: "Kimi Code", connected: false, detail: "", guidance: { steps: [] } },
+]
+const LIBRARY: LibrarySkill[] = [{ name: "writer", description: "Writes things", source: "Claude", importedAt: "" }]
+const COMPANIES: PreferencesCompany[] = [
+  { id: "acme", name: "Acme Ltd", folder: "~/.alacran/companies/acme", kind: "command-set", removable: true, canBackup: true },
+  { id: "side", name: "Side Project", folder: "~/code/side", kind: "external", removable: true, canBackup: false },
+  { id: "ai-company-starter-main", name: "Starter", folder: "~/AI-Native/starter", kind: "command-set", removable: false, canBackup: true },
+]
+
 function html() {
   return renderToStaticMarkup(
     <SettingsPanel currentVersion="1.0.0" canAutoUpdate={false} voiceProviderId="browser" voiceHasKey={false}
-      elevenlabsAgentReady={false} elevenlabsVoiceId={null} persona={null} />
+      elevenlabsAgentReady={false} elevenlabsVoiceId={null} persona={null}
+      aiStatuses={AI_STATUSES} librarySkills={LIBRARY} dataDir="/Users/ama/.alacran" dataDirShown="~/.alacran"
+      companyList={COMPANIES} />
   )
+}
+const section = (h: string, id: string) => {
+  const start = h.indexOf(`<section id="${id}"`)
+  return h.slice(start, h.indexOf("</section>", start))
 }
 
 describe("Preferences page", () => {
-  it("groups the side menu as You then App, with no empty AI or Your data group", () => {
+  it("groups the side menu as You, AI, Your data, then App", () => {
     const h = html()
     const nav = h.slice(h.indexOf("<nav"), h.indexOf("</nav>"))
-    expect(nav.indexOf(">You<")).toBeLessThan(nav.indexOf(">App<"))
-    expect(nav).not.toContain(">AI<")
-    expect(nav).not.toContain(">Your data<")
+    const at = ["You", "AI", "Your data", "App"].map((g) => nav.indexOf(`>${g}<`))
+    expect(at.every((i) => i > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
   it("renders the sections in order under plain ids", () => {
     const h = html()
-    const ids = ["profile", "appearance", "voice", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
+    const ids = ["profile", "appearance", "voice", "ai", "skills", "tools", "companies", "backup", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
     expect(ids.every((i) => i > 0)).toBe(true)
     expect([...ids].sort((a, b) => a - b)).toEqual(ids)
   })
-  it("keeps the old #assistant and #local anchors alive", () => {
+  it("keeps the old #assistant and #local anchors alive, on the section's top edge above its heading", () => {
     const h = html()
-    expect(h.indexOf('id="assistant"')).toBeGreaterThan(h.indexOf('<section id="profile"'))
-    expect(h.indexOf('id="local"')).toBeGreaterThan(h.indexOf('<section id="advanced"'))
+    for (const [id, alias] of [["profile", "assistant"], ["advanced", "local"]]) {
+      expect(section(h, id)).toMatch(new RegExp(`^<section id="${id}"[^>]*><span id="${alias}" class="pref-alias"[^>]*></span><h3`))
+    }
+  })
+  it("scopes the 124px anchor margin to the narrow layout", () => {
+    const css = readFileSync("app/globals.css", "utf8")
+    const narrow = css.indexOf("@media (max-width: 850px)")
+    const at = [...css.matchAll(/scroll-margin-top:124px/g)].map((m) => m.index ?? 0)
+    expect(at.length).toBe(1)
+    expect(at[0]).toBeGreaterThan(narrow)
+  })
+  it("lists every AI agent with its real state from the statuses it was given, and probes nothing", () => {
+    const ai = section(html(), "ai")
+    expect(ai).toContain("Claude Code")
+    expect(ai).toMatch(/Claude Code<\/p><p[^>]*>Ready</)
+    expect(ai).toMatch(/Codex<\/p><p[^>]*>Needs you to sign in</)
+    expect(ai).toMatch(/Kimi Code<\/p><p[^>]*>Not installed · Can(&#x27;|')t answer in chat in Alacrán yet</)
+    expect(ai).toContain("Check again")
+    expect(recheckConnectStatus).not.toHaveBeenCalled()
+  })
+  it("lists the skills library with a way to bring more in and to remove one", () => {
+    const skills = section(html(), "skills")
+    expect(skills).toContain("writer")
+    expect(skills).toContain("Writes things · Brought in from Claude")
+    expect(skills).toContain("Remove from library")
+    expect(skills).toContain("Bring in skills from this computer")
+    expect(removeLibrarySkill).not.toHaveBeenCalled()
+  })
+  it("links Connected tools to its own page", () => {
+    expect(section(html(), "tools")).toContain('href="/system/connectors"')
+  })
+  it("lists companies by name and folder, without AgentCards", () => {
+    const c = section(html(), "companies")
+    expect(c).toContain("~/.alacran")
+    expect(c).toContain("Acme Ltd")
+    expect(c).toContain("~/.alacran/companies/acme · Company")
+    expect(c).toContain("~/code/side · Your own folder")
+    expect(c).toContain('href="/c/acme/dashboard"')
+    expect(c.match(/Remove from Alacrán/g)).toHaveLength(2)
+    expect(c).not.toContain("bento-card")
+    expect(readFileSync("components/settings-sections.tsx", "utf8")).not.toMatch(/agent-card/)
+  })
+  it("does not check backups while rendering", () => {
+    const b = section(html(), "backup")
+    expect(b).toContain("Check")
+    expect(b).not.toContain("Side Project")
+    expect(b).not.toContain("Backed up")
+    expect(getBackupStates).not.toHaveBeenCalled()
+    expect(getCompanyRemote).not.toHaveBeenCalled()
   })
   it("moves the assistant's AI and spoken-task settings under Voice", () => {
     const h = html()

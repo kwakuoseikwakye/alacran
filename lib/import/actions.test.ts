@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const importSkillsImpl = vi.fn()
 const importMcpImpl = vi.fn()
-vi.mock("@/lib/skills/library", () => ({ importSkillsImpl, importMcpImpl }))
+const removeLibrarySkillImpl = vi.fn()
+vi.mock("@/lib/skills/library", () => ({ importSkillsImpl, importMcpImpl, removeLibrarySkillImpl }))
 vi.mock("@/lib/import/scan", () => ({ scanThisMac: vi.fn(async () => { throw new Error("boom") }) }))
 
-const { importSkills, importMcp, scanThisMacAction } = await import("./actions")
+const { importSkills, importMcp, scanThisMacAction, removeLibrarySkill } = await import("./actions")
 
 beforeEach(() => {
   importSkillsImpl.mockReset()
@@ -31,5 +32,20 @@ describe("import actions", () => {
 
   it("scan never throws", async () => {
     await expect(scanThisMacAction()).resolves.toEqual({ skills: [], mcp: [], sources: [] })
+  })
+})
+
+describe("removeLibrarySkill", () => {
+  it.each([undefined, null, 3, ["a"], "", "x".repeat(101)])("refuses %# without calling the impl", async (input) => {
+    removeLibrarySkillImpl.mockReset()
+    await expect(removeLibrarySkill(input as string)).resolves.toEqual({ ok: false, message: expect.any(String) })
+    expect(removeLibrarySkillImpl).not.toHaveBeenCalled()
+  })
+  it("passes a name through and turns a throw into a sentence", async () => {
+    removeLibrarySkillImpl.mockResolvedValueOnce({ ok: true })
+    await expect(removeLibrarySkill("writer")).resolves.toEqual({ ok: true })
+    expect(removeLibrarySkillImpl).toHaveBeenCalledWith("writer")
+    removeLibrarySkillImpl.mockRejectedValueOnce(new Error("busy"))
+    await expect(removeLibrarySkill("writer")).resolves.toEqual({ ok: false, message: "busy" })
   })
 })

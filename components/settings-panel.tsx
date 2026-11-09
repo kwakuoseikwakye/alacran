@@ -5,57 +5,33 @@ import { RefreshCw, ArrowUpCircle, ExternalLink, RotateCcw, Sparkles } from "luc
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { SectionTabs, type SectionTab } from "@/components/section-tabs"
-/**
- * One settings section. Replaces the Card each of these used to be: a settings
- * page is a document you scan, and five bordered boxes stacked in a column give
- * every heading the same weight as every other while adding four edges nobody
- * reads. The index beside them is plain anchors — a native platform feature
- * that needs no state and keeps the browser's own back button working.
- */
-function Section({ id, title, children }: { id: string; title: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section id={id} className="a-rise">
-      <h3 className="font-display text-base font-bold">{title}</h3>
-      <div className="mt-3 space-y-2.5">{children}</div>
-    </section>
-  )
-}
-
-/** One boxed setting — a label/description pair on the left, one control on
- *  the right. Matches the reviewed workspace prototype's `.opt` row instead
- *  of loose, unboxed lines: a page of toggles reads faster when each one has
- *  an edge to click inside of. */
-function Row({
-  title,
-  description,
-  children,
-}: {
-  title: React.ReactNode
-  description?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="native-setting-row">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{title}</p>
-        {description && <p className="text-xs text-muted-foreground">{description}</p>}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  )
-}
-
-/** The groups Preferences is sorted into. A group with no sections is not rendered, so AI and
- *  Your data appear only once something lives there. */
+/** The groups Preferences is sorted into, in page order. */
 export const SECTIONS: SectionTab[] = [
   { id: "profile", label: "Profile & language", group: "You" },
   { id: "appearance", label: "Appearance", group: "You" },
   { id: "voice", label: "Voice", group: "You" },
+  { id: "ai", label: "AI agents", group: "AI" },
+  { id: "skills", label: "Skills library", group: "AI" },
+  { id: "tools", label: "Connected tools", group: "AI" },
+  { id: "companies", label: "Companies & storage", group: "Your data" },
+  { id: "backup", label: "Backup to GitHub", group: "Your data" },
   { id: "updates", label: "Updates", group: "App" },
   { id: "about", label: "Help & about", group: "App" },
   { id: "advanced", label: "Advanced", group: "App" },
 ]
 import { CommandLine } from "@/components/copy-button"
+import {
+  Section,
+  Row,
+  AiAgentsSection,
+  SkillsLibrarySection,
+  ConnectedToolsSection,
+  CompaniesSection,
+  BackupSection,
+  type PreferencesCompany,
+} from "@/components/settings-sections"
+import type { ToolStatus } from "@/lib/connect/connect-status-impl"
+import type { LibrarySkill } from "@/lib/skills/library"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { VoiceSettingsSection } from "@/components/voice-settings-section"
 import { PersonaForm } from "@/components/assistant/persona-setup"
@@ -264,9 +240,8 @@ function AdvancedModeSection() {
   useEffect(() => setOn(readAdvancedMode()), [])
 
   return (
-    <Section id="advanced" title="Advanced">
-      {/* Old links to #local still land here. */}
-      <span id="local" />
+    // Old links to #local still land here.
+    <Section id="advanced" alias="local" title="Advanced">
       <p className="text-sm text-muted-foreground">
         Shows the extra tools: the network map, MCP connectors, opening a company in a terminal, other AI agents,
         Notion, and choosing where a company&apos;s folder lives. It is on unless you turn it off, and a new
@@ -468,6 +443,11 @@ export function SettingsPanel({
   assistantExecutorId = DEFAULT_AI_EXECUTOR_ID,
   companies = [],
   autoDispatchCompanies = [],
+  aiStatuses = [],
+  librarySkills = [],
+  dataDir = "",
+  dataDirShown = "",
+  companyList = [],
 }: {
   currentVersion: string
   canAutoUpdate: boolean
@@ -480,6 +460,12 @@ export function SettingsPanel({
   assistantExecutorId?: AiExecutorId
   companies?: { id: string; name: string }[]
   autoDispatchCompanies?: string[]
+  /** From the memoized probe on the page; the panel never probes on render. */
+  aiStatuses?: ToolStatus[]
+  librarySkills?: LibrarySkill[]
+  dataDir?: string
+  dataDirShown?: string
+  companyList?: PreferencesCompany[]
 }) {
   return (
     <div className="preferences-native">
@@ -492,9 +478,8 @@ export function SettingsPanel({
             the answers are changeable afterwards — v72's rule is that a thing
             already in use must stay reachable, and a name you can set once and
             never edit is the same trap from the other end. */}
-        <Section id="profile" title="Profile & language">
-          {/* Old links to #assistant still land here. */}
-          <span id="assistant" />
+        {/* Old links to #assistant still land here. */}
+        <Section id="profile" alias="assistant" title="Profile & language">
           <p className="text-sm text-muted-foreground">
             What you call each other, the languages you each speak, and the voice it answers in. Used by
             &ldquo;Ask&rdquo; on any company.
@@ -523,6 +508,12 @@ export function SettingsPanel({
           <AssistantExecutorSetting initialExecutorId={assistantExecutorId} />
           <AutoDispatchSetting companies={companies} initial={autoDispatchCompanies} />
         </Section>
+
+        <AiAgentsSection initial={aiStatuses} />
+        <SkillsLibrarySection skills={librarySkills} />
+        <ConnectedToolsSection />
+        <CompaniesSection dataDir={dataDir} dataDirShown={dataDirShown} companies={companyList} />
+        <BackupSection companies={companyList.filter((c) => c.canBackup)} />
 
         <UpdatesSection currentVersion={currentVersion} canAutoUpdate={canAutoUpdate} />
 

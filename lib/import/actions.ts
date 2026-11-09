@@ -1,7 +1,7 @@
 "use server"
 
 import { scanThisMac, type ScanResult } from "@/lib/import/scan"
-import { importMcpImpl, importSkillsImpl } from "@/lib/skills/library"
+import { importMcpImpl, importSkillsImpl, removeLibrarySkillImpl } from "@/lib/skills/library"
 
 // The client sends names only; the Impls re-scan server-side and resolve each name there, so no
 // path from the browser is ever used. Bad input and any surprise come back as a sentence (v91).
@@ -41,6 +41,18 @@ export async function importMcp(names: string[]) {
   if (!validNames(names)) return BAD_INPUT
   try {
     return { ok: true as const, ...(await importMcpImpl(names)) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
+/** Removes one skill from the app's library. Companies keep their own copies. */
+export async function removeLibrarySkill(name: string) {
+  if (typeof name !== "string" || name.length === 0 || name.length > MAX_NAME) {
+    return { ok: false as const, message: "That isn't a skill name." }
+  }
+  try {
+    return await removeLibrarySkillImpl(name)
   } catch (err) {
     return failure(err)
   }

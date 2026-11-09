@@ -569,9 +569,13 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .preferences-content { max-width:680px; margin:0 auto; }
 /* Grouped panels, not ruled lines: each section is one soft surface with its
    title inside, and space — not a border — separates the rows within it.
-   scroll-margin clears the toolbar and this sticky bar on an anchor jump. */
+   The page header sits outside the scroll container, so on the wide layout a
+   jump needs only a little air; the narrow layout's sticky section strip gets
+   its own margin below. An old anchor (.pref-alias) sits on the section's top
+   edge with the same margin, so it lands on the heading too. */
 .preferences-content { display:grid; gap:16px; }
-.preferences-content > section { padding:20px 22px 22px; border-radius:var(--r-panel); background:var(--surface); scroll-margin-top:124px; }
+.preferences-content > section { position:relative; padding:20px 22px 22px; border-radius:var(--r-panel); background:var(--surface); scroll-margin-top:16px; }
+.pref-alias { position:absolute; top:0; left:0; scroll-margin-top:inherit; }
 .preferences-content > section > h3 { font-family:var(--typeface-body); font-size:15px; font-weight:650; }
 .preferences-content .native-setting-row { border-bottom:0; padding:10px 0; }
 .preferences-content :is(.border-t, .border-b) { border-top-width:0; border-bottom-width:0; }
@@ -594,6 +598,7 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .company-info-native { grid-template-columns:1fr; }
   .preferences-native { grid-template-columns:minmax(0,1fr); gap:0; }
   .preferences-toolbar { z-index:2; background:var(--bg); }
+  .preferences-content > section { scroll-margin-top:124px; }
   .preferences-toolbar ul { display:flex; align-items:center; overflow-x:auto; }
   .preferences-toolbar li { display:flex; align-items:center; }
   .preferences-toolbar a { min-width:max-content; }
