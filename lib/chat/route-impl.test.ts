@@ -725,7 +725,7 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
       "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
       "--disallowedTools", [
         "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
-        abs(`${tmp}/**`), abs(dataPath("composio.json")), abs(dataPath("voice.json")),
+        abs(`${tmp}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`),
       ].join(","),
       "--permission-mode", "manual",
       "--output-format", "stream-json", "--verbose",
@@ -755,7 +755,7 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     const denied = s.args[s.args.indexOf("--disallowedTools") + 1]
     expect(denied).toContain("Read(./secrets/**)")
     expect(denied).toContain(`Read(//${path.resolve(tmp).slice(1)}/**)`)
-    expect(denied).toMatch(/Read\(\/\/[^)]*composio\.json\)/)
+    expect(denied).toMatch(/Read\(\/\/[^)]*composio\.json\*\)/)
     expect(s.args[s.args.indexOf("--disallowedTools") + 1]).toContain("Bash")
     const file = s.args[at + 1]
     expect((await stat(file)).mode & 0o777).toBe(0o600)
