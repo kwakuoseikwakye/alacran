@@ -25,7 +25,7 @@ vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn
 vi.mock("@/lib/remove-company", () => ({ removeCompany }))
 
 import { SettingsPanel } from "./settings-panel"
-import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, ELEVENLABS_LABEL } from "./os/settings/voice-section"
+import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, ELEVENLABS_LABEL, NAMES_FIRST } from "./os/settings/voice-section"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import type { PreferencesCompany } from "./settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
@@ -159,6 +159,14 @@ describe("Preferences page", () => {
     expect(v).toContain("Remove")
     expect(v).toContain('value="abc123"')
     expect(v).not.toContain('type="password"')
+  })
+  it("says up front that names come first when there is no persona, and drops the note once there is one", () => {
+    const note = NAMES_FIRST.replace("&", "&amp;")
+    expect(section(html(), "voice")).toContain(note)
+    const persona = { assistantName: "Ada", userName: "Kofi", spokenLanguage: "en-US", replyLanguage: "fr-FR", voiceURI: "" }
+    // Read from the view on every render, not frozen in state: the revalidated page after a names
+    // save is what carries the new persona and reply language into this section.
+    expect(section(html({ ...VOICE, persona }), "voice")).not.toContain(note)
   })
   it("offers the microphone reset only when the shell's mic bridge is there", () => {
     const mic = { force: vi.fn() }

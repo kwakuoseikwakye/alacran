@@ -28,6 +28,8 @@ export const ELEVENLABS_LABEL = "Sends the reply text to ElevenLabs to make the 
 export const DICTATION_TEXT =
   "Press the microphone in any chat. Speech is turned into text on this Mac; nothing is sent anywhere."
 export const DICTATION_ELSEWHERE = "Dictation works in the Mac app."
+/** The system voice lives in the persona, which needs a name first (settings-impl refuses too). */
+export const NAMES_FIRST = "Add your names under Profile & language first, then choose a voice."
 
 /**
  * Preferences › Voice. Read-aloud is off by default and the system voice is the
@@ -109,7 +111,15 @@ export function VoiceSection({ initial }: { initial: VoiceSettingsView }) {
           />
           This Mac&apos;s voice (free, offline)
         </label>
-        {speaker === "system" && <SystemVoicePicker initialURI={initial.persona?.voiceURI ?? ""} language={initial.persona?.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE} />}
+        {/* Props straight from the server view: a names-form save revalidates the page, so the
+            reply language and "has a persona" follow it without a reload. */}
+        {speaker === "system" && (
+          <SystemVoicePicker
+            initialURI={initial.persona?.voiceURI ?? ""}
+            language={initial.persona?.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE}
+            hasPersona={initial.persona !== null}
+          />
+        )}
 
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -217,7 +227,15 @@ export function DictationRow({ mic }: { mic: DesktopMic | null }) {
  * The system voice, moved here from the names form. Subscribed rather than
  * read once: `getVoices()` is empty until the engine populates it.
  */
-function SystemVoicePicker({ initialURI, language }: { initialURI: string; language: string }) {
+export function SystemVoicePicker({
+  initialURI,
+  language,
+  hasPersona,
+}: {
+  initialURI: string
+  language: string
+  hasPersona: boolean
+}) {
   const id = useId()
   const [voiceURI, setVoiceURI] = useState(initialURI)
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
@@ -269,7 +287,12 @@ function SystemVoicePicker({ initialURI, language }: { initialURI: string; langu
         This Mac&apos;s voice
       </label>
       <div className="asst-setup-voice">
-        <select id={id} value={voiceURI} onChange={(event) => void choose(event.target.value)} disabled={voices.length === 0}>
+        <select
+          id={id}
+          value={voiceURI}
+          onChange={(event) => void choose(event.target.value)}
+          disabled={!hasPersona || voices.length === 0}
+        >
           <option value="">{voices.length === 0 ? "Loading voices…" : "Choose automatically"}</option>
           {options.map((voice) => (
             <option key={voice.voiceURI} value={voice.voiceURI}>
@@ -278,10 +301,11 @@ function SystemVoicePicker({ initialURI, language }: { initialURI: string; langu
             </option>
           ))}
         </select>
-        <button type="button" className="asst-setup-preview" onClick={preview} disabled={voices.length === 0} title="Hear this voice">
+        <button type="button" className="asst-setup-preview" onClick={preview} disabled={!hasPersona || voices.length === 0} title="Hear this voice">
           Preview
         </button>
       </div>
+      {!hasPersona && <p className="asst-setup-status">{NAMES_FIRST}</p>}
       {status && <p className="asst-setup-status">{status}</p>}
       {onMac && (
         <p className="asst-setup-hint">

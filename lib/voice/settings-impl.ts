@@ -62,12 +62,10 @@ export async function readVoiceSettingsImpl(filePath: string = voiceSettingsPath
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_SETTINGS }
     const p = parsed as Record<string, unknown>
-    const key =
-      typeof p.elevenlabsKey === "string" && p.elevenlabsKey
-        ? p.elevenlabsKey
-        : p.providerId === "elevenlabs" && typeof p.apiKey === "string" && p.apiKey
-          ? p.apiKey
-          : undefined
+    // Same check as on write: a hand-edited or migrated key that fails it is treated as absent,
+    // so nothing malformed ever reaches an HTTP header.
+    const validKey = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : undefined)
+    const key = validKey(p.elevenlabsKey) ?? (p.providerId === "elevenlabs" ? validKey(p.apiKey) : undefined)
     const settings: VoiceSettings = {
       readAloud: p.readAloud === true,
       speaker: p.speaker === "elevenlabs" && key ? "elevenlabs" : "system",
@@ -186,6 +184,7 @@ export async function saveSystemVoiceImpl(
     return { ok: false, message: "Unknown voice." }
   }
   const { persona } = await readVoiceSettingsImpl(filePath)
+  // The page disables the picker in this case too; this is the server's own word on it.
   if (!persona) return { ok: false, message: "Add your names under Profile & language first, then choose a voice." }
   const saved = await saveAssistantPersonaImpl({ ...persona, voiceURI }, filePath)
   return saved.ok ? { ok: true } : saved

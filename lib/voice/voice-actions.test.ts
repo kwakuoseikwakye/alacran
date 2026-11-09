@@ -41,6 +41,18 @@ describe("voice actions", () => {
     expect(impl.saveSpeakerImpl).toHaveBeenCalledWith("elevenlabs", undefined, undefined)
   })
 
+  it("refreshes the layout after a names save, so Preferences › Voice follows the new reply language", async () => {
+    const persona = { assistantName: "J", userName: "", spokenLanguage: "en-US", replyLanguage: "fr-FR", voiceURI: "" }
+    impl.saveAssistantPersonaImpl.mockResolvedValue({ ok: true, persona })
+    expect(await saveAssistantPersona(persona)).toEqual({ ok: true, persona })
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+
+    revalidatePath.mockReset()
+    impl.saveAssistantPersonaImpl.mockResolvedValue({ ok: false, message: "no" })
+    await saveAssistantPersona(persona)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
   it("refreshes the layout after a save, and a refresh failure does not undo it", async () => {
     impl.saveReadAloudImpl.mockResolvedValue({ ok: true })
     revalidatePath.mockImplementation(() => {

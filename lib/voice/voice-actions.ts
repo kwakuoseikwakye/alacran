@@ -40,7 +40,17 @@ export async function saveAssistantPersona(
   next: Omit<AssistantPersona, "voiceURI">
 ): Promise<{ ok: true; persona: AssistantPersona } | { ok: false; message: string }> {
   try {
-    return await saveAssistantPersonaImpl(next)
+    const saved = await saveAssistantPersonaImpl(next)
+    // Revalidated so Preferences › Voice, on the same page, picks up the new reply language and
+    // the now-existing persona without a reload.
+    if (saved.ok) {
+      try {
+        revalidatePath("/", "layout")
+      } catch {
+        // The save succeeded; a stale page is not an error.
+      }
+    }
+    return saved
   } catch {
     return { ok: false, message: "Couldn't save that. Try again." }
   }

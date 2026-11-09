@@ -42,6 +42,16 @@ describe("readVoiceSettingsImpl", () => {
     expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: true, speaker: "system" })
   })
 
+  it("treats a key that fails the write-time check as absent, for both the new and the migrated field", async () => {
+    for (const bad of ["two words here", "short", "line\nbreak-key-1234", 42]) {
+      await writeFile(file, JSON.stringify({ speaker: "elevenlabs", elevenlabsKey: bad }))
+      expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: false, speaker: "system" })
+      await writeFile(file, JSON.stringify({ providerId: "elevenlabs", apiKey: bad }))
+      expect((await readVoiceSettingsImpl(file)).elevenlabsKey).toBeUndefined()
+    }
+    expect((await readVoiceSettingsViewImpl(file)).hasElevenLabsKey).toBe(false)
+  })
+
   it("ignores a voice id that could not be a voice id", async () => {
     await writeFile(file, JSON.stringify({ elevenlabsKey: "sk_1234567890", elevenlabsVoiceId: "../../x" }))
     expect((await readVoiceSettingsImpl(file)).elevenlabsVoiceId).toBeUndefined()
