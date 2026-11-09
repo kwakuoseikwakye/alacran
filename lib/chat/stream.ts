@@ -19,9 +19,11 @@ export type ClaudeStreamParser = {
   text: () => string
   result: () => ClaudeResult | null
   usageEvents: () => unknown[]
+  /** An `mcp__` tool_use block appeared: a connected tool ran (or was tried) during this answer. */
+  usedMcpTool: () => boolean
 }
 
-type Event = { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown } }; message?: { content?: unknown }; result?: unknown; is_error?: unknown; subtype?: unknown; usage?: unknown }
+type Event = { type?: string; event?: { type?: string; content_block?: { type?: string; name?: unknown }; delta?: { type?: string; text?: unknown } }; message?: { content?: unknown }; result?: unknown; is_error?: unknown; subtype?: unknown; usage?: unknown }
 
 export function createClaudeStreamParser(): ClaudeStreamParser {
   let buffer = ""
@@ -31,6 +33,8 @@ export function createClaudeStreamParser(): ClaudeStreamParser {
   const assistantTexts: string[] = []
   let result: ClaudeResult | null = null
   const usage: unknown[] = []
+  let usedMcp = false
+  const isMcpUse = (b: { type?: string; name?: unknown } | undefined) => b?.type === "tool_use" && typeof b.name === "string" && b.name.startsWith("mcp__")
 
   const read = (line: string) => {
     let o: Event
@@ -44,6 +48,7 @@ export function createClaudeStreamParser(): ClaudeStreamParser {
     if (o.type === "stream_event" && o.event) {
       const ev = o.event
       if (ev.type === "message_start" || ev.type === "content_block_start") newBlock = true
+      if (ev.type === "content_block_start" && isMcpUse(ev.content_block)) usedMcp = true
       if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && typeof ev.delta.text === "string") {
         // A second text block (after a tool call, say) starts a new paragraph.
         if (newBlock && deltas.trim() && !deltas.endsWith("\n\n")) deltas += "\n\n"
@@ -52,6 +57,7 @@ export function createClaudeStreamParser(): ClaudeStreamParser {
         sawDelta = true
       }
     } else if (o.type === "assistant" && Array.isArray(o.message?.content)) {
+      if ((o.message.content as Array<{ type?: string; name?: unknown }>).some(isMcpUse)) usedMcp = true
       const text = (o.message.content as Array<{ type?: string; text?: unknown }>)
         .filter((b) => b?.type === "text" && typeof b.text === "string")
         .map((b) => b.text as string)
@@ -89,6 +95,7 @@ export function createClaudeStreamParser(): ClaudeStreamParser {
     },
     result: () => result,
     usageEvents: () => usage,
+    usedMcpTool: () => usedMcp,
   }
 }
 

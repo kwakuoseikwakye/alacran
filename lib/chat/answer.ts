@@ -26,6 +26,8 @@ import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
 import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, type ChatRef } from "./conversation"
+import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
+import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
@@ -74,6 +76,12 @@ export type ChatDeps = {
   sharedKnowledge?: (agentId: string) => Promise<string>
   /** The bot's switched-on skills that exist in the company (name, description, SKILL.md path). */
   readSkills?: (rootPath: string, names: string[]) => Promise<EnabledSkill[]>
+  /** The company's connected tools (listConnectedTools). */
+  listTools?: (rootPath: string) => Promise<ConnectedTool[]>
+  /** Where a run's temporary MCP config is written. */
+  runTmpDir?: string
+  /** Composio's relay (Phase H5). Null until then: Composio grants contribute nothing. */
+  issueRelayToken?: RelayIssuer | null
 }
 
 /** listBots, not readBot: a company with no bots/ still has its implicit Assistant. */
@@ -104,6 +112,9 @@ const resolve = (deps: ChatDeps) => ({
   readBot: deps.readBot ?? defaultReadBot,
   sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
   readSkills: deps.readSkills ?? readEnabledSkills,
+  listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
+  runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
+  issueRelayToken: deps.issueRelayToken ?? null,
 })
 type Deps = ReturnType<typeof resolve>
 
@@ -231,7 +242,7 @@ function failedTurn(d: Deps, id: string, turn: UserTurn, executorId: string, fai
 
 type RunEnd =
   | { end: "error"; error: NodeJS.ErrnoException }
-  | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[] }
+  | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[]; usedMcp: boolean }
 
 async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
   const convo = { dataDir: d.dataDir }
@@ -276,6 +287,17 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     bot.skills.length ? d.readSkills(agent.rootPath, bot.skills).catch(() => []) : Promise.resolve([]),
   ])
   const canSave = agent.kind === "command-set"
+  // Tools in chat: only an AI that enforces a tool scope AND can allowlist MCP tools by name. Anything else gets none.
+  const toolsCapable = executor.enforcesToolScope && executor.supportsMcpToolAllowlist
+  const plan =
+    toolsCapable && bot.tools.length > 0
+      ? planChatTools(
+          { companyId: agent.id, botSlug: bot.slug, granted: bot.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: TOTAL_LIMIT_MS + 60_000 },
+          d.issueRelayToken
+        )
+      : NO_TOOLS
+  let cleanupConfig = async () => {}
+  try {
   const prompt = buildChatPrompt({
     companyId: agent.id,
     companyName: agent.name,
@@ -290,12 +312,26 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     nonce: d.newNonce(),
     readFrom,
     skills,
+    ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
   })
 
   if (signal?.aborted) {
     return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
-  const run = await runChild(d, executor, executor.chatArgs(prompt), cwd, signal, (text) => emit({ type: "text", text }))
+  let toolOpts: { mcpConfigPath: string; mcpTools: string[] } | undefined
+  if (plan.mcpTools.length > 0) {
+    try {
+      const written = await writeRunMcpConfig(plan, d.runTmpDir)
+      cleanupConfig = written.cleanup
+      toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools }
+    } catch (err) {
+      return fail(chatFailure("other", label, { detail: `Couldn't set up this bot's tools: ${err instanceof Error ? err.message : String(err)}` }))
+    }
+  }
+  const run = await runChild(d, executor, executor.chatArgs(prompt, toolOpts), cwd, signal, (text) => emit({ type: "text", text }))
+  // The run is over: the tools' config and the relay pass are not needed another second.
+  await cleanupConfig()
+  plan.revoke()
   if (run.end === "error") {
     return fail(run.error.code === "ENOENT" ? chatFailure("not-installed", label, { detail: run.error.message }) : chatFailure("other", label, { detail: run.error.message }))
   }
@@ -317,7 +353,9 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   // Provenance is the app's call. Claude Code is denied the outside folders in argv; anything else with
   // file access could have read them unfenced, so its cards are all outside when the company holds any.
   // The model's own `source` can only add the label (proposeFactChange), never remove it.
-  const mayHaveReadOutside = readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom))
+  // A tool that ran brings in text written outside the company, so its cards are marked too.
+  const mayHaveReadOutside =
+    (run.end === "exited" && run.usedMcp) || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   const cards: ChatCard[] = []
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
   const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
@@ -345,6 +383,11 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     at: d.now().toISOString(),
     ...(run.usage.length > 0 ? { usage: run.usage } : {}),
   })
+  } finally {
+    // Every exit (refused, failed, aborted, spawn error, thrown) removes the file and ends the relay pass.
+    await cleanupConfig()
+    plan.revoke()
+  }
 }
 
 /** Spawns one answer and settles exactly once, however it ends. The `error` listener is attached before anything can fire. */
@@ -432,6 +475,7 @@ function runChild(d: Deps, executor: AiExecutor, args: string[], cwd: string, si
         isError: result?.isError === true,
         ...(result?.text !== undefined ? { resultText: result.text } : {}),
         usage: parser?.usageEvents() ?? [],
+        usedMcp: parser?.usedMcpTool() === true,
       })
     })
 

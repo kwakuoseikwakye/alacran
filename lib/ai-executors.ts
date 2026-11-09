@@ -146,7 +146,7 @@ export type AiExecutor = {
    * Never `--dangerously-skip-permissions` and never a resume flag: earlier
    * turns travel in the prompt, the same way on every executor.
    */
-  chatArgs: ((prompt: string) => string[]) | null
+  chatArgs: ((prompt: string, opts?: ChatArgsOpts) => string[]) | null
   /** How a chat answer arrives as it is written, or `null` for the whole answer at once. */
   chatStream: "claude-stream-json" | null
   /** Absent means this executor has no supported way to seed an interactive
@@ -285,6 +285,9 @@ function claudeCodeArgs(
     ]
 }
 
+/** Per-run tools for a chat: only Claude Code reads these; every other chatArgs ignores them. */
+export type ChatArgsOpts = { mcpConfigPath?: string; mcpTools?: string[] }
+
 export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
   "claude-code": {
     id: "claude-code",
@@ -297,13 +300,18 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // `--no-session-persistence` keeps it out of ~/.claude/projects entirely.
     // Both flags are listed by the installed 2.1.317's --help; the event shape
     // they produce is a parked live check.
-    chatArgs: (prompt) => [
-      ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], extraDisallowedTools: CHAT_DENIED }, "stream-json"),
-      "--include-partial-messages",
-      "--no-session-persistence",
-      // No --mcp-config beside it, so no MCP server loads: a connector's tools sit outside every rule above.
-      "--strict-mcp-config",
-    ],
+    chatArgs: (prompt, opts) => {
+      // Fail closed: a config file with no allowed tool names, or tool names with no file, adds nothing.
+      const granted = opts?.mcpConfigPath && opts.mcpTools?.length ? opts : null
+      return [
+        ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: CHAT_DENIED }, "stream-json"),
+        "--include-partial-messages",
+        "--no-session-persistence",
+        // Only the file the app wrote for this one run (granted servers) loads; --strict-mcp-config ignores every other source.
+        "--strict-mcp-config",
+        ...(granted ? ["--mcp-config", granted.mcpConfigPath!] : []),
+      ]
+    },
     chatStream: "claude-stream-json",
     label: "Claude Code",
     // Verified live: a hand-written .mcp.json is reported by `claude mcp get`

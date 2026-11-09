@@ -1,0 +1,34 @@
+import { describe, it, expect, vi } from "vitest"
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import type { ConnectedTool } from "./connected"
+import { planChatTools, writeRunMcpConfig } from "./run-config"
+
+const gmail: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
+const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["whoami", "make_everything"], inChat: "reads" }
+const input = (granted: string[]) => ({ companyId: "acme", botSlug: "b", granted, connected: [gmail, figma], ttlMs: 1 })
+
+describe("planChatTools", () => {
+  it("names only allowlisted read tools, and ignores a grant that is not connected", () => {
+    const plan = planChatTools(input(["mcp:figma", "mcp:gone"]))
+    expect(plan.mcpTools).toEqual(["mcp__figma__whoami"])
+    expect(plan.grants.map((g) => g.id)).toEqual(["mcp:figma"])
+  })
+  it("Composio adds the relay only with an issuer that returns a token, and its pass is revocable", async () => {
+    expect(planChatTools(input(["composio:gmail"])).relay).toBeNull()
+    expect(planChatTools(input(["composio:gmail"]), () => null).relay).toBeNull()
+    const revoke = vi.fn()
+    const plan = planChatTools(input(["composio:gmail"]), () => ({ url: "http://127.0.0.1:1/api/tools/relay", token: "t", tools: ["mcp__alacran-apps__GMAIL_FETCH"], revoke }))
+    const dir = await mkdtemp(path.join(os.tmpdir(), "rc-"))
+    const { path: file, cleanup } = await writeRunMcpConfig(plan, dir)
+    expect(JSON.parse(await readFile(file, "utf-8")).mcpServers["alacran-apps"].headers.Authorization).toBe("Bearer t")
+    expect((await stat(file)).mode & 0o777).toBe(0o600)
+    await cleanup()
+    await cleanup()
+    await expect(stat(file)).rejects.toThrow()
+    plan.revoke()
+    expect(revoke).toHaveBeenCalled()
+    await rm(dir, { recursive: true, force: true })
+  })
+})
