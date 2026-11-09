@@ -57,7 +57,7 @@ export const defaultActionSpawn: ActionSpawnFn = (command, args, options) => nod
 
 export type McpRun = { ok: true; result: string } | { ok: false; message: string }
 
-export const CALLED_DIFFERENTLY = "The tool was called differently from what you approved — check the app's own records."
+export const CALLED_DIFFERENTLY = "The tool may already have run, but not exactly as you approved. Check in that app before asking for this again."
 const UNCHECKABLE = "I couldn't check how the tool was called — check the app's own records."
 const LINE_CAP = 2_000_000
 

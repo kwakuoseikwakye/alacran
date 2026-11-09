@@ -222,13 +222,13 @@ describe("approve: detection of a call that differs from the approval", () => {
     expect(r.ok).toBe(false)
     const rec = (await listToolActions("acme", deps.store))[0]
     expect(rec.status).toBe("failed")
-    expect(rec.result).toBe("The tool was called differently from what you approved — check the app's own records. posted twice")
+    expect(rec.result).toBe("The tool may already have run, but not exactly as you approved. Check in that app before asking for this again. posted twice")
   })
   it("fails a run whose one call had other arguments or another tool", async () => {
     for (const call of [{ name: "mcp__figma__post_comment", input: { text: "bye" } }, { name: "mcp__figma__delete_file", input: { text: "hi" } }]) {
       deps.spawn = fakeSpawn(0, streamOut("ok", [call]))
       const a = await add()
-      expect((await approveToolActionImpl("acme", a.id, deps)).message).toMatch(/called differently/)
+      expect((await approveToolActionImpl("acme", a.id, deps)).message).toMatch(/not exactly as you approved/)
     }
   })
   it("counts one block repeated across events once, and ignores key order", async () => {
