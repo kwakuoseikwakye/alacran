@@ -348,7 +348,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
   const parsed = parseChatAnswer(run.text)
   // An answer that is only a Save card, with no prose, is still an answer.
-  const empty = !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.malformedToolCalls === 0
+  const empty = !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.droppedToolCalls === 0 && parsed.malformedToolCalls === 0
   if (run.code !== 0 || run.isError || empty) {
     const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
@@ -364,14 +364,18 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
   // Drafted tool actions: kept only for a tool this bot is granted AND that is connected right now (plan.grants);
   // nothing runs here, the card just points at Approvals.
+  // Stored regardless of canSave and for routine turns too: nothing runs without an Approve click.
   for (const call of parsed.toolCalls) {
-    const saved = plan.grants.some((g) => g.id === call.tool)
-      ? await addToolAction(agent.id, { botSlug: bot.slug, chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary }, d.actions).catch(() => null)
-      : null
-    if (saved) cards.push({ kind: "action", actionId: saved.id, summary: call.summary })
-    else cards.push({ kind: "note", text: "A drafted action was malformed and was not kept." })
+    if (!plan.grants.some((g) => g.id === call.tool)) {
+      cards.push({ kind: "note", text: "This bot can't use that tool, so the drafted action wasn't kept." })
+      continue
+    }
+    const saved = await addToolAction(agent.id, { botSlug: bot.slug, chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary, ...(mayHaveReadOutside ? { outside: true } : {}) }, d.actions).catch(() => null)
+    if (saved) cards.push({ kind: "action", actionId: saved.id, summary: call.summary, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
+    else cards.push({ kind: "note", text: "The drafted action couldn't be saved. Ask again in a moment." })
   }
-  for (let i = 0; i < parsed.malformedToolCalls; i++) cards.push({ kind: "note", text: "A drafted action was malformed and was not kept." })
+  for (let i = 0; i < parsed.malformedToolCalls; i++) cards.push({ kind: "note", text: "A drafted action couldn't be read, so it wasn't kept." })
+  if (parsed.droppedToolCalls > 0) cards.push({ kind: "note", text: "Only the first three drafted actions were kept." })
   const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
   for (const fact of canSave ? parsed.facts : []) {
     const quote = theirQuote(fact.quote, said)

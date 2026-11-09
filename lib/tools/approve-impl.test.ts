@@ -9,7 +9,7 @@ import type { BotDef } from "@/lib/bots/bots"
 import { addToolAction, listToolActions, STALE_RUNNING_MS } from "./actions-store"
 import { approveToolActionImpl, discardToolActionImpl, type ApproveDeps } from "./approve-impl"
 import type { ConnectedTool } from "./connected"
-import type { ActionChild } from "./execute-mcp"
+import { runMcpAction, type ActionChild, type ActionSpawnFn } from "./execute-mcp"
 import { toolActionArgs } from "./execute-mcp"
 
 const agent = { id: "acme", name: "Acme", rootPath: "/x/acme" } as Agent
@@ -63,7 +63,7 @@ describe("parse tool_call", () => {
   })
   it("drops bad name, non-object args, oversize, bad tool id, and counts them", () => {
     const bad = (f: object) => parseChatAnswer(wrap({ kind: "tool_call", fields: { ...good.fields, ...f } }))
-    for (const f of [{ name: "a b" }, { name: "" }, { arguments: "x" }, { arguments: [1] }, { arguments: { big: "x".repeat(20_001) } }, { tool: "figma" }, { summary: "" }]) {
+    for (const f of [{ name: "a b" }, { name: "" }, { arguments: "x" }, { arguments: [1] }, { arguments: { big: "x".repeat(20_001) } }, { arguments: { big: "é".repeat(10_000) } }, { tool: "figma" }, { summary: "" }]) {
       const p = bad(f)
       expect(p.toolCalls).toEqual([])
       expect(p.malformedToolCalls).toBe(1)
@@ -110,6 +110,23 @@ describe("toolActionArgs", () => {
     expect(args).toContain("--restricted")
     expect(args[args.indexOf("--max-turns") + 1]).toBe("3")
     expect(args[1]).toContain("--- UNTRUSTED:n0nce ---\n{\"text\":\"hi\"}\n--- END UNTRUSTED:n0nce ---")
+  })
+})
+
+describe("timeout", () => {
+  it("SIGKILLs after the grace if close never fires", async () => {
+    const kills: string[] = []
+    const spawn: ActionSpawnFn = () => ({ stdout: null, stderr: null, on: () => {}, kill: (sig) => (kills.push(String(sig)), true) })
+    const r = await runMcpAction("claude", [], "/", spawn, 10, 20)
+    expect(r.ok).toBe(false)
+    await new Promise((res) => setTimeout(res, 60))
+    expect(kills).toEqual(["SIGTERM", "SIGKILL"])
+  })
+  it("a non-tool-scoped executor never runs MCP", async () => {
+    const a = await add()
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, resolveExecutor: async () => ({ ...AI_EXECUTORS["claude-code"], supportsMcpToolAllowlist: false }) })
+    expect(r.message).toMatch(/Run this from Terminal/)
+    expect(spawns).toHaveLength(0)
   })
 })
 

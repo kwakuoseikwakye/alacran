@@ -66,7 +66,7 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
   let executor: AiExecutor | null = null
   if (tool.kind === "mcp") {
     executor = await botExecutor(agent.id, bot, deps.resolveExecutor ?? resolveAiExecutorForAgent).catch(() => null)
-    if (!executor || executor.id !== "claude-code" || !tool.url) {
+    if (!executor || !(executor.enforcesToolScope && executor.supportsMcpToolAllowlist) || !tool.url) {
       return { ok: false, message: "Run this from Terminal: this bot's AI can't run it from here. The exact data is on the card." }
     }
   }

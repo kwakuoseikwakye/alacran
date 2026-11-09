@@ -13,6 +13,7 @@ export type ToolActionView = {
   toolName: string
   arguments: Record<string, unknown>
   status: ToolActionStatus
+  outside?: boolean
   result?: string
 }
 
@@ -41,6 +42,7 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
       <p>
         {action.botName} drafted this for {action.toolLabel} ({action.toolName}). {TITLES[action.status]}
       </p>
+      {action.outside ? <p>Drafted after reading text from outside the company. Check it carefully before approving.</p> : null}
       <dl>
         {Object.entries(action.arguments).map(([k, v]) => (
           <div key={k}>

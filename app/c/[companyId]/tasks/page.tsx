@@ -65,6 +65,7 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
                   toolName: a.name,
                   arguments: a.arguments,
                   status: a.status,
+                  outside: a.outside,
                   result: a.result,
                 }}
               />

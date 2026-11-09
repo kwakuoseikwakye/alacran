@@ -13,6 +13,8 @@ export type ToolAction = {
   name: string
   arguments: Record<string, unknown>
   summary: string
+  /** Drafted in an answer that may have read text from outside the company. */
+  outside?: boolean
   createdAt: string
   status: ToolActionStatus
   /** When it went to `running`. */
@@ -111,7 +113,7 @@ export async function listToolActions(companyId: string, deps: ActionStoreDeps =
 
 export async function addToolAction(
   companyId: string,
-  draft: Pick<ToolAction, "botSlug" | "chatId" | "toolId" | "name" | "arguments" | "summary">,
+  draft: Pick<ToolAction, "botSlug" | "chatId" | "toolId" | "name" | "arguments" | "summary"> & { outside?: boolean },
   deps: ActionStoreDeps = {}
 ): Promise<ToolAction | null> {
   const x = d(deps)

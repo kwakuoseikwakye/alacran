@@ -524,10 +524,12 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
             </div>
           )
         ) : card.kind === "action" ? (
-          <p key={`action-${card.actionId}`} className="chat-note">
-            Waiting in Approvals: {card.summary}{" "}
-            <Link href={`/c/${v.companyId}/tasks`}>Open Approvals</Link>
-          </p>
+          <div key={`action-${card.actionId}`}>
+            <p className="chat-note">
+              Waiting in Approvals: {card.summary} <Link href={`/c/${v.companyId}/tasks`}>Open Approvals</Link>
+            </p>
+            {card.outside ? <OutsideLine /> : null}
+          </div>
         ) : (
           <p key={`note-${i}`} className="chat-note">
             {card.text}

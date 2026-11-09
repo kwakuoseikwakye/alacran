@@ -813,10 +813,35 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     s.child.close(0)
     const cards = answerOf(await events(res))!.cards
     expect(cards.filter((c) => c.kind === "action")).toHaveLength(1)
-    expect(cards.filter((c) => c.kind === "note").map((c) => (c as { text: string }).text)).toEqual(Array(2).fill("A drafted action was malformed and was not kept."))
+    expect(cards.filter((c) => c.kind === "note").map((c) => (c as { text: string }).text)).toEqual(["This bot can't use that tool, so the drafted action wasn't kept.", "A drafted action couldn't be read, so it wasn't kept."])
     const stored = JSON.parse(await readFile(path.join(storeDir, "acme.json"), "utf-8")).actions
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({ toolId: "mcp:figma", status: "pending", arguments: { a: 1 } })
+  })
+
+  it("H4 fix: a tool_call after an mcp__ tool_use is stored outside=true; a store failure and a fourth draft get their own notes", async () => {
+    const call = (n: number) => `<action_proposal>${JSON.stringify({ kind: "tool_call", fields: { tool: "mcp:figma", name: "post_comment", arguments: { n }, summary: `Post ${n}` } })}</action_proposal>`
+    const storeDir = path.join(base, "tool-actions2")
+    const { res, waitForSpawn } = await sendTo("sales", CHAT, "hello", { d: { ...withTools(["mcp:figma"]), actions: { dir: storeDir } } })
+    const s = await waitForSpawn()
+    s.child.out(JSON.stringify({ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", name: "mcp__figma__whoami" } } }) + "\n")
+    for (const l of claude("Drafted. " + [1, 2, 3, 4].map(call).join(""))) s.child.out(l)
+    s.child.close(0)
+    const cards = answerOf(await events(res))!.cards
+    expect(cards.filter((c) => c.kind === "action" && c.outside === true)).toHaveLength(3)
+    expect(cards.some((c) => c.kind === "note" && c.text === "Only the first three drafted actions were kept.")).toBe(true)
+    const stored = JSON.parse(await readFile(path.join(storeDir, "acme.json"), "utf-8")).actions
+    expect(stored.every((a: { outside?: boolean }) => a.outside === true)).toBe(true)
+  })
+
+  it("H4 fix: a store that can't be written gives the couldn't-be-saved note", async () => {
+    const blocker = path.join(base, "not-a-dir")
+    await (await import("node:fs/promises")).writeFile(blocker, "x")
+    const { res, waitForSpawn } = await sendTo("sales", CHAT, "hello", { d: { ...withTools(["mcp:figma"]), actions: { dir: path.join(blocker, "sub") } } })
+    const s = await waitForSpawn()
+    for (const l of claude('Drafted. <action_proposal>{"kind":"tool_call","fields":{"tool":"mcp:figma","name":"x","arguments":{},"summary":"S"}}</action_proposal>')) s.child.out(l)
+    s.child.close(0)
+    expect(answerOf(await events(res))!.cards).toEqual([{ kind: "note", text: "The drafted action couldn't be saved. Ask again in a moment." }])
   })
 
   it("Composio grants contribute nothing until a relay issuer exists", async () => {

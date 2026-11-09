@@ -53,7 +53,7 @@ export const defaultActionSpawn: ActionSpawnFn = (command, args, options) => nod
 export type McpRun = { ok: true; result: string } | { ok: false; message: string }
 
 /** Spawns the agent once and settles once: exit 0 is done, anything else failed. Output is capped at RESULT_CAP. */
-export function runMcpAction(binary: string, args: string[], cwd: string, spawn: ActionSpawnFn = defaultActionSpawn, timeoutMs = EXECUTE_TIMEOUT_MS): Promise<McpRun> {
+export function runMcpAction(binary: string, args: string[], cwd: string, spawn: ActionSpawnFn = defaultActionSpawn, timeoutMs = EXECUTE_TIMEOUT_MS, killGraceMs = 5_000): Promise<McpRun> {
   return new Promise((settle) => {
     let child: ActionChild
     try {
@@ -74,6 +74,14 @@ export function runMcpAction(binary: string, args: string[], cwd: string, spawn:
     const timer = setTimeout(() => {
       try {
         child.kill("SIGTERM")
+        // Still alive after a grace: kill it hard. unref so the timer never holds the server open.
+        setTimeout(() => {
+          try {
+            child.kill("SIGKILL")
+          } catch {
+            // Already gone.
+          }
+        }, killGraceMs).unref?.()
       } catch {
         // Already gone.
       }

@@ -31,7 +31,7 @@ export type ChatCard =
   | { kind: "job"; proposal: ActionProposal; /** Decided by the app, never the model. */ outside?: true }
   | { kind: "note"; text: string }
   /** A tool action a bot drafted: it waits in Approvals and nothing has run. */
-  | { kind: "action"; actionId: string; summary: string }
+  | { kind: "action"; actionId: string; summary: string; outside?: true }
 export type AssistantTurn = {
   v: 1
   id: string

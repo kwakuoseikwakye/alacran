@@ -143,7 +143,7 @@ function toolCallBlock(o: Record<string, unknown>): ToolCallDraft | null {
   if (!f || typeof f !== "object") return null
   const args = f.arguments
   if (typeof f.tool !== "string" || !TOOL_ID.test(f.tool) || typeof f.name !== "string" || !TOOL_NAME.test(f.name)) return null
-  if (!args || typeof args !== "object" || Array.isArray(args) || JSON.stringify(args).length > MAX_TOOL_ARGS_BYTES) return null
+  if (!args || typeof args !== "object" || Array.isArray(args) || Buffer.byteLength(JSON.stringify(args), "utf8") > MAX_TOOL_ARGS_BYTES) return null
   const summary = typeof f.summary === "string" ? f.summary.trim().slice(0, 300) : ""
   if (!summary) return null
   return { tool: f.tool, name: f.name, arguments: args as Record<string, unknown>, summary }
@@ -152,6 +152,8 @@ function toolCallBlock(o: Record<string, unknown>): ToolCallDraft | null {
 export type ParsedChatAnswer = {
   /** Drafted tool calls (valid shape only, at most 3) and how many tool_call blocks were dropped as malformed. */
   toolCalls: ToolCallDraft[]
+  /** More than three valid drafts were written; only the first three are in `toolCalls`. */
+  droppedToolCalls: number
   malformedToolCalls: number
   /** What the person reads: every block removed. */
   text: string
@@ -217,7 +219,8 @@ export function parseChatAnswer(raw: string): ParsedChatAnswer {
       return []
     }
   })
-  const toolCalls = toolBlocks.filter((t): t is ToolCallDraft => t !== null).slice(0, 3)
+  const validCalls = toolBlocks.filter((t): t is ToolCallDraft => t !== null)
+  const toolCalls = validCalls.slice(0, 3)
   const malformedToolCalls = toolBlocks.length - toolBlocks.filter(Boolean).length
   const action = [...raw.matchAll(BLOCK("action_proposal"))].map((m) => parseActionProposal(m[0]).proposal).find(Boolean) ?? null
   const facts = [...raw.matchAll(BLOCK("fact_proposal"))]
@@ -231,5 +234,5 @@ export function parseChatAnswer(raw: string): ParsedChatAnswer {
       )
     ),
   ]
-  return { text: visibleAnswerText(raw), action, toolCalls, malformedToolCalls, facts, sources }
+  return { text: visibleAnswerText(raw), action, toolCalls, droppedToolCalls: validCalls.length - toolCalls.length, malformedToolCalls, facts, sources }
 }
