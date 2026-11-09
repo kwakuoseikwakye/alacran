@@ -29,7 +29,7 @@ import {
   type UserTurn,
 } from "@/lib/chat/thread"
 import { cancelDictation } from "@/lib/desktop-dictation"
-import { isReading, readAloud, replyToRead, stopReading, subscribeReading } from "@/lib/voice/reader"
+import { isReading, readAloud, replyToRead, stopReading, subscribeReading, takeReadNote } from "@/lib/voice/reader"
 import type { Speaker } from "@/lib/voice/settings-impl"
 import { DictationButton } from "./dictation-button"
 import { SaveCard } from "./save-card"
@@ -153,17 +153,18 @@ export function CompanyChat(props: CompanyChatProps) {
 
   // Leaving the page ends the answer's process.
   const unmountedRef = useRef(false)
-  // Set when a new chat moves itself to its own address: the page is keyed by
-  // chat id, so that remount is the same chat and a reply being read keeps going.
+  // The address a new chat is moving itself to. The page is keyed by chat id,
+  // so arriving there remounts the same chat and a reply being read keeps
+  // going; anywhere else (navigated away mid-replace) is leaving, and stops it.
   // (A ?draft= chat that already had an id keeps its key and never remounts.)
-  const replacingRef = useRef(false)
+  const replacingRef = useRef<string | null>(null)
   useEffect(() => {
     unmountedRef.current = false
     return () => {
       unmountedRef.current = true
       abortRef.current?.abort()
       // Opening another chat (this one is keyed per chat) or leaving ends the reading.
-      if (!replacingRef.current) stopReading()
+      if (!movedToOwnAddress(replacingRef.current)) stopReading()
     }
   }, [])
 
@@ -193,8 +194,9 @@ export function CompanyChat(props: CompanyChatProps) {
   function settle() {
     const next = afterRun({ unmounted: unmountedRef.current, isNew, fromDraftLink: props.initialDraft !== undefined })
     if (next === "replace") {
-      replacingRef.current = isNew
-      router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
+      const target = `/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`
+      replacingRef.current = isNew ? target : null
+      router.replace(target)
     } else if (next === "refresh") router.refresh()
   }
 
@@ -259,9 +261,8 @@ export function CompanyChat(props: CompanyChatProps) {
                 speaker: props.speaker ?? "system",
                 voiceURI: props.voiceURI,
                 language: props.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE,
-              }).then((note) => {
-                if (note && !unmountedRef.current) setNotice(note)
               })
+              // Any note reaches the mounted chat through the reading subscription below.
             }
           }
         }
@@ -334,9 +335,15 @@ export function CompanyChat(props: CompanyChatProps) {
   // Follows the reader, for the composer's "Stop reading" button.
   const [reading, setReading] = useState(false)
   useEffect(() => {
-    // A chat remounted by its own move to its address picks up a reading already under way.
-    setReading(isReading())
-    return subscribeReading(() => setReading(isReading()))
+    // A chat remounted by its own move to its address picks up a reading
+    // already under way, and its note — now or when it arrives.
+    const sync = () => {
+      setReading(isReading())
+      const note = takeReadNote()
+      if (note) setNotice(note)
+    }
+    sync()
+    return subscribeReading(sync)
   }, [])
 
   return ChatView({
@@ -377,6 +384,11 @@ export function CompanyChat(props: CompanyChatProps) {
 export function afterRun(r: { unmounted: boolean; isNew: boolean; fromDraftLink: boolean }): "none" | "replace" | "refresh" {
   if (r.unmounted) return "none"
   return r.isNew || r.fromDraftLink ? "replace" : "refresh"
+}
+
+/** The unmount came from a new chat's own move to `target` (not from leaving), so its reading goes on. */
+export function movedToOwnAddress(target: string | null): boolean {
+  return target !== null && typeof window !== "undefined" && window.location?.pathname === target
 }
 
 /** A first message in a new chat that never reached the server goes back in the box, unless Stop or leaving ended it. */

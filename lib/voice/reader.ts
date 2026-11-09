@@ -39,6 +39,16 @@ let generation = 0
 const listeners = new Set<() => void>()
 // Once per page each, so the actionable 401 note still shows after a "didn't answer" one.
 const noted = { refused: false, fallback: false }
+// Held here, not only in the promise: a new chat's first reply finishes after
+// the chat has remounted at its own address, and the new instance shows it.
+let pendingNote: string | null = null
+
+/** The note waiting to be shown, once: returns it and clears it. */
+export function takeReadNote(): string | null {
+  const note = pendingNote
+  pendingNote = null
+  return note
+}
 
 function setCurrent(stop: (() => void) | null) {
   stopCurrent = stop
@@ -49,7 +59,7 @@ export function isReading(): boolean {
   return stopCurrent !== null
 }
 
-/** For useSyncExternalStore: the "Stop reading" button follows this. */
+/** Called when reading starts or stops, and when a note is waiting (`takeReadNote`). */
 export function subscribeReading(onChange: () => void): () => void {
   listeners.add(onChange)
   return () => {
@@ -60,6 +70,8 @@ export function subscribeReading(onChange: () => void): () => void {
 /** Ends whatever is being read (send, Stop, dictation, leaving the chat, the button). */
 export function stopReading(): void {
   generation++
+  // A stopped reading's note belongs to nothing on screen any more.
+  pendingNote = null
   const stop = stopCurrent
   if (stop) {
     setCurrent(null)
@@ -68,7 +80,8 @@ export function stopReading(): void {
 }
 
 /**
- * Reads `text`. Resolves with a note to show the person, or null. The note is
+ * Reads `text`. Resolves with a note to show the person, or null, and leaves
+ * the same note for `takeReadNote()`, which is what the chat uses. Each note is
  * given once per page: a missing network would otherwise repeat it under
  * every reply.
  */
@@ -117,7 +130,11 @@ export async function readAloud(text: string, opts: ReadOptions, deps: ReaderDep
     const kind = status === 401 ? "refused" : "fallback"
     if (noted[kind]) return null
     noted[kind] = true
-    return kind === "refused" ? READ_REFUSED_NOTE : READ_FALLBACK_NOTE
+    const note = kind === "refused" ? READ_REFUSED_NOTE : READ_FALLBACK_NOTE
+    pendingNote = note
+    // Subscribers take it, including a chat that remounted after this began.
+    listeners.forEach((l) => l())
+    return note
   }
 }
 

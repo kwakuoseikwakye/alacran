@@ -118,6 +118,21 @@ describe("readAloud", () => {
     vi.restoreAllMocks()
   })
 
+  it("leaves the note for takeReadNote once, tells subscribers, and a stop clears it", async () => {
+    const { d } = deps({ fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 401 })) })
+    const seen = vi.fn(() => reader.takeReadNote())
+    reader.subscribeReading(seen)
+    await reader.readAloud("hi", { speaker: "elevenlabs", language: "en-US" }, d)
+    expect(seen.mock.results.map((r) => r.value)).toContain(reader.READ_REFUSED_NOTE)
+    expect(reader.takeReadNote()).toBeNull()
+
+    vi.resetModules()
+    reader = await import("./reader")
+    await reader.readAloud("hi", { speaker: "elevenlabs", language: "en-US" }, deps({ fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 502 })) }).d)
+    reader.stopReading()
+    expect(reader.takeReadNote()).toBeNull()
+  })
+
   it("a refused key gets its own note", async () => {
     const { d, spoken } = deps({ fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 401 })) })
     expect(await reader.readAloud("hi", { speaker: "elevenlabs", language: "en-US" }, d)).toBe(reader.READ_REFUSED_NOTE)

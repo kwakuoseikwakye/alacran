@@ -383,9 +383,13 @@ describe("which answers are read aloud (Ruling 6)", () => {
     const stop = vi.mocked(reader.stopReading)
     await answer({ readAloud: true, chatId: "new" }, { status: "finished", text: "Done." })
     await vi.waitFor(() => expect(replace).toHaveBeenCalledOnce())
+    const target = "/c/acme/bots/assistant/11111111-1111-4111-8111-111111111111"
+    expect(replace).toHaveBeenCalledWith(target)
     stop.mockClear()
-    // The page is keyed by chat id, so the replace unmounts this instance.
+    // The page is keyed by chat id, so the replace unmounts this instance — at its own address.
+    vi.stubGlobal("window", { location: { pathname: target } })
     h.effects.map((fn) => fn()).forEach((c) => typeof c === "function" && c())
+    vi.unstubAllGlobals()
     expect(stop).not.toHaveBeenCalled()
 
     // An existing chat only refreshes; leaving it for another chat stops the reading.
@@ -394,6 +398,46 @@ describe("which answers are read aloud (Ruling 6)", () => {
     h.effects.map((fn) => fn()).forEach((c) => typeof c === "function" && c())
     expect(stop).toHaveBeenCalled()
     nav.replace = () => {}
+  })
+
+  it("navigating elsewhere while a new chat moves to its address stops the reading (M4)", async () => {
+    const stop = vi.mocked(reader.stopReading)
+    await answer({ readAloud: true, chatId: "new" }, { status: "finished", text: "Done." })
+    stop.mockClear()
+    vi.stubGlobal("window", { location: { pathname: "/settings" } })
+    h.effects.map((fn) => fn()).forEach((c) => typeof c === "function" && c())
+    vi.unstubAllGlobals()
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it("a note that arrives after the move is shown once, by the remounted chat (I4)", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/voice/reader")>("@/lib/voice/reader")
+    let refuse!: (r: Response) => void
+    const pending = actual.readAloud(
+      "Done.",
+      { speaker: "elevenlabs", language: "en-US" },
+      { fetch: () => new Promise<Response>((r) => (refuse = r)), system: () => () => () => {}, audio: async () => () => () => {} }
+    )
+    const mountChat = () => {
+      h.chatOver = {}
+      h.stateI = 0
+      h.refI = 0
+      h.states = []
+      h.refs = []
+      h.effects = []
+      CompanyChat(base)
+      return h.effects.map((fn) => fn())
+    }
+    // The /new instance that started the reading is gone (its move is covered
+    // above); the chat at its own address mounts before ElevenLabs answers.
+    h.setters.forEach((set) => set.mockClear())
+    mountChat()
+    refuse(new Response("{}", { status: 401 }))
+    await pending
+    const shown = h.setters.flatMap((set) => set.mock.calls).filter(([v]) => v === actual.READ_REFUSED_NOTE)
+    expect(shown).toHaveLength(1)
+    expect(actual.takeReadNote()).toBeNull()
+    actual.stopReading()
   })
 
   it("a remounted chat picks up a reading already under way", () => {
