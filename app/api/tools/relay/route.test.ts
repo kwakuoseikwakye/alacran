@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { POST } from "./route"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
+
+beforeEach(() => void vi.stubEnv("PORT", "4319"))
 
 const post = (headers: Record<string, string>, body: BodyInit | null = "{}") =>
   new Request("http://127.0.0.1:4319/api/tools/relay", { method: "POST", headers: { host: "127.0.0.1:4319", ...headers }, body })

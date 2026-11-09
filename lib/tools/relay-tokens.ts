@@ -13,17 +13,24 @@ const tokens: Map<string, RelayGrant> = (g.__alacranRelayTokens ??= new Map())
 
 export const RELAY_SERVER = "alacran-apps"
 
-export function relayUrl(port: string | undefined = process.env.PORT): string {
-  return `http://127.0.0.1:${port && /^\d{1,5}$/.test(port) ? port : "3000"}/api/tools/relay`
+/**
+ * Null when PORT isn't a real port: guessing 3000 could hand the run's pass to whatever else listens there.
+ * No URL means no pass, and the chat runs without Composio reads.
+ */
+export function relayUrl(port: string | undefined = process.env.PORT): string | null {
+  const n = port && /^\d{1,5}$/.test(port) ? Number(port) : 0
+  return n >= 1 && n <= 65535 ? `http://127.0.0.1:${n}/api/tools/relay` : null
 }
 
-export const issueRelayToken: RelayIssuer = ({ companyId, botSlug, toolkits, readTools = {}, ttlMs }, now = Date.now) => {
+export const issueRelayToken: RelayIssuer = ({ companyId, botSlug, toolkits, readTools = {}, ttlMs }, now = Date.now, port = process.env.PORT) => {
+  const url = relayUrl(port)
+  if (!url) return null
   const tools = new Map<string, string>()
   for (const toolkit of toolkits) for (const slug of readTools[toolkit] ?? []) tools.set(slug, toolkit)
   const token = randomBytes(32).toString("base64url")
   tokens.set(token, { companyId, botSlug, toolkits, tools, expiresAt: now() + ttlMs })
   return {
-    url: relayUrl(),
+    url,
     token,
     tools: [...tools.keys()].map((slug) => `mcp__${RELAY_SERVER}__${slug}`),
     revoke: () => revokeRelayToken(token),

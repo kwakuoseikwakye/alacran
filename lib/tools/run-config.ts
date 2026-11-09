@@ -20,7 +20,8 @@ export type ChatToolPlan = {
 /** lib/tools/relay-tokens.ts supplies the real one. `readTools`: each toolkit's read-only tool slugs. */
 export type RelayIssuer = (
   input: { companyId: string; botSlug: string; toolkits: string[]; readTools?: Record<string, string[]>; ttlMs: number },
-  now?: () => number
+  now?: () => number,
+  port?: string
 ) => { url: string; token: string; tools: string[]; revoke: () => void } | null
 
 export const NO_TOOLS: ChatToolPlan = { servers: [], mcpTools: [], reads: [], grants: [], relay: null, revoke: () => {} }

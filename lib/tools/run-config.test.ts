@@ -37,7 +37,7 @@ describe("planChatTools", () => {
     await rm(dir, { recursive: true, force: true })
   })
   it("the real issuer gets each toolkit's read tools and its pass names exactly those", () => {
-    const plan = planChatTools({ ...input(["composio:gmail"]), connected: [{ ...gmail, readTools: ["GMAIL_FETCH"] }] }, issueRelayToken)
+    const plan = planChatTools({ ...input(["composio:gmail"]), connected: [{ ...gmail, readTools: ["GMAIL_FETCH"] }] }, (i, now) => issueRelayToken(i, now, "4319"))
     expect(plan.mcpTools).toEqual(["mcp__alacran-apps__GMAIL_FETCH"])
     expect(plan.relay?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/tools\/relay$/)
     expect([...checkRelayToken(plan.relay!.token)!.tools]).toEqual([["GMAIL_FETCH", "gmail"]])

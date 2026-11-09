@@ -9,6 +9,9 @@ import { capText, handleRelay, NOT_IN_CHAT, RESULT_CAP } from "./relay-impl"
 import { checkRelayToken, issueRelayToken, relayUrl } from "./relay-tokens"
 import { refuseNonLoopbackHost } from "@/lib/http/local-request"
 
+// The pass needs a real server port; never depend on the developer's own shell.
+beforeEach(() => void vi.stubEnv("PORT", "4319"))
+
 const KEY = "ak_SECRET_relay_key_987654"
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const TOOLS = {
@@ -66,7 +69,8 @@ describe("relay passes", () => {
   })
   it("the relay URL is loopback on the server's own port", () => {
     expect(relayUrl("4319")).toBe("http://127.0.0.1:4319/api/tools/relay")
-    expect(relayUrl("evil.com/")).toBe("http://127.0.0.1:3000/api/tools/relay")
+    for (const bad of ["evil.com/", "", "0", "65536", "99999", "3000x"]) expect(relayUrl(bad)).toBeNull()
+    expect(relayUrl("65535")).toBe("http://127.0.0.1:65535/api/tools/relay")
   })
 })
 
@@ -141,5 +145,16 @@ describe("the relay's host gate", () => {
     const req = (host: string) => new Request("http://x/api/tools/relay", { method: "POST", headers: { host } })
     expect(refuseNonLoopbackHost(req("127.0.0.1:4319"))).toBeNull()
     expect(refuseNonLoopbackHost(req("evil.com"))?.status).toBe(403)
+  })
+})
+
+describe("relay pass needs a real port", () => {
+  it("issues no pass (and leaves none live) when PORT isn't a valid port", () => {
+    for (const port of ["", "abc", "0", "70000", "3000.5"]) {
+      expect(issueRelayToken({ companyId: "a", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, port)).toBeNull()
+    }
+    const ok = issueRelayToken({ companyId: "a", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, "4319")!
+    expect(ok.url).toBe("http://127.0.0.1:4319/api/tools/relay")
+    ok.revoke()
   })
 })
