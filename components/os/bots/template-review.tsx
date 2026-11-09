@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ColorPicker } from "@/components/os/departments/color-picker"
 import type { AiExecutorId } from "@/lib/ai-executors"
 import type { AgentChoices } from "@/lib/bots/agent-choice"
-import { SOUL_MAX_CHARS, checkBotName } from "@/lib/bots/types"
+import { SOUL_MAX_CHARS, checkBotName, importedSoul, uniqueName } from "@/lib/bots/types"
 import { MAX_NAME } from "@/lib/os/departments/rules"
 import { cardTitle, type GalleryCard } from "./template-gallery"
 
@@ -19,13 +19,13 @@ export type TemplateActions = {
   fromImported: (companyId: string, skillName: string, choices: { name: string; color: string; agent: AiExecutorId | null }) => Promise<TemplateCreateResult>
 }
 
-/** `takenColors`: the company's bots' colours; a template keeps its own colour unless a bot already wears it. */
-export function initialDraft(card: GalleryCard, takenColors: string[], fresh: string): ReviewDraft {
+/** `takenColors`: the company's bots' colours; `takenNames`: their names, so a repeat becomes "Name 2"; a template keeps its own colour unless a bot already wears it. */
+export function initialDraft(card: GalleryCard, takenColors: string[], fresh: string, takenNames: string[] = []): ReviewDraft {
   const taken = new Set(takenColors.map((c) => c.toLowerCase()))
   const color = card.kind === "template" && !taken.has(card.template.color) ? card.template.color : fresh
   return card.kind === "template"
-    ? { name: card.template.name, color, soul: card.template.soul, skills: [...card.template.skills], agent: null }
-    : { name: cardTitle(card), color, soul: "", skills: [card.skill.name], agent: null }
+    ? { name: uniqueName(card.template.name, takenNames), color, soul: card.template.soul, skills: [...card.template.skills], agent: null }
+    : { name: uniqueName(cardTitle(card), takenNames), color, soul: importedSoul(card.skill.name), skills: [card.skill.name], agent: null }
 }
 
 /** Confirm: the only place the review step writes anything. */
@@ -97,7 +97,11 @@ export function TemplateReview({
           </span>
         </label>
       ) : (
-        <p className="text-sm text-muted-foreground">It starts with short instructions about {card.skill.name}. You can change them in the bot&apos;s settings.</p>
+        <div className="grid gap-1 text-sm">
+          <span className="font-medium">Instructions</span>
+          <p className="text-muted-foreground">{draft.soul}</p>
+          <p className="text-xs text-muted-foreground">You can change them in the bot&apos;s settings.</p>
+        </div>
       )}
       <fieldset className="grid gap-2 text-sm">
         <legend className="mb-2 font-medium">Skills</legend>

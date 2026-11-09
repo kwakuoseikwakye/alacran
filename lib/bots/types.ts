@@ -77,3 +77,15 @@ export const botDisplayName = (
   bot: { slug: string; name: string; implicit?: boolean },
   persona: { assistantName?: string } | null,
 ) => ((bot.implicit || (bot.slug === DEFAULT_BOT_SLUG && bot.name === "Assistant")) && persona?.assistantName ? persona.assistantName : bot.name)
+
+/** The instructions of a bot built around one library skill: they name the skill and nothing the skill's file says. */
+export const importedSoul = (skillName: string) => `You help using the ${skillName} skill. Keep answers short, and draft rather than act.`
+
+/** `name`, or "name 2", "name 3"... the first no taken name equals (case-insensitive, trimmed). */
+export function uniqueName(name: string, taken: string[]): string {
+  const used = new Set(taken.map((t) => t.trim().toLowerCase()))
+  if (!used.has(name.trim().toLowerCase())) return name
+  let n = 2
+  while (used.has(`${name.trim()} ${n}`.toLowerCase())) n++
+  return `${name.trim()} ${n}`
+}

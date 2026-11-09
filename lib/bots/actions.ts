@@ -10,6 +10,7 @@ import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { listLibrary } from "@/lib/skills/library"
 import { botAgentChoices, type AgentChoices } from "./agent-choice"
 import { createBotFromImportedSkillImpl, createBotFromTemplateImpl } from "./from-template"
+import { listBots } from "./bots"
 import { listBotTemplates, type BotTemplate } from "./templates"
 import { oneLine } from "./types"
 import { createBotImpl, deleteBotImpl, retryBotCommitImpl, setBotSkillImpl, updateBotImpl, type BotInput } from "./mutations"
@@ -65,7 +66,7 @@ export async function listBotChats(companyId: string, botSlug: string): Promise<
   }
 }
 
-export type BotGallery = { templates: BotTemplate[]; library: Array<{ name: string; description: string }>; agents: AgentChoices }
+export type BotGallery = { templates: BotTemplate[]; library: Array<{ name: string; description: string }>; agents: AgentChoices; botNames: string[] }
 
 /**
  * What the New bot gallery offers, read when it opens rather than on every page render: the bundled ready bots,
@@ -88,6 +89,8 @@ export async function loadBotGallery(companyId: string): Promise<({ ok: true } &
       // Descriptions come from files on this computer: one plain line each.
       library: library.map((s) => ({ name: s.name, description: oneLine(s.description, 200) })),
       agents: botAgentChoices({ statuses: statuses.filter((s) => Object.hasOwn(AI_EXECUTORS, s.id)), agent: null, defaultId }),
+      // So the review step can offer a name no bot here already has.
+      botNames: (await listBots(company.rootPath)).map((b) => b.name),
     }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }

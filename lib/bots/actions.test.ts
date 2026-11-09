@@ -4,6 +4,7 @@ const revalidatePath = vi.fn()
 vi.mock("next/cache", () => ({ revalidatePath: (...a: unknown[]) => revalidatePath(...a) }))
 const createBotImpl = vi.fn()
 const setBotSkillImpl = vi.fn()
+vi.mock("./bots", () => ({ listBots: async () => [{ name: "Assistant" }, { name: "Sales follow-up" }] }))
 vi.mock("./mutations", () => ({ createBotImpl: (...a: unknown[]) => createBotImpl(...a), updateBotImpl: vi.fn(), deleteBotImpl: vi.fn(), retryBotCommitImpl: vi.fn(), setBotSkillImpl: (...a: unknown[]) => setBotSkillImpl(...a) }))
 
 vi.mock("@/lib/get-effective-agents", () => ({ getEffectiveAgents: async () => [{ id: "acme", name: "Acme", rootPath: "/x", kind: "command-set" }] }))
@@ -88,7 +89,7 @@ describe("template actions", () => {
 describe("loadBotGallery", () => {
   it("lists templates, library skills as one line, and agent choices for a managed company", async () => {
     const res = await loadBotGallery("acme")
-    expect(res).toMatchObject({ ok: true, templates: [{ id: "sales/sales-follow-up" }], library: [{ name: "tidy-notes", description: "Tidy notes" }], agents: { selected: "default" } })
+    expect(res).toMatchObject({ ok: true, templates: [{ id: "sales/sales-follow-up" }], library: [{ name: "tidy-notes", description: "Tidy notes" }], agents: { selected: "default" }, botNames: ["Assistant", "Sales follow-up"] })
   })
   it("refuses a company that isn't registered", async () => {
     expect(await loadBotGallery("nobody")).toEqual({ ok: false, message: expect.any(String) })

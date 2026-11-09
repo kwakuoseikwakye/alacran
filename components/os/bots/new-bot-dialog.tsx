@@ -41,7 +41,7 @@ export const freshColor = (taken: string[]) => {
 }
 
 type Step = { kind: "gallery" } | { kind: "blank" } | { kind: "review"; card: GalleryCard }
-type Gallery = { ok: true; templates: BotTemplate[]; library: LibraryEntry[]; agents: AgentChoices } | { ok: false; message: string }
+type Gallery = { ok: true; templates: BotTemplate[]; library: LibraryEntry[]; agents: AgentChoices; botNames: string[] } | { ok: false; message: string }
 type Created = { slug: string; notes: string[]; retry: boolean }
 
 // Wrapped rather than referenced so existing tests whose `@/lib/bots/actions` mock lacks these exports keep working.
@@ -137,7 +137,7 @@ export function NewBotDialog({
       <TemplateReview
         card={step.card}
         agents={gallery.agents}
-        initial={initialDraft(step.card, takenColors, freshColor(takenColors))}
+        initial={initialDraft(step.card, takenColors, freshColor(takenColors), gallery.botNames)}
         pending={pending}
         error={reviewError}
         onBack={() => { setReviewError(null); setStep({ kind: "gallery" }) }}
