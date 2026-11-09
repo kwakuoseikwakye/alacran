@@ -356,6 +356,28 @@ that company's `.agents/skills` folder, where every AI finds it, and adds it to
 that bot. Switching it off only takes it off that bot. A skill of the same name
 you wrote yourself is never overwritten.
 
+## Ready-made bots
+
+Press **+** next to a company's bots to choose where to start. The gallery has
+six ready-made bots, one for each business starter pack:
+
+- **Sales follow-up** keeps your leads warm by drafting follow-ups and showing where each deal stands.
+- **Campaign planner** plans campaigns, drafts the copy and tells you how the last one did.
+- **Support desk** sorts incoming tickets, drafts replies and flags the ones that need a person.
+- **Hiring helper** helps you write job posts, screen candidates and prepare offers.
+- **Weekly briefing** turns the week's notes into a short briefing, investor update or decision brief.
+- **Code reviewer** reviews changes, plans features and helps track down bugs, in plain words.
+
+The gallery also has **Imported** (one card for each skill you brought in, as a
+bot that uses it) and **Blank bot** (pick a name and colour, write your own
+instructions). Every choice ends on a review step where you can change the name,
+colour, instructions and skills before anything is created; cancelling creates
+nothing. If the company doesn't have the bot's starter pack yet, Alacrán adds it
+first, without touching files you already have. Adding the same template again
+makes a second bot ("Sales follow-up 2"). A template only applies when the bot
+is created: changing a template later never rewrites a bot you already have.
+The welcome screen for your first bot also links to the gallery.
+
 ## How it works
 
 ```mermaid

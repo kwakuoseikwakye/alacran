@@ -28,6 +28,9 @@ specific promises about what leaves a user's machine.
   chats are app data in `~/.alacran/chats`**, outside the repo and never
   committed. A bot slug and a chat id become path segments, so both are
   shape-validated before use.
+- **Bot templates live in `templates/packs/<pack>/bots/<role>/` and are
+  never copied into a company.** A template applies only when a bot is created
+  from it; changing one later never rewrites an existing bot.
 - Contributor-facing docs (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`) are part of the product. A change that
   makes one of them wrong is not finished.

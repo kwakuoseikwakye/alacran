@@ -14406,3 +14406,46 @@ rather than refused (wrong reason on an fstat mismatch); `readFile` runs before
 the length check; the Skills tab calls `isAppManagedSkillPath` per skill; the
 import dialog does not re-scan on reopen without remount; the same non-Latin
 name twice creates two companies; the toolbar still shows on `/welcome`.
+
+## v257 (2026-11-09): 1.0.0 phase E, ready-made bot templates
+
+**E1, templates.** One bot template per starter pack, under
+`templates/packs/<pack>/bots/<role>/{bot.yaml,soul.md}`: Sales follow-up,
+Campaign planner, Support desk, Hiring helper, Weekly briefing, Code reviewer,
+each switched on with that pack's commands and skills (verified against the real
+template after the portable-skill move). `bot.yaml` carries
+`template: { id, purpose, try }` for the gallery; a created bot gets `from: <id>`
+(kept on later edits, shown in the settings header). Both keys are read as plain
+sanitised text and never used as a path. Template files are bundled but still
+validated on read (slug rules, skills exist in the pack, soul at most 8000).
+
+**E2, creating from a template.** One action installs the pack if missing, then
+creates the bot, then switches each skill on. The pack install and the bot
+writes each take the company lock in sequence, never nested. Existing company
+files are never overwritten; adding the same template twice gives a distinct
+slug ("Sales follow-up 2") without reinstalling the pack; a skill missing after
+install (pack changed, user deleted it) yields a bot with the skills that exist
+and a plain note naming the rest. Failure at any step leaves what was done
+(pack, bot) and says what remains.
+
+**E3, the gallery.** Replaces the New bot dialog's first step. Categories: All,
+the six pack categories, Imported (a card per library skill, creating a bot with
+blank instructions and that skill on), Blank bot (the old name-and-colour flow).
+A review step (name, colour, instructions, skills, agent) comes before anything
+is written, and the dialog only reports the bot as created once it has navigated
+to its new chat. Welcome screen 3 gains "Or start from a template instead",
+and creating from it retires the old welcome guide like screen 3 does.
+
+**Rulings.** Templates apply at creation only; a later template change never
+rewrites an existing bot, and pack skills keep their app-managed update path.
+The chat's lead/transaction/content action types and the department registry
+commands stay as they are for 1.0: still runnable, not promoted.
+
+### Not done here
+
+No live pass yet; QA follows (gallery, review, create, repeat-add, Imported
+card, welcome link, 1280 and 390 in both themes). The dialog's behaviour is
+tested through a hook harness, not a DOM, so double-submit, keyboard and the 390
+layout are only checkable live. Deferred minors: an empty skills list is
+accepted by the template reader; "You are Weekly briefing" phrasing in a soul;
+the dialog title is "New bot" with no company name.
