@@ -10,6 +10,8 @@ import { botAgentChoices } from "@/lib/bots/agent-choice"
 import { botSkillChoices } from "@/lib/bots/skills"
 import { listBotTemplates } from "@/lib/bots/templates"
 import { AgentPicker, InstructionsForm, SkillsPanel } from "@/components/os/bots/bot-settings"
+import { RoutinesPanel } from "@/components/os/bots/routines-panel"
+import { isRoutineOn, readRoutineState } from "@/lib/bots/routines"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
 export const dynamic = "force-dynamic"
@@ -27,18 +29,14 @@ type Tab = (typeof TABS)[number]["id"]
 const LATER = "You’ll be able to change this in a later update."
 
 /** Phase C stores these and shows them; later phases edit them (Ruling 11). */
-function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai" | "skills">): string[] {
+function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai" | "skills" | "routines">): string[] {
   const text = (v: unknown) => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null)
   if (tab === "tools") return bot.tools
-  if (tab === "routines") {
-    return bot.routines.map((r) => r.name)
-  }
   return Object.entries(bot.voice).flatMap(([k, v]) => (text(v) === null ? [] : [`${k}: ${text(v)}`]))
 }
 
-const EMPTY: Record<Exclude<Tab, "instructions" | "ai" | "skills">, string> = {
+const EMPTY: Record<Exclude<Tab, "instructions" | "ai" | "skills" | "routines">, string> = {
   tools: "No connected tools given to this bot yet.",
-  routines: "No routines yet.",
   voice: "Uses the default voice.",
 }
 
@@ -99,6 +97,10 @@ export default async function BotSettingsPage({
   } else if (tab === "skills") {
     const { company, library } = await botSkillChoices(agent, bot.skills)
     body = <SkillsPanel companyId={agent.id} slug={bot.slug} company={company} library={library} enabled={bot.skills} editable={editable} />
+  } else if (tab === "routines") {
+    const state = await readRoutineState()
+    const onIds = bot.routines.filter((r) => isRoutineOn(state, agent.id, bot.slug, r.id)).map((r) => r.id)
+    body = <RoutinesPanel companyId={agent.id} botSlug={bot.slug} routines={bot.routines} onIds={onIds} skipped={bot.routinesSkipped} editable={editable} />
   } else {
     const values = readOnlyValues(bot, tab)
     body = (

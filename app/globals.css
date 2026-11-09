@@ -2262,6 +2262,7 @@ select option {
 .app-sidebar-link.app-sidebar-chat:hover, .app-sidebar-link.app-sidebar-chat[aria-current="page"] { color: var(--text); }
 .app-sidebar-link.app-sidebar-chat > svg { width: 13px; height: 13px; }
 .app-sidebar-link.app-sidebar-chat:disabled { cursor: progress; }
+.app-sidebar-unread { width: 7px; height: 7px; flex: none; margin-left: auto; border-radius: 50%; background: var(--brand); }
 .app-sidebar-chat-note { padding: 2px 10px 4px 38px; color: var(--text-3); font-size: 12px; }
 .app-sidebar-link:focus-visible, .app-sidebar-add:focus-visible, .app-sidebar-bot-gear:focus-visible, .app-sidebar-toggle:focus-visible,
 .company-switcher:focus-visible, .bottom-nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

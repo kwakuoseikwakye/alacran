@@ -44,6 +44,16 @@ type RowShared = {
   go: (href: string) => void
 }
 
+/** A dot is colour alone to the eye, so it carries its meaning as text too. */
+export function UnreadDot() {
+  return (
+    <>
+      <span className="app-sidebar-unread" aria-hidden />
+      <span className="sr-only"> (unread)</span>
+    </>
+  )
+}
+
 /** One row: a destination, a bot or a chat. `slug` is its highlight key. */
 function SidebarRow({
   href, slug, label, icon, children, className = "app-sidebar-link", selected, onScreen, collapsed, onSelect, onTip, prefetch, go,
@@ -412,7 +422,9 @@ export function Sidebar({
                           {(Array.from(bot.name)[0] ?? "").toUpperCase()}
                         </span>
                       }
-                    />
+                    >
+                      {bot.slug !== openBot?.slug && bot.chats.some((c) => c.unread) ? <UnreadDot /> : null}
+                    </SidebarRow>
                     {/* Shown on hover or focus, and always for the open bot; a company the app only opens has no settings to change. */}
                     {!rail && canAddBot ? (
                       <Link
@@ -438,7 +450,9 @@ export function Sidebar({
                           label={chat.title}
                           icon={null}
                           className="app-sidebar-link app-sidebar-chat"
-                        />
+                        >
+                          {chat.unread ? <UnreadDot /> : null}
+                        </SidebarRow>
                       ))}
                       <SidebarRow
                         {...shared}

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache"
 import type { AiExecutorId } from "@/lib/ai-executors"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { runRoutineNow } from "@/lib/routines/run"
 import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
@@ -65,6 +66,28 @@ export async function deleteRoutine(companyId: string, botSlug: string, routineI
 /** On this computer only: writes app data, never the company. */
 export async function setRoutineOn(companyId: string, botSlug: string, routineId: string, on: boolean) {
   return run(companyId, () => setRoutineOnImpl(companyId, botSlug, routineId, on))
+}
+
+/** "Run now": the runner's claim-first path. Never throws; refused while another routine runs. */
+export async function runRoutine(companyId: string, botSlug: string, routineId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string }> {
+  try {
+    return await runRoutineNow(companyId, botSlug, routineId)
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Called only by the mounted chat page, never by a render or prefetch. Validated; never throws. */
+export async function markChatRead(companyId: string, botSlug: string, chatId: string): Promise<{ ok: boolean }> {
+  try {
+    const ref = { companyId, botSlug, chatId }
+    if (typeof companyId !== "string" || typeof botSlug !== "string" || typeof chatId !== "string" || !isChatRef(ref)) return { ok: false }
+    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false }
+    await clearChatUnread(ref)
+    return { ok: true }
+  } catch {
+    return { ok: false }
+  }
 }
 
 export async function retryBotCommit(companyId: string, slug: string) {

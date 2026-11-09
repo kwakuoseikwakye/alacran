@@ -55,7 +55,7 @@ export type SidebarBot = {
   slug: string
   name: string
   color: string
-  chats: Array<{ chatId: string; title: string; updatedAt: string }>
+  chats: Array<{ chatId: string; title: string; updatedAt: string; unread?: boolean }>
   more: boolean
 }
 export const SIDEBAR_CHATS = 8

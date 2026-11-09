@@ -9,6 +9,7 @@ import { getCompanyOntologyImpl } from "@/lib/get-company-ontology-impl"
 import { AiSetupCard } from "@/components/os/dashboard/ai-setup-card"
 import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
 import { CompanyChat } from "@/components/os/chat/company-chat"
+import { ClearUnread } from "@/components/os/chat/clear-unread"
 import { MAX_TURN_TEXT, readRecentTurns } from "@/lib/chat/conversation"
 import { botDisplayName, listBots } from "@/lib/bots/bots"
 import { listQueuedSends } from "@/lib/chat/send-later"
@@ -133,6 +134,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
       )}
 
+      {isNew ? null : <ClearUnread companyId={agent.id} botSlug={bot.slug} chatId={chatId} />}
       <CompanyChat
         key={`${agent.id}/${bot.slug}/${chatId}`}
         companyId={agent.id}
