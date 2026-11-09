@@ -4,6 +4,8 @@
  * says something, so a press never ends in silence (v143/v146).
  */
 
+import { ASSISTANT_LANGUAGES } from "@/lib/assistant/languages"
+
 const UNAVAILABLE = "Dictation isn't available here. Press Fn twice to use your Mac's own dictation."
 const RETRY = "Dictation stopped. Try again."
 
@@ -11,7 +13,16 @@ const RETRY = "Dictation stopped. Try again."
 export const DICTATION_SETTINGS_PHRASE = "Preferences › Voice"
 export const DICTATION_SETTINGS_HREF = "/system/settings#voice"
 
-export function dictationMessage(reason: string): string | null {
+/**
+ * The language has no on-device model. Never suggests Fn-Fn: macOS's own
+ * dictation, for a language with no on-device model, sends the audio to Apple.
+ */
+export function languageNotSetUp(locale: string): string {
+  const name = ASSISTANT_LANGUAGES.find((l) => l.code === locale)?.name ?? "This language's"
+  return `${name} dictation isn't set up on this Mac yet. Add it in System Settings › Keyboard › Dictation, then try again.`
+}
+
+export function dictationMessage(reason: string, locale: string): string | null {
   switch (reason) {
     case "completed":
     case "cancelled":
@@ -23,8 +34,11 @@ export function dictationMessage(reason: string): string | null {
     case "audio-failed":
     case "recognition-failed":
       return RETRY
-    // unsupported, on-device-unavailable, recognizer-unavailable, helper-failed,
-    // and anything a newer shell invents: the Mac's own dictation still works.
+    case "on-device-unavailable":
+    case "recognizer-unavailable":
+      return languageNotSetUp(locale)
+    // unsupported, helper-failed, and anything a newer shell invents: the
+    // Mac's own dictation still works.
     default:
       return UNAVAILABLE
   }

@@ -65,19 +65,28 @@ describe("typing while dictating (M1)", () => {
 
 describe("why it stopped (Review Focus 2)", () => {
   it("ordinary endings say nothing", () => {
-    expect(dictationMessage("completed")).toBeNull()
-    expect(dictationMessage("cancelled")).toBeNull()
+    expect(dictationMessage("completed", "en-US")).toBeNull()
+    expect(dictationMessage("cancelled", "en-US")).toBeNull()
   })
   it("a denied permission names it and points at Preferences › Voice", () => {
-    expect(dictationMessage("mic-denied")).toBe("Alacrán can't use the microphone. Reset it in Preferences › Voice.")
-    expect(dictationMessage("speech-denied")).toBe("Alacrán can't use speech recognition. Reset it in Preferences › Voice.")
+    expect(dictationMessage("mic-denied", "en-US")).toBe("Alacrán can't use the microphone. Reset it in Preferences › Voice.")
+    expect(dictationMessage("speech-denied", "en-US")).toBe("Alacrán can't use speech recognition. Reset it in Preferences › Voice.")
   })
   it("a failed session says try again", () => {
-    for (const r of ["audio-failed", "recognition-failed"]) expect(dictationMessage(r)).toBe("Dictation stopped. Try again.")
+    for (const r of ["audio-failed", "recognition-failed"]) expect(dictationMessage(r, "en-US")).toBe("Dictation stopped. Try again.")
   })
-  it("anything unavailable, and anything unknown, falls back to the Mac's own dictation", () => {
-    for (const r of ["unsupported", "on-device-unavailable", "recognizer-unavailable", "helper-failed", "something-new"]) {
-      expect(dictationMessage(r)).toBe(FN)
+  it("no bridge, a failed helper, and anything unknown fall back to the Mac's own dictation", () => {
+    for (const r of ["unsupported", "helper-failed", "something-new"]) {
+      expect(dictationMessage(r, "en-US")).toBe(FN)
+    }
+  })
+  it("a language with no on-device model is named and points at Keyboard › Dictation, never Fn (I2)", () => {
+    for (const r of ["on-device-unavailable", "recognizer-unavailable"]) {
+      expect(dictationMessage(r, "fr-FR")).toBe(
+        "French dictation isn't set up on this Mac yet. Add it in System Settings › Keyboard › Dictation, then try again."
+      )
+      expect(dictationMessage(r, "es-ES")).toMatch(/^Spanish dictation/)
+      expect(dictationMessage(r, "en-US")).not.toContain("Fn")
     }
   })
 })
@@ -86,7 +95,7 @@ describe("a press (Review Focus 1)", () => {
   it("an old Mac shell without the bridge gets the Fn explanation, not a crash", async () => {
     const result = await pressDictation(null, "en-US")
     expect(result).toEqual({ ok: false, reason: "unsupported" })
-    expect(dictationMessage(result.ok ? "" : result.reason)).toBe(FN)
+    expect(dictationMessage(result.ok ? "" : result.reason, "en-US")).toBe(FN)
   })
   it("hands the locale to the shell and passes its answer back", async () => {
     const start = vi.fn(async () => ({ ok: false as const, reason: "mic-denied" }))
@@ -115,7 +124,7 @@ describe("the button", () => {
     expect(out).toContain('class="dictation-dot"')
   })
   it("messages land in a polite live region, and a denial links to the reset", () => {
-    const out = view(false, dictationMessage("mic-denied"))
+    const out = view(false, dictationMessage("mic-denied", "en-US"))
     expect(out).toContain('aria-live="polite"')
     expect(out).toContain('<a href="/system/settings#voice">Preferences › Voice</a>')
     expect(out).toContain("Alacrán can&#x27;t use the microphone. Reset it in ")

@@ -14535,6 +14535,33 @@ re-run on the next ticks, kept unread on hover and cleared on open; a routine
 switched on after its time wrote `skipDate` and did not fire; Run now on it
 opened a new chat and stamped today's run.
 
+**Final review fixes.**
+- "Reset microphone permission" now only clears the records (the shell answers
+  `{ status: "reset" }`) and says "Done. macOS will ask again for Alacran Speech
+  the next time you press the microphone." It used to ask for the microphone for
+  Alacrán itself, which no longer uses it, and could open System Settings at the
+  wrong entry. Older shells' answers still get their old messages.
+- A language with no on-device model (`on-device-unavailable`,
+  `recognizer-unavailable`) is named: "Japanese dictation isn't set up on this
+  Mac yet. Add it in System Settings › Keyboard › Dictation, then try again." It
+  no longer suggests Fn-Fn, which for such a language sends audio to Apple.
+  Fn-Fn stays only for no bridge and a failed helper.
+- Read-aloud never uses a network voice (`localService === false`, e.g. Chrome's
+  "Google US English"): dropped from the automatic choice and the picker, and a
+  saved one counts as unset.
+- The Fn fallback mic shows only when `data-shell` is `mac`; any other shell
+  without `dictation` gets no mic. Preferences' Dictation row says what is true
+  here: dictation, "Update the Alacrán app to dictate here…" for a Mac shell
+  without it, or "Dictation works in the Mac app."
+- The dictation message no longer floats over the suggestion chips or the
+  Brain's Upload and Save: it sits on its own surface, in flow, under the box.
+  It clears when you type, on the next press, or after 8 seconds.
+- `/system/settings#voice` (and every other Preferences anchor) scrolls to the
+  section on load and on a hash change, honouring reduced motion.
+- The Brain's hint says "speak" only where there is a mic.
+- Removed the unused `speak()` in `lib/speech.ts`. `mic.ask` stays optional in
+  the bridge type for old shells; nothing calls it.
+
 ### Not done here
 
 - No "What's new for you" block — Phase H writes the user-facing 1.0 notes.

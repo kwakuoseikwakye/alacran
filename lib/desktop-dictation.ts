@@ -37,6 +37,17 @@ export function desktopDictation(): DesktopDictation | null {
   return window.alacran?.dictation ?? null
 }
 
+/**
+ * Whether to show a mic at all: real dictation when the bridge is there, the
+ * Fn-Fn explanation in a Mac shell without it (that copy is Mac-only), and
+ * nothing in a browser, Linux, or any other shell. Client-only — call it in an
+ * effect, never during render (React #418).
+ */
+export function dictationMicShown(): boolean {
+  if (typeof document === "undefined") return false
+  return desktopDictation() !== null || document.documentElement.getAttribute("data-shell") === "mac"
+}
+
 // One session per window, so one counter per window. Bumped on every outside
 // cancel, so a transcript already in flight when the person pressed Send
 // cannot refill the box they just emptied.

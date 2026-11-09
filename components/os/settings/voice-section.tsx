@@ -14,6 +14,7 @@ import {
 } from "@/lib/speech"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { desktopMic, micResetMessage, type DesktopMic } from "@/lib/voice/desktop-mic"
+import { desktopDictation } from "@/lib/desktop-dictation"
 import {
   removeElevenLabsKey,
   saveReadAloud,
@@ -28,6 +29,17 @@ export const ELEVENLABS_LABEL = "Sends the reply text to ElevenLabs to make the 
 export const DICTATION_TEXT =
   "Press the microphone in any chat. Speech is turned into text on this Mac; nothing is sent anywhere."
 export const DICTATION_ELSEWHERE = "Dictation works in the Mac app."
+export const DICTATION_UPDATE =
+  "Update the Alacrán app to dictate here. Until then, press Fn twice for your Mac's own dictation."
+
+/** Which Dictation copy is true here: the shell's bridge, a Mac shell too old to have it, or no shell. */
+export type DictationHere = "dictation" | "update" | "none"
+
+export function dictationRowText(here: DictationHere): string {
+  if (here === "dictation") return DICTATION_TEXT
+  if (here === "update") return DICTATION_UPDATE
+  return DICTATION_ELSEWHERE
+}
 /** The system voice lives in the persona, which needs a name first (settings-impl refuses too). */
 export const NAMES_FIRST = "Add your names under Profile & language first, then choose a voice."
 
@@ -46,7 +58,13 @@ export function VoiceSection({ initial }: { initial: VoiceSettingsView }) {
   const [busy, setBusy] = useState(false)
   // Feature-detected in an effect: reading `window` during render mismatches hydration.
   const [mic, setMic] = useState<DesktopMic | null>(null)
-  useEffect(() => setMic(desktopMic()), [])
+  const [here, setHere] = useState<DictationHere>("none")
+  useEffect(() => {
+    setMic(desktopMic())
+    setHere(
+      desktopDictation() ? "dictation" : document.documentElement.getAttribute("data-shell") === "mac" ? "update" : "none"
+    )
+  }, [])
   const ids = useId()
 
   async function run(save: () => Promise<{ ok: true } | { ok: false; message: string }>, undo?: () => void) {
@@ -182,19 +200,20 @@ export function VoiceSection({ initial }: { initial: VoiceSettingsView }) {
         )}
       </div>
 
-      <DictationRow mic={mic} />
+      <DictationRow mic={mic} here={here} />
     </Section>
   )
 }
 
 /** A prop rather than its own detection, so which branch renders is testable without a DOM. */
-export function DictationRow({ mic }: { mic: DesktopMic | null }) {
+export function DictationRow({ mic, here }: { mic: DesktopMic | null; here: DictationHere }) {
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  if (!mic) return <Row title="Dictation" description={DICTATION_ELSEWHERE} />
+  const description = dictationRowText(here)
+  if (!mic) return <Row title="Dictation" description={description} />
   return (
     <>
-      <Row title="Dictation" description={DICTATION_TEXT}>
+      <Row title="Dictation" description={description}>
         <Button
           type="button"
           variant="outline"
@@ -205,7 +224,7 @@ export function DictationRow({ mic }: { mic: DesktopMic | null }) {
             try {
               setNote(micResetMessage((await mic.force()).status))
             } catch {
-              setNote(micResetMessage("unknown"))
+              setNote("Couldn't reset it. Quit Alacrán, open it again, then try once more.")
             } finally {
               setBusy(false)
             }
@@ -248,12 +267,14 @@ export function SystemVoicePicker({
   // this list and "Choose automatically" cannot disagree (v147).
   const options = sortVoicesByQuality(inLanguage.length > 0 ? inLanguage : voices, language)
 
-  // A saved gimmick voice shows as "Choose automatically", because `pickVoice`
-  // re-picks rather than honouring it. In an effect: the list is empty on mount.
+  // A saved voice `pickVoice` won't honour — a gimmick one, or one not in the
+  // (local-only) list, such as a network voice — shows as "Choose
+  // automatically", because that is what it gets. In an effect: the list is
+  // empty on mount.
   useEffect(() => {
-    if (!voiceURI) return
+    if (!voiceURI || voices.length === 0) return
     const saved = voices.find((voice) => voice.voiceURI === voiceURI)
-    if (saved && isNoveltyVoice(saved)) setVoiceURI("")
+    if (!saved || isNoveltyVoice(saved)) setVoiceURI("")
   }, [voices, voiceURI])
 
   // Detected in an effect, never during render (React #418).

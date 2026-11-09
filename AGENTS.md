@@ -63,7 +63,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **No Web Speech API anywhere** (`webkitSpeechRecognition` streams audio to
   Google; a guard test walks `app/`, `components/` and `lib/` for it).
   Dictation comes only from the Mac shell's `window.alacran.dictation`
-  (on-device helper), feature-detected and shown only when the shell offers it.
+  (on-device helper), feature-detected. The mic shows in the Mac shell; it
+  dictates only when `dictation` exists, and otherwise explains pressing Fn
+  twice. No shell (browser, Linux, any other shell) means no mic.
 - **Document every feature**, shipped or not. Add a dated `## vNN: <title>`
   section to `CHANGELOG.md` covering what was investigated, decided and left
   open. This file gets a line only when a slice changed something standing.

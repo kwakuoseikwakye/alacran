@@ -7,6 +7,7 @@ import {
   cancelDictation,
   desktopDictation,
   dictationGeneration,
+  dictationMicShown,
   type DesktopDictation,
 } from "@/lib/desktop-dictation"
 import { DICTATION_SETTINGS_HREF, DICTATION_SETTINGS_PHRASE, dictationMessage } from "@/lib/voice/dictation-messages"
@@ -78,6 +79,9 @@ export async function pressDictation(
   }
 }
 
+/** How long a message stays before it clears itself. */
+export const MESSAGE_MS = 8000
+
 /** Pure: the button and its message. */
 export function DictationButtonView({
   listening,
@@ -118,10 +122,13 @@ export function DictationButtonView({
 }
 
 /**
- * The mic. Rendered only inside the Mac shell (`data-shell`, read in an effect
- * so the server render and the first client render agree): with the shell's
- * dictation bridge it dictates on this Mac; an older shell without it gets the
- * Fn-Fn explanation. No shell — a browser, Linux — no button at all.
+ * The mic. Shown per `dictationMicShown` (read in an effect so the server
+ * render and the first client render agree): with the shell's dictation
+ * bridge it dictates on this Mac; a Mac shell without it gets the Fn-Fn
+ * explanation. No shell — a browser, Linux — no button at all.
+ *
+ * Its message clears when the person types, when a new dictation starts, or
+ * after MESSAGE_MS.
  *
  * Owns the session: what was in the box at the press, the latest transcript,
  * and cancelling on unmount. Send and Stop cancel from outside through
@@ -151,9 +158,13 @@ export function DictationButton({
   onChangeRef.current = onChange
   const valueRef = useRef(value)
   valueRef.current = value
+  const localeRef = useRef(locale)
+  localeRef.current = locale
+  // The box's text when the message appeared; any other text means they typed.
+  const messageAt = useRef(value)
 
   useEffect(() => {
-    setShown(document.documentElement.hasAttribute("data-shell"))
+    setShown(dictationMicShown())
     const bridge = desktopDictation()
     if (!bridge) return
     const live = () => session.current !== null && session.current.generation === dictationGeneration()
@@ -171,7 +182,10 @@ export function DictationButton({
       const mine = live()
       session.current = null
       setListening(false)
-      if (mine) setMessage(dictationMessage(e.reason))
+      if (mine) {
+        messageAt.current = valueRef.current
+        setMessage(dictationMessage(e.reason, localeRef.current))
+      }
     })
     return () => {
       offText()
@@ -181,6 +195,16 @@ export function DictationButton({
       session.current = null
     }
   }, [])
+
+  useEffect(() => {
+    if (message !== null && value !== messageAt.current) setMessage(null)
+  }, [value, message])
+
+  useEffect(() => {
+    if (message === null) return
+    const timer = setTimeout(() => setMessage(null), MESSAGE_MS)
+    return () => clearTimeout(timer)
+  }, [message])
 
   if (!shown) return null
 
@@ -206,7 +230,8 @@ export function DictationButton({
     if (!result.ok) {
       session.current = null
       setListening(false)
-      setMessage(dictationMessage(result.reason))
+      messageAt.current = valueRef.current
+      setMessage(dictationMessage(result.reason, locale))
     }
   }
 

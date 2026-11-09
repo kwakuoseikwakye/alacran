@@ -25,7 +25,7 @@ vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn
 vi.mock("@/lib/remove-company", () => ({ removeCompany }))
 
 import { SettingsPanel } from "./settings-panel"
-import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, ELEVENLABS_LABEL, NAMES_FIRST } from "./os/settings/voice-section"
+import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, DICTATION_UPDATE, ELEVENLABS_LABEL, NAMES_FIRST } from "./os/settings/voice-section"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import type { PreferencesCompany } from "./settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
@@ -170,13 +170,20 @@ describe("Preferences page", () => {
   })
   it("offers the microphone reset only when the shell's mic bridge is there", () => {
     const mic = { force: vi.fn() }
-    const inShell = renderToStaticMarkup(<DictationRow mic={mic} />)
+    const inShell = renderToStaticMarkup(<DictationRow mic={mic} here="dictation" />)
     expect(inShell).toContain(DICTATION_TEXT)
     expect(inShell).toContain("Reset microphone permission")
     expect(mic.force).not.toHaveBeenCalled()
-    const elsewhere = renderToStaticMarkup(<DictationRow mic={null} />)
+    const elsewhere = renderToStaticMarkup(<DictationRow mic={null} here="none" />)
     expect(elsewhere).toContain(DICTATION_ELSEWHERE)
     expect(elsewhere).not.toContain("Reset microphone permission")
+  })
+
+  it("a Mac shell without dictation says to update, not that speech becomes text here (M7)", () => {
+    const old = renderToStaticMarkup(<DictationRow mic={{ force: vi.fn() }} here="update" />)
+    expect(old).toContain("Update the Alacrán app to dictate here.")
+    expect(old).not.toContain(DICTATION_TEXT)
+    expect(DICTATION_UPDATE).toContain("press Fn twice")
   })
   it("the voice section imports only types from the node-only settings module", () => {
     const src = readFileSync("components/os/settings/voice-section.tsx", "utf8")

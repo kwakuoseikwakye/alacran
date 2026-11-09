@@ -2438,8 +2438,10 @@ select option {
 .composer button:not(:disabled):active { transform: scale(.94); }
 .composer button svg { width: 16px; height: 16px; }
 /* The mic (Phase G): quieter than Send, a dot that breathes while it listens.
-   Its message floats above the box so the box never jumps. */
-.composer { position: relative; }
+   Its message sits IN FLOW, on its own line inside the box it belongs to, so it
+   can never cover the suggestion chips, the text or a button. It clears itself
+   (typing, a new press, ~8 s), so the box grows only briefly. */
+.composer { position: relative; flex-wrap: wrap; row-gap: 0; }
 .composer .dictation-button,
 .dictation-button {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none;
@@ -2453,19 +2455,21 @@ select option {
 }
 @keyframes dictation-breathe { from { transform: scale(.75); opacity: .6; } to { transform: scale(1.15); opacity: 1; } }
 .dictation-message {
-  position: absolute; left: 20px; right: 20px; bottom: calc(100% + 6px);
-  color: var(--text-2); font-size: 13px; line-height: 18px; pointer-events: none;
+  display: block; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); font-size: 13px; line-height: 18px;
 }
-.dictation-message a { color: var(--text); text-decoration: underline; pointer-events: auto; }
-/* Where the mic sits in a small absolute corner (the brain dump), the corner is
-   the message's containing block and only ~32px wide: hang it below, right-
-   aligned, at its own width, on a surface so it reads over the text. */
-.dictation-corner .dictation-message {
-  left: auto; right: 0; top: calc(100% + 6px); bottom: auto; z-index: 5;
-  width: max-content; max-width: min(300px, 70vw); padding: 6px 10px;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text);
-}
-.dictation-corner .dictation-message:empty { padding: 0; border: 0; }
+/* Empty, it keeps no size but stays in the tree, so the live region still announces. */
+.dictation-message:empty { padding: 0; border: 0; }
+.dictation-message a { color: var(--text); text-decoration: underline; }
+/* In the composer: its own full-width line under the text and buttons. */
+.composer .dictation-message { order: 99; flex: 0 0 100%; }
+.composer .dictation-message:not(:empty) { margin-top: 8px; }
+/* Over a text box's corner (the brain dump). The wrapper generates no box, so
+   the button positions against the text box's own relative wrapper and the
+   message flows under the text box, above Upload and Save — never over them. */
+.dictation-corner { display: contents; }
+.dictation-corner .dictation-button { position: absolute; top: var(--corner-inset, 0px); right: var(--corner-inset, 0px); }
+.dictation-corner .dictation-message:not(:empty) { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .dictation-dot { animation: none !important; }
 }

@@ -565,12 +565,13 @@ list of what actually leaves your machine:
    - **Dictation** (the microphone button in a chat or the Brain) works in the
      Mac app only and happens **on your Mac**, through Apple's on-device speech
      recognition. No audio leaves the computer. If your Mac can't recognise
-     your language on-device, the button says so and suggests pressing Fn
-     twice (macOS's own dictation) — it never falls back to sending audio to
-     Apple's servers. In a browser or on Linux there is no microphone button.
+     your language on-device yet, the button names the language and tells you
+     to add it in System Settings › Keyboard › Dictation — it never falls back
+     to sending audio to Apple's servers. In a browser or on Linux there is no
+     microphone button.
    - **Reading replies aloud** is off by default (Preferences › Voice, or a
      bot's own Voice tab). The default voice is **this Mac's own, free and
-     offline**. If you choose **ElevenLabs** and add **your own key**, the
+     offline**; voices the browser marks as network voices are never used. If you choose **ElevenLabs** and add **your own key**, the
      text of each reply is sent to ElevenLabs to make the audio, billed to
      your account; the key stays on this computer.
 

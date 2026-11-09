@@ -47,7 +47,7 @@ vi.mock("@/lib/voice/reader", async (orig) => {
 })
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { DictationButton, DictationButtonView } from "./dictation-button"
+import { DictationButton, DictationButtonView, MESSAGE_MS } from "./dictation-button"
 import { CompanyChat } from "./company-chat"
 import { Composer } from "@/components/os/composer"
 import * as dictation from "@/lib/desktop-dictation"
@@ -81,9 +81,9 @@ function fakeBridge() {
   }
 }
 
-function setShell(alacran: Record<string, unknown> | undefined, shell = true) {
+function setShell(alacran: Record<string, unknown> | undefined, shell: string | null = "mac") {
   vi.stubGlobal("window", { alacran })
-  vi.stubGlobal("document", { documentElement: { hasAttribute: () => shell } })
+  vi.stubGlobal("document", { documentElement: { getAttribute: (name: string) => (name === "data-shell" ? shell : null) } })
 }
 
 // The button's onClick fires toggle() without returning it; let it settle.
@@ -230,10 +230,70 @@ describe("a session in the Mac shell", () => {
   })
 
   it("no shell, no button", () => {
-    setShell(undefined, false)
+    setShell(undefined, null)
     render({ value: "", onChange: vi.fn(), locale: "en-US" }, [])
     h.effects[0]()
     expect(h.setters[0]).toHaveBeenCalledWith(false)
+  })
+
+  it("another shell without dictation gets no button: the Fn copy is Mac-only (M6)", () => {
+    setShell({ shell: "linux" }, "linux")
+    render({ value: "", onChange: vi.fn(), locale: "en-US" }, [])
+    h.effects[0]()
+    expect(h.setters[0]).toHaveBeenCalledWith(false)
+  })
+
+  it("a language with no on-device model is named, and Fn is not suggested (I2)", async () => {
+    const bridge = fakeBridge()
+    setShell({ shell: "mac", dictation: bridge })
+    render({ value: "", onChange: vi.fn(), locale: "ja-JP" }, [])
+    h.effects[0]()
+    const el = render({ value: "", onChange: vi.fn(), locale: "ja-JP" }, [true, false, null])!
+    ;(el.props.onClick as () => void)()
+    await flush()
+    bridge.end("on-device-unavailable")
+    const said = h.setters[2].mock.lastCall![0] as string
+    expect(said).toBe("Japanese dictation isn't set up on this Mac yet. Add it in System Settings › Keyboard › Dictation, then try again.")
+    expect(said).not.toContain("Fn")
+  })
+})
+
+describe("the message goes away (L2)", () => {
+  const MSG = "Dictation stopped. Try again."
+  // Effects per render: [mount, clear-on-typing, clear-after-a-while].
+  const effectsOf = (value: string) => {
+    h.effects = []
+    render({ value, onChange: vi.fn(), locale: "en-US" }, [true, false, MSG])
+    return h.effects
+  }
+
+  it("when the person types in the box", () => {
+    setShell({ shell: "mac" })
+    effectsOf("draft")[1]() // the message appeared over "draft"
+    expect(h.setters[2]).not.toHaveBeenCalled()
+    effectsOf("draft!")[1]()
+    expect(h.setters[2]).toHaveBeenCalledWith(null)
+  })
+
+  it("after a few seconds, and the timer is cleared on unmount", () => {
+    vi.useFakeTimers()
+    try {
+      setShell({ shell: "mac" })
+      const cleanup = effectsOf("")[2]() as () => void
+      vi.advanceTimersByTime(MESSAGE_MS - 1)
+      expect(h.setters[2]).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(h.setters[2]).toHaveBeenCalledWith(null)
+
+      h.setters[2].mockClear()
+      const cleanup2 = effectsOf("")[2]() as () => void
+      cleanup2()
+      vi.advanceTimersByTime(MESSAGE_MS)
+      expect(h.setters[2]).not.toHaveBeenCalled()
+      cleanup()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

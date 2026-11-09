@@ -106,6 +106,25 @@ describe("pickVoice", () => {
   })
 })
 
+describe("network voices are never used (I3)", () => {
+  const GOOGLE = { ...voice("Google US English", "en-US"), localService: false } as SpeechSynthesisVoice
+
+  it("the automatic choice skips them, though they score higher", () => {
+    expect(pickVoice([GOOGLE, ALEX], "", "en-US")).toBe(ALEX)
+    expect(pickVoice([GOOGLE], "", "en-US")).toBeUndefined()
+  })
+
+  it("a saved network voice counts as unset", () => {
+    expect(pickVoice([GOOGLE, SAMANTHA], GOOGLE.voiceURI, "en-US")).toBe(SAMANTHA)
+  })
+
+  it("the picker's list never offers them", async () => {
+    const { getSpeechVoices } = await freshSpeech()
+    withWindow({ speechSynthesis: { getVoices: () => [GOOGLE, ALEX] } })
+    expect(getSpeechVoices()).toEqual([ALEX])
+  })
+})
+
 describe("voice quality ranking", () => {
   const ALBERT = voice("Albert", "en-US")
   const ZARVOX = voice("Zarvox", "en-US")

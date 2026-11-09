@@ -8,18 +8,6 @@
  * client file silently gets `undefined`.
  */
 
-/** Best-effort: the answer is always on screen as text first, so speaking it is
- *  layered on and never depended on. */
-export function speak(text: string): void {
-  if (typeof window === "undefined" || !window.speechSynthesis) return
-  try {
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text))
-  } catch {
-    /* ignore */
-  }
-}
-
 export function cancelSpeech(): void {
   if (typeof window === "undefined") return
   try {
@@ -43,10 +31,20 @@ export function cancelSpeech(): void {
 export function getSpeechVoices(): SpeechSynthesisVoice[] {
   if (typeof window === "undefined" || !window.speechSynthesis) return []
   try {
-    return window.speechSynthesis.getVoices() ?? []
+    return localVoices(window.speechSynthesis.getVoices() ?? [])
   } catch {
     return []
   }
+}
+
+/**
+ * Only voices this machine speaks itself. Chrome's "Google US English" and
+ * Edge's "Microsoft … Online" report `localService: false`: speaking with one
+ * sends the reply text to that vendor, and read-aloud promises this Mac's own
+ * voice. Undefined (some engines omit it) counts as local.
+ */
+export function localVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+  return voices.filter((voice) => voice.localService !== false)
 }
 
 /**
@@ -138,8 +136,8 @@ function voiceScore(voice: SpeechSynthesisVoice, language: string): number {
   // free. Absent until the user installs one, which is what the setup form now
   // points them at.
   if (/\((?:enhanced|premium)\)/i.test(name)) score += 40
-  // Vendor-hosted modern engines: "Google US English", "Microsoft Aria Online
-  // (Natural)". Present in Chrome, absent in this app's own Electron shell.
+  // Vendor engines that run locally ("Microsoft Aria (Natural)" on Windows).
+  // The network ones never get here: `localVoices` drops them first.
   else if (/^(?:google|microsoft)\b/i.test(name) || /\bnatural\b/i.test(name)) score += 20
   // The engine's own default is the platform's opinion of its best general
   // voice, and on macOS it is Samantha rather than anything on either list.
@@ -192,6 +190,8 @@ export function pickVoice(
   // fixed template does not fix the copies already made. Re-picking one here
   // heals them with no visit to Settings. Choosing one deliberately still
   // works — it survives, because the picker no longer hands it out by default.
+  // Never a network voice, chosen or automatic: a saved one counts as unset.
+  voices = localVoices(voices)
   if (voiceURI) {
     const chosen = voices.find((voice) => voice.voiceURI === voiceURI)
     if (chosen && !isNoveltyVoice(chosen)) return chosen

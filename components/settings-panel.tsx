@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { scrollToHash } from "@/lib/scroll-to-hash"
 import { RefreshCw, ArrowUpCircle, ExternalLink, RotateCcw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -280,6 +281,16 @@ export function SettingsPanel({
   dataDirShown?: string
   companyList?: PreferencesCompany[]
 }) {
+  // A link to #voice from a chat, or a hash change on this page: the sections
+  // scroll in an inner container, so the browser's own jump doesn't land.
+  // After a frame, so the router's own scroll-on-navigate has already run.
+  useEffect(() => {
+    const go = () => requestAnimationFrame(() => scrollToHash(window, document))
+    go()
+    window.addEventListener("hashchange", go)
+    return () => window.removeEventListener("hashchange", go)
+  }, [])
+
   return (
     <div className="preferences-native">
       {/* Plain anchors, sticky. No state, no router, and the browser's own

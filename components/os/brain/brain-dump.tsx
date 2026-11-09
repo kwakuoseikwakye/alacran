@@ -8,10 +8,10 @@
  * (via `gbrain capture`) so agents can retrieve it — degrades to local-only if the
  * knowledgebase is unreachable.
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BrainCircuit, Upload } from 'lucide-react';
 import { DictationButton } from '@/components/os/chat/dictation-button';
-import { cancelDictation } from '@/lib/desktop-dictation';
+import { cancelDictation, dictationMicShown } from '@/lib/desktop-dictation';
 import { DEFAULT_ASSISTANT_LANGUAGE } from '@/lib/assistant/languages';
 
 const CAPTURE_TAGS = [
@@ -58,6 +58,9 @@ export function BrainDump({
     slug?: string;
   }>({ kind: 'idle' });
   const fileRef = useRef<HTMLInputElement>(null);
+  // "speak" only where the mic is. In an effect: reading `window` during render mismatches hydration.
+  const [canSpeak, setCanSpeak] = useState(false);
+  useEffect(() => setCanSpeak(dictationMicShown()), []);
 
   const save = async () => {
     if (!text.trim()) return;
@@ -164,7 +167,7 @@ export function BrainDump({
             placeholder={dragOver ? 'drop it — one note per document' : 'Add a note, or drop documents here'}
             className="w-full resize-none border-0 bg-transparent px-1.5 py-1 pr-9 text-xs leading-relaxed text-os-text placeholder:text-os-dim focus:outline-none"
           />
-          <span className="dictation-corner absolute right-0 top-0">
+          <span className="dictation-corner">
             <DictationButton value={text} onChange={setText} locale={dictationLocale} />
           </span>
         </div>
@@ -190,7 +193,9 @@ export function BrainDump({
                 ? `✓ ${status.detail ?? 'saved'}`
                 : status.kind === 'error'
                   ? `✗ ${status.detail}`
-                  : 'Type, speak, or drop files'}
+                  : canSpeak
+                    ? 'Type, speak, or drop files'
+                    : 'Type or drop files'}
           </span>
           <button
             onClick={() => fileRef.current?.click()}
@@ -221,7 +226,7 @@ export function BrainDump({
         <BrainCircuit className="h-4 w-4 text-os-muted" />
         <h3 className="text-sm font-bold">Inbox Capture</h3>
         <span className="text-xs text-os-dim">
-          speak, type, or drop documents → appended to notes/inbox.md
+          {canSpeak ? 'speak, type, or drop documents' : 'type or drop documents'} → appended to notes/inbox.md
         </span>
       </div>
 
@@ -252,7 +257,7 @@ export function BrainDump({
             placeholder="Capture a thought here"
             className="w-full resize-y rounded-lg border border-os-border bg-os-bg px-3 py-2 pr-12 text-sm leading-relaxed text-os-text placeholder:text-os-dim focus:border-os-border-bright focus:outline-none"
           />
-          <span className="dictation-corner absolute right-2 top-2">
+          <span className="dictation-corner [--corner-inset:8px]">
             <DictationButton value={text} onChange={setText} locale={dictationLocale} />
           </span>
         </div>
