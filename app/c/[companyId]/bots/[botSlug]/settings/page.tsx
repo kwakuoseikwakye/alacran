@@ -9,11 +9,12 @@ import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { botAgentChoices } from "@/lib/bots/agent-choice"
 import { botSkillChoices } from "@/lib/bots/skills"
 import { listBotTemplates } from "@/lib/bots/templates"
-import { AgentPicker, InstructionsForm, SkillsPanel, VoicePanel } from "@/components/os/bots/bot-settings"
+import { AgentPicker, InstructionsForm, SkillsPanel, ToolsPanel, VoicePanel } from "@/components/os/bots/bot-settings"
 import { RoutinesPanel } from "@/components/os/bots/routines-panel"
 import { isRoutineOn, readRoutineState } from "@/lib/bots/routines"
 import { localStamp } from "@/lib/schedules/schedules-impl"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { listConnectedTools } from "@/lib/tools/connected"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
 export const dynamic = "force-dynamic"
@@ -28,11 +29,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]["id"]
 
-const LATER = "You’ll be able to change this in a later update."
-
-const EMPTY_TOOLS = "No connected tools given to this bot yet."
-
-/** One bot's settings (Ruling 11): Tools is shown read-only. */
+/** One bot's settings (Ruling 11):  */
 export default async function BotSettingsPage({
   params,
   searchParams,
@@ -108,16 +105,10 @@ export default async function BotSettingsPage({
       </p>
     )
   } else {
-    const values = bot.tools
+    const tools = await listConnectedTools(agent.rootPath)
+    const executor = AI_EXECUTORS[bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? bot.agent : defaultId]
     body = (
-      <div className="grid gap-3 text-sm">
-        {values.length ? (
-          <ul className="grid gap-1">{values.map((v, i) => <li key={i}>{v}</li>)}</ul>
-        ) : (
-          <p>{EMPTY_TOOLS}</p>
-        )}
-        <p className="text-muted-foreground">{LATER}</p>
-      </div>
+      <ToolsPanel companyId={agent.id} slug={bot.slug} tools={tools} granted={bot.tools} canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist} editable={editable} />
     )
   }
 

@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, saveRoutineImpl, deleteRoutineImpl, setBotReadAloudImpl, realBotDeps, type BotWriteDeps } from "./mutations"
+import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, saveRoutineImpl, deleteRoutineImpl, setBotReadAloudImpl, setBotToolImpl, realBotDeps, type BotWriteDeps } from "./mutations"
 import { setRoutineOnImpl } from "./routines"
 import { listBots, readBot, SOUL_MAX_CHARS } from "./bots"
 import { defaultExecFile } from "@/lib/default-exec-file"
@@ -484,5 +484,42 @@ describe("setBotReadAloudImpl", () => {
     expect((await setBotReadAloudImpl("acme", "assistant", "yes" as never, c.deps)).ok).toBe(false)
     expect(r.commits()).toBe(n)
     expect(r.read("bots/assistant/bot.yaml")).not.toContain("readAloud")
+  })
+})
+
+describe("setBotToolImpl", () => {
+  it("on / off / idempotent; keeps comments and other keys; one-file commit", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "# mine\nname: Assistant\nvoice:\n  pitch: low\n"); r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "a")
+    expect(await setBotToolImpl("acme", "assistant", "mcp:figma", true, r.deps)).toEqual({ ok: true })
+    expect((await readBot(r.dir, "assistant"))?.tools).toEqual(["mcp:figma"])
+    expect(r.read("bots/assistant/bot.yaml")).toContain("# mine")
+    expect(r.read("bots/assistant/bot.yaml")).toContain("pitch: low")
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml"])
+    const n = r.commits()
+    await setBotToolImpl("acme", "assistant", "mcp:figma", true, r.deps)
+    expect(r.commits()).toBe(n)
+    await setBotToolImpl("acme", "assistant", "mcp:figma", false, r.deps)
+    expect((await readBot(r.dir, "assistant"))?.tools).toEqual([])
+  })
+  it("the implicit Assistant is written first, with the tool", async () => {
+    const r = makeRepo()
+    expect(await setBotToolImpl("acme", "assistant", "composio:gmail", true, r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml", "bots/assistant/soul.md"])
+    expect((await readBot(r.dir, "assistant"))?.tools).toEqual(["composio:gmail"])
+  })
+  it("refuses an unknown bot, a bad tool id and external companies", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    expect((await setBotToolImpl("acme", "nobody", "mcp:figma", true, r.deps)).ok).toBe(false)
+    expect((await setBotToolImpl("acme", "assistant", "figma", true, r.deps)).ok).toBe(false)
+    expect((await setBotToolImpl("acme", "assistant", "mcp:../x", true, r.deps)).ok).toBe(false)
+    const e = makeRepo("external")
+    expect((await setBotToolImpl("acme", "assistant", "mcp:figma", true, e.deps)).ok).toBe(false)
+  })
+  it("a later createBot/update round-trip keeps tools (writeNewBot carries them)", async () => {
+    const r = makeRepo()
+    await setBotToolImpl("acme", "assistant", "mcp:figma", true, r.deps)
+    await updateBotImpl("acme", "assistant", { name: "Helper" }, r.deps)
+    expect((await readBot(r.dir, "assistant"))?.tools).toEqual(["mcp:figma"])
   })
 })

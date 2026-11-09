@@ -74,10 +74,10 @@ export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
 }
 
 
-type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string; routines?: Routine[]; readAloud?: boolean }
+type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string; routines?: Routine[]; readAloud?: boolean; tools?: string[] }
 
 function botYaml(b: NewBot): string {
-  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: b.routines ?? [], voice: b.readAloud === undefined ? {} : { readAloud: b.readAloud } })
+  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: b.tools ?? [], routines: b.routines ?? [], voice: b.readAloud === undefined ? {} : { readAloud: b.readAloud } })
 }
 
 /** The registered company's root, refusing anything Alacrán doesn't manage. */
@@ -404,6 +404,47 @@ export async function setBotSkillImpl(
       return fail(`Couldn't save the bot: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `${on ? "Switch on" : "Switch off"} skill ${skillName} for bot ${bot.name}`, deps)) }
+  })
+}
+
+const TOOL_ID = /^(mcp|composio):[a-z0-9][a-z0-9_-]{0,63}$/i
+
+/** Switches one connected tool (`mcp:<name>` / `composio:<slug>`) on or off for a bot. Only bot.yaml changes. */
+export async function setBotToolImpl(
+  companyId: string,
+  slug: string,
+  toolId: string,
+  on: boolean,
+  deps: BotWriteDeps = realBotDeps,
+): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, on ? "give the bot the tool" : "take the tool away", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    if (typeof toolId !== "string" || !TOOL_ID.test(toolId)) return fail("That isn't a tool.")
+    if (typeof on !== "boolean") return fail("Choose on or off.")
+    const yamlRel = `bots/${slug}/bot.yaml`
+    const current = await readBot(root, slug)
+    const bot = current ?? (await listBots(root)).find((b) => b.implicit && b.slug === slug)
+    if (!bot) return fail("That bot doesn't exist, or its bot.yaml can't be read. Fix it by hand first.")
+    if (bot.tools.includes(toolId) === on) return { ok: true as const }
+    const unsafe = await refuseUnsafe(root, [current ? yamlRel : `bots/${slug}`], deps)
+    if (unsafe) return unsafe
+    const tools = on ? [...bot.tools, toolId] : bot.tools.filter((t) => t !== toolId)
+
+    let touched: string[]
+    try {
+      if (current) {
+        const doc = yaml.parseDocument(await fs.readFile(path.join(root, yamlRel), "utf8"))
+        if (doc.errors.length || !yaml.isMap(doc.contents)) return fail("bot.yaml can't be read. Fix it by hand first.")
+        doc.set("tools", tools)
+        await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
+        touched = [yamlRel]
+      } else {
+        touched = await writeNewBot(root, slug, { ...bot, tools })
+      }
+    } catch (err) {
+      return fail(`Couldn't save the bot: ${errText(err)}`)
+    }
+    return { ok: true as const, ...(await commit(root, touched, `${on ? "Give" : "Take away"} tool ${toolId} ${on ? "to" : "from"} bot ${bot.name}`, deps)) }
   })
 }
 
