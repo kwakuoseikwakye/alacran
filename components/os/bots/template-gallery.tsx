@@ -49,19 +49,19 @@ function Card({ card, onPick }: { card: GalleryCard; onPick: () => void }) {
     <button
       type="button"
       onClick={onPick}
-      aria-label={`Add ${title}`}
-      aria-describedby={`${id}-what`}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={`${id}-meta ${id}-what ${id}-try`}
       className="grid gap-1.5 rounded-lg border border-os-border p-3 text-left hover:bg-os-surface2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <span className="flex items-center gap-2">
         <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: t ? t.color : "var(--text-3)" }} />
-        <span className="min-w-0 truncate font-medium">{title}</span>
+        <span id={`${id}-name`} className="min-w-0 truncate font-medium">{title}</span>
       </span>
-      <span className="text-xs text-muted-foreground">{t ? `${t.category} · ${t.skills.length} ${t.skills.length === 1 ? "skill" : "skills"}` : "Imported · 1 skill"}</span>
+      <span id={`${id}-meta`} className="text-xs text-muted-foreground">{t ? `${t.category} · ${t.skills.length} ${t.skills.length === 1 ? "skill" : "skills"}` : "Imported · 1 skill"}</span>
       <span id={`${id}-what`} className="text-sm">
         {t ? t.purpose : `A bot that uses ${card.kind === "imported" ? card.skill.name : ""}.`}
       </span>
-      <span className="text-sm text-muted-foreground">{t ? `Try: “${t.tryLine}”` : card.kind === "imported" && card.skill.description ? card.skill.description : null}</span>
+      <span id={`${id}-try`} className="text-sm text-muted-foreground">{t ? `Try: “${t.tryLine}”` : card.kind === "imported" && card.skill.description ? card.skill.description : null}</span>
       <span className="justify-self-end text-sm font-medium" aria-hidden>Add</span>
     </button>
   )

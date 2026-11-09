@@ -79,7 +79,9 @@ const find = (pred: (n: Node) => boolean) => {
   if (!hit) throw new Error("not found")
   return hit
 }
-const button = (label: string) => find((n) => n.type === "button" && (n.props["aria-label"] === label || text(n) === label))
+const button = (label: string) => find((n) => n.type === "button" && text(n) === label)
+/** A gallery card: a button labelled by its visible title. */
+const card = (title: string) => find((n) => n.type === "button" && typeof n.props["aria-labelledby"] === "string" && text(n).startsWith(title))
 const click = async (n: Node) => { (n.props.onClick as () => void)(); await settle() }
 const submit = async () => { (find((n) => n.type === "form").props.onSubmit as (e: unknown) => void)({ preventDefault() {} }); await settle() }
 
@@ -98,7 +100,7 @@ vi.mock("@/lib/bots/actions", () => actions)
 
 import { NewBotDialog } from "./new-bot-dialog"
 import { TemplateGallery, filterGallery, galleryChips } from "./template-gallery"
-import { createdNotes } from "./template-review"
+import { createdNotes, initialDraft } from "./template-review"
 import type { BotTemplate } from "@/lib/bots/templates"
 
 const t = (o: Partial<BotTemplate>): BotTemplate => ({
@@ -130,13 +132,14 @@ describe("filterGallery", () => {
 })
 
 describe("TemplateGallery", () => {
-  it("cards are buttons named for what they add; imported skills get one card each; chips are a radio group", () => {
+  it("cards are buttons named by their title and described by the rest; imported skills get one card each; chips are a radio group", () => {
     root = () => React.createElement(TemplateGallery, { templates: [SALES], library: LIBRARY, onPick: () => {}, onBlank: () => {} })
     const html = renderToStaticMarkup(root())
-    expect(html).toContain('aria-label="Add Sales follow-up"')
+    expect(html).toMatch(/<button[^>]*aria-labelledby="(.+?)-name" aria-describedby="\1-meta \1-what \1-try"/)
+    expect(html).not.toMatch(/<button[^>]*aria-label=/)
     expect(html).toContain("Sales · 2 skills")
     expect(html).toContain("Try: “Who should I follow up with?”")
-    expect(html).toContain('aria-label="Add Tidy notes"')
+    expect(html).toContain(">Tidy notes</span>")
     expect(html).toContain("A bot that uses tidy-notes.")
     expect(html).toContain('role="radiogroup"')
     for (const chip of ["All", "Sales", "Imported", "Blank bot"]) expect(html).toContain(`>${chip}<`)
@@ -159,27 +162,27 @@ describe("New bot dialog", () => {
   it("opens on the gallery, read once from the server", () => {
     expect(actions.loadBotGallery).toHaveBeenCalledTimes(1)
     expect(actions.loadBotGallery).toHaveBeenCalledWith("acme")
-    button("Add Sales follow-up")
+    card("Sales follow-up")
   })
 
   it("Blank bot opens today's name-and-colour form", async () => {
     await click(button("Blank bot"))
     expect(find((n) => n.type === "input" && n.props.placeholder === "For example, Bookings")).toBeTruthy()
-    expect(all(tree, (n) => n.props["aria-label"] === "Add Sales follow-up")).toHaveLength(0)
+    expect(all(tree, (n) => n.type === "button" && typeof n.props["aria-labelledby"] === "string")).toHaveLength(0)
   })
 
   it("going back from the review step writes nothing (Review Focus 4)", async () => {
-    await click(button("Add Sales follow-up"))
+    await click(card("Sales follow-up"))
     expect(text(tree)).toContain("Nothing is added until you press Add bot.")
     await click(button("Back"))
-    button("Add Sales follow-up")
+    card("Sales follow-up")
     for (const f of [actions.createBot, actions.createBotFromTemplate, actions.createBotFromImportedSkill]) expect(f).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
   })
 
   it("the review step submits the edited choices, then opens the new bot's chat", async () => {
     actions.createBotFromTemplate.mockResolvedValue({ ok: true, slug: "leads", missingSkills: [] })
-    await click(button("Add Sales follow-up"))
+    await click(card("Sales follow-up"))
     const nameInput = find((n) => n.type === "input" && n.props.value === "Sales follow-up")
     ;(nameInput.props.onChange as (e: unknown) => void)({ target: { value: "Leads" } })
     render()
@@ -201,7 +204,7 @@ describe("New bot dialog", () => {
 
   it("an imported skill's card creates a bot around that skill", async () => {
     actions.createBotFromImportedSkill.mockResolvedValue({ ok: true, slug: "tidy-notes", missingSkills: [] })
-    await click(button("Add Tidy notes"))
+    await click(card("Tidy notes"))
     await submit()
     expect(actions.createBotFromImportedSkill).toHaveBeenCalledWith("acme", "tidy-notes", { name: "Tidy notes", color: expect.any(String), agent: null })
     expect(actions.createBotFromTemplate).not.toHaveBeenCalled()
@@ -209,7 +212,7 @@ describe("New bot dialog", () => {
 
   it("skills that couldn't be switched on are named before the chat opens", async () => {
     actions.createBotFromTemplate.mockResolvedValue({ ok: true, slug: "sales-follow-up", missingSkills: ["follow-up-lead"] })
-    await click(button("Add Sales follow-up"))
+    await click(card("Sales follow-up"))
     await submit()
     expect(text(tree)).toContain("Couldn't switch on: follow-up-lead — you can turn them on later in the bot's Skills tab.")
     expect(push).not.toHaveBeenCalled()
@@ -217,9 +220,60 @@ describe("New bot dialog", () => {
     expect(push).toHaveBeenCalledWith("/c/acme/bots/sales-follow-up/new")
   })
 
+  it("onCreated runs as soon as the bot exists, even when the dialog is then closed on the partial-result note", async () => {
+    const onCreated = vi.fn()
+    root = () => React.createElement(NewBotDialog, { companyId: "acme", open: true, onOpenChange: () => {}, onCreated })
+    h.slots.clear()
+    render()
+    await settle()
+    actions.createBotFromTemplate.mockResolvedValue({ ok: true, slug: "s", missingSkills: ["follow-up-lead"] })
+    await click(card("Sales follow-up"))
+    await submit()
+    expect(text(tree)).toContain("Couldn't switch on")
+    // Closed with X here: nothing navigates, and the guide is already retired.
+    expect(onCreated).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it("the blank path calls onCreated once the bot exists", async () => {
+    const onCreated = vi.fn()
+    root = () => React.createElement(NewBotDialog, { companyId: "acme", open: true, onOpenChange: () => {}, onCreated })
+    h.slots.clear()
+    render()
+    await settle()
+    actions.createBot.mockResolvedValue({ ok: true, slug: "b" })
+    await click(button("Blank bot"))
+    ;(find((n) => n.type === "input" && n.props.placeholder === "For example, Bookings").props.onChange as (e: unknown) => void)({ target: { value: "B" } })
+    render()
+    await submit()
+    expect(onCreated).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith("/c/acme/bots/b/new")
+  })
+
+  it("a template's colour is kept unless a bot already wears it", async () => {
+    root = () => React.createElement(NewBotDialog, { companyId: "acme", open: true, onOpenChange: () => {}, takenColors: ["#0369A1"] })
+    h.slots.clear()
+    render()
+    await settle()
+    actions.createBotFromTemplate.mockResolvedValue({ ok: false, message: "x" })
+    await click(card("Sales follow-up"))
+    await submit()
+    expect(actions.createBotFromTemplate.mock.calls[0][2].color).not.toBe("#0369a1")
+    expect(initialDraft({ kind: "template", template: SALES }, [], "#123456").color).toBe("#0369a1")
+  })
+
+  it("the review step refuses a name the server would, without calling it", async () => {
+    await click(card("Sales follow-up"))
+    ;(find((n) => n.type === "input" && n.props.value === "Sales follow-up").props.onChange as (e: unknown) => void)({ target: { value: ".hidden" } })
+    render()
+    await submit()
+    expect(find((n) => n.props.role === "alert").props.children).toBe("The name can't start with a dot.")
+    expect(actions.createBotFromTemplate).not.toHaveBeenCalled()
+  })
+
   it("a refusal stays on the review step with the sentence", async () => {
     actions.createBotFromTemplate.mockResolvedValue({ ok: false, message: "That template isn't one Alacrán offers." })
-    await click(button("Add Sales follow-up"))
+    await click(card("Sales follow-up"))
     await submit()
     expect(find((n) => n.props.role === "alert").props.children).toBe("That template isn't one Alacrán offers.")
     expect(push).not.toHaveBeenCalled()
@@ -232,7 +286,7 @@ describe("New bot dialog", () => {
     render()
     await settle()
     actions.createBotFromTemplate.mockResolvedValue({ ok: true, slug: "s", missingSkills: [] })
-    await click(button("Add Sales follow-up"))
+    await click(card("Sales follow-up"))
     await submit()
     expect(onCreated).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith("/c/acme/bots/s/new")

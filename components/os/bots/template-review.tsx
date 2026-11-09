@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ColorPicker } from "@/components/os/departments/color-picker"
 import type { AiExecutorId } from "@/lib/ai-executors"
 import type { AgentChoices } from "@/lib/bots/agent-choice"
-import { SOUL_MAX_CHARS } from "@/lib/bots/types"
+import { SOUL_MAX_CHARS, checkBotName } from "@/lib/bots/types"
 import { MAX_NAME } from "@/lib/os/departments/rules"
 import { cardTitle, type GalleryCard } from "./template-gallery"
 
@@ -19,15 +19,19 @@ export type TemplateActions = {
   fromImported: (companyId: string, skillName: string, choices: { name: string; color: string; agent: AiExecutorId | null }) => Promise<TemplateCreateResult>
 }
 
-export function initialDraft(card: GalleryCard, color: string): ReviewDraft {
+/** `takenColors`: the company's bots' colours; a template keeps its own colour unless a bot already wears it. */
+export function initialDraft(card: GalleryCard, takenColors: string[], fresh: string): ReviewDraft {
+  const taken = new Set(takenColors.map((c) => c.toLowerCase()))
+  const color = card.kind === "template" && !taken.has(card.template.color) ? card.template.color : fresh
   return card.kind === "template"
-    ? { name: card.template.name, color: card.template.color, soul: card.template.soul, skills: [...card.template.skills], agent: null }
+    ? { name: card.template.name, color, soul: card.template.soul, skills: [...card.template.skills], agent: null }
     : { name: cardTitle(card), color, soul: "", skills: [card.skill.name], agent: null }
 }
 
 /** Confirm: the only place the review step writes anything. */
 export async function submitReview(actions: TemplateActions, companyId: string, card: GalleryCard, draft: ReviewDraft): Promise<TemplateCreateResult> {
-  if (!draft.name.trim()) return { ok: false, message: "Give the bot a name." }
+  const n = checkBotName(draft.name)
+  if (!n.ok) return n
   if (card.kind === "imported") return actions.fromImported(companyId, card.skill.name, { name: draft.name, color: draft.color, agent: draft.agent })
   if (draft.soul.length > SOUL_MAX_CHARS) return { ok: false, message: `Keep the instructions to ${SOUL_MAX_CHARS.toLocaleString("en-US")} characters or fewer.` }
   return actions.fromTemplate(companyId, card.template.id, draft)

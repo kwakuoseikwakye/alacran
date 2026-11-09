@@ -78,6 +78,8 @@ export async function createBotFromTemplateImpl(
       }
       addedNow = added.ok
     }
+    // ponytail: "installed" is the pack's stamp, not every file; a partly-installed pack shows up as missingSkills
+    // after the bot is made (the person switches them on later). A repair-the-pack step if that turns out common.
 
     const created = await createBotImpl(companyId, { ...choices, from: template.id }, deps.bot)
     if (!created.ok) return addedNow ? fail(`The ${pack.label} pack was added, but the bot wasn't: ${created.message}`) : created

@@ -301,9 +301,12 @@ export function BotScreen({
   companyName,
   botSlug,
   initialName,
+  takenColors = [],
 }: {
   companyId: string
   companyName: string
+  /** The company's bots' colours, so a template's colour isn't reused. */
+  takenColors?: string[]
   /** The company's first bot: an adopted folder's bots/ may hold no "assistant". */
   botSlug: string
   initialName: string
@@ -378,6 +381,7 @@ export function BotScreen({
       <NewBotDialog
         companyId={companyId}
         open={gallery}
+        takenColors={takenColors}
         onOpenChange={(o) => setGallery(o)}
         onCreated={() => dismissFirstRunGuide(companyId).catch(() => null)}
       />

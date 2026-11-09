@@ -44,7 +44,7 @@ type Step = { kind: "gallery" } | { kind: "blank" } | { kind: "review"; card: Ga
 type Gallery = { ok: true; templates: BotTemplate[]; library: LibraryEntry[]; agents: AgentChoices } | { ok: false; message: string }
 type Created = { slug: string; notes: string[]; retry: boolean }
 
-// Wrapped, not referenced: the actions are looked up only when a review is confirmed.
+// Wrapped rather than referenced so existing tests whose `@/lib/bots/actions` mock lacks these exports keep working.
 const ACTIONS: TemplateActions = {
   fromTemplate: (...a) => createBotFromTemplate(...a),
   fromImported: (...a) => createBotFromImportedSkill(...a),
@@ -54,7 +54,8 @@ const ACTIONS: TemplateActions = {
  * "+ New bot": the gallery of ready bots first (read when the dialog opens, never on a page render), then a
  * review step that writes nothing until confirmed; "Blank bot" is the plain name-and-colour form.
  * `onOpenChange(false, true)` means the dialog is closing because it is navigating away.
- * `onCreated` runs once a bot exists, before the chat opens (welcome screen 3 dismisses its guide there).
+ * `onCreated` runs as soon as a create succeeds, before any partial-result note or the chat (welcome screen 3
+ * dismisses its guide there), so closing the dialog afterwards can't leave the guide up.
  */
 export function NewBotDialog({
   companyId,
@@ -103,8 +104,7 @@ export function NewBotDialog({
   const change = (o: boolean) => {
     if (!pending) onOpenChange(o)
   }
-  const leave = async (href: string) => {
-    await onCreated?.()
+  const leave = (href: string) => {
     onOpenChange(false, true)
     router.push(href)
   }
@@ -126,9 +126,9 @@ export function NewBotDialog({
         <p>The bot was added.</p>
         {created.notes.map((n) => <p key={n}>{n}</p>)}
         {created.retry ? (
-          <OutcomeLine outcome={{ kind: "local", message: "" }} companyId={companyId} slug={created.slug} onDone={() => void go(created.slug)} />
+          <OutcomeLine outcome={{ kind: "local", message: "" }} companyId={companyId} slug={created.slug} onDone={() => go(created.slug)} />
         ) : (
-          <div className="flex justify-end"><Button type="button" onClick={() => void go(created.slug)}>Open the chat</Button></div>
+          <div className="flex justify-end"><Button type="button" onClick={() => go(created.slug)}>Open the chat</Button></div>
         )}
       </div>
     )
@@ -137,7 +137,7 @@ export function NewBotDialog({
       <TemplateReview
         card={step.card}
         agents={gallery.agents}
-        initial={initialDraft(step.card, freshColor(takenColors))}
+        initial={initialDraft(step.card, takenColors, freshColor(takenColors))}
         pending={pending}
         error={reviewError}
         onBack={() => { setReviewError(null); setStep({ kind: "gallery" }) }}
@@ -146,6 +146,7 @@ export function NewBotDialog({
             setReviewError(null)
             const res = await submitReview(ACTIONS, companyId, step.card, draft)
             if (!res.ok) return setReviewError(res.message)
+            await onCreated?.()
             const notes = createdNotes(res)
             if (!notes.length && !res.retry) return go(res.slug)
             setCreated({ slug: res.slug, notes, retry: Boolean(res.retry) })
@@ -156,13 +157,22 @@ export function NewBotDialog({
   } else if (step.kind === "blank") {
     body =
       outcome?.kind === "local" ? (
-        <OutcomeLine outcome={outcome} companyId={companyId} slug={outcome.slug} onDone={() => void go(outcome.slug)} />
+        <OutcomeLine outcome={outcome} companyId={companyId} slug={outcome.slug} onDone={() => go(outcome.slug)} />
       ) : (
         <form
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault()
-            start(async () => setOutcome(await createAndOpen(createBot, (href) => void leave(href), companyId, { name, color })))
+            start(async () => setOutcome(await createAndOpen(
+                async (id, input) => {
+                  const res = await createBot(id, input)
+                  if (res.ok) await onCreated?.()
+                  return res
+                },
+                leave,
+                companyId,
+                { name, color },
+              )))
           }}
         >
           <label className="grid gap-1 text-sm">

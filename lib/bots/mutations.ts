@@ -6,7 +6,7 @@ import { commitFile, gitCommit, type ExecFileFn } from "@/lib/git-commit-file"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { isPaletteColor } from "@/lib/os/departments/palette"
-import { MAX_NAME, slugify } from "@/lib/os/departments/rules"
+import { slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
 import { CANONICAL_SKILLS_DIR, hashSkillDir, hashTree, MIRROR_DIRS, MIRROR_MANIFEST, readGeneratedMirrors, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
@@ -14,7 +14,7 @@ import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
-import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, isTemplateId, stripSoulControl } from "./types"
+import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, checkBotName, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
@@ -29,20 +29,14 @@ const errText = (err: unknown) => (err instanceof Error ? err.message : String(e
 /** URL segments under /c/:id/bots/ plus every executor id (the chat-scratch folder names). */
 export const RESERVED_BOT_SLUGS: ReadonlySet<string> = new Set(["new", "settings", ...Object.keys(AI_EXECUTORS)])
 
-const CONTROL = /[\u0000-\u001f\u007f]/
-
 /** Validates whichever fields are present; returns the normalised ones. */
 export function validateBotInput(input: Partial<Record<keyof BotInput, unknown>>): { ok: true; value: Partial<BotInput> } | Fail {
   const value: Partial<BotInput> = {}
   // A field whose value is undefined is absent, so `{ name: undefined }` can never clear or rename anything.
   if (input.name !== undefined) {
-    const name = typeof input.name === "string" ? input.name.trim() : ""
-    if (!name) return fail("Give the bot a name.")
-    if (name.length > MAX_NAME) return fail(`Keep the name to ${MAX_NAME} characters or fewer.`)
-    if (/[/\\]/.test(name)) return fail("The name can't contain a slash.")
-    if (name.startsWith(".")) return fail("The name can't start with a dot.")
-    if (CONTROL.test(name)) return fail("The name must be a single line.")
-    value.name = name
+    const n = checkBotName(typeof input.name === "string" ? input.name : "")
+    if (!n.ok) return n
+    value.name = n.name
   }
   if (input.color !== undefined) {
     if (!isPaletteColor(input.color)) return fail("Pick one of the colours offered.")

@@ -1,5 +1,5 @@
 import type { AiExecutorId } from "@/lib/ai-executors"
-import { SLUG_PATTERN } from "@/lib/os/departments/rules"
+import { MAX_NAME, SLUG_PATTERN } from "@/lib/os/departments/rules"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 
 export const DEFAULT_BOT_SLUG = "assistant"
@@ -13,6 +13,17 @@ export const DEFAULT_BOT_COLOR: string = DEPARTMENT_PALETTE[0].hex
 
 /** At most this many of a bot's skills are named in its chat prompt (Ruling 6). */
 export const BOT_SKILLS_MAX = 30
+
+/** The name rules, shared by the server and the review step: the trimmed name, or the sentence saying why not. */
+export function checkBotName(raw: string): { ok: true; name: string } | { ok: false; message: string } {
+  const name = raw.trim()
+  if (!name) return { ok: false, message: "Give the bot a name." }
+  if (name.length > MAX_NAME) return { ok: false, message: `Keep the name to ${MAX_NAME} characters or fewer.` }
+  if (/[/\\]/.test(name)) return { ok: false, message: "The name can't contain a slash." }
+  if (name.startsWith(".")) return { ok: false, message: "The name can't start with a dot." }
+  if (/[\u0000-\u001f\u007f]/.test(name)) return { ok: false, message: "The name must be a single line." }
+  return { ok: true, name }
+}
 
 /** One line, no control characters, bounded. */
 export const oneLine = (s: string, max: number) => {

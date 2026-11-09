@@ -23,7 +23,8 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
     // The company's FIRST bot, the one its chat opens on: an adopted folder may
     // carry its own bots/ with no assistant in it. listBots falls back to the
     // implicit Assistant when there are none, which updateBot then writes.
-    const first = (await listBots(route.company.rootPath).catch(() => []))[0]
+    const bots = await listBots(route.company.rootPath).catch(() => [])
+    const first = bots[0]
     return (
       <div className="welcome-page dash-content">
         <BotScreen
@@ -32,6 +33,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
           companyName={route.company.name}
           botSlug={first?.slug ?? "assistant"}
           initialName={first?.name ?? "Assistant"}
+          takenColors={bots.map((b) => b.color)}
         />
       </div>
     )
