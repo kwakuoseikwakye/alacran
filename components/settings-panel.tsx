@@ -37,6 +37,8 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { PersonaForm } from "@/components/assistant/persona-setup"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import { VoiceSection } from "@/components/os/settings/voice-section"
+import { ComposioSection } from "@/components/os/settings/composio-section"
+import type { ComposioSettingsView } from "@/lib/composio/settings-impl"
 import { readAdvancedMode, setAdvancedMode } from "@/components/advanced-only"
 import { desktopLogin } from "@/lib/desktop-login"
 import { checkForUpdatesNow, performUpdate, restartApp } from "@/lib/updates/update-actions"
@@ -265,6 +267,7 @@ export function SettingsPanel({
   currentVersion,
   canAutoUpdate,
   voice,
+  composio = { enabled: false, hasKey: false, accounts: {}, chosen: {} },
   aiStatuses = [],
   librarySkills = [],
   dataDir = "",
@@ -275,6 +278,8 @@ export function SettingsPanel({
   canAutoUpdate: boolean
   /** The view, never the settings: it says whether a key is saved, not what it is. */
   voice: VoiceSettingsView
+  /** Also a view: `hasKey`, never the key. */
+  composio?: ComposioSettingsView
   /** From the memoized probe on the page; the panel never probes on render. */
   aiStatuses?: ToolStatus[]
   librarySkills?: LibrarySkill[]
@@ -321,7 +326,9 @@ export function SettingsPanel({
 
         <AiAgentsSection initial={aiStatuses} />
         <SkillsLibrarySection skills={librarySkills} />
-        <ConnectedToolsSection />
+        <ConnectedToolsSection>
+          <ComposioSection initial={composio} />
+        </ConnectedToolsSection>
         <CompaniesSection dataDir={dataDir} dataDirShown={dataDirShown} companies={companyList} />
         <BackupSection companies={companyList.filter((c) => c.canBackup)} />
 

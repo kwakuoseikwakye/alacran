@@ -204,7 +204,8 @@ export function SkillsLibrarySection({ skills }: { skills: LibrarySkill[] }) {
   )
 }
 
-export function ConnectedToolsSection() {
+/** `children`: the Composio block (passed in by the panel, so it never imports this file back). */
+export function ConnectedToolsSection({ children }: { children?: React.ReactNode }) {
   return (
     <Section id="tools" title="Connected tools">
       <Row
@@ -215,6 +216,7 @@ export function ConnectedToolsSection() {
           <Link href="/system/connectors">Open Connected tools</Link>
         </Button>
       </Row>
+      {children}
     </Section>
   )
 }

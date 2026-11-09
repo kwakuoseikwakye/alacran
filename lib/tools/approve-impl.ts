@@ -10,6 +10,7 @@ import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { NO_TOOLS, writeRunMcpConfig } from "./run-config"
 import { listConnectedTools, type ConnectedTool } from "./connected"
 import { type ActionStoreDeps, type ToolAction, listToolActions, transitionToolAction } from "./actions-store"
+import { executeComposioForApproval } from "@/lib/composio/catalog"
 import { type ActionSpawnFn, defaultActionSpawn, runMcpAction, toolActionArgs } from "./execute-mcp"
 
 export type ComposioExecute = (toolkitSlug: string, name: string, args: Record<string, unknown>) => Promise<{ ok: true; result: string } | { ok: false; message: string }>
@@ -25,7 +26,7 @@ export type ApproveDeps = {
   scratchDir?: string
   timeoutMs?: number
   newNonce?: () => string
-  /** H5 wires the real one. */
+  /** Default: the user's own Composio, with the account chosen for that app. */
   executeComposio?: ComposioExecute
 }
 
@@ -33,7 +34,6 @@ export type ApproveResult = { ok: boolean; message: string }
 
 const NOT_FOUND: ApproveResult = { ok: false, message: "I can't find that action any more." }
 const BUSY: ApproveResult = { ok: false, message: "That's busy right now. Try again in a moment." }
-const NO_COMPOSIO: ComposioExecute = async () => ({ ok: false, message: "Composio isn't set up." })
 const GONE = "That tool isn't connected to this bot any more, so nothing was done. It's still here if you reconnect it, or you can discard it."
 
 async function find(companyId: string, id: string, deps: ApproveDeps): Promise<ToolAction | null> {
@@ -78,7 +78,7 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
   let outcome: { ok: true; result: string } | { ok: false; message: string }
   try {
     if (tool.kind === "composio") {
-      outcome = await (deps.executeComposio ?? NO_COMPOSIO)(tool.name, action.name, action.arguments).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
+      outcome = await (deps.executeComposio ?? ((t, n, a) => executeComposioForApproval(t, n, a)))(tool.name, action.name, action.arguments).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
     } else {
       const runTmp = deps.runTmpDir ?? dataPath("run-tmp")
       const config = await writeRunMcpConfig({ ...NO_TOOLS, servers: [{ name: tool.name, url: tool.url! }] }, runTmp)

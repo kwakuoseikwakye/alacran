@@ -11,6 +11,7 @@ import { approveToolActionImpl, discardToolActionImpl, type ApproveDeps } from "
 import type { ConnectedTool } from "./connected"
 import { runMcpAction, type ActionChild, type ActionSpawnFn } from "./execute-mcp"
 import { toolActionArgs } from "./execute-mcp"
+import { executeComposioForApproval } from "@/lib/composio/catalog"
 
 const agent = { id: "acme", name: "Acme", rootPath: "/x/acme" } as Agent
 const mcpTool: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [], inChat: "custom" }
@@ -183,11 +184,15 @@ describe("approve", () => {
     expect(exec.mock.calls).toEqual([["gmail", "SEND", { to: "a@b.c" }]])
     expect(spawns).toHaveLength(0)
   })
-  it("Composio default says it isn't set up", async () => {
+  it("Composio switched off says it isn't set up, and calls nothing", async () => {
     const a = (await addToolAction("acme", { ...draft, toolId: "composio:gmail" }, deps.store))!
     const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "none" } as ConnectedTool]
-    const r = await approveToolActionImpl("acme", a.id, { ...deps, readBot: async () => bot(["composio:gmail"]), listTools: async () => tools })
+    // The real executor, pointed at an empty settings file (never the developer's own).
+    const fetch = vi.fn()
+    const executeComposio: ApproveDeps["executeComposio"] = (t, n, args) => executeComposioForApproval(t, n, args, { settingsPath: path.join(dir, "composio.json"), fetch })
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, readBot: async () => bot(["composio:gmail"]), listTools: async () => tools, executeComposio })
     expect(r.message).toMatch(/Composio isn't set up/)
+    expect(fetch).not.toHaveBeenCalled()
   })
   it("discard works once and then refuses", async () => {
     const a = await add()

@@ -27,6 +27,7 @@ import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
 import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, type ChatRef } from "./conversation"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
+import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
 import { buildChatPrompt } from "./prompt"
@@ -81,7 +82,7 @@ export type ChatDeps = {
   listTools?: (rootPath: string) => Promise<ConnectedTool[]>
   /** Where a run's temporary MCP config is written. */
   runTmpDir?: string
-  /** Composio's relay (Phase H5). Null until then: Composio grants contribute nothing. */
+  /** Composio's relay pass issuer; null means Composio grants contribute nothing. */
   issueRelayToken?: RelayIssuer | null
   /** Where drafted tool actions wait for Approve. */
   actions?: ActionStoreDeps
@@ -117,7 +118,7 @@ const resolve = (deps: ChatDeps) => ({
   readSkills: deps.readSkills ?? readEnabledSkills,
   listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
   runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
-  issueRelayToken: deps.issueRelayToken ?? null,
+  issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
   actions: deps.actions ?? {},
 })
 type Deps = ReturnType<typeof resolve>

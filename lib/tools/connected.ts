@@ -1,6 +1,7 @@
 import { readMcpServers, type McpServer } from "@/lib/mcp-servers-config"
 import { MCP_PRESETS } from "@/lib/mcp-presets"
 import { READ_TOOLS } from "./read-tools"
+import { composioConnectedTools } from "@/lib/composio/catalog"
 
 export type ConnectedTool = {
   id: string
@@ -15,11 +16,11 @@ export type ConnectedTool = {
 
 export type ConnectedDeps = {
   readServers: (root: string) => Promise<McpServer[]>
-  /** H5 wires Composio; until then there are none. */
+  /** Composio toolkits with a connected account. Off (the default) → [] without any network call. */
   composioTools: () => Promise<ConnectedTool[]>
 }
 const TOOL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i
-const realDeps: ConnectedDeps = { readServers: (root) => readMcpServers(root), composioTools: async () => [] }
+const realDeps: ConnectedDeps = { readServers: (root) => readMcpServers(root), composioTools: () => composioConnectedTools() }
 
 export async function listConnectedTools(root: string, deps: ConnectedDeps = realDeps): Promise<ConnectedTool[]> {
   const servers = await deps.readServers(root).catch(() => [])

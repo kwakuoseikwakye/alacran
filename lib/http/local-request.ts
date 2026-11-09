@@ -50,6 +50,15 @@ function refuse(error: string, status: number): Response {
 }
 
 /**
+ * Question 1 alone, for a caller that is not a browser (the tool relay is called by the agent CLI,
+ * which sends no Origin): it carries its own per-run bearer pass instead of question 2.
+ */
+export function refuseNonLoopbackHost(request: Request): Response | null {
+  const host = request.headers.get("host")
+  return host && LOOPBACK_HOST.test(host) ? null : refuse("Forbidden", 403)
+}
+
+/**
  * A Response to return immediately, or null when the request may proceed.
  *
  * Shaped as a value rather than a thrown error so a handler's first line reads
@@ -57,8 +66,9 @@ function refuse(error: string, status: number): Response {
  * one line, impossible to half-apply.
  */
 export function refuseNonLocal(request: Request): Response | null {
-  const host = request.headers.get("host")
-  if (!host || !LOOPBACK_HOST.test(host)) return refuse("Forbidden", 403)
+  const hostRefusal = refuseNonLoopbackHost(request)
+  if (hostRefusal) return hostRefusal
+  const host = request.headers.get("host")!
 
   if (!MUTATING.has(request.method)) return null
 

@@ -17,8 +17,11 @@ export type ChatToolPlan = {
   revoke: () => void
 }
 
-/** H5 supplies one; until then it is null and Composio grants contribute nothing. */
-export type RelayIssuer = (input: { companyId: string; botSlug: string; toolkits: string[]; ttlMs: number }) => { url: string; token: string; tools: string[]; revoke: () => void } | null
+/** lib/tools/relay-tokens.ts supplies the real one. `readTools`: each toolkit's read-only tool slugs. */
+export type RelayIssuer = (
+  input: { companyId: string; botSlug: string; toolkits: string[]; readTools?: Record<string, string[]>; ttlMs: number },
+  now?: () => number
+) => { url: string; token: string; tools: string[]; revoke: () => void } | null
 
 export const NO_TOOLS: ChatToolPlan = { servers: [], mcpTools: [], reads: [], grants: [], relay: null, revoke: () => {} }
 
@@ -45,7 +48,7 @@ export function planChatTools(
   }
   const toolkits = usable.filter((t) => t.kind === "composio")
   if (toolkits.length > 0 && issueRelayToken) {
-    const issued = issueRelayToken({ companyId: input.companyId, botSlug: input.botSlug, toolkits: toolkits.map((t) => t.name), ttlMs: input.ttlMs })
+    const issued = issueRelayToken({ companyId: input.companyId, botSlug: input.botSlug, toolkits: toolkits.map((t) => t.name), readTools: Object.fromEntries(toolkits.map((t) => [t.name, t.readTools])), ttlMs: input.ttlMs })
     if (issued && issued.tools.length === 0) issued.revoke() // a pass nobody can use is not left live
     if (issued && issued.tools.length > 0) {
       plan.relay = { url: issued.url, token: issued.token }

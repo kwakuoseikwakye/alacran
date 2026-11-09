@@ -4,6 +4,7 @@ import { APP_VERSION } from "@/lib/app-version"
 import { canAutoUpdate } from "@/lib/updates/can-auto-update"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { readComposioSettingsViewImpl } from "@/lib/composio/settings-impl"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { listLibrary } from "@/lib/skills/library"
 import { DATA_DIR } from "@/lib/data-dir"
@@ -20,6 +21,8 @@ export default async function SettingsPage() {
   // The VIEW, never the settings themselves: it carries `hasElevenLabsKey`, not the key.
   // A secret rendered into the DOM is a secret in every screenshot.
   const voice = await readVoiceSettingsViewImpl()
+  // A local file read only: Composio itself is asked nothing until the section is open and on.
+  const composio = await readComposioSettingsViewImpl()
   const agents = await getEffectiveAgents()
   // Memoized (lib/exec-memo): a render reuses the last answer; only "Check again" looks afresh.
   // Backup state is NOT read here — that is a git call per company, asked from the client.
@@ -43,6 +46,7 @@ export default async function SettingsPage() {
           currentVersion={APP_VERSION}
           canAutoUpdate={canAutoUpdate()}
           voice={voice}
+          composio={composio}
           aiStatuses={aiStatuses}
           librarySkills={librarySkills}
           dataDir={DATA_DIR}

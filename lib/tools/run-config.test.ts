@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import type { ConnectedTool } from "./connected"
 import { planChatTools, writeRunMcpConfig } from "./run-config"
+import { checkRelayToken, issueRelayToken } from "./relay-tokens"
 
 const gmail: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
 const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["whoami", "make_everything"], inChat: "reads" }
@@ -34,5 +35,13 @@ describe("planChatTools", () => {
     expect(planChatTools(input(["composio:gmail"]), () => ({ url: "u", token: "t", tools: [], revoke: empty })).relay).toBeNull()
     expect(empty).toHaveBeenCalledTimes(1)
     await rm(dir, { recursive: true, force: true })
+  })
+  it("the real issuer gets each toolkit's read tools and its pass names exactly those", () => {
+    const plan = planChatTools({ ...input(["composio:gmail"]), connected: [{ ...gmail, readTools: ["GMAIL_FETCH"] }] }, issueRelayToken)
+    expect(plan.mcpTools).toEqual(["mcp__alacran-apps__GMAIL_FETCH"])
+    expect(plan.relay?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/tools\/relay$/)
+    expect([...checkRelayToken(plan.relay!.token)!.tools]).toEqual([["GMAIL_FETCH", "gmail"]])
+    plan.revoke()
+    expect(checkRelayToken(plan.relay!.token)).toBeNull()
   })
 })
