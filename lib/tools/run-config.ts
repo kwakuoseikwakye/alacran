@@ -46,9 +46,15 @@ export function planChatTools(
   const toolkits = usable.filter((t) => t.kind === "composio")
   if (toolkits.length > 0 && issueRelayToken) {
     const issued = issueRelayToken({ companyId: input.companyId, botSlug: input.botSlug, toolkits: toolkits.map((t) => t.name), ttlMs: input.ttlMs })
+    if (issued && issued.tools.length === 0) issued.revoke() // a pass nobody can use is not left live
     if (issued && issued.tools.length > 0) {
       plan.relay = { url: issued.url, token: issued.token }
-      plan.revoke = issued.revoke
+      let revoked = false
+      plan.revoke = () => {
+        if (revoked) return
+        revoked = true
+        issued.revoke()
+      }
       plan.mcpTools.push(...issued.tools)
       plan.reads.push({ label: "Connected apps", names: issued.tools.map((n) => n.replace(`mcp__${RELAY_SERVER}__`, "")) })
     }

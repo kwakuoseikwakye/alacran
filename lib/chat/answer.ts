@@ -6,7 +6,7 @@ import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
-import { AI_EXECUTORS, type AiExecutor } from "@/lib/ai-executors"
+import { AI_EXECUTORS, type AiExecutor, type ChatArgsOpts } from "@/lib/ai-executors"
 import { listBots, isBotSlug, type BotDef } from "@/lib/bots/bots"
 import { readEnabledSkills, type EnabledSkill } from "@/lib/bots/skills"
 import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
@@ -318,14 +318,14 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   if (signal?.aborted) {
     return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
-  let toolOpts: { mcpConfigPath: string; mcpTools: string[] } | undefined
+  let toolOpts: ChatArgsOpts | undefined
   if (plan.mcpTools.length > 0) {
     try {
       const written = await writeRunMcpConfig(plan, d.runTmpDir)
       cleanupConfig = written.cleanup
-      toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools }
-    } catch (err) {
-      return fail(chatFailure("other", label, { detail: `Couldn't set up this bot's tools: ${err instanceof Error ? err.message : String(err)}` }))
+      toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools, denyReadPaths: [`${path.resolve(d.runTmpDir)}/**`, path.resolve(dataPath("composio.json"))] }
+    } catch {
+      return fail(chatFailure("other", label, { detail: "Couldn't prepare this bot's tools for this answer." }))
     }
   }
   const run = await runChild(d, executor, executor.chatArgs(prompt, toolOpts), cwd, signal, (text) => emit({ type: "text", text }))

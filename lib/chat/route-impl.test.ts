@@ -728,6 +728,7 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
       "--strict-mcp-config",
     ])
     expect(promptOf(s)).not.toContain("Tools you can use")
+    expect(s.args).not.toContain("--restricted")
     expect(await files()).toEqual([])
     s.child.close(0)
     await events(res)
@@ -742,6 +743,12 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     const allowed = s.args[s.args.indexOf("--allowedTools") + 1]
     expect(allowed).toBe("Read,Grep,Glob,Edit(.alacran-never-written/**),mcp__figma__get_metadata,mcp__figma__whoami")
     expect(allowed).not.toContain("Bash")
+    for (const flag of ["--restricted", "--strict-mcp-config"]) expect(s.args).toContain(flag)
+    expect(s.args[s.args.indexOf("--permission-prompts") + 1]).toBe("none")
+    const denied = s.args[s.args.indexOf("--disallowedTools") + 1]
+    expect(denied).toContain("Read(./secrets/**)")
+    expect(denied).toContain(`Read(//${path.resolve(tmp).slice(1)}/**)`)
+    expect(denied).toMatch(/Read\(\/\/[^)]*composio\.json\)/)
     expect(s.args[s.args.indexOf("--disallowedTools") + 1]).toContain("Bash")
     const file = s.args[at + 1]
     expect((await stat(file)).mode & 0o777).toBe(0o600)

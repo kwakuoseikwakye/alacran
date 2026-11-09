@@ -286,7 +286,15 @@ function claudeCodeArgs(
 }
 
 /** Per-run tools for a chat: only Claude Code reads these; every other chatArgs ignores them. */
-export type ChatArgsOpts = { mcpConfigPath?: string; mcpTools?: string[] }
+export type ChatArgsOpts = {
+  mcpConfigPath?: string
+  mcpTools?: string[]
+  /** Absolute paths the agent must never Read in a tools run (the run's config dir, the Composio key file). */
+  denyReadPaths?: string[]
+}
+
+/** Claude Code spells an absolute path in a permission rule with a leading `//`. */
+const absRule = (p: string) => `Read(/${p.startsWith("/") ? p : `/${p}`})`
 
 export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
   "claude-code": {
@@ -303,13 +311,17 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     chatArgs: (prompt, opts) => {
       // Fail closed: a config file with no allowed tool names, or tool names with no file, adds nothing.
       const granted = opts?.mcpConfigPath && opts.mcpTools?.length ? opts : null
+      // --restricted drops the company's own project settings, so its `Read(./secrets/**)` deny is restated here.
+      const toolDenies = granted ? ["Read(./secrets/**)", ...(opts?.denyReadPaths ?? []).map(absRule)] : []
       return [
-        ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: CHAT_DENIED }, "stream-json"),
+        ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: [...CHAT_DENIED, ...toolDenies] }, "stream-json"),
         "--include-partial-messages",
         "--no-session-persistence",
         // Only the file the app wrote for this one run (granted servers) loads; --strict-mcp-config ignores every other source.
         "--strict-mcp-config",
-        ...(granted ? ["--mcp-config", granted.mcpConfigPath!] : []),
+        // With tools: ignore every settings file (an "allow mcp__x" rule from a past sign-in must not re-enable a write
+        // tool) and deny anything that would prompt.
+        ...(granted ? ["--restricted", "--permission-prompts", "none", "--mcp-config", granted.mcpConfigPath!] : []),
       ]
     },
     chatStream: "claude-stream-json",
