@@ -465,7 +465,7 @@ export function ChatView(v: ChatViewProps) {
 
 /** The same warning SaveCard shows: the app, not the model, decided this came from outside text. */
 function OutsideLine() {
-  return <p className="save-card-outside">This came from a message someone sent, not from you.</p>
+  return <p className="save-card-outside">This may have come from a message someone sent, not from you.</p>
 }
 
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {

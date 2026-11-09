@@ -85,7 +85,7 @@ export function SaveCard({ companyId, proposal }: { companyId: string; proposal:
       </dl>
       <p className="save-card-because">Because: {because}</p>
       {proposal.quote ? <p className="save-card-quote">You said: “{proposal.quote}”</p> : null}
-      {proposal.outside ? <p className="save-card-outside">This came from a message someone sent, not from you.</p> : null}
+      {proposal.outside ? <p className="save-card-outside">This may have come from a message someone sent, not from you.</p> : null}
       {mode !== "decided" ? (
         <div className="save-card-actions">
           <button type="button" className="save-card-keep" onClick={keep} disabled={busy}>

@@ -12,8 +12,8 @@ import { commitFile, gitCommit, type ExecFileFn } from "./git-commit-file"
 /**
  * Adopt a folder the user already works in as a full company, in place.
  *
- * The alternative considered and rejected was a wrapper company under
- * wrapper folder under the app's companies directory holding a symlink to the real folder. It fails twice:
+ * The alternative considered and rejected was a wrapper folder under the
+ * app's companies directory holding a symlink to the real folder. It fails twice:
  * `resolveWithinAgentRoot` (path-guard.ts) realpaths both sides and requires
  * containment, so every guarded read/write through the link resolves outside
  * the root and is denied; and `git add -A` stores a symlink as a symlink, so

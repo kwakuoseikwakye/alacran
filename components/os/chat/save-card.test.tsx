@@ -46,7 +46,7 @@ describe("SaveCard (AC28)", () => {
   })
 
   it("says plainly when it came from a message someone sent (AC30)", () => {
-    expect(render(proposal({ outside: true }))).toContain("This came from a message someone sent, not from you.")
+    expect(render(proposal({ outside: true }))).toContain("This may have come from a message someone sent, not from you.")
     expect(render(proposal())).not.toContain("message someone sent")
   })
 })
