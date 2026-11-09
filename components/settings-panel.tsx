@@ -44,6 +44,7 @@ import { waitForServerThenReload } from "@/lib/updates/wait-for-server-then-relo
 import { desktopUpdater, type DesktopUpdater } from "@/lib/updates/desktop-updater"
 import { RELEASE_PAGE_URL } from "@/lib/updates/fetch-latest-release-impl"
 import { openChangelogModal } from "@/lib/updates/changelog-event"
+import { copyText } from "@/lib/copy-text"
 import type { ManualCheckResult } from "@/lib/updates/check-for-updates-now-impl"
 
 
@@ -373,12 +374,7 @@ function CopySupportDetails({ version }: { version: string }) {
       `Page: ${window.location.pathname}`,
       `Time: ${new Date().toISOString()}`,
     ].join("\n")
-    try {
-      await navigator.clipboard.writeText(details)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
+    setCopied(await copyText(details))
   }
   return (
     <div className="space-y-1 pt-2">
