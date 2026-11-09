@@ -15,14 +15,14 @@ import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
 import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
-import { forgetRoutineOn } from "./routines"
+import { forgetRoutineOn, refreshRoutineOn } from "./routines"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, checkBotName, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
 /** `libraryDir`: Alacrán's own skills library (D2), where a switched-on skill the company lacks is copied from. */
 /** `dataDir`: app data, where a deleted routine's on-this-computer switch is dropped. */
-export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string }
+export type BotWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string; now?: () => Date }
 export const realBotDeps: BotWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
 
 type Fail = { ok: false; message: string }
@@ -473,7 +473,12 @@ export async function saveRoutineImpl(
       touched = await writeNewBot(root, slug, { ...bot, routines: [routine] })
     }
     const msg = `${editId !== undefined ? "Update" : "Add"} routine ${routine.name} for bot ${bot.name}`
-    return { ok: true as const, id, ...(await commit(root, touched, msg, deps)) }
+    const committed = await commit(root, touched, msg, deps)
+    // Retimed while ON here: a time that has already passed today waits for tomorrow, best-effort like delete's forget.
+    if (editId !== undefined && bot.routines.find((r) => r.id === id)?.time !== routine.time) {
+      await refreshRoutineOn(companyId, slug, id, routine.time, { dataDir: deps.dataDir, now: deps.now }).catch(() => {})
+    }
+    return { ok: true as const, id, ...committed }
   })
 }
 

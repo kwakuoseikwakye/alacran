@@ -6,7 +6,7 @@ import type { Agent } from "@/lib/adapters/types"
 import type { ChatStart, startChatAnswer } from "@/lib/chat/answer"
 import { listChats, readRecentTurns } from "@/lib/chat/conversation"
 import type { AssistantTurn, UserTurn } from "@/lib/chat/thread"
-import { ROUTINES_LAST_RUN_FILE, ROUTINES_ON_FILE } from "@/lib/bots/routines"
+import { ROUTINES_LAST_RUN_FILE, ROUTINES_ON_FILE, setRoutineOnImpl } from "@/lib/bots/routines"
 import { MAX_ROUTINE_RUNS_PER_TICK, runDueRoutines, runRoutineNow, type RoutineRunDeps } from "./run"
 
 const dirs: string[] = []
@@ -194,6 +194,43 @@ describe("runDueRoutines", () => {
     expect(f.calls).toHaveLength(MAX_ROUTINE_RUNS_PER_TICK)
     await runDueRoutines(deps(s, at(7, 1), autoEnd(f)))
     expect(f.calls).toHaveLength(15)
+  })
+})
+
+describe("switched on after its time (fix 1, the v84 skipDate rule)", () => {
+  const switchOn = (s: ReturnType<typeof setup>, now: Date) => setRoutineOnImpl("acme", "sales", "morning", true, { dataDir: s.dataDir, agents: s.agents, now: () => now })
+
+  it("switched on at 08:30 for 07:00: no run that day and nothing stamped; runs the next day at 07:00", async () => {
+    const s = setup([{ id: "morning" }], { on: [] })
+    expect(await switchOn(s, at(8, 30))).toEqual({ ok: true })
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(8, 31), autoEnd(f)))
+    await runDueRoutines(deps(s, at(23, 59), autoEnd(f)))
+    expect(f.calls).toHaveLength(0)
+    expect(lastRun(s.dataDir)).toEqual({})
+    await runDueRoutines(deps(s, at(7, 0, 10), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("switched on at 06:00 for 07:00: runs at 07:00", async () => {
+    const s = setup([{ id: "morning" }], { on: [] })
+    await switchOn(s, at(6, 0))
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("a skipDate from another day doesn't hold it back, and Run now ignores today's", async () => {
+    const s = setup([{ id: "morning" }], { on: [] })
+    fs.writeFileSync(path.join(s.dataDir, ROUTINES_ON_FILE), JSON.stringify({ "acme:sales:morning": { skipDate: "2026-11-08" } }))
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+    const t = setup([{ id: "morning" }], { on: [] })
+    await switchOn(t, at(8, 30))
+    const g = fakeStart(t.dataDir)
+    expect((await runRoutineNow("acme", "sales", "morning", deps(t, at(8, 31), autoEnd(g)))).ok).toBe(true)
+    expect(g.calls).toHaveLength(1)
   })
 })
 

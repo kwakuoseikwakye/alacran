@@ -60,7 +60,12 @@ export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export function isChatTurn(o: unknown): o is ChatTurn {
   const t = o as ChatTurn
   if (!t || typeof t !== "object" || t.v !== 1 || typeof t.id !== "string" || typeof t.at !== "string" || typeof t.text !== "string") return false
-  if (t.role === "user") return true
+  if (t.role === "user") {
+    // A malformed routine tag is dropped, never trusted: it decides a fact's origin and a chat's title.
+    const r = t.routine as unknown as { id?: unknown; name?: unknown } | undefined
+    if (r !== undefined && (!r || typeof r !== "object" || typeof r.id !== "string" || typeof r.name !== "string")) delete t.routine
+    return true
+  }
   return (
     t.role === "assistant" &&
     typeof t.replyTo === "string" &&

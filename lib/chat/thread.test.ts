@@ -6,6 +6,7 @@ import {
   chipLabel,
   describeTransportFailure,
   draftKey,
+  isChatTurn,
   failureActions,
   initialChatState,
   mergeServerTurns,
@@ -142,5 +143,19 @@ describe("chipLabel (AC25)", () => {
     expect(chipLabel({ path: "docs/decisions/2026-10-12-pricing.md", name: "Pricing decision", date: "2026-10-12" }, now)).toBe("Pricing decision · 12 Oct")
     expect(chipLabel({ path: "x", name: "Old note", date: "2025-03-01" }, now)).toBe("Old note · 1 Mar 2025")
     expect(chipLabel({ path: "x", name: "Undated" }, now)).toBe("Undated")
+  })
+})
+
+describe("isChatTurn: the routine tag (F4 fix 2)", () => {
+  const base = { v: 1, id: "u", role: "user", text: "hi", at: "2026-11-09T07:00:00Z" }
+  it("keeps a well-formed tag", () => {
+    const t = { ...base, routine: { id: "morning", name: "Morning" } }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t.routine).toEqual({ id: "morning", name: "Morning" })
+  })
+  it.each([[true], ["morning"], [null], [{ id: "m" }], [{ id: 1, name: "M" }], [{ name: "M" }]])("drops a malformed tag %j but keeps the message", (routine) => {
+    const t: Record<string, unknown> = { ...base, routine }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t).not.toHaveProperty("routine")
   })
 })

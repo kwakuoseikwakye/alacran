@@ -61,7 +61,7 @@ function makeCompany(kind = "command-set") {
   fs.writeFileSync(path.join(dir, "bots", "sales", "soul.md"), "")
   git("add", "."); git("commit", "-qm", "init")
   const dataDir = tmp("routine-data-")
-  return { dir, git, deps: { dataDir, agents: async () => [{ id: "acme", rootPath: dir, kind }] }, dataDir }
+  return { dir, git, deps: { dataDir, agents: async () => [{ id: "acme", rootPath: dir, kind }], now: () => new Date(2026, 10, 9, 6, 0) }, dataDir }
 }
 
 describe("readBot exposes parsed routines", () => {
@@ -93,6 +93,18 @@ describe("per-computer routine state", () => {
     expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({})
     expect(c.git("status", "--porcelain")).toBe("")
   })
+  it("fix 1: switched on after today's time it waits for tomorrow; before it, plain on", async () => {
+    const c = makeCompany()
+    const file = path.join(c.dataDir, "routines-on.json")
+    expect(await setRoutineOnImpl("acme", "sales", "morning", true, { ...c.deps, now: () => new Date(2026, 10, 9, 8, 30) })).toEqual({ ok: true })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:sales:morning": { skipDate: "2026-11-09" } })
+    expect(isRoutineOn(await readRoutineState({ dataDir: c.dataDir }), "acme", "sales", "morning")).toBe(true)
+    // Exactly at its time counts as passed, as the registry scheduler's v84 rule does.
+    await setRoutineOnImpl("acme", "sales", "morning", true, { ...c.deps, now: () => new Date(2026, 10, 9, 7, 0) })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:sales:morning": { skipDate: "2026-11-09" } })
+    await setRoutineOnImpl("acme", "sales", "morning", true, { ...c.deps, now: () => new Date(2026, 10, 9, 6, 59) })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:sales:morning": true })
+  })
   it.each([
     ["unknown company", "other", "sales", "morning"],
     ["unknown bot", "acme", "nobot", "morning"],
@@ -122,6 +134,8 @@ describe("per-computer routine state", () => {
       on: { "acme:sales:morning": true },
       lastRun: { "acme:sales:morning": { date: "2026-11-09", outcome: "done", chatId: "c1" } },
     })
+    fs.writeFileSync(path.join(c.dataDir, "routines-on.json"), JSON.stringify({ "acme:sales:morning": { skipDate: "2026-11-09" }, "acme:sales:eve": { skipDate: "soon" }, "acme:sales:x": {} }))
+    expect((await readRoutineState({ dataDir: c.dataDir })).on).toEqual({ "acme:sales:morning": { skipDate: "2026-11-09" } })
     fs.writeFileSync(path.join(c.dataDir, "routines-on.json"), "{not json")
     expect((await readRoutineState({ dataDir: c.dataDir })).on).toEqual({})
   })

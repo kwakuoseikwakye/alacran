@@ -135,6 +135,8 @@ export async function runDueRoutines(deps: RoutineRunDeps = {}): Promise<void> {
     const state = await readRoutineState(stateDeps)
     const keys = Object.keys(state.on)
     if (keys.length === 0) return
+    // Read once per tick: a tick that crosses midnight stamps the earlier date. Harmless — that run belongs to the
+    // day the tick judged it by, and the next tick sees the new date, so no routine is blocked or run twice.
     const now = d.now()
     const { date, time } = localStamp(now)
     const agents = await d.agents()
@@ -142,6 +144,9 @@ export async function runDueRoutines(deps: RoutineRunDeps = {}): Promise<void> {
     for (const key of keys) {
       if (runs >= MAX_ROUTINE_RUNS_PER_TICK) break
       if (state.lastRun[key]?.date === date) continue
+      // Switched on (or retimed) after its time today: waits for tomorrow, and nothing is stamped.
+      const on = state.on[key]
+      if (on !== true && on.skipDate === date) continue
       const [companyId, botSlug, routineId] = key.split(":")
       const t = await findTarget(agents, companyId, botSlug, routineId)
       if (!t) {

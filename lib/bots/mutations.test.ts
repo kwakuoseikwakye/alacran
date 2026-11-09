@@ -284,7 +284,7 @@ describe("routines on a bot", () => {
   const withData = (r: ReturnType<typeof makeRepo>) => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-mut-data-"))
     dirs.push(dataDir)
-    return { deps: { ...r.deps, dataDir }, dataDir }
+    return { deps: { ...r.deps, dataDir, now: () => new Date(2026, 10, 9, 6, 0) }, dataDir }
   }
 
   it("add: id from the name, one commit of bot.yaml, unknown keys kept", async () => {
@@ -385,6 +385,24 @@ describe("routines on a bot", () => {
     expect((await readBot(r.dir, "assistant"))?.routines.map((x) => x.id)).toEqual(["other"])
     expect(JSON.parse(fs.readFileSync(path.join(dataDir, "routines-on.json"), "utf8"))).toEqual({ "acme:assistant:other": true })
     expect(await deleteRoutineImpl("acme", "assistant", "morning-brief", deps)).toMatchObject({ ok: false })
+  })
+  it("fix 1: retiming an ON routine to a time already passed today waits for tomorrow; off stays off", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    const { deps, dataDir } = withData(r)
+    await saveRoutineImpl("acme", "assistant", routine, deps)
+    await saveRoutineImpl("acme", "assistant", { ...routine, name: "Other" }, deps)
+    expect(await setRoutineOnImpl("acme", "assistant", "morning-brief", true, deps)).toEqual({ ok: true })
+    const file = path.join(dataDir, "routines-on.json")
+    const at930 = { ...deps, now: () => new Date(2026, 10, 9, 9, 30) }
+    // Same time, other fields: the switch is left alone.
+    expect(await saveRoutineImpl("acme", "assistant", { id: "morning-brief", ...routine, prompt: "New?" }, at930)).toMatchObject({ ok: true })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:assistant:morning-brief": true })
+    expect(await saveRoutineImpl("acme", "assistant", { id: "morning-brief", ...routine, time: "09:00" }, at930)).toMatchObject({ ok: true })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:assistant:morning-brief": { skipDate: "2026-11-09" } })
+    expect(await saveRoutineImpl("acme", "assistant", { id: "morning-brief", ...routine, time: "20:00" }, at930)).toMatchObject({ ok: true })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ "acme:assistant:morning-brief": true })
+    expect(await saveRoutineImpl("acme", "assistant", { id: "other", ...routine, time: "09:00" }, at930)).toMatchObject({ ok: true })
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).not.toHaveProperty("acme:assistant:other")
   })
   it("delete refuses an external company", async () => {
     const r = makeRepo("external")
