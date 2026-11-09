@@ -78,15 +78,14 @@ export async function runRoutine(companyId: string, botSlug: string, routineId: 
 }
 
 /** Called only by the mounted chat page, never by a render or prefetch. Validated; never throws. */
-export async function markChatRead(companyId: string, botSlug: string, chatId: string): Promise<{ ok: boolean }> {
+export async function markChatRead(companyId: string, botSlug: string, chatId: string): Promise<{ ok: true; cleared: boolean } | { ok: false; message: string }> {
   try {
     const ref = { companyId, botSlug, chatId }
-    if (typeof companyId !== "string" || typeof botSlug !== "string" || typeof chatId !== "string" || !isChatRef(ref)) return { ok: false }
-    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false }
-    await clearChatUnread(ref)
-    return { ok: true }
-  } catch {
-    return { ok: false }
+    if (typeof companyId !== "string" || typeof botSlug !== "string" || typeof chatId !== "string" || !isChatRef(ref)) return { ok: false, message: "That isn't a chat." }
+    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
+    return { ok: true, cleared: await clearChatUnread(ref) }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }
 }
 

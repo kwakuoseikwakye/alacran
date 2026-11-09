@@ -78,11 +78,15 @@ export async function markChatUnread(ref: ChatRef, deps: ConversationDeps = {}):
   })
 }
 
-/** Idempotent: no marker is already read. */
-export async function clearChatUnread(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
-  await unlink(chatUnreadFile(ref, deps)).catch((err: NodeJS.ErrnoException) => {
-    if (err.code !== "ENOENT") throw err
-  })
+/** Idempotent: no marker is already read. True when a marker was actually removed. */
+export async function clearChatUnread(ref: ChatRef, deps: ConversationDeps = {}): Promise<boolean> {
+  return unlink(chatUnreadFile(ref, deps)).then(
+    () => true,
+    (err: NodeJS.ErrnoException) => {
+      if (err.code !== "ENOENT") throw err
+      return false
+    },
+  )
 }
 
 export async function ensureChatDir(ref: ChatRef, deps: ConversationDeps = {}): Promise<string> {

@@ -134,7 +134,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
       )}
 
-      {isNew ? null : <ClearUnread companyId={agent.id} botSlug={bot.slug} chatId={chatId} />}
+      {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} botSlug={bot.slug} chatId={chatId} />}
       <CompanyChat
         key={`${agent.id}/${bot.slug}/${chatId}`}
         companyId={agent.id}

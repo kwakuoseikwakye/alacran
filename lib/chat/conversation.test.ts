@@ -178,8 +178,8 @@ describe("unread marker (F4)", () => {
     expect(s.mode & 0o777).toBe(0o600)
     const list = await listChats("acme", "assistant", deps)
     expect(Object.fromEntries(list.map((c) => [c.chatId, c.unread]))).toEqual({ [ACME.chatId]: true, [chat(2).chatId]: false })
-    await clearChatUnread(ACME, deps)
-    await clearChatUnread(ACME, deps)
+    expect(await clearChatUnread(ACME, deps)).toBe(true)
+    expect(await clearChatUnread(ACME, deps)).toBe(false)
     expect((await listChats("acme", "assistant", deps)).every((c) => !c.unread)).toBe(true)
   })
 

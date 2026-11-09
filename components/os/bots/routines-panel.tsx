@@ -83,9 +83,10 @@ function RoutineForm({ initial, companyId, botSlug, onDone }: { initial: Draft; 
   )
 }
 
-function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routine; on: boolean; companyId: string; botSlug: string }) {
+export function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routine; on: boolean; companyId: string; botSlug: string }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const act = (fn: () => Promise<Result | { ok: true; chatId: string }>) =>
@@ -112,7 +113,15 @@ function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routine; on:
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => runRoutine(companyId, botSlug, routine.id))}>Run now</Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setEditing(true)}>Edit</Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => deleteRoutine(companyId, botSlug, routine.id))}>Delete</Button>
+        {confirming ? (
+          <>
+            <span className="self-center">Delete this routine?</span>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => deleteRoutine(companyId, botSlug, routine.id))}>Delete</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>Keep</Button>
+          </>
+        ) : (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setConfirming(true)}>Delete</Button>
+        )}
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     </li>

@@ -54,10 +54,13 @@ export function UnreadDot() {
   )
 }
 
+export const rowLabel = (label: string, unread?: boolean) => (unread ? `${label} (unread)` : label)
+
 /** One row: a destination, a bot or a chat. `slug` is its highlight key. */
 function SidebarRow({
   href, slug, label, icon, children, className = "app-sidebar-link", selected, onScreen, collapsed, onSelect, onTip, prefetch, go,
-}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string }) {
+  unread,
+}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string; unread?: boolean }) {
   return (
     <Link
       href={href}
@@ -66,7 +69,7 @@ function SidebarRow({
       prefetch={false}
       data-slug={slug}
       aria-current={selected === slug ? "page" : undefined}
-      aria-label={collapsed ? label : undefined}
+      aria-label={collapsed ? rowLabel(label, unread) : undefined}
       // The rail shows only icons: a native tooltip is the floor, the styled tip sits on top of it.
       title={collapsed ? label : undefined}
       className={className}
@@ -417,6 +420,7 @@ export function Sidebar({
                       href={botHref(bot.slug)}
                       slug={`bot:${bot.slug}`}
                       label={bot.name}
+                      unread={bot.slug !== openBot?.slug && bot.chats.some((c) => c.unread)}
                       icon={
                         <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
                           {(Array.from(bot.name)[0] ?? "").toUpperCase()}
@@ -450,6 +454,7 @@ export function Sidebar({
                           label={chat.title}
                           icon={null}
                           className="app-sidebar-link app-sidebar-chat"
+                          unread={chat.unread}
                         >
                           {chat.unread ? <UnreadDot /> : null}
                         </SidebarRow>

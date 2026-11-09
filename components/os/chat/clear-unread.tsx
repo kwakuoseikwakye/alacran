@@ -15,7 +15,7 @@ export function ClearUnread({ companyId, botSlug, chatId }: { companyId: string;
     if (started.current) return // Strict Mode runs effects twice in dev
     started.current = true
     void markChatRead(companyId, botSlug, chatId).then((res) => {
-      if (res.ok) router.refresh() // so the sidebar's dot goes
+      if (res.ok && res.cleared) router.refresh() // so the sidebar's dot goes; nothing to do when it was already read
     })
   }, [companyId, botSlug, chatId, router])
   return null
