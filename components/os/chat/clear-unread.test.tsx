@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
@@ -28,9 +30,19 @@ const mount = () => {
 beforeEach(() => { h.markChatRead.mockReset(); h.refresh.mockReset() })
 
 describe("unread", () => {
-  it("a server render clears nothing", () => {
-    renderToStaticMarkup(<div />)
-    expect(h.markChatRead).not.toHaveBeenCalled()
+  it("only the mounted ClearUnread effect can clear a marker, and only the chat page mounts it", () => {
+    const files: string[] = []
+    const walk = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name)
+        if (e.isDirectory()) walk(f)
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) files.push(f)
+      }
+    }
+    walk(path.join(process.cwd(), "app")); walk(path.join(process.cwd(), "components"))
+    const using = (re: RegExp) => files.filter((f) => re.test(fs.readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f).split(path.sep).join("/")).sort()
+    expect(using(/\bmarkChatRead\b/)).toEqual(["components/os/chat/clear-unread.tsx"])
+    expect(using(/\bClearUnread\b/)).toEqual(["app/c/[companyId]/bots/[botSlug]/[chatId]/page.tsx", "components/os/chat/clear-unread.tsx"])
   })
   it("mounting calls the action once with the chat's ids, and refreshes only when a marker was removed", async () => {
     h.markChatRead.mockResolvedValue({ ok: true, cleared: true })
