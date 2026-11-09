@@ -14423,17 +14423,16 @@ validated on read (slug rules, skills exist in the pack, soul at most 8000).
 creates the bot, then switches each skill on. The pack install and the bot
 writes each take the company lock in sequence, never nested. Existing company
 files are never overwritten; adding the same template twice gives a distinct
-slug ("Sales follow-up 2") without reinstalling the pack; a skill missing after
+slug (folder `sales-follow-up-2`; the review step prefills the display name "Sales follow-up 2") without reinstalling the pack; a skill missing after
 install (pack changed, user deleted it) yields a bot with the skills that exist
 and a plain note naming the rest. Failure at any step leaves what was done
 (pack, bot) and says what remains.
 
 **E3, the gallery.** Replaces the New bot dialog's first step. Categories: All,
-the six pack categories, Imported (a card per library skill, creating a bot with
-blank instructions and that skill on), Blank bot (the old name-and-colour flow).
+the six pack categories, Imported (a card per library skill, creating a bot whose instructions only name the skill, with that skill on), Blank bot (the old name-and-colour flow).
 A review step (name, colour, instructions, skills, agent) comes before anything
-is written, and the dialog only reports the bot as created once it has navigated
-to its new chat. Welcome screen 3 gains "Or start from a template instead",
+is written, and `onCreated` fires as soon as a create succeeds (before navigation), and a
+partial result shows "The bot was added." with what remains. Welcome screen 3 gains "Or start from a template instead",
 and creating from it retires the old welcome guide like screen 3 does.
 
 **Rulings.** Templates apply at creation only; a later template change never
@@ -14443,9 +14442,19 @@ commands stay as they are for 1.0: still runnable, not promoted.
 
 ### Not done here
 
-No live pass yet; QA follows (gallery, review, create, repeat-add, Imported
-card, welcome link, 1280 and 390 in both themes). The dialog's behaviour is
-tested through a hook harness, not a DOM, so double-submit, keyboard and the 390
-layout are only checkable live. Deferred minors: an empty skills list is
-accepted by the template reader; "You are Weekly briefing" phrasing in a soul;
-the dialog title is "New bot" with no company name.
+The live pass ran (8 of 9 steps; step 5, repeated names, is fixed below). The
+dialog's behaviour is tested through a hook harness, not a DOM, so double-submit,
+keyboard and the 390 layout are only checkable live. Deferred minors: an empty
+skills list is accepted by the template reader; the dialog title is "New bot"
+with no company name.
+
+### Final-review fix wave
+
+- A repeated name gets its own: the review step prefills "<Name> 2", "3", ...
+  (case-insensitive, trimmed) from the company's bot names, which
+  `loadBotGallery` now returns.
+- An imported skill's bot gets "You help using the <skill> skill. Keep answers
+  short, and draft rather than act." and never the skill's own description
+  (third-party text); the review step shows it.
+- The six template souls no longer open "You are <name>": the prompt already
+  states the bot's name.

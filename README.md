@@ -307,7 +307,8 @@ once-a-day version check you can turn off.
 2. **Name your company.** Give it a name and a kind of business, which picks
    the starter skills. Already have a company folder or a GitHub backup? Use
    that instead.
-3. **Name your first bot.** Keep "Assistant" or pick your own name.
+3. **Name your first bot.** Keep "Assistant", pick your own name, or start from
+   a ready-made bot.
 4. **Chat.** The bot opens by asking what you sell and who to. Nothing is
    saved until you press **Keep**. See
    [Your first run](#your-first-run-and-bringing-things-in-from-your-mac).
@@ -333,7 +334,8 @@ A new install opens a short first run, four screens, and then your first chat:
 2. **Your company.** Its name and what kind of business it is (that picks the
    starter skills). Already have a company folder, or a backup on GitHub? Use
    those instead.
-3. **Your first bot.** Name your Assistant, or keep the name.
+3. **Your first bot.** Name your Assistant, keep the name, or start from a
+   ready-made bot.
 4. **Chat.** The bot opens by asking what you sell and who to. Nothing is saved
    until you press **Keep**.
 
