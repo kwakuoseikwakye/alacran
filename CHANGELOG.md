@@ -14624,3 +14624,85 @@ Deepgram or browser speech; the dead `.asst-setup-foot` rule is gone.
 - A corrupt `voice.json` reads as defaults and the next save overwrites it.
 - A pre-existing ElevenLabs user starts on this Mac's voice and must choose
   ElevenLabs once.
+
+## v260 (2026-11-10): 1.0.0 phase H, connected tools
+
+**H1, per-bot grants.** Bot settings › Tools lists the company's connected tools
+and lets you grant each to one bot (`bot.yaml` `tools:`). A grant is only
+usable while the tool is still connected; a stale grant can always be removed.
+Each row says whether it can read in chat ("Reads in chat") or is "Custom tool"
+(cannot).
+
+**H2, this company's tools** sit at the top of Connected tools: the presets and
+any machine-wide tools can be added to the current company (written through
+`saveMcpServers`, the same `.mcp.json` as before).
+
+**H3, reads in chat, Claude Code bots only.** A granted, connected tool can be
+read from during a chat when the bot runs on Claude Code. The app owns a
+**read-only allowlist** (`lib/tools/read-tools.ts`): a tool not on it is a
+write, so **unknown = write**. Only **Figma** has read tools listed today
+(nine, from Figma's tool docs); Canva, Lovable, Docusign, Vercel and freee list
+none, so they show as custom and cannot read in chat. A custom server is
+granted (so the bot can draft calls to it) but never loaded into a chat. The
+run gets a per-run `--mcp-config` (0600, deleted afterwards, including on
+abort or throw), the allowed `mcp__<server>__<tool>` names, and a prompt block
+that says tool output is untrusted. A run with no grants is byte-identical to
+before.
+
+**Tools chats run with Claude Code's `--restricted` (with `--permission-prompts
+none`).** The review found the real bypass: Claude Code reads settings files
+(user, project, local) that can allow tools, so a chat agent's scope could be
+widened by a file the app does not control. `--restricted` drops those; the
+company's `Read(./secrets/**)` deny is restated because it goes with them.
+**Never let a settings file decide what a chat agent may call.**
+**Key files are denied on every chat run**, tools or not: absolute
+`Read(//…)` denies for `composio.json`, `voice.json` and the run-tmp directory.
+
+**H4, writes are drafted, then run once.** A write the bot wants becomes an
+`<action_proposal>` with `kind: "tool_call"`, kept only if its tool is in the
+run's grants (else "A drafted action was malformed and was not kept"). It
+waits in Approvals, "Actions to approve" (not in Approve All Safe), with a
+warning that the arguments contain text from outside. **Approve** re-checks the
+grant and connection, flips pending to running under a lock before executing,
+and runs that one call (`--max-turns 3`, only that tool allowed, arguments
+fenced as untrusted data). A second press says already running or done; a
+running record older than 10 minutes reads as failed and is never re-run. Exit 0
+means the agent finished, not that the tool succeeded; its own report is stored.
+
+**H5, Composio, optional, your own key.** Off by default; makes no request
+until switched on, and cannot be switched on without a saved key. The key is
+stored in `~/.alacran/composio.json` (0600), written only by the app, never
+shown back, and never given to the agent. Switching on shows the data
+statement: those apps' data goes through Composio under your account. Chat
+reads reach Composio through a **local relay** (`/api/tools/relay`): loopback
+Host only, POST only, a per-run bearer pass (32 random bytes, in the run's 0600
+MCP config, revoked at the end), `tools/list` shows only the granted read
+tools, every `tools/call` re-checks "read-only" (tags must include
+`readOnlyHint` and none of create/update/destructive; fail closed), results
+capped at 50 KB, body at 1 MB, pass checked before the body is read.
+Disconnect sends `revoke_on_delete=true`. Writes through Composio go through
+the same Approve path.
+
+### Decisions and limits worth not re-deriving
+
+- Read-only status comes from an app-owned list (Figma) or Composio's
+  best-effort hint tags; the safe failure is "nothing reads in chat".
+- Write tools are denied by omission from `--allowedTools` plus manual
+  permission mode, not by a deny list of MCP writes.
+- No keychain in 1.0.0: the Composio and ElevenLabs keys sit in 0600 files in
+  `~/.alacran`. Disconnect revokes upstream credentials in a background job
+  Composio gives no public way to check.
+- Connect can create a Composio-managed auth config in the user's own Composio
+  project; a deleted-on-Composio account stays usable here until the next
+  refresh; a `tool_call` block with unparseable JSON is dropped silently.
+- Tools in chat are Claude Code only; Kiro and Kimi get none.
+
+### Unverified, waiting for the owner hand-test (H7)
+
+- Nothing here has run against a real Claude Code, Figma or Composio account.
+- That the `Read(//abs)` deny rules really block a read on the installed CLI,
+  and that `--restricted` chats still answer normally.
+- That `--mcp-config` servers reuse the user's OAuth sign-in.
+- That a Figma tool off the allowlist is refused, and that Composio's
+  `readOnlyHint` tags appear on a real account (a known read tool shows in
+  chat, a send tool does not).

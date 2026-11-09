@@ -79,10 +79,37 @@ is the reply text (never audio, never your files) sent to ElevenLabs. The key
 is stored in `voice.json` on your computer (mode 0600), used only by the local
 server, and never sent to the page.
 
+## Connected tools and Composio
+
+Tools only ever talk to the services you connected, from the AI on your
+machine. Nothing goes to Alacrán or any server of ours. **Composio is the one
+exception you can opt into:** it is off by default and makes no request until
+you save your own key and switch it on; then the apps you connect there send
+their data through Composio, under your account. Disconnecting asks Composio
+to revoke the app's credentials.
+
+- **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
+  ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
+  and read only by the local server, never shown back, and never given to the
+  agent; every chat run is denied reading both files and the per-run temp
+  directory.
+- **The relay.** Reading through Composio goes via a local endpoint on
+  `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
+  pass that is revoked when the run ends. It lists and runs only the granted
+  read tools, rechecks read-only on every call, and caps sizes.
+- **Fail-closed reads.** A tool counts as readable only if it is on the app's
+  read-only list (or Composio flags it read-only and nothing else); unknown is
+  a write. Chats that load tools run with Claude Code's `--restricted`, so a
+  settings file cannot widen what the agent may call.
+- **Writes** are only drafted in chat. They run after you press Approve, one
+  call each, with the arguments shown to you (including the warning that they
+  contain text from outside), and a second press does nothing.
+
 ## What Alacrán never does
 
 It never proxies a request to a model provider and never holds an OAuth
-credential. The only secret it stores is the optional ElevenLabs key above.
+credential. The only secrets it stores are the optional ElevenLabs key and the optional
+Composio key above, each in a 0600 file on your computer.
 Every other external service is reached through a CLI **you** installed and
 authenticated yourself. If you find code doing otherwise, that itself is the
 bug — report it.

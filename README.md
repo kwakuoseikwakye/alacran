@@ -157,13 +157,20 @@ no address bar.
   Notion. Alacrán never
   holds a credential of its own; it just checks whether *your* CLI or
   account is already signed in.
-- **Connect MCP tools per company.** Point a company at Canva, Figma,
-  Lovable, Docusign, Vercel or freee (accounting/HR) — no CLI to install, no
-  key to paste. Alacrán writes the company's own `.mcp.json`; you approve
-  and sign in once inside a real session, and the token stays in Claude
-  Code's own store. These tools are available in **Open in Terminal** and
-  **Get Started** sessions, deliberately *not* to the scoped jobs above,
-  which keep their own fixed narrow permissions.
+- **Connected tools.** Point a company at Canva, Figma, Lovable, Docusign,
+  Vercel or freee (accounting/HR) — no CLI to install, no key to paste.
+  Alacrán writes the company's own `.mcp.json`; you approve and sign in once
+  inside a real session, and the token stays in Claude Code's own store.
+  Then, in a bot's **Tools** tab, grant each tool to the bots that may use it.
+  A granted tool can be **read from in chat** (today only Figma has tools
+  Alacrán knows are read-only). Anything that would change something — post a
+  comment, send, create — is **drafted into Approvals** with the exact
+  arguments, and runs once, only when you press Approve. The scoped jobs
+  above keep their own fixed narrow permissions and never see these tools.
+- **Composio (optional).** Switch it on in Connected tools with your own
+  Composio key to reach many more apps. It is off by default and sends
+  nothing until you turn it on; the key stays on your computer and is never
+  given to the AI.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
   Onboarding sets up Claude Code, which is the default, and each company can
@@ -612,6 +619,13 @@ plainly:
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.
+- **Tools in chat work only on Claude Code bots.** A bot on another AI can't
+  use connected tools in chat. Custom tools you add yourself can't read in chat
+  at all (Alacrán can't know they're safe to read); they can only be drafted
+  for your approval. Canva, Lovable, Docusign, Vercel and freee can't read in
+  chat yet either.
+- **Composio sends those apps' data through Composio**, under your own
+  account and key, once you switch it on. Alacrán has no account with them.
 - **`refresh` proposes; it can't verify.** It reads your repo (and Notion, if
   connected) and edits only what it found evidence for, marking anything
   uncertain inline. It cannot check any of that against reality — the diff is
