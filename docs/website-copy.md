@@ -573,7 +573,7 @@ Local background work depends on the app, computer, and required connections bei
 
 ## Use the assistant your way. {#assistant}
 
-Some people would rather type and some would rather talk. Type a request or use supported voice input. Choose your assistant’s language, tone, and voice settings. Voice processing depends on the selected provider and configuration.
+Some people would rather type and some would rather talk. Type a request, or dictate it in the Mac app (speech is turned into text on your Mac). Choose your assistant’s language and, if you want replies read aloud, a voice.
 
 For technical work, Advanced mode exposes terminals, agent workspaces, skills, and connection configuration.
 
@@ -675,7 +675,7 @@ Scheduled work requires the local application and relevant dependencies to remai
 
 ## Data and connections {#data-and-connections}
 
-Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Voice features may send audio to a speech service. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
+Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Dictation stays on your Mac; if you turn on ElevenLabs for reading replies aloud, the reply text goes to ElevenLabs. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
 
 Local storage does not imply fully offline operation or that every answer is produced locally. Some direct factual lookups may be resolved from saved records; generative work depends on the configured agent.
 
@@ -869,7 +869,7 @@ The standard inbox and chat catch-up workflows are read-only. Other configured t
 
 ## Voice that fits your setup.
 
-If you would rather speak than type, voice is optional. Voice options include browser speech capabilities, Deepgram, and ElevenLabs configurations. Availability depends on your device, provider access, and settings. Review microphone permissions and data handling when enabling voice features.
+If you would rather speak than type, voice is optional. Dictation works in the Mac app and happens on your Mac, through Apple's on-device speech recognition, so no audio leaves the computer. Reading replies aloud is off by default and uses your Mac's own voice; if you add your own ElevenLabs key, the text of each reply is sent to ElevenLabs to make the audio.
 
 ## For advanced users
 

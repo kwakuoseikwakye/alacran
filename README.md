@@ -561,23 +561,20 @@ list of what actually leaves your machine:
    read of a public URL, and you can dismiss or disable it.
 3. **Your files to your own private GitHub repo**, only if you press
    Back up.
-4. **Your voice**, but only while you are actually dictating, by pressing a
-   microphone button (Brain, terminal) — never in the background. Where it
-   goes depends on the engine picked in **Settings › Voice**, and the page
-   tells you before you choose:
-   - **This computer's browser engine** (the default). Despite the name,
-     this is *not* on-device: Chromium's speech API streams your
-     microphone to **Google's** speech service. It needs no account,
-     which is why it is the default — but it is a third party you didn't
-     pick, and that is why it is written down here.
-   - **Deepgram, with your own account.** Your voice goes to Deepgram,
-     billed to you. Your API key never leaves this computer — the app
-     swaps it for a short-lived pass each time you speak, and the audio
-     goes from your window straight to Deepgram without passing through
-     Alacrán.
+4. **Your voice, in two optional ways.**
+   - **Dictation** (the microphone button in a chat or the Brain) works in the
+     Mac app only and happens **on your Mac**, through Apple's on-device speech
+     recognition. No audio leaves the computer. If your Mac can't recognise
+     your language on-device, the button says so and suggests pressing Fn
+     twice (macOS's own dictation) — it never falls back to sending audio to
+     Apple's servers. In a browser or on Linux there is no microphone button.
+   - **Reading replies aloud** is off by default (Preferences › Voice, or a
+     bot's own Voice tab). The default voice is **this Mac's own, free and
+     offline**. If you choose **ElevenLabs** and add **your own key**, the
+     text of each reply is sent to ElevenLabs to make the audio, billed to
+     your account; the key stays on this computer.
 
-   Typing instead sends no audio at all. (1.0 removed the voice assistant
-   window and its spoken replies; the engine setting stays for dictation.)
+   Typing instead sends no audio at all.
 
 That's the whole list. The source is right here, so verify it yourself
 rather than taking our word for it.

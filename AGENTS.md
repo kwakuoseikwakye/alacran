@@ -60,6 +60,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 
 ## Established conventions
 
+- **No Web Speech API anywhere** (`webkitSpeechRecognition` streams audio to
+  Google; a guard test walks `app/`, `components/` and `lib/` for it).
+  Dictation comes only from the Mac shell's `window.alacran.dictation`
+  (on-device helper), feature-detected and shown only when the shell offers it.
 - **Document every feature**, shipped or not. Add a dated `## vNN: <title>`
   section to `CHANGELOG.md` covering what was investigated, decided and left
   open. This file gets a line only when a slice changed something standing.

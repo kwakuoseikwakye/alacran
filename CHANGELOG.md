@@ -14552,3 +14552,48 @@ opened a new chat and stamped today's run.
 - Deferred minors: the AI agents list shows the simple-mode filter for one
   frame to Advanced users; a backed-up-without-URL state uses a `""` sentinel;
   `clear-unread.test`'s server-render case is vacuous.
+
+## v259 (2026-11-09): 1.0.0 phase G, voice
+
+**G1/G2, on-device dictation (Mac shell repo, `feat/voice-dictation`).** A small
+Swift helper, `Alacran Speech.app` (own bundle id, usage strings and audio-input
+entitlement, so macOS asks mic and speech permission for it by name), runs
+Apple's recognizer with `requiresOnDeviceRecognition = true`; if the locale
+can't be done on-device it ends with `on-device-unavailable`, never a server
+fallback. The app reaches it through `window.alacran.dictation` (`start`, `stop`,
+`cancel`, `onTranscript`, `onEnd`), feature-detected, trusted-sender checked.
+
+**G3, Voice settings.** `voice.json` is now `{ readAloud, speaker, elevenlabsKey?,
+elevenlabsVoiceId?, persona? }`; the old Deepgram, provider, executor, convai
+agent and auto-dispatch fields are migrated away on the next write. Preferences
+› Voice has the read-aloud switch, "This Mac's voice" or ElevenLabs (own key,
+write-only), and a Dictation row. Removed: the microphone and double-clap
+preferences, the provider select, ElevenLabs agent setup, "AI for the Assistant"
+and spoken auto-dispatch (an `auto` body on the terminal route is now refused).
+
+**G4, per bot.** `bot.yaml` `voice: { readAloud }` (absent follows Preferences),
+a three-way choice in the bot's Voice tab.
+
+**G5, the mic button** in the composer and the Brain, replacing the Brain's
+Web Speech recognizer. Dictated text is appended after what was typed; Send
+cancels it. An old shell without `dictation` explains "press Fn twice"; no shell
+means no button.
+
+**G6, read aloud.** Only a finished answer is read, as plain text (code is
+"(code)", links their label, capped at 4000 characters). System voice uses the
+v147 ranking; ElevenLabs goes through `POST /api/voice/speak` (local-only,
+Origin and JSON checked, key never logged) and falls back to the system voice
+with one note. Stops on send, Stop, dictation, leaving the chat or "Stop reading".
+
+**G7, docs.** README, SECURITY.md, website copy and AGENTS.md no longer mention
+Deepgram or browser speech; the dead `.asst-setup-foot` rule is gone.
+
+### Not done here
+
+- No "What's new for you" block — Phase H writes the user-facing 1.0 notes.
+- No real dictation session has been run (it triggers mic and speech prompts);
+  the owner hand-test is carried into Phase H.
+- Dev mode (`electron .`) has no helper, so dictation reports a helper failure.
+- A corrupt `voice.json` reads as defaults and the next save overwrites it.
+- A pre-existing ElevenLabs user starts on this Mac's voice and must choose
+  ElevenLabs once.

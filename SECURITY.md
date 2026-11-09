@@ -53,7 +53,8 @@ Within that model, the things that count as vulnerabilities are:
   finding.
 - **Anything that transmits user data off the machine** beyond the three
   documented cases (prompts to the configured AI CLI, an anonymous version
-  check, an explicit Back up to your own private repo).
+  check, an explicit Back up to your own private repo) and the one opt-in
+  voice case below.
 
 Explicitly **not** vulnerabilities:
 
@@ -67,9 +68,21 @@ Explicitly **not** vulnerabilities:
   tracked in the README.
 - Findings from automated scanners with no demonstrated impact.
 
+## Voice
+
+Dictation (Mac app only) runs on-device through Apple's speech recognition in a
+small helper app; the helper requires on-device recognition and refuses to run
+otherwise, so no audio leaves the Mac. The Web Speech API is never used, since
+it streams audio to Google. Reading replies aloud is off by default and uses
+the Mac's own voice. Only if you choose ElevenLabs and save **your own key**
+is the reply text (never audio, never your files) sent to ElevenLabs. The key
+is stored in `voice.json` on your computer (mode 0600), used only by the local
+server, and never sent to the page.
+
 ## What Alacrán never does
 
-It never stores an API key, never proxies a request to a model provider, and
-never holds an OAuth credential. Every external service is reached through a
-CLI **you** installed and authenticated yourself. If you find code doing
-otherwise, that itself is the bug — report it.
+It never proxies a request to a model provider and never holds an OAuth
+credential. The only secret it stores is the optional ElevenLabs key above.
+Every other external service is reached through a CLI **you** installed and
+authenticated yourself. If you find code doing otherwise, that itself is the
+bug — report it.
