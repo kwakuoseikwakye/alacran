@@ -7,7 +7,9 @@ import { dataPath } from "../data-dir"
  * Composio, with the user's OWN key (`composio.json`, machine-wide). Off by default. Like the
  * ElevenLabs key in voice.json: the user's key, pasted by them, 0600, read only server-side, never
  * returned to the page (see `ComposioSettingsView`), never put in a config file, argv or env.
- * Every chat run's agent is denied reading this file (lib/chat/answer.ts `denyReadPaths`).
+ * Claude Code chats are denied reading this file and its temp copies (lib/chat/answer.ts `denyReadPaths`);
+ * Kiro chats list it as a denied read in their agent file (lib/executor-scope.ts `kiroChatDeniedPaths`, not
+ * verified live). Codex chats are NOT denied (left as is pending an owner decision; SECURITY.md says so).
  */
 
 export type ComposioAccount = { id: string; label: string }

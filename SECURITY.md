@@ -91,8 +91,10 @@ to revoke the app's credentials.
 - **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
   ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
   and read only by the local server, never shown back, and never given to the
-  agent; every chat run is denied reading both files and the per-run temp
-  directory.
+  agent. Every Claude Code chat is denied reading both files (and their
+  temporary copies) and the per-run temp directory; a Kiro chat's agent file
+  lists the same paths, plus Alacrán's chat and tool-action records, as
+  denied reads.
 - **The relay.** Reading through Composio goes via a local endpoint on
   `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
   pass that is revoked when the run ends. It lists and runs only the granted
@@ -105,6 +107,10 @@ to revoke the app's credentials.
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
+
+Bots that run on Codex can read any file you can read on this Mac, including
+Alacrán's saved keys. Use Claude Code or Kiro for bots in companies whose chats
+contain messages from outside.
 
 ## What Alacrán never does
 

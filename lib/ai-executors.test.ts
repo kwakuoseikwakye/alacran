@@ -527,6 +527,11 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
       expect(cfg.tools).toEqual(["fs_read"])
       expect(cfg.allowedTools).toEqual(["fs_read"])
       expect(cfg.name).toBe(KIRO_CHAT_AGENT_NAME)
+      const { dataPath } = await import("./data-dir")
+      for (const key of ["read", "fs_read"]) {
+        const denied: string[] = cfg.toolsSettings[key].deniedPaths
+        expect(denied).toEqual(expect.arrayContaining([`${dataPath("composio.json")}*`, `${dataPath("voice.json")}*`, `${dataPath("run-tmp")}/**`, `${dataPath("chats")}/**`, `${dataPath("tool-actions")}/**`]))
+      }
       expect(hasChatScopeWriter("kiro")).toBe(true)
       for (const id of ["claude-code", "codex", "kimi", "google-antigravity"] as const) {
         expect(hasChatScopeWriter(id)).toBe(false)
