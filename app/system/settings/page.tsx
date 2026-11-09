@@ -3,7 +3,6 @@ import { SettingsPanel } from "@/components/settings-panel"
 import { APP_VERSION } from "@/lib/app-version"
 import { canAutoUpdate } from "@/lib/updates/can-auto-update"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { isAssistantCompany } from "@/lib/assistant/gather-all-companies"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { listLibrary } from "@/lib/skills/library"
@@ -18,7 +17,7 @@ function withTilde(p: string, home: string): string {
 }
 
 export default async function SettingsPage() {
-  // The VIEW, never the settings themselves: it carries `hasKey`, not the key.
+  // The VIEW, never the settings themselves: it carries `hasElevenLabsKey`, not the key.
   // A secret rendered into the DOM is a secret in every screenshot.
   const voice = await readVoiceSettingsViewImpl()
   const agents = await getEffectiveAgents()
@@ -43,15 +42,7 @@ export default async function SettingsPage() {
         <SettingsPanel
           currentVersion={APP_VERSION}
           canAutoUpdate={canAutoUpdate()}
-          voiceProviderId={voice.providerId}
-          voiceHasKey={voice.hasKey}
-          elevenlabsAgentReady={voice.elevenlabsAgentReady}
-          elevenlabsAgentOutdated={voice.elevenlabsAgentOutdated}
-          elevenlabsVoiceId={voice.elevenlabsVoiceId}
-          persona={voice.persona}
-          assistantExecutorId={voice.assistantExecutorId}
-          companies={agents.filter(isAssistantCompany).map((a) => ({ id: a.id, name: a.name }))}
-          autoDispatchCompanies={voice.autoDispatchCompanies}
+          voice={voice}
           aiStatuses={aiStatuses}
           librarySkills={librarySkills}
           dataDir={DATA_DIR}

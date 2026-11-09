@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import { micResetMessage, type MicStatus } from "./desktop-mic"
 
 describe("micResetMessage", () => {
-  it("sends a granted user to the orb, not to Settings", () => {
-    expect(micResetMessage("granted")).toContain("Press the core")
+  it("sends a granted user to the chat microphone, not to Settings", () => {
+    expect(micResetMessage("granted")).toContain("Press the microphone")
   })
 
   it("asks for a relaunch when the reset landed but no prompt appeared", () => {

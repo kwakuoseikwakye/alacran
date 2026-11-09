@@ -33,18 +33,9 @@ import {
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { VoiceSettingsSection } from "@/components/voice-settings-section"
 import { PersonaForm } from "@/components/assistant/persona-setup"
-import type { AssistantPersona } from "@/lib/assistant/persona"
-import type { VoiceProviderId } from "@/lib/voice/providers"
-import {
-  listAiExecutors,
-  DEFAULT_AI_EXECUTOR_ID,
-  type AiExecutorId,
-} from "@/lib/ai-executors"
-import { saveAssistantExecutor, saveAutoDispatch } from "@/lib/voice/voice-actions"
-import { readMicEnabled, requestMicAccess, setMicEnabled, useMicEnabled } from "@/lib/voice/mic-preference"
-import { setClapWake, useClapWake } from "@/lib/voice/clap-preference"
+import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
+import { VoiceSection } from "@/components/os/settings/voice-section"
 import { readAdvancedMode, setAdvancedMode } from "@/components/advanced-only"
 import { desktopLogin } from "@/lib/desktop-login"
 import { checkForUpdatesNow, performUpdate, restartApp } from "@/lib/updates/update-actions"
@@ -268,181 +259,10 @@ function AdvancedModeSection() {
   )
 }
 
-/**
- * Wake the Assistant with two claps. Its own switch, off by default, and unavailable until the
- * microphone switch above is on: waiting for a clap means the microphone stays open while the Assistant
- * is idle, so the copy says exactly that rather than "listens for a clap" as if it were free.
- */
-function ClapWakeRow() {
-  const micOn = useMicEnabled()
-  const on = useClapWake()
-  return (
-    <Row
-      title="Wake with a double clap"
-      description={
-        !micOn
-          ? "Turn on the microphone first"
-          : on
-            ? "On — after you stop the microphone, the Assistant keeps it open and starts listening when you clap twice. Your computer's microphone light stays on meanwhile. Nothing is recorded."
-            : "Off — press the core to start listening again"
-      }
-    >
-      <Switch checked={on && micOn} disabled={!micOn} onCheckedChange={setClapWake} aria-label="Wake with a double clap" />
-    </Row>
-  )
-}
-
-/**
- * The Assistant's microphone, off until turned on here. Turning it on is the
- * one moment the app asks for the microphone; a refusal leaves it off and
- * says where to allow it, rather than a switch that claims "on" and hears
- * nothing.
- */
-function MicrophoneRow() {
-  const [on, setOn] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<string | null>(null)
-  useEffect(() => setOn(readMicEnabled()), [])
-
-  async function change(checked: boolean) {
-    setNote(null)
-    if (!checked) {
-      setOn(false)
-      setMicEnabled(false)
-      return
-    }
-    setBusy(true)
-    const answer = await requestMicAccess()
-    setBusy(false)
-    if (answer === "granted") {
-      setOn(true)
-      setMicEnabled(true)
-    } else {
-      setNote("Alacrán wasn't allowed to use the microphone. Allow it under System Settings › Privacy & Security › Microphone, then turn this on again.")
-    }
-  }
-
-  return (
-    <>
-      <Row
-        title="Use the microphone"
-        description={busy ? "Asking for the microphone…" : on ? "On — the Assistant listens when you open it" : "Off — type your questions instead"}
-      >
-        <Switch checked={on} disabled={busy} onCheckedChange={(checked) => void change(checked)} aria-label="Use the microphone" />
-      </Row>
-      {note && (
-        <p className="text-xs text-muted-foreground" role="status">
-          {note}
-        </p>
-      )}
-    </>
-  )
-}
-
-function AssistantExecutorSetting({ initialExecutorId }: { initialExecutorId: AiExecutorId }) {
-  const [value, setValue] = useState<AiExecutorId>(initialExecutorId)
-  const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
-
-  async function handleChange(next: string) {
-    const prev = value
-    const nextId = next as AiExecutorId
-    setValue(nextId)
-    setSaving(true)
-    setStatus(null)
-    const result = await saveAssistantExecutor(nextId)
-    setSaving(false)
-    if (result.ok) {
-      setStatus("Saved.")
-    } else {
-      setValue(prev)
-      setStatus(result.message)
-    }
-  }
-
-  return (
-    <div className="space-y-2 pt-3 border-t border-border">
-      <Row
-        title="AI for the Assistant"
-        description="Used by the voice Assistant and for questions across all your companies. Each company's own work uses the AI chosen on its Company profile."
-      >
-        <select
-          value={value}
-          disabled={saving}
-          onChange={(e) => void handleChange(e.target.value)}
-          className="flex h-9 min-w-44 rounded-md border border-os-border bg-os-surface px-3 py-1 text-xs text-os-text shadow-xs transition-colors outline-none focus-visible:border-os-accent focus-visible:ring-1 focus-visible:ring-os-accent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label="AI agent for assistant"
-        >
-          {listAiExecutors().map((option) => (
-            <option key={option.id} value={option.id} className="bg-os-surface text-os-text">
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </Row>
-      {status && <p className="text-xs text-muted-foreground">{status}</p>}
-    </div>
-  )
-}
-
-function AutoDispatchSetting({ companies, initial }: { companies: { id: string; name: string }[]; initial: string[] }) {
-  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(initial))
-  const [status, setStatus] = useState<string | null>(null)
-
-  async function toggle(id: string, enabled: boolean) {
-    setOn((s) => {
-      const next = new Set(s)
-      if (enabled) next.add(id)
-      else next.delete(id)
-      return next
-    })
-    setStatus(null)
-    const result = await saveAutoDispatch(id, enabled)
-    if (result.ok) setStatus("Saved.")
-    else {
-      setOn((s) => {
-        const n = new Set(s)
-        if (enabled) n.delete(id)
-        else n.add(id)
-        return n
-      })
-      setStatus(result.message)
-    }
-  }
-
-  if (companies.length === 0) return null
-  return (
-    <div className="space-y-2 pt-3 border-t border-border">
-      <Row
-        title="Send spoken tasks to my agent without asking"
-        description="When on for a company, a task you speak is read back and typed into that company's open agent after 5 seconds, unless you say cancel or press Esc. It types into your open agent and presses Enter, so if your agent is waiting for you to answer a question, answer it first. Tasks that mention money, contracts, deleting, publishing or access still wait for your click. The check looks for words, so listen to the read-back before it sends. Off means every spoken task waits for your click. Press Update agent in Settings once after turning this on."
-      >
-        <div className="flex flex-col gap-1.5">
-          {companies.map((c) => (
-            <label key={c.id} className="flex items-center gap-2 text-xs text-os-text" title={`Send ${c.name}'s spoken tasks to its agent after a 5-second cancel window`}>
-              <input type="checkbox" checked={on.has(c.id)} onChange={(e) => void toggle(c.id, e.target.checked)} aria-label={`Send ${c.name}'s spoken tasks without asking`} />
-              {c.name}
-            </label>
-          ))}
-        </div>
-      </Row>
-      {status && <p className="text-xs text-muted-foreground">{status}</p>}
-    </div>
-  )
-}
-
 export function SettingsPanel({
   currentVersion,
   canAutoUpdate,
-  voiceProviderId,
-  voiceHasKey,
-  elevenlabsAgentReady,
-  elevenlabsAgentOutdated = false,
-  elevenlabsVoiceId,
-  persona,
-  assistantExecutorId = DEFAULT_AI_EXECUTOR_ID,
-  companies = [],
-  autoDispatchCompanies = [],
+  voice,
   aiStatuses = [],
   librarySkills = [],
   dataDir = "",
@@ -451,15 +271,8 @@ export function SettingsPanel({
 }: {
   currentVersion: string
   canAutoUpdate: boolean
-  voiceProviderId: VoiceProviderId
-  voiceHasKey: boolean
-  elevenlabsAgentReady: boolean
-  elevenlabsAgentOutdated?: boolean
-  elevenlabsVoiceId: string | null
-  persona: AssistantPersona | null
-  assistantExecutorId?: AiExecutorId
-  companies?: { id: string; name: string }[]
-  autoDispatchCompanies?: string[]
+  /** The view, never the settings: it says whether a key is saved, not what it is. */
+  voice: VoiceSettingsView
   /** From the memoized probe on the page; the panel never probes on render. */
   aiStatuses?: ToolStatus[]
   librarySkills?: LibrarySkill[]
@@ -481,10 +294,10 @@ export function SettingsPanel({
         {/* Old links to #assistant still land here. */}
         <Section id="profile" alias="assistant" title="Profile & language">
           <p className="text-sm text-muted-foreground">
-            What you call each other, the languages you each speak, and the voice it answers in. Used by
+            What you call each other and the languages you each speak. Used by
             &ldquo;Ask&rdquo; on any company.
           </p>
-          <PersonaForm initial={persona} submitLabel="Save" />
+          <PersonaForm initial={voice.persona} submitLabel="Save" />
         </Section>
 
         <Section id="appearance" title="Appearance">
@@ -492,22 +305,7 @@ export function SettingsPanel({
           <ThemeToggle />
         </Section>
 
-        <Section id="voice" title="Voice">
-          <p className="text-sm text-muted-foreground">
-            Speaking to the Assistant sends your voice somewhere to be turned into words. This is where you choose
-            where, and it is the one part of Alacrán that leaves your machine without you pressing Run.
-          </p>
-          <MicrophoneRow />
-          <ClapWakeRow />
-          <VoiceSettingsSection
-            initialProviderId={voiceProviderId} initialHasKey={voiceHasKey}
-            initialAgentReady={elevenlabsAgentReady}
-            initialAgentOutdated={elevenlabsAgentOutdated}
-            initialVoiceId={elevenlabsVoiceId}
-          />
-          <AssistantExecutorSetting initialExecutorId={assistantExecutorId} />
-          <AutoDispatchSetting companies={companies} initial={autoDispatchCompanies} />
-        </Section>
+        <VoiceSection initial={voice} />
 
         <AiAgentsSection initial={aiStatuses} />
         <SkillsLibrarySection skills={librarySkills} />

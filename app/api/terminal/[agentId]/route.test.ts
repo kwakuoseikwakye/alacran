@@ -69,16 +69,6 @@ vi.mock("@/lib/terminal/delegate-task-impl", () => ({
   delegateTaskImpl: (...args: unknown[]) => delegateTaskImpl(...args),
 }))
 
-const readVoiceSettings = vi.fn(async (): Promise<{ providerId: string; autoDispatchCompanies?: string[] }> => ({ providerId: "browser" }))
-vi.mock("@/lib/voice/settings-impl", () => ({
-  readVoiceSettingsImpl: () => readVoiceSettings(),
-}))
-
-const getResult = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ changed: false, message: "none", strays: null }))
-vi.mock("@/lib/company-commands/company-command-result-impl", () => ({
-  getCompanyCommandResultImpl: (...args: unknown[]) => getResult(...args),
-}))
-
 const { POST } = await import("./route")
 
 function post(body: Record<string, unknown>): Request {
@@ -225,111 +215,33 @@ describe("POST /api/terminal/[agentId] — delegate-task", () => {
 
 describe("POST /api/terminal/[agentId] — delegate-task with auto", () => {
   const ctx = { params: Promise.resolve({ agentId: "acme" }) }
-  const summary = (id: string, kind: string, startedAt: number) => ({ id, kind, label: id, startedAt })
   beforeEach(() => {
     delegateTaskImpl.mockClear()
-    readVoiceSettings.mockReset()
     listSessions.mockReset()
     getSession.mockReset()
     listSessions.mockReturnValue([])
-    getResult.mockReset()
-    getResult.mockResolvedValue({ changed: false, message: "none", strays: null })
   })
 
-  // Final review: a typed Enter must not answer the agent's permission prompt for an earlier task.
-  it("refuses while an earlier task's summary is waiting, without touching the agent", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["acme"] })
-    getResult.mockResolvedValue({ changed: true, strays: [] })
-
-    const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ message: "This needs your approval on screen." })
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("refuses while an earlier task has unreviewed stray edits", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["acme"] })
-    getResult.mockResolvedValue({ changed: false, message: "", strays: ["a.md"] })
-
-    const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("refuses when the pending check throws", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["acme"] })
-    getResult.mockRejectedValue(new Error("boom"))
-
-    const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("does not run the pending check for the card path", async () => {
-    getResult.mockResolvedValue({ changed: true, strays: [] })
-    await POST(post({ type: "delegate-task", task: "tidy the headings" }), ctx)
-    expect(getResult).not.toHaveBeenCalled()
-    expect(delegateTaskImpl).toHaveBeenCalledTimes(1)
-  })
-
-  // Review focus 2: the client's claim that auto-dispatch is on is never enough.
-  it("refuses an auto request for a company whose switch is off, without touching the agent", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser" })
-
-    const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ message: "This needs your approval on screen." })
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("refuses a switched-on company's gated task", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["acme"] })
-
-    const response = await POST(post({ type: "delegate-task", task: "pay the Acme invoice", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("refuses when only another company is switched on", async () => {
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["beta"] })
-
-    const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
-
-    expect(response.status).toBe(409)
-    expect(delegateTaskImpl).not.toHaveBeenCalled()
-  })
-
-  it("passes a clean task for a switched-on company to delegateTaskImpl", async () => {
+  // The spoken auto-dispatch path is gone: `auto` is a dispatch nobody approved on screen.
+  it("refuses an auto request, even a clean task with a live agent, without touching the agent", async () => {
     const write = vi.fn()
-    readVoiceSettings.mockResolvedValue({ providerId: "browser", autoDispatchCompanies: ["acme"] })
-    listSessions.mockReturnValue([summary("new", "ai", 5)])
-    getSession.mockImplementation((_agent, id) => (id === "new" ? { kind: "ai", label: "Claude Code", pty: { write } } : undefined))
+    listSessions.mockReturnValue([{ id: "new", kind: "ai", label: "new", startedAt: 5 }])
+    getSession.mockReturnValue({ kind: "ai", label: "Claude Code", pty: { write } })
 
     const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto: true }), ctx)
 
-    expect(response.status).toBe(200)
-    expect((delegateTaskImpl.mock.calls[0] as unknown[])[1]).toBe("tidy the headings")
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ message: "This needs your approval on screen." })
+    expect(delegateTaskImpl).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
   })
 
-  it("does not read the switch for a request without auto, so the card path is exactly as before", async () => {
-    listSessions.mockReturnValue([])
-
-    await POST(post({ type: "delegate-task", task: "pay the Acme invoice" }), ctx)
-
-    expect(readVoiceSettings).not.toHaveBeenCalled()
-    expect(delegateTaskImpl).toHaveBeenCalledTimes(1)
-  })
-
-  it("treats auto: false or a non-boolean auto as no auto", async () => {
-    for (const auto of [false, "true", 1, null]) {
-      readVoiceSettings.mockClear()
-      await POST(post({ type: "delegate-task", task: "pay the Acme invoice", auto }), ctx)
-      expect(readVoiceSettings).not.toHaveBeenCalled()
+  it("passes the card path (no auto, or a non-true auto) to delegateTaskImpl as before", async () => {
+    for (const auto of [undefined, false, "true", 1, null]) {
+      delegateTaskImpl.mockClear()
+      const response = await POST(post({ type: "delegate-task", task: "tidy the headings", auto }), ctx)
+      expect(response.status).toBe(200)
+      expect(delegateTaskImpl).toHaveBeenCalledTimes(1)
     }
   })
 })

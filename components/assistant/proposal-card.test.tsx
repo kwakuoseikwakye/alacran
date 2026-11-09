@@ -7,7 +7,6 @@ import { ProposalCard } from "./proposal-card"
 import { ActionProposalCard } from "./action-proposal-card"
 import { DepartmentProposalCard } from "./department-proposal-card"
 import { DelegateTaskCard } from "./delegate-task-card"
-import { PendingDispatchStrip } from "./pending-dispatch-strip"
 import { VerifyProposalCard } from "./verify-proposal-card"
 import { EditDepartmentProposalCard } from "./edit-department-proposal-card"
 import { RemoveDepartmentProposalCard } from "./remove-department-proposal-card"
@@ -42,11 +41,9 @@ describe("ProposalCard", () => {
     expect(pick(actionType)).toBe(expected)
   })
 
-  it("renders the pending-dispatch strip for a delegate_task proposal flagged auto, and the card otherwise", () => {
+  it("renders the card for a delegate_task proposal even when it is flagged auto", () => {
     const base = { companyId: "acme", commandId: "delegate-task", actionType: "delegate_task" as const, label: "x" }
-    const strip = ProposalCard({ proposal: { ...base, fields: { task: "tidy", auto: "1", nonce: "n-1" } } })
-    const card = ProposalCard({ proposal: { ...base, fields: { task: "tidy" } } })
-    expect((strip as { type: unknown }).type).toBe(PendingDispatchStrip)
-    expect((card as { type: unknown }).type).toBe(DelegateTaskCard)
+    const flagged = ProposalCard({ proposal: { ...base, fields: { task: "tidy", auto: "1", nonce: "n-1" } } })
+    expect((flagged as { type: unknown }).type).toBe(DelegateTaskCard)
   })
 })

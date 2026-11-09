@@ -11,14 +11,14 @@ const m = vi.hoisted(() => ({
   getCompanyRemoteImpl: vi.fn(),
   listLibrary: vi.fn(async () => [{ name: "writer", description: "", source: "", importedAt: "" }]),
 }))
+const VOICE_VIEW = vi.hoisted(() => ({ readAloud: true, speaker: "system", hasElevenLabsKey: true, elevenlabsVoiceId: null, persona: null }))
 vi.mock("node:os", () => ({ homedir: () => "/Users/ama" }))
 vi.mock("@/components/settings-panel", () => ({ SettingsPanel: m.panel }))
 vi.mock("@/lib/app-version", () => ({ APP_VERSION: "1.0.0" }))
 vi.mock("@/lib/updates/can-auto-update", () => ({ canAutoUpdate: () => false }))
 vi.mock("@/lib/data-dir", () => ({ DATA_DIR: "/Users/ama/.alacran", dataPath: (...s: string[]) => ["/Users/ama/.alacran", ...s].join("/") }))
-vi.mock("@/lib/assistant/gather-all-companies", () => ({ isAssistantCompany: () => true }))
 vi.mock("@/lib/voice/settings-impl", () => ({
-  readVoiceSettingsViewImpl: async () => ({ providerId: "browser", hasKey: false, persona: null, autoDispatchCompanies: [] }),
+  readVoiceSettingsViewImpl: async () => VOICE_VIEW,
 }))
 vi.mock("@/lib/get-effective-agents", () => ({
   getEffectiveAgents: async () => [
@@ -53,6 +53,12 @@ describe("Preferences page", () => {
     expect(m.getCompanyRemoteImpl).not.toHaveBeenCalled()
     expect(p.aiStatuses).toEqual(await m.aiExecutorStatusesImpl.mock.results[0].value)
     expect(p.librarySkills).toEqual([{ name: "writer", description: "", source: "", importedAt: "" }])
+  })
+
+  it("hands the panel the voice VIEW, which has no key in it", async () => {
+    const p = await props()
+    expect(p.voice).toBe(VOICE_VIEW)
+    expect(p).not.toHaveProperty("autoDispatchCompanies")
   })
 
   // agent-card-flags is NOT mocked: the page uses the same predicates AgentCard's flags do.

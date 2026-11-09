@@ -38,7 +38,7 @@ export function desktopMic(): DesktopMic | null {
  * sending someone to System Settings is sending them to an empty page.
  */
 export function micResetMessage(status: MicStatus): string {
-  if (status === "granted") return "Microphone allowed. Press the core and speak."
+  if (status === "granted") return "Microphone allowed. Press the microphone in any chat."
   if (status === "not-determined") return "macOS didn't ask. Quit Alacrán, open it again, then press this once more."
   return "Still blocked. Allow Alacrán under Privacy & Security › Microphone, then quit and reopen it."
 }

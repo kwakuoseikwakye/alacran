@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { isNoveltyVoice, pickVoice, voicesForLanguage } from "./speech"
 
 /**
- * A fresh copy per test, because the "this engine already failed" memo is
- * module state on purpose (see lib/speech.ts) — importing once would leak one
- * test's failure into the next.
+ * A fresh copy per test, so module state never leaks between tests.
  */
 async function freshSpeech() {
   vi.resetModules()
@@ -18,138 +16,6 @@ function withWindow(value: unknown) {
 
 afterEach(() => {
   delete (globalThis as { window?: unknown }).window
-})
-
-describe("classifySpeechError", () => {
-  it("calls the speech service being unreachable what it is, not a mishearing", async () => {
-    const { classifySpeechError } = await freshSpeech()
-    // `network` is what the packaged mac shell actually produces — measured
-    // against Electron 42.10.1 with the microphone granted. It used to share a
-    // message with a genuine mishearing, which is the whole bug.
-    for (const error of ["network", "service-not-allowed", "service-not-available"]) {
-      expect(classifySpeechError(error)).toBe("no-engine")
-    }
-  })
-
-  it("keeps not-allowed and service-not-allowed apart", async () => {
-    const { classifySpeechError } = await freshSpeech()
-    // One hyphenated word apart, opposite problems: the user refused the
-    // microphone, versus the machine has no speech service. Same rule v142
-    // wrote for Deepgram's 401 vs 403.
-    expect(classifySpeechError("not-allowed")).toBe("microphone")
-    expect(classifySpeechError("service-not-allowed")).toBe("no-engine")
-  })
-
-  it("treats a missing input device as a microphone problem", async () => {
-    const { classifySpeechError } = await freshSpeech()
-    expect(classifySpeechError("audio-capture")).toBe("microphone")
-  })
-
-  it("treats silence and our own stop as nothing to report", async () => {
-    const { classifySpeechError } = await freshSpeech()
-    expect(classifySpeechError("no-speech")).toBe("silence")
-    expect(classifySpeechError("aborted")).toBe("silence")
-  })
-
-  it("falls back to unclear for an error string nobody has seen", async () => {
-    const { classifySpeechError } = await freshSpeech()
-    expect(classifySpeechError("bad-grammar")).toBe("unclear")
-    expect(classifySpeechError(undefined)).toBe("unclear")
-    expect(classifySpeechError("")).toBe("unclear")
-  })
-})
-
-describe("speechFailureMessage", () => {
-  it("sends a dead engine to the two things that do work", async () => {
-    const { speechFailureMessage } = await freshSpeech()
-    const { caption, next } = speechFailureMessage("no-engine")
-    expect(caption).toContain("no working speech engine")
-    // Never blames the microphone, which is the lie the old copy told.
-    expect(caption).not.toMatch(/did not catch|microphone/i)
-    expect(next).toMatch(/type/i)
-    expect(next).toMatch(/deepgram/i)
-  })
-
-  it("points a real refusal at the microphone and nowhere else", async () => {
-    const { speechFailureMessage } = await freshSpeech()
-    const { caption, next } = speechFailureMessage("microphone")
-    expect(caption).toMatch(/microphone/i)
-    expect(next).toMatch(/type/i)
-    expect(next).not.toMatch(/deepgram/i)
-  })
-
-  it("still says 'did not catch that' only when that is what happened", async () => {
-    const { speechFailureMessage } = await freshSpeech()
-    expect(speechFailureMessage("unclear").caption).toBe("Did not catch that.")
-  })
-
-  it("says nothing at all about silence — callers return before showing it", async () => {
-    const { speechFailureMessage } = await freshSpeech()
-    expect(speechFailureMessage("silence")).toEqual({ caption: "", next: "" })
-  })
-
-  it("never tells a user to look 'below', since the two surfaces differ", async () => {
-    const { speechFailureMessage } = await freshSpeech()
-    for (const failure of ["no-engine", "microphone", "unclear"] as const) {
-      expect(speechFailureMessage(failure).next).not.toMatch(/below|above/i)
-    }
-  })
-})
-
-describe("getSpeechRecognition", () => {
-  it("is undefined with no window at all — the server render must not throw", async () => {
-    const { getSpeechRecognition } = await freshSpeech()
-    expect(getSpeechRecognition()).toBeUndefined()
-  })
-
-  it("is undefined where the constructor is genuinely absent", async () => {
-    const { getSpeechRecognition } = await freshSpeech()
-    withWindow({})
-    expect(getSpeechRecognition()).toBeUndefined()
-  })
-
-  it("prefers the unprefixed constructor, which Chromium now also ships", async () => {
-    const { getSpeechRecognition } = await freshSpeech()
-    const unprefixed = function () {}
-    const prefixed = function () {}
-    withWindow({ SpeechRecognition: unprefixed, webkitSpeechRecognition: prefixed })
-    expect(getSpeechRecognition()).toBe(unprefixed)
-  })
-
-  it("still hands out the vendor-prefixed one when it is all there is", async () => {
-    const { getSpeechRecognition } = await freshSpeech()
-    const prefixed = function () {}
-    withWindow({ webkitSpeechRecognition: prefixed })
-    expect(getSpeechRecognition()).toBe(prefixed)
-  })
-
-  it("stops handing out a constructor that has already failed at use time", async () => {
-    const { getSpeechRecognition, markSpeechEngineBroken, isSpeechEngineBroken } = await freshSpeech()
-    // Exactly the packaged mac shell: the constructor is present, so presence
-    // detection passes, and the service behind it does not exist.
-    withWindow({ webkitSpeechRecognition: function () {} })
-    expect(getSpeechRecognition()).toBeDefined()
-    expect(isSpeechEngineBroken()).toBe(false)
-
-    markSpeechEngineBroken()
-
-    expect(isSpeechEngineBroken()).toBe(true)
-    // Every caller already copes with an absent engine, so it now copes with a
-    // dead one for free — and the second press fails honestly rather than
-    // identically.
-    expect(getSpeechRecognition()).toBeUndefined()
-  })
-
-  it("does not leak one window's failure into the next page load", async () => {
-    const first = await freshSpeech()
-    withWindow({ webkitSpeechRecognition: function () {} })
-    first.markSpeechEngineBroken()
-    expect(first.getSpeechRecognition()).toBeUndefined()
-
-    const second = await freshSpeech()
-    expect(second.isSpeechEngineBroken()).toBe(false)
-    expect(second.getSpeechRecognition()).toBeDefined()
-  })
 })
 
 describe("subscribeToVoices", () => {

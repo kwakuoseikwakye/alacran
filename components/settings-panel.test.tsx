@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/voice/voice-actions", () => ({ saveAssistantExecutor: vi.fn(), saveAutoDispatch: vi.fn() }))
+vi.mock("@/lib/voice/voice-actions", () => ({
+  saveAssistantPersona: vi.fn(),
+  saveReadAloud: vi.fn(),
+  saveSpeaker: vi.fn(),
+  saveSystemVoice: vi.fn(),
+  removeElevenLabsKey: vi.fn(),
+}))
 vi.mock("@/lib/updates/update-actions", () => ({ checkForUpdatesNow: vi.fn(), performUpdate: vi.fn(), restartApp: vi.fn() }))
 const { recheckConnectStatus, getBackupStates, getCompanyRemote, removeLibrarySkill, removeCompany } = vi.hoisted(() => ({
   recheckConnectStatus: vi.fn(),
@@ -19,6 +25,8 @@ vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn
 vi.mock("@/lib/remove-company", () => ({ removeCompany }))
 
 import { SettingsPanel } from "./settings-panel"
+import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, ELEVENLABS_LABEL } from "./os/settings/voice-section"
+import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import type { PreferencesCompany } from "./settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
@@ -39,10 +47,11 @@ const COMPANIES: PreferencesCompany[] = [
   { id: "ai-company-starter-main", name: "Starter", folder: "~/AI-Native/starter", kind: "command-set", removable: false, canBackup: true },
 ]
 
-function html() {
+const VOICE: VoiceSettingsView = { readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null }
+
+function html(voice: VoiceSettingsView = VOICE) {
   return renderToStaticMarkup(
-    <SettingsPanel currentVersion="1.0.0" canAutoUpdate={false} voiceProviderId="browser" voiceHasKey={false}
-      elevenlabsAgentReady={false} elevenlabsVoiceId={null} persona={null}
+    <SettingsPanel currentVersion="1.0.0" canAutoUpdate={false} voice={voice}
       aiStatuses={AI_STATUSES} librarySkills={LIBRARY} dataDir="/Users/ama/.alacran" dataDirShown="~/.alacran"
       companyList={COMPANIES} />
   )
@@ -120,10 +129,51 @@ describe("Preferences page", () => {
     expect(getBackupStates).not.toHaveBeenCalled()
     expect(getCompanyRemote).not.toHaveBeenCalled()
   })
-  it("moves the assistant's AI and spoken-task settings under Voice", () => {
+  it("Voice has read-aloud, the two voices with the ElevenLabs label, and dictation", () => {
+    const v = section(html(), "voice")
+    expect(v).toContain("Read replies aloud")
+    expect(v).toContain("Each bot can override this in its Voice tab.")
+    expect(v).toContain("This Mac&#x27;s voice (free, offline)")
+    expect(v).toContain("ElevenLabs (your own key)")
+    expect(v).toContain(ELEVENLABS_LABEL)
+    expect(v).toContain("Preview")
+    expect(v).toContain("Dictation")
+    // The static render is outside the Mac shell: no mic bridge, no reset.
+    expect(v).toContain(DICTATION_ELSEWHERE)
+    expect(v).not.toContain("Reset microphone permission")
+  })
+  it("has none of the removed assistant-era voice controls", () => {
     const h = html()
-    expect(h.indexOf("AI for the Assistant")).toBeGreaterThan(h.indexOf('<section id="voice"'))
-    expect(h.indexOf("AI for the Assistant")).toBeLessThan(h.indexOf('<section id="updates"'))
+    for (const gone of ["double clap", "AI for the Assistant", "Send spoken tasks", "Who hears you", "Use the microphone", "Deepgram"]) {
+      expect(h).not.toContain(gone)
+    }
+  })
+  it("the names form no longer holds a voice picker", () => {
+    const p = section(html(), "profile")
+    expect(p).not.toContain("My voice")
+    expect(p).not.toContain("Preview")
+  })
+  it("never puts the ElevenLabs key in the page, only that one is saved", () => {
+    const v = section(html({ ...VOICE, speaker: "elevenlabs", hasElevenLabsKey: true, elevenlabsVoiceId: "abc123" }), "voice")
+    expect(v).toContain("Key saved")
+    expect(v).toContain("Remove")
+    expect(v).toContain('value="abc123"')
+    expect(v).not.toContain('type="password"')
+  })
+  it("offers the microphone reset only when the shell's mic bridge is there", () => {
+    const mic = { force: vi.fn() }
+    const inShell = renderToStaticMarkup(<DictationRow mic={mic} />)
+    expect(inShell).toContain(DICTATION_TEXT)
+    expect(inShell).toContain("Reset microphone permission")
+    expect(mic.force).not.toHaveBeenCalled()
+    const elsewhere = renderToStaticMarkup(<DictationRow mic={null} />)
+    expect(elsewhere).toContain(DICTATION_ELSEWHERE)
+    expect(elsewhere).not.toContain("Reset microphone permission")
+  })
+  it("the voice section imports only types from the node-only settings module", () => {
+    const src = readFileSync("components/os/settings/voice-section.tsx", "utf8")
+    expect(src).toMatch(/import type \{[^}]*\} from "@\/lib\/voice\/settings-impl"/)
+    expect(src).not.toMatch(/^import \{[^}]*\} from "@\/lib\/voice\/settings-impl"/m)
   })
   it("describes advanced mode as on unless turned off", () => {
     const h = html()
