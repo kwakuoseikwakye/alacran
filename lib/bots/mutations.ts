@@ -14,7 +14,8 @@ import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
-import { checkRoutineFields, forgetRoutineOn, MAX_ROUTINES, type Routine } from "./routines"
+import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
+import { forgetRoutineOn } from "./routines"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, checkBotName, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
@@ -448,7 +449,8 @@ export async function saveRoutineImpl(
       if (n > 1) return fail("Two routines in bot.yaml share this id. Fix it by hand first.")
       id = editId
     } else {
-      if (bot.routines.length >= MAX_ROUTINES) return fail(`A bot can have at most ${MAX_ROUTINES} routines.`)
+      // Raw entries, not just readable ones: hand-edited invalid entries must not let the file grow past the cap.
+      if (Math.max(bot.routines.length, ids.length) >= MAX_ROUTINES) return fail(`A bot can have at most ${MAX_ROUTINES} routines.`)
       id = pickSlug(v.value.name, "routine", (s) => !ids.includes(s))
     }
     const routine: Routine = { id, ...v.value }
@@ -458,7 +460,9 @@ export async function saveRoutineImpl(
       const { doc, seq } = parsed
       if (editId !== undefined) {
         const item = seq.items.find((it) => entryId(it) === id) as yaml.YAMLMap
-        for (const k of ["name", "prompt", "time", "days"] as const) item.set(k, doc.createNode(routine[k]))
+        // An edit that leaves out `days` keeps the stored ones; checkRoutineFields only defaults them for an add.
+        const fields = (input as { days?: unknown }).days === undefined ? (["name", "prompt", "time"] as const) : (["name", "prompt", "time", "days"] as const)
+        for (const k of fields) item.set(k, doc.createNode(routine[k]))
       } else {
         seq.add(doc.createNode(routine))
       }
@@ -485,6 +489,7 @@ export async function deleteRoutineImpl(companyId: string, slug: string, id: str
     if (unsafe) return unsafe
     const parsed = routinesNode(await fs.readFile(path.join(root, yamlRel), "utf8"))
     if ("ok" in parsed) return parsed
+    // Every entry with this id goes: a duplicated id is unreadable past its first entry anyway.
     const kept = parsed.seq.items.filter((it) => entryId(it) !== id)
     if (kept.length === parsed.seq.items.length) return fail("That routine doesn't exist any more.")
     parsed.seq.items = kept

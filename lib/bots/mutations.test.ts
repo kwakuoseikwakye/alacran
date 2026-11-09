@@ -318,6 +318,22 @@ describe("routines on a bot", () => {
     expect(r.read("bots/assistant/bot.yaml")).toContain("note: mine")
     expect(r.lastSubject()).toBe("Update routine Morning brief for bot Assistant")
   })
+  it("an edit that leaves out days keeps the stored ones; one that supplies them writes them", async () => {
+    const r = makeRepo(); r.seedAssistant()
+    const { deps } = withData(r)
+    await saveRoutineImpl("acme", "assistant", routine, deps)
+    expect(await saveRoutineImpl("acme", "assistant", { id: "morning-brief", name: "Renamed", prompt: routine.prompt, time: routine.time }, deps)).toMatchObject({ ok: true })
+    expect((await readBot(r.dir, "assistant"))?.routines[0]).toMatchObject({ name: "Renamed", days: [1, 2, 3, 4, 5] })
+    await saveRoutineImpl("acme", "assistant", { id: "morning-brief", ...routine, days: [0, 6] }, deps)
+    expect((await readBot(r.dir, "assistant"))?.routines[0].days).toEqual([0, 6])
+  })
+  it("the cap counts raw entries, so unreadable hand-edited ones can't grow the file past five", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", `name: Assistant\nroutines:\n${Array.from({ length: 5 }, (_, i) => `  - { id: bad${i}, time: nope }\n`).join("")}`)
+    r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "x")
+    const { deps } = withData(r)
+    expect(await saveRoutineImpl("acme", "assistant", routine, deps)).toMatchObject({ ok: false })
+  })
   it("refuses editing an id that isn't there, or that two entries share", async () => {
     const r = makeRepo()
     r.put("bots/assistant/bot.yaml", "name: Assistant\nroutines:\n  - { id: dup, name: A, prompt: x, time: \"08:00\" }\n  - { id: dup, name: B, prompt: y, time: \"09:00\" }\n")

@@ -13,7 +13,7 @@ import {
   isTemplateId,
   type BotDef,
 } from "./types"
-import { parseRoutines } from "./routines"
+import { parseRoutines } from "./routine-def"
 
 export * from "./types"
 

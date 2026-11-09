@@ -3,7 +3,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { parseRoutines, readRoutineState, routineKey, setRoutineOnImpl, isRoutineOn, MAX_ROUTINES } from "./routines"
+import { readRoutineState, routineKey, setRoutineOnImpl, isRoutineOn } from "./routines"
+import { parseRoutines, MAX_ROUTINES } from "./routine-def"
 import { readBot } from "./bots"
 
 const dirs: string[] = []

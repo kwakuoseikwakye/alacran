@@ -1,5 +1,5 @@
 import type { AiExecutorId } from "@/lib/ai-executors"
-import type { Routine } from "./routines"
+import type { Routine } from "./routine-def"
 import { MAX_NAME, SLUG_PATTERN } from "@/lib/os/departments/rules"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 
