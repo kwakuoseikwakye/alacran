@@ -8,6 +8,7 @@ import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { listLibrary } from "@/lib/skills/library"
 import { DATA_DIR } from "@/lib/data-dir"
+import { canBackUpAgent, isRemovableAgent } from "@/lib/agent-card-flags"
 
 export const dynamic = "force-dynamic"
 
@@ -60,10 +61,9 @@ export default async function SettingsPage() {
             name: a.name,
             folder: withTilde(a.rootPath, home),
             kind: a.kind,
-            // Same rules AgentCard uses (lib/agent-card-flags.ts): the starter built-in isn't registered,
-            // and only a command-set company has a history worth backing up.
-            removable: a.id !== "ai-company-starter-main",
-            canBackup: a.kind === "command-set",
+            // The same predicates AgentCard's flags use.
+            removable: isRemovableAgent(a),
+            canBackup: canBackUpAgent(a),
           }))}
         />
       </div>

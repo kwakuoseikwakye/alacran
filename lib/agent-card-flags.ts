@@ -82,9 +82,19 @@ export type AgentCardFlags = {
  * folder the app doesn't manage, rather than needing to be excluded one at a
  * time as someone remembers.
  */
+/** The starter built-in isn't in the registry, so it can't be removed. Shared with Preferences. */
+export function isRemovableAgent(agent: Pick<Agent, "id">): boolean {
+  return agent.id !== "ai-company-starter-main"
+}
+
+/** Only a command-set company has a history worth backing up. Shared with Preferences. */
+export function canBackUpAgent(agent: Pick<Agent, "kind">): boolean {
+  return agent.kind === "command-set"
+}
+
 export async function getAgentCardFlags(agent: Agent): Promise<AgentCardFlags> {
   const isAiCompanyStarterMain = agent.id === "ai-company-starter-main"
-  const isRegisteredCompany = agent.id !== "ai-company-starter-main"
+  const isRegisteredCompany = isRemovableAgent(agent)
   const isCommandSet = agent.kind === "command-set"
   // A folder the user added that follows none of this app's conventions.
   // Open in Terminal is the ONLY action it gets.
@@ -128,7 +138,7 @@ export async function getAgentCardFlags(agent: Agent): Promise<AgentCardFlags> {
     removable: isRegisteredCompany,
     showSetupCompanyButton: needsCompanySetup,
     showEditCompanyButton: hasOntology,
-    showBackupButton: isCommandSet,
+    showBackupButton: canBackUpAgent(agent),
     showOwnershipButton: isCommandSet,
     showVisibleRunOption,
     integrationStatus,

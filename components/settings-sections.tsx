@@ -24,7 +24,8 @@ import { BackupCompanyButton } from "@/components/backup-company-button"
 import { recheckConnectStatus } from "@/lib/connect/connect-actions"
 import { removeLibrarySkill } from "@/lib/import/actions"
 import { getBackupStates } from "@/lib/github/github-actions"
-import { readinessOf, type Readiness } from "@/lib/executor-readiness"
+import { readinessOf, visibleAiStatuses, type Readiness } from "@/lib/executor-readiness"
+import { useAdvancedMode } from "@/components/advanced-only"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
@@ -92,6 +93,7 @@ const READINESS_LABEL: Record<Readiness, string> = {
 
 /** Statuses come from the page, which reads them through the memoized probe. Only "Check again" looks afresh. */
 export function AiAgentsSection({ initial }: { initial: ToolStatus[] }) {
+  const advanced = useAdvancedMode()
   const [statuses, setStatuses] = useState(initial)
   const [checking, setChecking] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -113,7 +115,7 @@ export function AiAgentsSection({ initial }: { initial: ToolStatus[] }) {
       <p className="text-sm text-muted-foreground">
         The AI apps Alacrán can use on this computer. Each bot picks one of the ready ones.
       </p>
-      {statuses.map((s) => {
+      {visibleAiStatuses(statuses, advanced).map((s) => {
         const readiness = readinessOf(s)
         const canChat = AI_EXECUTORS[s.id as AiExecutorId]?.chatArgs != null
         return (
@@ -331,12 +333,16 @@ export function BackupSection({ companies }: { companies: { id: string; name: st
               <Row
                 key={c.id}
                 title={c.name}
-                description={typeof s === "string" ? "Backed up" : s === null ? "Not backed up yet" : "Couldn't tell"}
+                description={
+                  typeof s === "string" ? "Backed up" : s === null ? "Not backed up yet" : s === false ? "Couldn't tell" : undefined
+                }
               >
                 <BackupCompanyButton
                   agentId={c.id}
                   companyName={c.name}
                   initialRemoteUrl={s === false || s === undefined ? undefined : s}
+                  // A push to an existing remote may report no URL; it is still backed up.
+                  onBackedUp={(url) => setStates((prev) => ({ ...prev, [c.id]: url ?? (typeof s === "string" ? s : "") }))}
                 />
               </Row>
             )

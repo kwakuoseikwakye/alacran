@@ -46,6 +46,6 @@ describe("removeLibrarySkill", () => {
     await expect(removeLibrarySkill("writer")).resolves.toEqual({ ok: true })
     expect(removeLibrarySkillImpl).toHaveBeenCalledWith("writer")
     removeLibrarySkillImpl.mockRejectedValueOnce(new Error("busy"))
-    await expect(removeLibrarySkill("writer")).resolves.toEqual({ ok: false, message: "busy" })
+    await expect(removeLibrarySkill("writer")).resolves.toEqual({ ok: false, message: "Couldn't remove that skill right now." })
   })
 })

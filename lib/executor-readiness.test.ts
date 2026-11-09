@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
-import { readinessMap, readinessOf } from "./executor-readiness"
+import { readinessMap, readinessOf, visibleAiStatuses } from "./executor-readiness"
 
 const tool = (over: Partial<ToolStatus>): ToolStatus => ({
   id: "claude-code",
@@ -23,5 +23,20 @@ describe("readinessOf", () => {
   })
   it("keys the map by executor id", () => {
     expect(readinessMap([tool({ id: "kiro", connected: true })])).toEqual({ kiro: "ready" })
+  })
+})
+
+describe("visibleAiStatuses", () => {
+  const list = [
+    tool({ id: "claude-code" }),
+    tool({ id: "kiro", connected: true }),
+    tool({ id: "codex", needsSignIn: true }),
+    tool({ id: "kimi" }),
+  ]
+  it("simple mode shows the default and any installed agent, never a missing one", () => {
+    expect(visibleAiStatuses(list, false).map((s) => s.id)).toEqual(["claude-code", "kiro", "codex"])
+  })
+  it("advanced mode shows every agent", () => {
+    expect(visibleAiStatuses(list, true)).toEqual(list)
   })
 })

@@ -15,7 +15,7 @@ vi.mock("node:os", () => ({ homedir: () => "/Users/ama" }))
 vi.mock("@/components/settings-panel", () => ({ SettingsPanel: m.panel }))
 vi.mock("@/lib/app-version", () => ({ APP_VERSION: "1.0.0" }))
 vi.mock("@/lib/updates/can-auto-update", () => ({ canAutoUpdate: () => false }))
-vi.mock("@/lib/data-dir", () => ({ DATA_DIR: "/Users/ama/.alacran" }))
+vi.mock("@/lib/data-dir", () => ({ DATA_DIR: "/Users/ama/.alacran", dataPath: (...s: string[]) => ["/Users/ama/.alacran", ...s].join("/") }))
 vi.mock("@/lib/assistant/gather-all-companies", () => ({ isAssistantCompany: () => true }))
 vi.mock("@/lib/voice/settings-impl", () => ({
   readVoiceSettingsViewImpl: async () => ({ providerId: "browser", hasKey: false, persona: null, autoDispatchCompanies: [] }),
@@ -55,6 +55,7 @@ describe("Preferences page", () => {
     expect(p.librarySkills).toEqual([{ name: "writer", description: "", source: "", importedAt: "" }])
   })
 
+  // agent-card-flags is NOT mocked: the page uses the same predicates AgentCard's flags do.
   it("shows folders with ~ and keeps AgentCard's remove and backup rules", async () => {
     const p = await props()
     expect(p.dataDir).toBe("/Users/ama/.alacran")

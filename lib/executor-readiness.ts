@@ -1,4 +1,5 @@
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
+import { DEFAULT_AI_EXECUTOR_ID } from "@/lib/ai-executors"
 
 /** What a tile says about an AI: one of three words, never the raw detail. */
 export type Readiness = "ready" | "needs-sign-in" | "not-installed"
@@ -15,4 +16,12 @@ export function readinessOf(s: ToolStatus): Readiness {
 
 export function readinessMap(list: ToolStatus[]): Record<string, Readiness> {
   return Object.fromEntries(list.map((s) => [s.id, readinessOf(s)]))
+}
+
+/**
+ * Which AI agents a list shows. Advanced mode shows every one; simple mode shows the default and any
+ * that is installed — hidden until real, then always shown (v72), the same as Connected tools.
+ */
+export function visibleAiStatuses(list: ToolStatus[], advanced: boolean): ToolStatus[] {
+  return advanced ? list : list.filter((s) => s.id === DEFAULT_AI_EXECUTOR_ID || readinessOf(s) !== "not-installed")
 }

@@ -46,8 +46,7 @@ export function RemoveCompanyButton({ id, name, label = "Remove" }: { id: string
           <AlertDialogHeader>
             <AlertDialogTitle>Remove &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
-              This only un-registers it from the dashboard; the actual directory and its git history are
-              never touched.
+              Alacrán stops showing this company. Its folder and everything in it stay on your computer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

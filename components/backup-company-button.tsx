@@ -29,11 +29,14 @@ export function BackupCompanyButton({
   agentId,
   companyName,
   initialRemoteUrl,
+  onBackedUp,
 }: {
   agentId: string
   companyName: string
   /** Already known (Preferences checks every company in one call): skip this button's own git check. */
   initialRemoteUrl?: string | null
+  /** Told after a backup succeeds, so a list showing "Not backed up yet" can update in place. */
+  onBackedUp?: (remoteUrl: string | null) => void
 }) {
   const known = initialRemoteUrl !== undefined
   const [remoteUrl, setRemoteUrl] = useState<string | null>(initialRemoteUrl ?? null)
@@ -64,6 +67,7 @@ export function BackupCompanyButton({
     if (result.ok) {
       setRemoteUrl(result.remoteUrl)
       setMessage(result.remoteUrl ? "Backed up" : "Pushed")
+      onBackedUp?.(result.remoteUrl)
     } else {
       setMessage(result.message)
     }

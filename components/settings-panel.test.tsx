@@ -29,7 +29,8 @@ import type { LibrarySkill } from "@/lib/skills/library"
 const AI_STATUSES: ToolStatus[] = [
   { id: "claude-code", label: "Claude Code", connected: true, detail: "", guidance: { steps: [] } },
   { id: "codex", label: "Codex", connected: false, needsSignIn: true, detail: "", guidance: { steps: [] } },
-  { id: "kimi", label: "Kimi Code", connected: false, detail: "", guidance: { steps: [] } },
+  { id: "kimi", label: "Kimi Code", connected: true, detail: "", guidance: { steps: [] } },
+  { id: "google-antigravity", label: "Antigravity", connected: false, detail: "", guidance: { steps: [] } },
 ]
 const LIBRARY: LibrarySkill[] = [{ name: "writer", description: "Writes things", source: "Claude", importedAt: "" }]
 const COMPANIES: PreferencesCompany[] = [
@@ -83,7 +84,9 @@ describe("Preferences page", () => {
     expect(ai).toContain("Claude Code")
     expect(ai).toMatch(/Claude Code<\/p><p[^>]*>Ready</)
     expect(ai).toMatch(/Codex<\/p><p[^>]*>Needs you to sign in</)
-    expect(ai).toMatch(/Kimi Code<\/p><p[^>]*>Not installed · Can(&#x27;|')t answer in chat in Alacrán yet</)
+    expect(ai).toMatch(/Kimi Code<\/p><p[^>]*>Ready · Can(&#x27;|')t answer in chat in Alacrán yet</)
+    // Simple mode (the default before the browser says otherwise): a missing, non-default agent is hidden.
+    expect(ai).not.toContain("Antigravity")
     expect(ai).toContain("Check again")
     expect(recheckConnectStatus).not.toHaveBeenCalled()
   })

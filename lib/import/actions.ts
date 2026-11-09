@@ -53,7 +53,8 @@ export async function removeLibrarySkill(name: string) {
   }
   try {
     return await removeLibrarySkillImpl(name)
-  } catch (err) {
-    return failure(err)
+  } catch {
+    // A raw rm/realpath error names paths and errno codes; the person needs a sentence.
+    return { ok: false as const, message: "Couldn't remove that skill right now." }
   }
 }
