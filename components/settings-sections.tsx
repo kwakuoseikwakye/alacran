@@ -26,7 +26,7 @@ import { removeLibrarySkill } from "@/lib/import/actions"
 import { getBackupStates } from "@/lib/github/github-actions"
 import { readinessOf, visibleAiStatuses, type Readiness } from "@/lib/executor-readiness"
 import { useAdvancedMode } from "@/components/advanced-only"
-import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
+import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
 import type { AgentKind } from "@/lib/adapters/types"
@@ -117,12 +117,12 @@ export function AiAgentsSection({ initial }: { initial: ToolStatus[] }) {
       </p>
       {visibleAiStatuses(statuses, advanced).map((s) => {
         const readiness = readinessOf(s)
-        const canChat = AI_EXECUTORS[s.id as AiExecutorId]?.chatArgs != null
+        const chats = Object.hasOwn(AI_EXECUTORS, s.id) && canChat(AI_EXECUTORS[s.id as AiExecutorId])
         return (
           <Row
             key={s.id}
             title={s.label}
-            description={`${READINESS_LABEL[readiness]}${canChat ? "" : " · Can't answer in chat in Alacrán yet"}`}
+            description={`${READINESS_LABEL[readiness]}${chats ? "" : " · Can't answer in chat in Alacrán yet"}`}
           >
             {readiness === "not-installed" && s.installId && <InstallButton id={s.installId} onDone={() => void recheck()} />}
             {readiness === "needs-sign-in" && <SignInButton executorId={s.id} />}

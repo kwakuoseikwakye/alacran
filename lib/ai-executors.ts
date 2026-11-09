@@ -640,3 +640,13 @@ export function listAiExecutors(): AiExecutor[] {
 export const MCP_READER_LABELS: string[] = Object.values(AI_EXECUTORS)
   .filter((e) => e.mcpConfigPath !== null)
   .map((e) => e.label)
+
+/**
+ * Ruling 9 (1.0 §4.2): the agents admitted to bot chat. Starts as every agent with `chatArgs` today; the
+ * owner's hand-test removes any whose real chat run fails — a one-line change here, never a deletion of the
+ * agent. One not listed is not offered in a bot's AI picker and its chat refuses with "can't answer in chat".
+ */
+export const ADMITTED_CHAT_AGENTS: ReadonlySet<AiExecutorId> = new Set<AiExecutorId>(["claude-code", "kiro", "codex"])
+
+/** The one chat-eligibility question: a read-only chat mode AND admitted. */
+export const canChat = (e: AiExecutor): boolean => e.chatArgs !== null && ADMITTED_CHAT_AGENTS.has(e.id)

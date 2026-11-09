@@ -4,7 +4,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { botDisplayName, listBots } from "@/lib/bots/bots"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
-import { AI_EXECUTORS } from "@/lib/ai-executors"
+import { AI_EXECUTORS, canChat } from "@/lib/ai-executors"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { botAgentChoices } from "@/lib/bots/agent-choice"
 import { botSkillChoices } from "@/lib/bots/skills"
@@ -81,7 +81,7 @@ export default async function BotSettingsPage({
       const choices = botAgentChoices({ statuses, agent: bot.agent, retiredAgent: bot.retiredAgent, defaultId })
       body = <AgentPicker companyId={agent.id} slug={bot.slug} choices={choices} />
     } else {
-      body = <p className="text-sm">Runs on {bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? AI_EXECUTORS[bot.agent].label : AI_EXECUTORS[defaultId].label}.</p>
+      body = <p className="text-sm">Runs on {bot.agent && canChat(AI_EXECUTORS[bot.agent]) ? AI_EXECUTORS[bot.agent].label : AI_EXECUTORS[defaultId].label}.</p>
     }
   } else if (tab === "skills") {
     const { company, library } = await botSkillChoices(agent, bot.skills)
@@ -106,7 +106,7 @@ export default async function BotSettingsPage({
     )
   } else {
     const tools = await listConnectedTools(agent.rootPath)
-    const executor = AI_EXECUTORS[bot.agent && AI_EXECUTORS[bot.agent].chatArgs ? bot.agent : defaultId]
+    const executor = AI_EXECUTORS[bot.agent && canChat(AI_EXECUTORS[bot.agent]) ? bot.agent : defaultId]
     body = (
       <ToolsPanel companyId={agent.id} slug={bot.slug} tools={tools} granted={bot.tools} canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist} editable={editable} />
     )

@@ -1,4 +1,4 @@
-import type { AiExecutor } from "./ai-executors"
+import { canChat, type AiExecutor } from "./ai-executors"
 
 /**
  * What a function in the app needs from the company's AI, and the one-line
@@ -49,6 +49,6 @@ export function cannotNote(executor: AiExecutor, need: Need): string | null {
     case "mcp-servers":
       return executor.mcpConfigPath ? null : `${name} doesn't read these tools from the company folder yet.`
     case "chat":
-      return executor.chatArgs ? null : `${name} can't answer in chat yet.`
+      return canChat(executor) ? null : `${name} can't answer in chat yet.`
   }
 }

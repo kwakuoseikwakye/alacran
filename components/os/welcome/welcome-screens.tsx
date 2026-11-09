@@ -13,7 +13,7 @@ import { summaryText } from "@/components/os/import/import-helpers"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
+import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
 import { seedSimpleModeForFreshInstall } from "@/lib/advanced-mode"
 import { createCompanyFromTemplate } from "@/lib/create-company-from-template"
 import { recheckConnectStatus } from "@/lib/connect/connect-actions"
@@ -59,7 +59,7 @@ function Frame({ title, intro, back, children }: { title: string; intro: string;
   )
 }
 
-const chatCapable = (id: string) => id in AI_EXECUTORS && AI_EXECUTORS[id as AiExecutorId].chatArgs !== null
+const chatCapable = (id: string) => id in AI_EXECUTORS && canChat(AI_EXECUTORS[id as AiExecutorId])
 
 /* ---------------------------------------------------------------- screen 1 */
 

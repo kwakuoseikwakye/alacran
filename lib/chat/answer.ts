@@ -6,7 +6,7 @@ import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
-import { AI_EXECUTORS, type AiExecutor, type ChatArgsOpts } from "@/lib/ai-executors"
+import { AI_EXECUTORS, canChat, type AiExecutor, type ChatArgsOpts } from "@/lib/ai-executors"
 import { listBots, isBotSlug, type BotDef } from "@/lib/bots/bots"
 import { readEnabledSkills, type EnabledSkill } from "@/lib/bots/skills"
 import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
@@ -166,7 +166,7 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
  */
 export async function botExecutor(agentId: string, bot: Pick<BotDef, "agent">, resolveExecutor: (agentId: string) => Promise<AiExecutor> = resolveAiExecutorForAgent): Promise<AiExecutor> {
   const own = bot.agent && Object.hasOwn(AI_EXECUTORS, bot.agent) ? AI_EXECUTORS[bot.agent] : null
-  return own?.chatArgs ? own : resolveExecutor(agentId)
+  return own && canChat(own) ? own : resolveExecutor(agentId)
 }
 
 /**
@@ -271,7 +271,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   const local = await d.answerLocally(turn.text, agent).catch(() => null)
   if (local) return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), local: true })
 
-  if (!executor.chatArgs) return fail(chatFailure("unsupported", label))
+  if (!executor.chatArgs || !canChat(executor)) return fail(chatFailure("unsupported", label))
 
   let cwd: string
   let readFrom: string | null
