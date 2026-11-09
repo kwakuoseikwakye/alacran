@@ -28,6 +28,11 @@ specific promises about what leaves a user's machine.
   chats are app data in `~/.alacran/chats`**, outside the repo and never
   committed. A bot slug and a chat id become path segments, so both are
   shape-validated before use.
+- **Routine definitions live in `bot.yaml` and travel with the company; their
+  ON state never does** (`routines-on.json` in app data, absent = paused, on
+  every computer). The runner stamps a due routine as claimed in
+  `routines-last-run.json` before its answer starts, so a tick never fires it
+  twice and a failure is not retried that day.
 - **Bot templates live in `templates/packs/<pack>/bots/<role>/` and are
   never copied into a company.** A template applies only when a bot is created
   from it; changing one later never rewrites an existing bot.

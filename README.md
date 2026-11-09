@@ -169,9 +169,22 @@ no address bar.
   Onboarding sets up Claude Code, which is the default, and each company can
   switch to another tool later. Whichever one runs a job, what it proposes
   still comes back to you as a diff before anything is saved.
-- **Settings.** Switch between dark and light themes, check for updates
-  on demand instead of waiting for the daily check, and reset a couple of
-  one-time local hints if you want to see them again.
+- **Routines.** In a bot's **Routines** tab, give it a message to answer at a
+  set time on the days you pick (up to 5 per bot), or press **Run now**. The
+  answer arrives as a new chat named after the routine, with a dot on the chat
+  and the bot until you open it. A routine only answers: it never writes, sends
+  or commits anything, and facts it finds come back as Save cards like any
+  chat. The routine itself is saved in the company folder, so it travels with
+  the company, but it is **paused until you switch it on, on each computer**
+  (a company you restore, clone or create from a template arrives with its
+  routines paused). Each run uses the bot's AI and counts toward your plan's
+  usage. Switching one on after today's time has passed starts it tomorrow.
+- **Preferences.** One page in four groups: **You** (profile and language,
+  appearance, voice), **AI** (each AI agent's real state with install and
+  sign-in buttons, your skills library, a link to connected tools), **Your
+  data** (where Alacrán keeps things, your companies with Open and Remove from
+  Alacrán, and backup to GitHub per company) and **App** (updates, help and
+  about, advanced).
 
 ## Install
 
@@ -592,6 +605,12 @@ plainly:
   Minimise the window instead if you want a schedule to keep firing.) A run that was missed fires when the app next
   starts, rather than being skipped for the day. Once a day at a set time is
   all it does; there's no cron expression and no sub-daily interval.
+- **Routines need Alacrán to be running, and a missed one is not caught up.**
+  A routine more than 3 hours late (the app was closed) is marked missed for
+  the day instead of running late. Routines run one at a time, so **Run now**
+  is refused while another routine is running. The dot on a bot only looks at
+  its newest 8 chats, and a routine that finishes while its chat is open stays
+  marked unread until you open the chat again.
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.

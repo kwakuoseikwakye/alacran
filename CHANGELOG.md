@@ -14458,3 +14458,97 @@ with no company name.
   (third-party text); the review step shows it.
 - The six template souls no longer open "You are <name>": the prompt already
   states the bot's name.
+
+## v258 (2026-11-09): 1.0.0 phase F, Preferences and routines
+
+**F1/F2, Preferences.** One page at `/system/settings`, grouped **You**
+(Profile & language `#profile`, Appearance, Voice), **AI** (AI agents `#ai`,
+Skills library `#skills`, Connected tools `#tools`), **Your data** (Companies &
+storage `#companies`, Backup to GitHub `#backup`) and **App** (Updates, Help &
+about, Advanced). `#assistant` and `#local` still land, on Profile and Advanced.
+AI agents shows each agent's real state from the memoized statuses with the
+existing install and sign-in buttons; in simple mode it lists the default agent
+and any installed one, in Advanced every agent. The library gains "Remove from
+library" (name checked like import, refuses a symlink or a non-directory,
+removes only that folder; bots keep their copies). Companies & storage is a
+light list with Open and "Remove from Alacrán" — no AgentCards. Backup states
+are checked only once the section is in view or Check is pressed, one company at
+a time, capped at 50. `isRemovableAgent`/`canBackUpAgent` are the one source of
+both rules for the card and the page. The voice controls ("AI for the Assistant",
+"Send spoken tasks without asking") are unchanged until Phase G. Unset Advanced
+mode still means ON (v72); only its copy changed.
+
+**F3, routine definitions.** `bot.yaml` gains `routines:` — `{ id, name, prompt,
+time: "HH:MM", days: [0..6] }`, at most 5 per bot, written only through the bot
+chokepoint (`locked`, `refuseUnsafe`, `parseDocument`, `replaceFile`, pathspec
+commit). Every field from a Server Action is validated; an invalid entry on read
+is skipped and counted ("1 routine couldn't be read"), never thrown. An edit
+that leaves out `days` keeps the stored ones; the cap counts raw entries, so
+unreadable ones can't be used to slip a sixth past it. The definition half lives
+in `lib/bots/routine-def.ts` to keep `bots.ts` and `routines.ts` out of a cycle.
+
+**F3/F4, per-computer state and the runner.** ON is per computer in app data,
+`routines-on.json` (`true | { skipDate }`, absent = paused). A routine that
+arrives inside a company — restored, cloned, from a template — is paused here
+until switched on. `routines-last-run.json` has one writer, the runner.
+`runDueRoutines` runs on the minute tick beside `runDueChatSends`, under one
+runner lock: claim (stamp) first, then a new chat with the prompt as a
+`routine`-tagged user turn, then `startChatAnswer` unchanged (same read-only
+argv, executor and fences), await, mark the chat unread, stamp `done` or
+`failed`. One at a time, at most 10 per tick; more than 3 hours late is stamped
+`missed`, not run; a gone bot or company, or an external one, is stamped
+`skipped`; a failure is not retried that day. Switching on (or retiming to)
+a time already passed today writes `skipDate` (v84's rule), so it starts
+tomorrow. **Run now** goes through the same path, ignores the switch, time and
+`skipDate`, counts as today's run, and is refused while another routine runs.
+Facts from a routine carry origin `routine` on their Remember-this card.
+
+**F5, the Routines tab and unread.** The bot's Routines tab lists name, time
+and days with an "On this computer" switch, Run now (opens the chat), Edit,
+Delete (an inline confirm) and Add routine, and says plainly that each run uses
+the bot's AI and counts toward the plan's usage. A routine's chat is titled
+with its name and marked unread (`<chatId>.unread`, read from `listChats`'s
+existing `readdir`); the sidebar shows a dot on the chat row and on a bot row
+that isn't open. Only opening the chat clears it, from a Strict-Mode-guarded
+client effect through `markChatRead` — a hover prefetch never does.
+
+**F6, gate and live pass.** Build, `tsc`, vitest twice (376 files, 3766
+passed, 1 skipped, both runs) and eslint (0 errors) are clean. Two defects were
+found and fixed:
+
+- **`next build` failed.** The routine form (a client component) imported
+  `MAX_MESSAGE_LENGTH` from `lib/chat/conversation.ts`, which pulls `node:fs`
+  into the client bundle. `tsc` and vitest were green throughout. The constant
+  now lives in the node-free `lib/chat/limits.ts`, and a test pins that the
+  routine form's import chain stays free of Node modules.
+- **Every Preferences anchor hid its heading under the toolbar at desktop
+  width.** The 52px app toolbar floats over the scroll container, so F2's 16px
+  scroll margin was measured against the wrong edge; it is 68px now.
+
+The live pass ran with a scratch `HOME` and `ALACRAN_DATA_DIR` and a `PATH`
+on which no agent could be found (checked first), so no AI was ever reached:
+every group and anchor at 1280 and 390, light and dark, no horizontal scroll;
+removing a scratch library skill; the companies list; a routine two minutes
+ahead fired once on its tick into a new "Evening check" chat with a failed
+"not installed" turn, stamped `failed`, dotted on the bot and chat rows, not
+re-run on the next ticks, kept unread on hover and cleared on open; a routine
+switched on after its time wrote `skipDate` and did not fire; Run now on it
+opened a new chat and stamped today's run.
+
+### Not done here
+
+- No "What's new for you" block — Phase H writes the user-facing 1.0 notes.
+- No routine has run against a real AI; the live pass only proved the path up
+  to a failed start, by design.
+- A bot row's dot only reflects its newest 8 chats, and only for bots that
+  aren't open; an older unread chat is found through All chats.
+- A routine that finishes while its chat is open stays unread until reopened.
+- Run now is refused while a scheduled batch holds the runner lock (up to 10
+  runs); marked `ponytail:` in the source.
+- The narrow Preferences section strip does not scroll to the active section.
+- A first routine written into a `routines: []` line keeps that line's flow
+  style, so `bot.yaml` shows the routine as one inline map — valid, but harder
+  to hand-edit.
+- Deferred minors: the AI agents list shows the simple-mode filter for one
+  frame to Advanced users; a backed-up-without-URL state uses a `""` sentinel;
+  `clear-unread.test`'s server-render case is vacuous.
