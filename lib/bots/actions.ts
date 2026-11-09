@@ -1,8 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import type { AiExecutorId } from "@/lib/ai-executors"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { createBotFromImportedSkillImpl, createBotFromTemplateImpl } from "./from-template"
 import { createBotImpl, deleteBotImpl, retryBotCommitImpl, setBotSkillImpl, updateBotImpl, type BotInput } from "./mutations"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
@@ -18,7 +20,16 @@ async function run<T extends { ok: boolean }>(companyId: string, fn: () => Promi
 }
 
 export async function createBot(companyId: string, input: Omit<BotInput, "soul"> & { soul?: string }) {
-  return run(companyId, () => createBotImpl(companyId, input))
+  // `from` is set only by a template create, never by a client.
+  return run(companyId, () => createBotImpl(companyId, { name: input?.name, color: input?.color, agent: input?.agent, soul: input?.soul }))
+}
+
+export async function createBotFromTemplate(companyId: string, templateId: string, choices: { name: string; color: string; soul: string; agent: AiExecutorId | null; skills: string[] }) {
+  return run(companyId, () => createBotFromTemplateImpl(companyId, templateId, choices))
+}
+
+export async function createBotFromImportedSkill(companyId: string, skillName: string, choices: { name: string; color: string; agent: AiExecutorId | null }) {
+  return run(companyId, () => createBotFromImportedSkillImpl(companyId, skillName, choices))
 }
 
 export async function updateBot(companyId: string, slug: string, input: Partial<BotInput>) {

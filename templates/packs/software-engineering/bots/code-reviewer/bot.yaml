@@ -12,4 +12,4 @@ skills:
 template:
   id: software-engineering/code-reviewer
   purpose: Reviews changes, plans features and helps track down bugs, in plain words.
-  try: "Review my latest changes and tell me what to worry about."
+  try: "Here is my change. What should I worry about?"

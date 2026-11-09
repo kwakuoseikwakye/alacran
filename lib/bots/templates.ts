@@ -18,7 +18,7 @@ export type BotTemplate = {
   soul: string
 }
 
-const DEFAULT_PACKS_ROOT = path.join(process.cwd(), "templates", "packs")
+export const DEFAULT_PACKS_ROOT = path.join(process.cwd(), "templates", "packs")
 
 /** Skill names a pack provides once installed: its commands become skills of the same name, plus its own skill folders. */
 async function packSkillNames(packsRoot: string, dirName: string): Promise<Set<string>> {

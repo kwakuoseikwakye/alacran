@@ -14,8 +14,10 @@ const mk = async () => {
   tmp.push(d)
   return d
 }
+const configDirBefore = process.env.CLAUDE_CONFIG_DIR
 afterEach(async () => {
-  process.env.CLAUDE_CONFIG_DIR = undefined
+  if (configDirBefore === undefined) delete process.env.CLAUDE_CONFIG_DIR
+  else process.env.CLAUDE_CONFIG_DIR = configDirBefore
   await Promise.all(tmp.splice(0).map((d) => rm(d, { recursive: true, force: true })))
 })
 
@@ -49,7 +51,9 @@ describe("listBotTemplates against the real packs", () => {
     const r = await createCompanyFromTemplateImpl("Co", target, path.join(process.cwd(), "templates", "company-starter"), path.join(PACKS, "sales"), path.join(parent, "reg.json"), exec)
     expect(r.ok).toBe(true)
     // The base template's own bots/assistant is a company file; the pack's gallery roles are not.
-    expect(await readdir(path.join(target, "bots")).catch(() => [])).not.toContain("sales-follow-up")
+    const bots = await readdir(path.join(target, "bots"))
+    expect(bots).toContain("assistant")
+    expect(bots).not.toContain("sales-follow-up")
   })
 })
 

@@ -32,7 +32,7 @@ export const RESERVED_BOT_SLUGS: ReadonlySet<string> = new Set(["new", "settings
 const CONTROL = /[\u0000-\u001f\u007f]/
 
 /** Validates whichever fields are present; returns the normalised ones. */
-function validate(input: Partial<Record<keyof BotInput, unknown>>): { ok: true; value: Partial<BotInput> } | Fail {
+export function validateBotInput(input: Partial<Record<keyof BotInput, unknown>>): { ok: true; value: Partial<BotInput> } | Fail {
   const value: Partial<BotInput> = {}
   // A field whose value is undefined is absent, so `{ name: undefined }` can never clear or rename anything.
   if (input.name !== undefined) {
@@ -71,8 +71,13 @@ export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-function botYaml(b: { name: string; color: string; agent: AiExecutorId | null; skills?: string[] }): string {
-  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), skills: b.skills ?? [], tools: [], routines: [], voice: {} })
+/** A template id as `listBotTemplates` builds it: `<pack>/<role>`, both slugs. Kept as text only, never as a path. */
+export const isTemplateId = (s: unknown): s is string => typeof s === "string" && s.split("/").length === 2 && s.split("/").every(isBotSlug)
+
+type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string }
+
+function botYaml(b: NewBot): string {
+  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: [], voice: {} })
 }
 
 /** The registered company's root, refusing anything Alacrán doesn't manage. */
@@ -136,7 +141,7 @@ async function commit(root: string, paths: string[], msg: string, deps: BotWrite
 const onDisk = async (root: string) => (await listBots(root)).filter((b) => !b.implicit)
 
 /** Writes a brand-new bot folder (wx, so an existing file is never overwritten); removes what it wrote on failure. */
-async function writeNewBot(root: string, slug: string, bot: { name: string; color: string; agent: AiExecutorId | null; soul: string; skills?: string[] }): Promise<string[]> {
+async function writeNewBot(root: string, slug: string, bot: NewBot & { soul: string }): Promise<string[]> {
   const dir = path.join(root, "bots", slug)
   if ((await fs.mkdir(dir, { recursive: true })) === undefined && (await fs.readdir(dir)).length) {
     throw new Error(`bots/${slug} already exists`)
@@ -153,13 +158,14 @@ async function writeNewBot(root: string, slug: string, bot: { name: string; colo
 
 export async function createBotImpl(
   companyId: string,
-  input: Omit<BotInput, "soul"> & { soul?: string },
+  input: Omit<BotInput, "soul"> & { soul?: string; from?: string },
   deps: BotWriteDeps = realBotDeps,
 ): Promise<({ ok: true; slug: string } & Committed) | Fail> {
   return locked(companyId, deps, "create the bot", async (root) => {
-    const v = validate({ name: input.name ?? "", color: input.color ?? null, agent: input.agent ?? null, soul: input.soul ?? "" })
+    const v = validateBotInput({ name: input.name ?? "", color: input.color ?? null, agent: input.agent ?? null, soul: input.soul ?? "" })
     if (!v.ok) return v
-    const bot = v.value as BotInput
+    if (input.from !== undefined && !isTemplateId(input.from)) return fail("That template isn't one Alacrán offers.")
+    const bot: NewBot & { soul: string } = { ...(v.value as BotInput), from: input.from }
     if (!(await contained(root, path.join(root, "bots")))) return fail("The bots folder points outside this company, so nothing was changed.")
     const existing = await fs.readdir(path.join(root, "bots")).catch(() => [] as string[])
     // A company with no bots on disk shows an implicit Assistant; it is written alongside the first new bot so it doesn't vanish.
@@ -188,7 +194,7 @@ export async function updateBotImpl(
 ): Promise<({ ok: true } & Committed) | Fail> {
   return locked(companyId, deps, "save the bot", async (root) => {
     if (!isBotSlug(slug)) return fail("That isn't a bot.")
-    const v = validate(input)
+    const v = validateBotInput(input)
     if (!v.ok) return v
     const patch = v.value
     const rels = { yaml: `bots/${slug}/bot.yaml`, soul: `bots/${slug}/soul.md` }
