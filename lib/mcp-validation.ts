@@ -1,4 +1,4 @@
-// Pure (no node: imports) so "use client" modules can validate too.
+// Pure: safe to import from client components.
 export type McpServer = { name: string; url: string }
 
 /**
