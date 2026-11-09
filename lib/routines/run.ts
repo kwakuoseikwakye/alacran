@@ -175,12 +175,17 @@ export async function runDueRoutines(deps: RoutineRunDeps = {}): Promise<void> {
  * day. It counts as today's run, so the scheduled one won't also fire today.
  * Returns once the answer has started; the runner lock is held until it ends.
  */
-export async function runRoutineNow(companyId: string, botSlug: string, routineId: string, deps: RoutineRunDeps = {}): Promise<{ ok: true; chatId: string } | { ok: false; message: string }> {
-  const fail = (message: string) => ({ ok: false as const, message })
+export async function runRoutineNow(companyId: string, botSlug: string, routineId: string, deps: RoutineRunDeps = {}): Promise<{ ok: true; chatId: string } | { ok: false; message: string; chatId?: string }> {
+  const fail = (message: string, chatId?: string) => ({ ok: false as const, message, ...(chatId ? { chatId } : {}) })
   const key = routineKey(companyId, botSlug, routineId)
   if (!key) return fail("That isn't a routine.")
   const d = resolve(deps)
-  const release = await takeRunnerLock(d).catch(() => null)
+  let release: (() => Promise<void>) | null
+  try {
+    release = await takeRunnerLock(d)
+  } catch (err) {
+    return fail(`Couldn't start the routine: ${err instanceof Error ? err.message.split("\n")[0].replaceAll(d.dataDir, "…").slice(0, 120) : "unknown error"}`)
+  }
   if (!release) return fail("A routine is running right now. Try again when it has finished.")
   let handedOff = false
   try {
@@ -189,7 +194,7 @@ export async function runRoutineNow(companyId: string, botSlug: string, routineI
     const run = await runOne(d, key, t, localStamp(d.now()).date)
     handedOff = true
     void run.finished.finally(release).catch(() => {})
-    return run.started.ok ? { ok: true, chatId: run.chatId } : fail(`It couldn't run. ${run.started.message}`)
+    return run.started.ok ? { ok: true, chatId: run.chatId } : fail(`It couldn't run. ${run.started.message}`, run.chatId)
   } catch (err) {
     return fail(`Couldn't run the routine: ${err instanceof Error ? err.message : String(err)}`)
   } finally {

@@ -69,7 +69,7 @@ export async function setRoutineOn(companyId: string, botSlug: string, routineId
 }
 
 /** "Run now": the runner's claim-first path. Never throws; refused while another routine runs. */
-export async function runRoutine(companyId: string, botSlug: string, routineId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string }> {
+export async function runRoutine(companyId: string, botSlug: string, routineId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string; chatId?: string }> {
   try {
     return await runRoutineNow(companyId, botSlug, routineId)
   } catch (err) {

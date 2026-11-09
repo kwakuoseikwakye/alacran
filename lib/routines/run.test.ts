@@ -250,6 +250,24 @@ describe("runRoutineNow", () => {
     expect(f.calls).toHaveLength(1)
   })
 
+  it("a lock that can't be taken for an IO reason is not reported as 'a routine is running'", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    const blocker = path.join(s.dataDir, "file")
+    fs.writeFileSync(blocker, "x")
+    const r = await runRoutineNow("acme", "sales", "morning", deps({ ...s, dataDir: path.join(blocker, "sub") }, at(9, 0), f.start))
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("Couldn't start the routine") })
+    expect((r as { message: string }).message).not.toContain("is running right now")
+    expect((r as { message: string }).message).not.toContain(s.dataDir)
+  })
+
+  it("a refused start after the chat was saved returns that chat's id", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir, "refuse")
+    const r = await runRoutineNow("acme", "sales", "morning", deps(s, at(9, 0), f.start))
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("couldn't run"), chatId: f.calls[0].input.chatId })
+  })
+
   it("refuses a routine that isn't there, or a bad key, without stamping", async () => {
     const s = setup()
     const f = fakeStart(s.dataDir)
