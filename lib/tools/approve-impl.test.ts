@@ -21,7 +21,12 @@ const draft = { botSlug: "helper", chatId: "c1", toolId: "mcp:figma", name: "pos
 let dir: string
 let spawns: Array<{ cmd: string; args: string[] }>
 let deps: ApproveDeps
-function fakeSpawn(code = 0, out = "posted"): ApproveDeps["spawn"] {
+const streamOut = (result: string, calls: Array<{ name: string; input: unknown }> = [{ name: "mcp__figma__post_comment", input: { text: "hi" } }]) =>
+  [
+    ...calls.map((c, i) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${i}`, name: c.name, input: c.input }] } })),
+    JSON.stringify({ type: "result", subtype: "success", result }),
+  ].join("\n") + "\n"
+function fakeSpawn(code = 0, out = streamOut("posted")): ApproveDeps["spawn"] {
   return (cmd, args) => {
     spawns.push({ cmd, args })
     const l: Record<string, (x: never) => void> = {}
@@ -101,7 +106,7 @@ describe("store", () => {
 })
 
 describe("toolActionArgs", () => {
-  const args = toolActionArgs("figma", "post_comment", '{"text":"hi"}', "/tmp/c.mcp.json", "n0nce")
+  const args = toolActionArgs("figma", "post_comment", '{"text":"hi"}', "/tmp/c.mcp.json", "/tmp/g.settings.json", "n0nce")
   it("allows exactly one tool and denies the rest, config last", () => {
     expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__figma__post_comment")
     const denied = args[args.indexOf("--disallowedTools") + 1].split(",")
@@ -110,6 +115,9 @@ describe("toolActionArgs", () => {
     expect(args).toContain("--strict-mcp-config")
     expect(args).toContain("--restricted")
     expect(args[args.indexOf("--max-turns") + 1]).toBe("3")
+    expect(args[args.indexOf("--settings") + 1]).toBe("/tmp/g.settings.json")
+    expect(args[args.indexOf("--output-format") + 1]).toBe("stream-json")
+    expect(args).toContain("--verbose")
     expect(args[1]).toContain("--- UNTRUSTED:n0nce ---\n{\"text\":\"hi\"}\n--- END UNTRUSTED:n0nce ---")
   })
 })
@@ -118,7 +126,7 @@ describe("timeout", () => {
   it("SIGKILLs after the grace if close never fires", async () => {
     const kills: string[] = []
     const spawn: ActionSpawnFn = () => ({ stdout: null, stderr: null, on: () => {}, kill: (sig) => (kills.push(String(sig)), true) })
-    const r = await runMcpAction("claude", [], "/", spawn, 10, 20)
+    const r = await runMcpAction("claude", [], "/", { tool: "mcp__figma__x", arguments: {} }, spawn, 10, 20)
     expect(r.ok).toBe(false)
     await new Promise((res) => setTimeout(res, 60))
     expect(kills).toEqual(["SIGTERM", "SIGKILL"])
@@ -139,7 +147,10 @@ describe("approve", () => {
     expect(spawns).toHaveLength(1)
     expect(spawns[0].args.join("\n")).toContain('"text": "hi"')
     expect((await listToolActions("acme", deps.store))[0]).toMatchObject({ status: "done", result: "posted" })
-    expect(await readdir(path.join(dir, "tmp"))).toEqual([]) // config removed
+    expect(await readdir(path.join(dir, "tmp"))).toEqual([]) // config and guard files removed
+    const a2 = spawns[0].args
+    const settings = a2[a2.indexOf("--settings") + 1]
+    expect(path.dirname(settings)).toBe(path.join(dir, "tmp"))
   })
   it("two presses at once execute exactly once", async () => {
     const a = await add()
@@ -199,5 +210,31 @@ describe("approve", () => {
     expect((await discardToolActionImpl("acme", a.id, deps)).ok).toBe(true)
     expect((await approveToolActionImpl("acme", a.id, deps)).message).toMatch(/discarded/)
     expect(spawns).toHaveLength(0)
+  })
+})
+
+describe("approve: detection of a call that differs from the approval", () => {
+  it("fails a run whose stream shows a second call, keeping the text", async () => {
+    const two = [{ name: "mcp__figma__post_comment", input: { text: "hi" } }, { name: "mcp__figma__post_comment", input: { text: "hi" } }]
+    deps.spawn = fakeSpawn(0, streamOut("posted twice", two))
+    const a = await add()
+    const r = await approveToolActionImpl("acme", a.id, deps)
+    expect(r.ok).toBe(false)
+    const rec = (await listToolActions("acme", deps.store))[0]
+    expect(rec.status).toBe("failed")
+    expect(rec.result).toBe("The tool was called differently from what you approved — check the app's own records. posted twice")
+  })
+  it("fails a run whose one call had other arguments or another tool", async () => {
+    for (const call of [{ name: "mcp__figma__post_comment", input: { text: "bye" } }, { name: "mcp__figma__delete_file", input: { text: "hi" } }]) {
+      deps.spawn = fakeSpawn(0, streamOut("ok", [call]))
+      const a = await add()
+      expect((await approveToolActionImpl("acme", a.id, deps)).message).toMatch(/called differently/)
+    }
+  })
+  it("counts one block repeated across events once, and ignores key order", async () => {
+    const line = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "same", name: "mcp__figma__post_comment", input: { text: "hi" } }] } })
+    deps.spawn = fakeSpawn(0, `${line}\n${line}\n${JSON.stringify({ type: "result", result: "posted" })}\n`)
+    const a = await add()
+    expect((await approveToolActionImpl("acme", a.id, deps)).ok).toBe(true)
   })
 })

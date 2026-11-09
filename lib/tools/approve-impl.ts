@@ -12,6 +12,7 @@ import { listConnectedTools, type ConnectedTool } from "./connected"
 import { type ActionStoreDeps, type ToolAction, listToolActions, transitionToolAction } from "./actions-store"
 import { executeComposioForApproval } from "@/lib/composio/catalog"
 import { type ActionSpawnFn, defaultActionSpawn, runMcpAction, toolActionArgs } from "./execute-mcp"
+import { writeActionGuard } from "./action-guard"
 
 export type ComposioExecute = (toolkitSlug: string, name: string, args: Record<string, unknown>) => Promise<{ ok: true; result: string } | { ok: false; message: string }>
 
@@ -81,14 +82,19 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
       outcome = await (deps.executeComposio ?? ((t, n, a) => executeComposioForApproval(t, n, a)))(tool.name, action.name, action.arguments).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
     } else {
       const runTmp = deps.runTmpDir ?? dataPath("run-tmp")
+      const expected = { tool: `mcp__${tool.name}__${action.name}`, arguments: action.arguments }
       const config = await writeRunMcpConfig({ ...NO_TOOLS, servers: [{ name: tool.name, url: tool.url! }] }, runTmp)
+      let guard: Awaited<ReturnType<typeof writeActionGuard>> | null = null
       try {
+        // Prevention: a PreToolUse hook allows exactly the approved call, once. Detection: runMcpAction checks the stream.
+        guard = await writeActionGuard(runTmp, expected.tool, expected.arguments)
         const cwd = path.join(deps.scratchDir ?? dataPath("chat-scratch"), companyId, "actions")
         await mkdir(cwd, { recursive: true, mode: 0o700 })
-        const args = toolActionArgs(tool.name, action.name, JSON.stringify(action.arguments, null, 2), config.path, deps.newNonce?.())
-        outcome = await runMcpAction(executor!.binaryName, args, cwd, deps.spawn ?? defaultActionSpawn, deps.timeoutMs)
+        const args = toolActionArgs(tool.name, action.name, JSON.stringify(action.arguments, null, 2), config.path, guard.settingsPath, deps.newNonce?.())
+        outcome = await runMcpAction(executor!.binaryName, args, cwd, expected, deps.spawn ?? defaultActionSpawn, deps.timeoutMs)
       } finally {
         await config.cleanup()
+        await guard?.cleanup()
       }
     }
   } catch {
