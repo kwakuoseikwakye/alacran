@@ -28,8 +28,11 @@ import {
   type ThreadEntry,
   type UserTurn,
 } from "@/lib/chat/thread"
+import { cancelDictation } from "@/lib/desktop-dictation"
+import { DictationButton } from "./dictation-button"
 import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
+import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 
 export type CompanyChatProps = {
   companyId: string
@@ -56,6 +59,8 @@ export type CompanyChatProps = {
   initialDraft?: string
   /** The first bot's opening question while the company file is empty (static, no AI call). */
   openingLine?: string
+  /** BCP-47 tag the mic listens in (persona.spokenLanguage). */
+  dictationLocale?: string
 }
 
 type Handlers = {
@@ -86,6 +91,7 @@ export type ChatViewProps = {
   queued: Record<string, QueuedSend>
   tips: string[]
   openingLine?: string
+  dictationLocale?: string
   draft: string
   notice: string | null
   announcement: string
@@ -243,6 +249,8 @@ export function CompanyChat(props: CompanyChatProps) {
       if (!trimmed || state.live) return
       const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString() }
       stickRef.current = true
+      // Before the box empties, so a transcript in flight can't refill it.
+      cancelDictation()
       dispatch({ type: "send", turn })
       storeDraft("")
       void run(trimmed, turn.id, false)
@@ -250,6 +258,7 @@ export function CompanyChat(props: CompanyChatProps) {
     stop() {
       const live = state.live
       if (!live) return
+      cancelDictation()
       stoppedRef.current = true
       abortRef.current?.abort()
       const stopped: AssistantTurn = {
@@ -305,6 +314,7 @@ export function CompanyChat(props: CompanyChatProps) {
     queued: Object.fromEntries(props.queued.map((q) => [q.turnId, q])),
     tips: props.tips,
     openingLine: props.openingLine,
+    dictationLocale: props.dictationLocale,
     draft,
     notice,
     announcement,
@@ -382,6 +392,7 @@ export function ChatView(v: ChatViewProps) {
         busy={Boolean(v.live)}
         placeholder={`Message ${v.botName}…`}
         label={`Message ${v.botName}`}
+        dictation={<DictationButton value={v.draft} onChange={v.on.draft} locale={v.dictationLocale ?? DEFAULT_ASSISTANT_LANGUAGE} />}
       />
     </section>
   )

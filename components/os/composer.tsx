@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import type { FormEvent, KeyboardEvent } from "react"
+import type { FormEvent, KeyboardEvent, ReactNode } from "react"
 import { ArrowUp, Square } from "lucide-react"
 
 /** Past this the box scrolls instead of growing. */
@@ -39,6 +39,7 @@ export function Composer({
   busy,
   placeholder,
   label,
+  dictation,
 }: {
   value: string
   onChange: (value: string) => void
@@ -47,6 +48,8 @@ export function Composer({
   busy: boolean
   placeholder: string
   label: string
+  /** The mic, when the chat has one; it sits just before Send/Stop. */
+  dictation?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -88,6 +91,7 @@ export function Composer({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
+      {dictation}
       {busy ? (
         <button type="button" onClick={onStop} aria-label="Stop the answer">
           <Square aria-hidden />

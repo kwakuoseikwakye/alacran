@@ -152,6 +152,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         queued={queued}
         tips={chatTips(companyMemory, { canSave: guided, now })}
         openingLine={openingLine}
+        dictationLocale={persona?.spokenLanguage}
         initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
       />
     </main>

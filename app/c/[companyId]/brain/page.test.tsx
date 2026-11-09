@@ -15,6 +15,7 @@ vi.mock("@/lib/os/memory-items", async (importOriginal) => ({
 }))
 vi.mock("@/lib/os/memory-health/load", () => ({ loadMemoryHealth: vi.fn(async () => ({ state: "none" })) }))
 vi.mock("@/components/os/brain/brain-dump", () => ({ BrainDump: () => null }))
+vi.mock("@/lib/assistant/resolve-persona", () => ({ readPersonaForCompany: vi.fn(async () => null) }))
 const graph = { nodes: [], edges: [] }
 vi.mock("@/lib/os/brain/memory-graph-read", () => ({ readMemoryGraph: vi.fn(async () => graph) }))
 vi.mock("@/lib/memory/context-budget", () => ({ measureAlwaysLoaded: vi.fn(), ALWAYS_LOADED_MAX_LINES: 200, ALWAYS_LOADED_MAX_BYTES: 24 * 1024 }))

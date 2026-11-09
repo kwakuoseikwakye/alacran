@@ -7,6 +7,7 @@ import { BrainViewSwitch } from "@/components/os/brain/brain-view-switch"
 import { MemoryHealthCard } from "@/components/os/memory-health-card"
 import { loadMemoryHealth } from "@/lib/os/memory-health/load"
 import { listBots } from "@/lib/bots/bots"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { MemoryMap } from "@/components/os/brain/memory-map"
 import { readMemoryGraph } from "@/lib/os/brain/memory-graph-read"
 import { MemoryList } from "@/components/os/brain/memory-list"
@@ -53,14 +54,18 @@ export default async function BrainPage({
   const agent = agents.find((a) => a.id === companyId)
   if (!agent) notFound()
 
-  const budget = await measureAlwaysLoaded(agent.rootPath, os.homedir())
+  const [budget, persona] = await Promise.all([
+    measureAlwaysLoaded(agent.rootPath, os.homedir()),
+    readPersonaForCompany(agent.rootPath).catch(() => null),
+  ])
+  const dump = <BrainDump compact companyId={companyId} dictationLocale={persona?.spokenLanguage} />
 
   if (view !== "list") {
     const graph = await readMemoryGraph(agent.rootPath, agent.name || companyId)
     const [firstBot] = await listBots(agent.rootPath)
     return (
       <div className="dash-content brain-page flex h-[calc(100dvh-52px)] min-h-[560px] flex-col pb-6">
-        <PageHeader title="What Alacrán knows" rightWide right={<BrainDump compact companyId={companyId} />} />
+        <PageHeader title="What Alacrán knows" rightWide right={dump} />
         {contextWarning(budget)}
         <BrainViewSwitch companyId={companyId} active="map" />
         <div className="min-h-0 flex-1">
@@ -75,7 +80,7 @@ export default async function BrainPage({
   const subtext = items.length === 0 ? "Nothing saved yet." : week.length ? `This week: ${weekSummary(week)}` : "Nothing new this week."
   return (
     <div className="dash-content pb-10">
-      <PageHeader title="What Alacrán knows" rightWide right={<BrainDump compact companyId={companyId} />} subtext={subtext} />
+      <PageHeader title="What Alacrán knows" rightWide right={dump} subtext={subtext} />
       {contextWarning(budget)}
       <BrainViewSwitch companyId={companyId} active="list" />
       <MemoryHealthCard companyId={companyId} health={health} />

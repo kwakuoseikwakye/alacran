@@ -17,6 +17,7 @@
 import type { DesktopMic } from "@/lib/voice/desktop-mic"
 import type { DesktopFolderPicker } from "@/lib/desktop-folder-picker"
 import type { DesktopLogin } from "@/lib/desktop-login"
+import type { DesktopDictation } from "@/lib/desktop-dictation"
 
 export type DesktopUpdater = {
   install: () => Promise<{ ok: boolean; error?: string }>
@@ -35,6 +36,7 @@ declare global {
       mic?: DesktopMic
       dialog?: DesktopFolderPicker
       login?: DesktopLogin
+      dictation?: DesktopDictation
     }
   }
 }

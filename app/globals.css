@@ -2446,6 +2446,29 @@ select option {
 .composer button:not(:disabled):hover { transform: scale(1.06); }
 .composer button:not(:disabled):active { transform: scale(.94); }
 .composer button svg { width: 16px; height: 16px; }
+/* The mic (Phase G): quieter than Send, a dot that breathes while it listens.
+   Its message floats above the box so the box never jumps. */
+.composer { position: relative; }
+.composer .dictation-button,
+.dictation-button {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--r-pill); background: transparent; color: var(--text-2);
+}
+.composer .dictation-button:hover, .dictation-button:hover { color: var(--text); background: var(--surface-3); }
+.dictation-button svg { width: 16px; height: 16px; }
+.dictation-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--marker);
+  animation: dictation-breathe 1.2s ease-in-out infinite alternate;
+}
+@keyframes dictation-breathe { from { transform: scale(.75); opacity: .6; } to { transform: scale(1.15); opacity: 1; } }
+.dictation-message {
+  position: absolute; left: 20px; right: 20px; bottom: calc(100% + 6px);
+  color: var(--text-2); font-size: 13px; line-height: 18px; pointer-events: none;
+}
+.dictation-message a { color: var(--text); text-decoration: underline; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .dictation-dot { animation: none !important; }
+}
 .composer-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
 .composer-suggestions button {
   height: 32px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--border);
