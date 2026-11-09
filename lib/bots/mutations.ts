@@ -138,6 +138,23 @@ async function commit(root: string, paths: string[], msg: string, deps: BotWrite
   }
 }
 
+/** The Assistant exactly as createBotImpl writes it beside a company's first bot. */
+const DEFAULT_ASSISTANT = { name: "Assistant", color: DEFAULT_BOT_COLOR, agent: null, soul: "" }
+
+/** True only when bots/assistant is byte-for-byte what createBotImpl writes, so a retry never sweeps a person's own files in. */
+async function isAppWrittenAssistant(root: string): Promise<boolean> {
+  const dir = path.join(root, "bots", DEFAULT_BOT_SLUG)
+  try {
+    if ((await fs.readdir(dir)).sort().join("/") !== "bot.yaml/soul.md") return false
+    return (
+      (await fs.readFile(path.join(dir, "bot.yaml"), "utf8")) === botYaml(DEFAULT_ASSISTANT) &&
+      (await fs.readFile(path.join(dir, "soul.md"), "utf8")) === ""
+    )
+  } catch {
+    return false
+  }
+}
+
 const onDisk = async (root: string) => (await listBots(root)).filter((b) => !b.implicit)
 
 /** Writes a brand-new bot folder (wx, so an existing file is never overwritten); removes what it wrote on failure. */
@@ -176,7 +193,7 @@ export async function createBotImpl(
     if (unsafe) return unsafe
     const paths: string[] = []
     try {
-      if (withAssistant) paths.push(...(await writeNewBot(root, DEFAULT_BOT_SLUG, { name: "Assistant", color: DEFAULT_BOT_COLOR, agent: null, soul: "" })))
+      if (withAssistant) paths.push(...(await writeNewBot(root, DEFAULT_BOT_SLUG, DEFAULT_ASSISTANT)))
       paths.push(...(await writeNewBot(root, slug, bot)))
     } catch (err) {
       if (withAssistant && paths.length) await fs.rm(path.join(root, "bots", DEFAULT_BOT_SLUG), { recursive: true, force: true }).catch(() => {})
@@ -622,9 +639,11 @@ export async function retryBotCommitImpl(companyId: string, slug: string, deps: 
   return locked(companyId, deps, "save to history", async (root) => {
     if (!isBotSlug(slug)) return fail("That isn't a bot.")
     const rels = [`bots/${slug}`]
-    // The first bot in a company is written beside the Assistant in one commit; a retry finishes both.
+    // The first bot in a company is written beside the Assistant in one commit; a retry finishes both — but only
+    // an Assistant that is exactly what the app wrote, never a person's own uncommitted one.
     const assistantNew =
       slug !== DEFAULT_BOT_SLUG &&
+      (await isAppWrittenAssistant(root)) &&
       !(await git(root, ["ls-tree", "HEAD", "--", `bots/${DEFAULT_BOT_SLUG}`], deps).catch(() => "")).trim() &&
       (await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", `bots/${DEFAULT_BOT_SLUG}`], deps)).trim() !== ""
     if (assistantNew) rels.unshift(`bots/${DEFAULT_BOT_SLUG}`)

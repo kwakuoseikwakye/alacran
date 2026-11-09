@@ -222,6 +222,14 @@ describe("fix round 1", () => {
     expect(await retryBotCommitImpl("acme", "sales", r.deps)).toEqual({ ok: true })
     expect(r.git("status", "--porcelain")).toBe("")
   })
+  it("retrying another bot never sweeps a person's own uncommitted bots/assistant into the commit", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: My own\n"); r.put("bots/assistant/soul.md", "mine")
+    r.put("bots/sales/bot.yaml", "name: Sales\n"); r.put("bots/sales/soul.md", "")
+    expect(await retryBotCommitImpl("acme", "sales", r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual(["bots/sales/bot.yaml", "bots/sales/soul.md"])
+    expect(r.git("status", "--porcelain")).toContain("bots/assistant/")
+  })
   it("a delete whose commit failed can be retried, and the name can be used again", async () => {
     const r = makeRepo(); r.seedAssistant()
     await createBotImpl("acme", sales, r.deps)
