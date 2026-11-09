@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest"
+import { addServer, removeServer } from "./company-tool-list"
+
+const a = { name: "canva", url: "https://mcp.canva.com/mcp" }
+describe("company tool list", () => {
+  it("adds after existing", () => {
+    expect(addServer([a], { name: "figma", url: "https://mcp.figma.com/mcp" })).toEqual({
+      ok: true,
+      servers: [a, { name: "figma", url: "https://mcp.figma.com/mcp" }],
+    })
+  })
+  it("refuses non-https, bad name, duplicate", () => {
+    expect(addServer([], { name: "x", url: "http://a.com" })).toMatchObject({ ok: false, message: expect.stringContaining("https") })
+    expect(addServer([], { name: "bad name!", url: "https://a.com" })).toMatchObject({ ok: false, message: expect.stringContaining("name") })
+    expect(addServer([a], { name: "CANVA", url: "https://a.com" })).toMatchObject({ ok: false, message: expect.stringContaining("already") })
+  })
+  it("remove keeps others; empty stays empty", () => {
+    expect(removeServer([a, { name: "b", url: "https://b.com" }], "canva")).toEqual([{ name: "b", url: "https://b.com" }])
+    expect(removeServer([], "x")).toEqual([])
+  })
+})
