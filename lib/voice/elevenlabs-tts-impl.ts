@@ -31,6 +31,8 @@ export async function elevenLabsSpeakImpl(
   const settings = await readSettings().catch(() => null)
   const key = settings?.elevenlabsKey
   if (!key) return { ok: false, status: 409, message: "No ElevenLabs key is saved." }
+  // A saved key is not consent: only the chosen speaker sends reply text off this Mac.
+  if (settings.speaker !== "elevenlabs") return { ok: false, status: 409, message: "ElevenLabs isn't the chosen voice." }
   const voiceId = settings.elevenlabsVoiceId ?? ELEVENLABS_DEFAULT_VOICE
 
   let upstream: Response

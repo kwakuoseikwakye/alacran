@@ -75,6 +75,49 @@ describe("readAloud", () => {
     expect(spoken).toEqual(["hi"])
   })
 
+  it("a refused key still gets its own note after a didn't-answer note", async () => {
+    const status = { value: 502 }
+    const { d } = deps({ fetch: vi.fn<typeof fetch>(async () => new Response("{}", { status: status.value })) })
+    expect(await reader.readAloud("a", { speaker: "elevenlabs", language: "en-US" }, d)).toBe(reader.READ_FALLBACK_NOTE)
+    status.value = 401
+    expect(await reader.readAloud("b", { speaker: "elevenlabs", language: "en-US" }, d)).toBe(reader.READ_REFUSED_NOTE)
+    expect(await reader.readAloud("c", { speaker: "elevenlabs", language: "en-US" }, d)).toBeNull()
+  })
+
+  it("a voice that finishes at once never leaves it reading", async () => {
+    const { d } = deps({ system: () => (done) => (done(), vi.fn()) })
+    await reader.readAloud("hi", { speaker: "system", language: "en-US" }, d)
+    expect(reader.isReading()).toBe(false)
+  })
+
+  it("no speechSynthesis at all (the real system voice): not stuck reading", async () => {
+    // This suite has no window, which is the Linux-webview case.
+    await reader.readAloud("hi", { speaker: "system", language: "en-US" })
+    expect(reader.isReading()).toBe(false)
+  })
+
+  it("a clip that ends before anyone listens: not stuck reading, and its URL is released", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x")
+    class FakeAudio {
+      onended: (() => void) | null = null
+      onerror: (() => void) | null = null
+      pause() {}
+      load() {}
+      removeAttribute() {}
+      async play() {
+        this.onended?.()
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio)
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })))
+    await reader.readAloud("hi", { speaker: "elevenlabs", language: "en-US" })
+    expect(reader.isReading()).toBe(false)
+    expect(revoke).toHaveBeenCalledWith("blob:x")
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
   it("a refused key gets its own note", async () => {
     const { d, spoken } = deps({ fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 401 })) })
     expect(await reader.readAloud("hi", { speaker: "elevenlabs", language: "en-US" }, d)).toBe(reader.READ_REFUSED_NOTE)

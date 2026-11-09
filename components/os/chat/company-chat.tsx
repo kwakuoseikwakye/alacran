@@ -153,13 +153,17 @@ export function CompanyChat(props: CompanyChatProps) {
 
   // Leaving the page ends the answer's process.
   const unmountedRef = useRef(false)
+  // Set when a new chat moves itself to its own address: the page is keyed by
+  // chat id, so that remount is the same chat and a reply being read keeps going.
+  // (A ?draft= chat that already had an id keeps its key and never remounts.)
+  const replacingRef = useRef(false)
   useEffect(() => {
     unmountedRef.current = false
     return () => {
       unmountedRef.current = true
       abortRef.current?.abort()
       // Opening another chat (this one is keyed per chat) or leaving ends the reading.
-      stopReading()
+      if (!replacingRef.current) stopReading()
     }
   }, [])
 
@@ -188,8 +192,10 @@ export function CompanyChat(props: CompanyChatProps) {
   /** After an answer: a chat that now exists on disk moves to its own address (dropping any ?draft=); otherwise just re-read. */
   function settle() {
     const next = afterRun({ unmounted: unmountedRef.current, isNew, fromDraftLink: props.initialDraft !== undefined })
-    if (next === "replace") router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
-    else if (next === "refresh") router.refresh()
+    if (next === "replace") {
+      replacingRef.current = isNew
+      router.replace(`/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`)
+    } else if (next === "refresh") router.refresh()
   }
 
   async function run(text: string, turnId: string, isRetry: boolean) {
@@ -304,6 +310,7 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     retry(turnId, text) {
       if (state.live) return
+      stopReading()
       dispatch({ type: "retry", turnId })
       void run(text, turnId, true)
     },
@@ -326,7 +333,11 @@ export function CompanyChat(props: CompanyChatProps) {
 
   // Follows the reader, for the composer's "Stop reading" button.
   const [reading, setReading] = useState(false)
-  useEffect(() => subscribeReading(() => setReading(isReading())), [])
+  useEffect(() => {
+    // A chat remounted by its own move to its address picks up a reading already under way.
+    setReading(isReading())
+    return subscribeReading(() => setReading(isReading()))
+  }, [])
 
   return ChatView({
     companyId,

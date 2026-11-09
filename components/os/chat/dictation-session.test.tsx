@@ -31,7 +31,8 @@ vi.mock("react", async (orig) => {
     useReducer: (_r: unknown, arg: unknown, init: (a: unknown) => object) => [{ ...init(arg), ...h.chatOver }, vi.fn()],
   }
 })
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }) }))
+const nav = vi.hoisted(() => ({ replace: (() => {}) as (href: string) => void }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: (href: string) => nav.replace(href) }) }))
 vi.mock("next/link", () => ({ default: "a" }))
 vi.mock("@/components/assistant/proposal-card", () => ({ ProposalCard: () => null }))
 vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignInButton: () => null }))
@@ -281,6 +282,7 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
     h.stateI = 0
     h.refI = 0
     h.states = []
+    h.refs = []
     h.effects = []
     return CompanyChat({ ...props, ...over }) as unknown as El
   }
@@ -302,6 +304,15 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
     const composer = find(mount(), (el) => el.type === Composer)[0]
     ;(composer.props.onStop as () => void)()
     expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("on retry, like send", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})))
+    h.chatOver = { turns: [{ v: 1, id: "u1", role: "user", text: "hello", at: "2026-11-05T10:00:00Z" }] }
+    const reply = find(mount(), (el) => "v" in el.props && "entry" in el.props)[0]
+    ;(reply.props.v as { on: { retry: (id: string, text: string) => void } }).on.retry("u1", "hello")
+    expect(stop).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
   })
 
   it("when dictation starts", () => {
@@ -345,6 +356,8 @@ describe("which answers are read aloud (Ruling 6)", () => {
     h.stateI = 0
     h.refI = 0
     h.states = []
+    h.refs = []
+    h.effects = []
     const frame = `data: ${JSON.stringify({ type: "end", answer: { v: 1, id: "a1", role: "assistant", replyTo: "u", sources: [], cards: [], executorId: "claude-code", at: "x", ...end } })}\n\n`
     const fetched = vi.fn(async () => new Response(frame, { status: 200 }))
     vi.stubGlobal("fetch", fetched)
@@ -362,6 +375,40 @@ describe("which answers are read aloud (Ruling 6)", () => {
     await answer({ readAloud: true }, { status: "finished", text: "Done. See [the plan](https://x.y)." })
     await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
     expect(read).toHaveBeenCalledWith("Done. See the plan.", { speaker: "elevenlabs", voiceURI: "Samantha", language: "fr-FR" })
+  })
+
+  it("a new chat moving to its own address keeps reading; another chat stops it (I1)", async () => {
+    const replace = vi.fn()
+    nav.replace = replace
+    const stop = vi.mocked(reader.stopReading)
+    await answer({ readAloud: true, chatId: "new" }, { status: "finished", text: "Done." })
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledOnce())
+    stop.mockClear()
+    // The page is keyed by chat id, so the replace unmounts this instance.
+    h.effects.map((fn) => fn()).forEach((c) => typeof c === "function" && c())
+    expect(stop).not.toHaveBeenCalled()
+
+    // An existing chat only refreshes; leaving it for another chat stops the reading.
+    await answer({ readAloud: true, chatId: "22222222-2222-4222-8222-222222222222" }, { status: "finished", text: "Done." })
+    stop.mockClear()
+    h.effects.map((fn) => fn()).forEach((c) => typeof c === "function" && c())
+    expect(stop).toHaveBeenCalled()
+    nav.replace = () => {}
+  })
+
+  it("a remounted chat picks up a reading already under way", () => {
+    h.chatOver = {}
+    h.stateI = 0
+    h.refI = 0
+    h.states = []
+    h.refs = []
+    h.effects = []
+    const reading = vi.spyOn(reader, "isReading").mockReturnValue(true)
+    CompanyChat(base)
+    const slot = h.stateI - 1
+    h.effects.forEach((fn) => fn())
+    expect(h.setters[slot]).toHaveBeenCalledWith(true)
+    reading.mockRestore()
   })
 
   it("read-aloud off: nothing spoken", async () => {

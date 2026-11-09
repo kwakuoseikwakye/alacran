@@ -37,7 +37,8 @@ export function replyToRead(answer: Pick<AssistantTurn, "status" | "text" | "fai
 let stopCurrent: (() => void) | null = null
 let generation = 0
 const listeners = new Set<() => void>()
-let noted = false
+// Once per page each, so the actionable 401 note still shows after a "didn't answer" one.
+const noted = { refused: false, fallback: false }
 
 function setCurrent(stop: (() => void) | null) {
   stopCurrent = stop
@@ -76,13 +77,18 @@ export async function readAloud(text: string, opts: ReadOptions, deps: ReaderDep
   const mine = ++generation
   const live = () => mine === generation
 
-  const playSystem = () => {
-    const stop = deps.system(text, opts.voiceURI, opts.language)(() => {
+  // A Play may finish before it returns (no speechSynthesis, a clip that is
+  // already over): only a still-running one becomes the current reading.
+  const start = (play: Play) => {
+    let ended = false
+    const stop = play(() => {
+      ended = true
       if (live()) setCurrent(null)
     })
-    if (live()) setCurrent(stop)
-    else stop()
+    if (!live()) stop()
+    else if (!ended) setCurrent(stop)
   }
+  const playSystem = () => start(deps.system(text, opts.voiceURI, opts.language))
 
   if (opts.speaker !== "elevenlabs") {
     playSystem()
@@ -103,23 +109,15 @@ export async function readAloud(text: string, opts: ReadOptions, deps: ReaderDep
     if (!res.ok) throw new Error("not ok")
     const blob = await res.blob()
     if (!live()) return null
-    const play = await deps.audio(blob)
-    if (!live()) {
-      play(() => {})()
-      return null
-    }
-    setCurrent(
-      play(() => {
-        if (live()) setCurrent(null)
-      })
-    )
+    start(await deps.audio(blob))
     return null
   } catch {
     if (!live()) return null
     playSystem()
-    if (noted) return null
-    noted = true
-    return status === 401 ? READ_REFUSED_NOTE : READ_FALLBACK_NOTE
+    const kind = status === 401 ? "refused" : "fallback"
+    if (noted[kind]) return null
+    noted[kind] = true
+    return kind === "refused" ? READ_REFUSED_NOTE : READ_FALLBACK_NOTE
   }
 }
 
@@ -148,13 +146,22 @@ const browserDeps: ReaderDeps = {
     const url = URL.createObjectURL(blob)
     const el = new Audio(url)
     let released = false
+    let finished = false
+    let onDone: (() => void) | null = null
     const release = () => {
       if (released) return
       released = true
+      el.onended = el.onerror = null
       el.pause()
       el.removeAttribute("src")
       el.load()
       URL.revokeObjectURL(url)
+    }
+    // Attached before play(), so a clip that ends at once is still seen ending.
+    el.onended = el.onerror = () => {
+      finished = true
+      release()
+      onDone?.()
     }
     try {
       await el.play()
@@ -163,10 +170,8 @@ const browserDeps: ReaderDeps = {
       throw error
     }
     return (done) => {
-      el.onended = el.onerror = () => {
-        release()
-        done()
-      }
+      if (finished) done()
+      else onDone = done
       return release
     }
   },

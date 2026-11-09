@@ -4,7 +4,7 @@ export const SPEAKABLE_MORE = "…and more on screen."
 
 /**
  * A reply as something a voice can say (Ruling 6): code blocks become "(code)",
- * links their label, markdown marks go, and it is capped at SPEAKABLE_MAX with
+ * links their label, bare URLs "(link)", markdown marks go, and it is capped at SPEAKABLE_MAX with
  * a closing line saying the rest is on screen. Pure.
  */
 export function speakableText(markdown: string): string {
@@ -13,7 +13,8 @@ export function speakableText(markdown: string): string {
     .replace(/`[^`\n]+`/g, "(code)")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<(https?:[^>\s]+)>/g, "$1")
+    .replace(/<https?:[^>\s]+>/g, "(link)")
+    .replace(/\bhttps?:\/\/[^\s)\]>]*[^\s)\]>.,;:!?'"]/g, "(link)")
     .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
     .replace(/^[ \t]{0,3}>[ \t]?/gm, "")
     .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, "")

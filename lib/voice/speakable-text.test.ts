@@ -13,6 +13,10 @@ describe("speakableText", () => {
     expect(speakableText("See [the docs](https://example.com/x) for more.")).toBe("See the docs for more.")
   })
 
+  it("reads a bare URL as (link)", () => {
+    expect(speakableText("Go to https://example.com/a?b=1 now, or <https://x.y>. See https://a.b/c.")).toBe("Go to (link) now, or (link). See (link).")
+  })
+
   it("removes markdown marks", () => {
     const out = speakableText("# Plan\n\n- **Bold** step\n- _soft_ step\n\n> quoted ~~old~~")
     expect(out).toBe("Plan\n\nBold step\nsoft step\n\nquoted old")

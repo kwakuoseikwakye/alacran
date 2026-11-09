@@ -65,6 +65,14 @@ describe("POST /api/voice/speak", () => {
     expect(upstream).not.toHaveBeenCalled()
   })
 
+  it("refuses when the chosen voice is this Mac's, even with a key saved", async () => {
+    settings = { readAloud: true, speaker: "system", elevenlabsKey: KEY }
+    const res = await POST(post({ text: "hi" }))
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: "ElevenLabs isn't the chosen voice." })
+    expect(upstream).not.toHaveBeenCalled()
+  })
+
   it("streams audio/mpeg on success, calling ElevenLabs with the key in the header only", async () => {
     upstream.mockResolvedValue(audio())
     settings = { ...settings, elevenlabsVoiceId: "abc123" }
