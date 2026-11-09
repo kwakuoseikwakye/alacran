@@ -75,6 +75,22 @@ describe("RoutineRow", () => {
     expect(h.push).not.toHaveBeenCalled()
     expect(h.setters[2]).toHaveBeenCalledWith("A routine is running right now.")
   })
+  it("a refused Run now that saved a chat offers a link to it", async () => {
+    h.actions.runRoutine.mockResolvedValue({ ok: false, message: "It couldn't run.", chatId: "abc" })
+    ;(button(render(), "Run now").props.onClick as () => void)()
+    await settle()
+    expect(h.setters[2]).toHaveBeenCalledWith({ message: "It couldn't run.", chatId: "abc" })
+    const shown = render([false, false, { message: "It couldn't run.", chatId: "abc" }])
+    expect(text(shown)).toContain("It couldn't run.")
+    expect(shown.find((e) => e.props.href === "/c/acme/bots/sales/abc")).toBeTruthy()
+  })
+  it("an ON routine that waits for tomorrow says so", () => {
+    h.states = []
+    const row = (on: boolean, startsTomorrow: boolean) => text(walk(RoutineRow({ routine: R, on, startsTomorrow, companyId: "acme", botSlug: "sales" })))
+    expect(row(true, true)).toContain("Starts tomorrow — use Run now to run it today.")
+    expect(row(true, false)).not.toContain("Starts tomorrow")
+    expect(row(false, true)).not.toContain("Starts tomorrow")
+  })
   it("one click on Delete only asks; Delete after the question deletes", async () => {
     ;(button(render(), "Delete").props.onClick as () => void)()
     expect(h.actions.deleteRoutine).not.toHaveBeenCalled()

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -83,16 +84,18 @@ function RoutineForm({ initial, companyId, botSlug, onDone }: { initial: Draft; 
   )
 }
 
-export function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routine; on: boolean; companyId: string; botSlug: string }) {
+type RowError = string | { message: string; chatId: string } | null
+
+export function RoutineRow({ routine, on, startsTomorrow = false, companyId, botSlug }: { routine: Routine; on: boolean; startsTomorrow?: boolean; companyId: string; botSlug: string }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<RowError>(null)
   const [pending, start] = useTransition()
-  const act = (fn: () => Promise<Result | { ok: true; chatId: string }>) =>
+  const act = (fn: () => Promise<Result | { ok: true; chatId: string } | { ok: false; message: string; chatId?: string }>) =>
     start(async () => {
       const res = await fn()
-      if (!res.ok) return setError(res.message)
+      if (!res.ok) return setError("chatId" in res && res.chatId ? { message: res.message, chatId: res.chatId } : res.message)
       setError(null)
       if ("chatId" in res) router.push(`/c/${encodeURIComponent(companyId)}/bots/${botSlug}/${res.chatId}`)
       else router.refresh()
@@ -110,6 +113,7 @@ export function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routi
           On this computer
         </label>
       </div>
+      {on && startsTomorrow ? <p className="text-sm text-muted-foreground">Starts tomorrow — use Run now to run it today.</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act(() => runRoutine(companyId, botSlug, routine.id))}>Run now</Button>
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setEditing(true)}>Edit</Button>
@@ -123,13 +127,18 @@ export function RoutineRow({ routine, on, companyId, botSlug }: { routine: Routi
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setConfirming(true)}>Delete</Button>
         )}
       </div>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {typeof error === "string" ? error : error.message}
+          {typeof error === "object" ? <> <Link className="underline" href={`/c/${encodeURIComponent(companyId)}/bots/${botSlug}/${error.chatId}`}>Open the chat</Link></> : null}
+        </p>
+      ) : null}
     </li>
   )
 }
 
 /** A bot's routines. `editable` is false for a folder the app only opens: the list is then plain text. */
-export function RoutinesPanel({ companyId, botSlug, routines, onIds, skipped = 0, editable }: { companyId: string; botSlug: string; routines: Routine[]; onIds: string[]; skipped?: number; editable: boolean }) {
+export function RoutinesPanel({ companyId, botSlug, routines, onIds, tomorrowIds = [], skipped = 0, editable }: { companyId: string; botSlug: string; routines: Routine[]; onIds: string[]; tomorrowIds?: string[]; skipped?: number; editable: boolean }) {
   const [adding, setAdding] = useState(false)
   return (
     <div className="grid gap-4 text-sm">
@@ -138,7 +147,7 @@ export function RoutinesPanel({ companyId, botSlug, routines, onIds, skipped = 0
       {routines.length === 0 ? <p>No routines yet.</p> : null}
       {editable ? (
         <ul className="grid gap-2">
-          {routines.map((r) => <RoutineRow key={r.id} routine={r} on={onIds.includes(r.id)} companyId={companyId} botSlug={botSlug} />)}
+          {routines.map((r) => <RoutineRow key={r.id} routine={r} on={onIds.includes(r.id)} startsTomorrow={tomorrowIds.includes(r.id)} companyId={companyId} botSlug={botSlug} />)}
         </ul>
       ) : (
         <ul className="grid gap-1">{routines.map((r) => <li key={r.id}>{r.name} · {r.time} · {daysLabel(r.days)}</li>)}</ul>

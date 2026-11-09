@@ -12,6 +12,7 @@ import { listBotTemplates } from "@/lib/bots/templates"
 import { AgentPicker, InstructionsForm, SkillsPanel } from "@/components/os/bots/bot-settings"
 import { RoutinesPanel } from "@/components/os/bots/routines-panel"
 import { isRoutineOn, readRoutineState } from "@/lib/bots/routines"
+import { localStamp } from "@/lib/schedules/schedules-impl"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
 export const dynamic = "force-dynamic"
@@ -100,7 +101,12 @@ export default async function BotSettingsPage({
   } else if (tab === "routines") {
     const state = await readRoutineState()
     const onIds = bot.routines.filter((r) => isRoutineOn(state, agent.id, bot.slug, r.id)).map((r) => r.id)
-    body = <RoutinesPanel companyId={agent.id} botSlug={bot.slug} routines={bot.routines} onIds={onIds} skipped={bot.routinesSkipped} editable={editable} />
+    const today = localStamp(new Date()).date
+    const tomorrowIds = onIds.filter((id) => {
+      const on = state.on[`${agent.id}:${bot.slug}:${id}`]
+      return typeof on === "object" && on.skipDate === today
+    })
+    body = <RoutinesPanel companyId={agent.id} botSlug={bot.slug} routines={bot.routines} onIds={onIds} tomorrowIds={tomorrowIds} skipped={bot.routinesSkipped} editable={editable} />
   } else {
     const values = readOnlyValues(bot, tab)
     body = (
