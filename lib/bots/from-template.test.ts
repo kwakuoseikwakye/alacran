@@ -169,7 +169,7 @@ describe("createBotFromImportedSkillImpl", () => {
     fs.writeFileSync(path.join(c.libraryDir, "tidy-notes/SKILL.md"), "---\nname: tidy-notes\ndescription: Tidying meeting notes.\n---\nbody")
     const res = await createBotFromImportedSkillImpl("acme", "tidy-notes", { name: "Notes", color: "#0369a1", agent: null }, c.deps)
     expect(res).toMatchObject({ ok: true, slug: "notes" })
-    expect(await readBot(c.dir, "notes")).toMatchObject({ skills: ["tidy-notes"], soul: "You help with this: tidying meeting notes." })
+    expect(await readBot(c.dir, "notes")).toMatchObject({ skills: ["tidy-notes"], soul: "You help using the tidy-notes skill. Keep answers short, and draft rather than act." })
     expect(c.exists(".agents/skills/tidy-notes/SKILL.md")).toBe(true)
     expect(c.clean()).toBe(true)
   })

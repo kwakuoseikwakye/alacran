@@ -4,7 +4,7 @@ import { LIBRARY_DIR, listLibrary } from "@/lib/skills/library"
 import { createBotImpl, realBotDeps, setBotSkillImpl, validateBotInput, type BotWriteDeps } from "./mutations"
 import { companySkillFile, isSkillName } from "./skills"
 import { DEFAULT_PACKS_ROOT, listBotTemplates } from "./templates"
-import { oneLine, stripSoulControl } from "./types"
+import { importedSoul } from "./types"
 
 export type FromTemplateDeps = { bot: BotWriteDeps; packsRoot: string; addPack: typeof addCompanyPackImpl }
 const realDeps = (): FromTemplateDeps => ({ bot: realBotDeps, packsRoot: DEFAULT_PACKS_ROOT, addPack: addCompanyPackImpl })
@@ -102,9 +102,7 @@ export async function createBotFromImportedSkillImpl(
     if (!isSkillName(skillName)) return fail("That isn't a skill.")
     const skill = (await listLibrary({ libraryDir: deps.bot.libraryDir ?? LIBRARY_DIR() })).find((s) => s.name === skillName)
     if (!skill) return fail("That skill isn't in Alacrán's library any more.")
-    // The description came from a file on this Mac: one plain line, no control characters.
-    const what = stripSoulControl(oneLine(skill.description, 200)).replace(/[.\s]+$/, "") || skill.name
-    const created = await createBotImpl(companyId, { ...choices, soul: `You help with this: ${what.charAt(0).toLowerCase()}${what.slice(1)}.` }, deps.bot)
+    const created = await createBotImpl(companyId, { ...choices, soul: importedSoul(skill.name) }, deps.bot)
     if (!created.ok) return created
     const r = await setBotSkillImpl(companyId, created.slug, skillName, true, deps.bot)
     if (!r.ok) return { ok: true, slug: created.slug, missingSkills: [], message: `The bot was added, but ${r.message}` }
