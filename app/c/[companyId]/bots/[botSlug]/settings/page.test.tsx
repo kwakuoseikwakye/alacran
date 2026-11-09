@@ -21,8 +21,10 @@ vi.mock("@/components/os/bots/bot-settings", () => ({
   AgentPicker: (p: { choices: { note: string | null } }) => React.createElement("div", { "data-stub": "agent-picker", "data-note": p.choices.note ?? "" }),
   SkillsPanel: (p: { enabled: string[]; editable: boolean; company: { name: string }[] }) =>
     React.createElement("div", { "data-stub": "skills", "data-enabled": p.enabled.join(","), "data-editable": String(p.editable), "data-company": p.company.map((c) => c.name).join(",") }),
+  ToolsPanel: (p: { granted: string[]; canUseInChat: boolean }) => React.createElement("div", { "data-stub": "tools", "data-granted": p.granted.join(","), "data-can": String(p.canUseInChat) }),
   SOUL_HINT: "hint",
 }))
+vi.mock("@/lib/tools/connected", () => ({ listConnectedTools: vi.fn(async () => []) }))
 vi.mock("@/lib/bots/skills", () => ({ botSkillChoices: vi.fn(async () => ({ company: [{ name: "write-proposal", description: "" }], library: [] })) }))
 vi.mock("@/components/os/bots/delete-bot-dialog", () => ({
   DeleteBotDialog: (p: { disabledReason?: string }) => React.createElement("div", { "data-stub": "delete", "data-disabled": p.disabledReason ?? "" }),
@@ -90,10 +92,10 @@ describe("bot settings page", () => {
     expect(await render({ tab: "skills", kind: "external" })).toContain('data-editable="false"')
   })
 
-  it("tools, routines and voice are shown read-only for now", async () => {
-    const html = await render({ tab: "tools", bots: [ASSISTANT, { ...SALES, tools: ["notion"] }] })
-    expect(html).toContain("notion")
-    expect(html).toContain("You’ll be able to change this in a later update.")
+  it("the tools tab hands the bot's grants to the panel", async () => {
+    const html = await render({ tab: "tools", bots: [ASSISTANT, { ...SALES, tools: ["mcp:figma"] }] })
+    expect(html).toContain('data-granted="mcp:figma"')
+    expect(html).toContain('data-can="true"')
   })
 
   it("the last bot can't be removed; another can", async () => {
