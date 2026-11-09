@@ -39,7 +39,8 @@ export default async function ConnectionsPage({
     (await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value,
     agents.map((a) => a.id)
   )
-  const agent = agents.find((a) => a.id === activeId)
+  const found = agents.find((a) => a.id === activeId)
+  const agent = found?.kind === "command-set" ? found : undefined
   const tools = agent ? await listConnectedTools(agent.rootPath) : []
   const offers = [
     ...MCP_PRESETS,

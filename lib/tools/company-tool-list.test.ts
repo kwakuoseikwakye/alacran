@@ -3,6 +3,15 @@ import { addServer, removeServer } from "./company-tool-list"
 
 const a = { name: "canva", url: "https://mcp.canva.com/mcp" }
 describe("company tool list", () => {
+  it("keeps client module free of node imports", async () => {
+    const { readFileSync } = await import("node:fs")
+    expect(readFileSync(new URL("./company-tool-list.ts", import.meta.url), "utf8")).not.toMatch(/mcp-servers-config|node:/)
+    expect(readFileSync(new URL("../mcp-validation.ts", import.meta.url), "utf8")).not.toMatch(/node:/)
+  })
+  it("save payload is existing plus new, in order", () => {
+    const r = addServer([a], { name: " figma ", url: " https://mcp.figma.com/mcp " })
+    expect(r.ok && r.servers.map((s) => s.name)).toEqual(["canva", "figma"])
+  })
   it("adds after existing", () => {
     expect(addServer([a], { name: "figma", url: "https://mcp.figma.com/mcp" })).toEqual({
       ok: true,

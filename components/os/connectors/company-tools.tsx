@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { saveMcpServers } from "@/lib/save-mcp-servers"
 import { addServer, removeServer } from "@/lib/tools/company-tool-list"
-import type { McpServer } from "@/lib/mcp-servers-config"
+import type { McpServer } from "@/lib/mcp-validation"
 import type { ConnectedTool } from "@/lib/tools/connected"
 
 type Offer = { name: string; label: string; url: string }
@@ -35,7 +35,7 @@ export function CompanyTools({
     return (
       <section className="rounded-xl border border-os-border p-4 text-sm">
         <h2 className="font-semibold">This company&apos;s tools</h2>
-        <p className="text-os-muted mt-1">Add a company first.</p>
+        <p className="text-os-muted mt-1">Tools are available for companies set up in Alacrán.</p>
       </section>
     )
   }

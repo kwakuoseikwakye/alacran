@@ -1,4 +1,4 @@
-import { isSafeServerName, isSafeServerUrl, type McpServer } from "@/lib/mcp-servers-config"
+import { isSafeServerName, isSafeServerUrl, type McpServer } from "@/lib/mcp-validation"
 
 export type ListEdit = { ok: true; servers: McpServer[] } | { ok: false; message: string }
 
