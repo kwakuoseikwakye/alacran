@@ -85,6 +85,16 @@ async function updateOn(key: string, on: boolean, deps: RoutineStateDeps) {
   })
 }
 
+/** The one writer of routines-last-run.json (the runner, lib/routines/run.ts). Same lock + atomic write as the switches. */
+export async function stampRoutineRun(key: string, run: RoutineLastRun, deps: RoutineStateDeps = {}) {
+  const file = stateFile(ROUTINES_LAST_RUN_FILE, deps)
+  await withFileLock(file, async () => {
+    const current = (await readRoutineState(deps)).lastRun
+    current[key] = run
+    await writeJsonAtomic(file, current)
+  })
+}
+
 /** Switch a routine on or off on this computer. Only app data changes. Never throws. */
 export async function setRoutineOnImpl(companyId: string, botSlug: string, routineId: string, on: boolean, deps: RoutineStateDeps = {}): Promise<{ ok: true } | Fail> {
   try {

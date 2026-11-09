@@ -187,6 +187,21 @@ describe("AC3: a proposal is stored owner-only in the data folder, with `was` re
     expect(p.because).toBe("they said we sell cakes")
     expect(p.quote).toBeUndefined()
   })
+
+  it("F4: stores a routine's origin and shows it on the card; a chat's card carries no marker", async () => {
+    const chat = await propose("We bake cakes")
+    expect(chat).not.toHaveProperty("fromRoutine")
+    const p = await propose("Brides", "customer.segment", { origin: "routine" })
+    expect(p.fromRoutine).toBe(true)
+    const stored = JSON.parse(await readFile(storePath(), "utf8")).proposals
+    expect(stored.map((r: { origin: string }) => r.origin)).toEqual(["chat", "routine"])
+  })
+
+  it("F4: refuses any other origin and stores nothing", async () => {
+    const r = await proposeFactChange("acme", { changes: [{ field: "company_summary.domain", value: "x" }], origin: "email" as never }, deps())
+    expect(r).toMatchObject({ ok: false, code: "invalid" })
+    expect(await exists(storePath())).toBe(false)
+  })
 })
 
 describe("AC4: refusals store nothing", () => {

@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, chatFile, chatLockFile, listChats, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatFile, chatLockFile, chatUnreadFile, clearChatUnread, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
 
 const ACME: ChatRef = { companyId: "acme", botSlug: "assistant", chatId: "11111111-2222-4333-8444-555555555555" }
@@ -132,7 +132,7 @@ describe("listChats", () => {
     expect(list.map((c) => c.chatId)).toEqual([chat(2).chatId, chat(1).chatId])
     expect(list[0].title).toBe(`A long question ${"y".repeat(44)}`)
     expect(list[0].title).toHaveLength(60)
-    expect(list[1]).toEqual({ chatId: chat(1).chatId, title: "What do we sell?", updatedAt: new Date("2026-11-01").toISOString() })
+    expect(list[1]).toEqual({ chatId: chat(1).chatId, title: "What do we sell?", updatedAt: new Date("2026-11-01").toISOString(), unread: false })
   })
 
   it("caps at 50, ignores files that aren't chats, and is empty for a bot with none", async () => {
@@ -158,6 +158,33 @@ describe("listChats", () => {
     const file = chatFile(ACME, deps)
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, "garbage\n")
-    expect(await listChats("acme", "assistant", deps)).toEqual([{ chatId: ACME.chatId, title: "New chat", updatedAt: expect.any(String) }])
+    expect(await listChats("acme", "assistant", deps)).toEqual([{ chatId: ACME.chatId, title: "New chat", updatedAt: expect.any(String), unread: false }])
+  })
+
+  it("F4: a routine's chat is titled by the routine's name, not its message", async () => {
+    await appendTurn(ACME, { ...user(1, "Check the morning numbers"), routine: { id: "morning", name: "Morning check" } }, deps)
+    expect((await listChats("acme", "assistant", deps))[0].title).toBe("Morning check")
+  })
+})
+
+describe("unread marker (F4)", () => {
+  it("is an owner-only empty file beside the chat, reported by listChats; marking and clearing are idempotent", async () => {
+    await appendTurn(ACME, user(1), deps)
+    await appendTurn(chat(2), user(2), deps)
+    await markChatUnread(ACME, deps)
+    await markChatUnread(ACME, deps)
+    const s = await stat(chatUnreadFile(ACME, deps))
+    expect(s.size).toBe(0)
+    expect(s.mode & 0o777).toBe(0o600)
+    const list = await listChats("acme", "assistant", deps)
+    expect(Object.fromEntries(list.map((c) => [c.chatId, c.unread]))).toEqual({ [ACME.chatId]: true, [chat(2).chatId]: false })
+    await clearChatUnread(ACME, deps)
+    await clearChatUnread(ACME, deps)
+    expect((await listChats("acme", "assistant", deps)).every((c) => !c.unread)).toBe(true)
+  })
+
+  it("refuses a chat id that isn't one", async () => {
+    await expect(markChatUnread({ ...ACME, chatId: "../x" }, deps)).rejects.toThrow()
+    await expect(clearChatUnread({ ...ACME, chatId: "../x" }, deps)).rejects.toThrow()
   })
 })

@@ -1,0 +1,224 @@
+import { afterEach, describe, expect, it } from "vitest"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import type { Agent } from "@/lib/adapters/types"
+import type { ChatStart, startChatAnswer } from "@/lib/chat/answer"
+import { listChats, readRecentTurns } from "@/lib/chat/conversation"
+import type { AssistantTurn, UserTurn } from "@/lib/chat/thread"
+import { ROUTINES_LAST_RUN_FILE, ROUTINES_ON_FILE } from "@/lib/bots/routines"
+import { MAX_ROUTINE_RUNS_PER_TICK, runDueRoutines, runRoutineNow, type RoutineRunDeps } from "./run"
+
+const dirs: string[] = []
+const tmp = (p: string) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), p))
+  dirs.push(d)
+  return d
+}
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+})
+
+// Monday 9 Nov 2026, local time. Never the real clock.
+const at = (h: number, m: number, day = 9) => new Date(2026, 10, day, h, m)
+const MONDAY = at(7, 0).getDay()
+
+type RoutineYaml = { id: string; time?: string; days?: number[]; name?: string }
+function setup(routines: RoutineYaml[] = [{ id: "morning" }], opts: { kind?: string; on?: string[] } = {}) {
+  const root = tmp("routine-run-co-")
+  const dataDir = tmp("routine-run-data-")
+  fs.mkdirSync(path.join(root, "bots", "sales"), { recursive: true })
+  const yaml = routines
+    .map((r) => `  - id: ${r.id}\n    name: ${r.name ?? r.id}\n    prompt: Check the ${r.id} numbers\n    time: "${r.time ?? "07:00"}"\n${r.days ? `    days: [${r.days.join(", ")}]\n` : ""}`)
+    .join("")
+  fs.writeFileSync(path.join(root, "bots", "sales", "bot.yaml"), `name: Sales\nroutines:\n${yaml}`)
+  fs.writeFileSync(path.join(root, "bots", "sales", "soul.md"), "")
+  const on = opts.on ?? routines.map((r) => `acme:sales:${r.id}`)
+  fs.writeFileSync(path.join(dataDir, ROUTINES_ON_FILE), JSON.stringify(Object.fromEntries(on.map((k) => [k, true]))))
+  const agents = async () => [{ id: "acme", name: "Acme", rootPath: root, kind: opts.kind ?? "command-set" } as Agent]
+  return { root, dataDir, agents }
+}
+
+const lastRun = (dataDir: string) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir, ROUTINES_LAST_RUN_FILE), "utf8"))
+  } catch {
+    return {}
+  }
+}
+
+/** A fake answer engine: records each call, what last-run said at that moment, and lets the test end the answer. */
+function fakeStart(dataDir: string, result: "finished" | "failed" | "refuse" = "finished") {
+  const calls: Array<{ input: Parameters<typeof startChatAnswer>[0]; lastRunAtStart: Record<string, unknown>; end: () => void }> = []
+  const start = (async (input) => {
+    let end = () => {}
+    const done = new Promise<AssistantTurn>((r) => {
+      end = () => r({ v: 1, id: "a", role: "assistant", replyTo: String(input.turnId), status: result === "failed" ? "failed" : "finished", text: "ok", sources: [], cards: [], executorId: "fake", at: "x" })
+    })
+    calls.push({ input, lastRunAtStart: lastRun(dataDir), end })
+    if (result === "refuse") return { ok: false, status: 409, message: "Busy." } satisfies ChatStart
+    return { ok: true, turn: {} as UserTurn, done }
+  }) as typeof startChatAnswer
+  return { start, calls }
+}
+
+let n = 0
+const ids = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`
+
+function deps(s: ReturnType<typeof setup>, now: Date, start: typeof startChatAnswer): RoutineRunDeps {
+  return { now: () => now, dataDir: s.dataDir, start, chat: { agents: s.agents }, newId: ids }
+}
+
+/** Ends each answer as soon as it starts. */
+function autoEnd(f: ReturnType<typeof fakeStart>) {
+  const start = (async (...a: Parameters<typeof startChatAnswer>) => {
+    const r = await f.start(...a)
+    f.calls[f.calls.length - 1].end()
+    return r
+  }) as typeof startChatAnswer
+  return start
+}
+
+describe("runDueRoutines", () => {
+  it("runs a due routine once as a new, unread chat, claiming before it starts", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(7, 5), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+    const { input, lastRunAtStart } = f.calls[0]
+    // Review Focus 3: the claim is on disk before the answer starts.
+    expect(lastRunAtStart["acme:sales:morning"]).toMatchObject({ date: "2026-11-09", outcome: "claimed", chatId: input.chatId })
+    expect(input).toMatchObject({ companyId: "acme", botSlug: "sales", text: "Check the morning numbers" })
+    expect(lastRun(s.dataDir)["acme:sales:morning"]).toEqual({ date: "2026-11-09", chatId: input.chatId, outcome: "done" })
+    const chatDeps = { dataDir: path.join(s.dataDir, "chats") }
+    const [turn] = await readRecentTurns({ companyId: "acme", botSlug: "sales", chatId: String(input.chatId) }, {}, chatDeps)
+    expect(turn).toMatchObject({ role: "user", id: input.turnId, text: "Check the morning numbers", routine: { id: "morning", name: "morning" } })
+    expect(await listChats("acme", "sales", chatDeps)).toEqual([{ chatId: input.chatId, title: "morning", updatedAt: expect.any(String), unread: true }])
+    // Already ran today.
+    await runDueRoutines(deps(s, at(7, 6), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("an overlapping tick while one is running (a slow answer) runs nothing", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    const first = runDueRoutines(deps(s, at(7, 1), f.start))
+    for (let i = 0; i < 200 && f.calls.length === 0; i++) await new Promise((r) => setImmediate(r))
+    expect(f.calls).toHaveLength(1)
+    await runDueRoutines(deps(s, at(7, 2), f.start))
+    expect(f.calls).toHaveLength(1)
+    expect((await runRoutineNow("acme", "sales", "morning", deps(s, at(7, 2), f.start))).ok).toBe(false)
+    f.calls[0].end()
+    await first
+    // Lock released, and today's stamp still stops a second run.
+    await runDueRoutines(deps(s, at(7, 3), f.start))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("Review Focus 2: closed at 07:00 and opened at 07:05 runs it; opened at 13:00 marks it missed", async () => {
+    const late = setup()
+    const f = fakeStart(late.dataDir)
+    await runDueRoutines(deps(late, at(13, 0), autoEnd(f)))
+    expect(f.calls).toHaveLength(0)
+    expect(lastRun(late.dataDir)["acme:sales:morning"]).toEqual({ date: "2026-11-09", outcome: "missed" })
+    await runDueRoutines(deps(late, at(13, 1), autoEnd(f)))
+    expect(f.calls).toHaveLength(0)
+    const edge = setup()
+    const g = fakeStart(edge.dataDir)
+    await runDueRoutines(deps(edge, at(10, 0), autoEnd(g)))
+    expect(g.calls).toHaveLength(1)
+  })
+
+  it("does nothing before its time, on another day, or while paused", async () => {
+    const s = setup([{ id: "morning" }, { id: "weekend", days: [(MONDAY + 1) % 7] }, { id: "off" }], { on: ["acme:sales:morning", "acme:sales:weekend"] })
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(6, 59), autoEnd(f)))
+    expect(f.calls).toHaveLength(0)
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(f.calls.map((c) => c.input.text)).toEqual(["Check the morning numbers"])
+    expect(lastRun(s.dataDir)).not.toHaveProperty("acme:sales:weekend")
+    expect(lastRun(s.dataDir)).not.toHaveProperty("acme:sales:off")
+  })
+
+  it("a deleted bot or routine, or an external folder, is stamped skipped and never started", async () => {
+    const s = setup([{ id: "morning" }], { on: ["acme:sales:morning", "acme:sales:gone", "acme:nobody:morning"] })
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+    expect(lastRun(s.dataDir)["acme:sales:gone"]).toEqual({ date: "2026-11-09", outcome: "skipped" })
+    expect(lastRun(s.dataDir)["acme:nobody:morning"]).toEqual({ date: "2026-11-09", outcome: "skipped" })
+
+    const ext = setup([{ id: "morning" }], { kind: "external" })
+    const g = fakeStart(ext.dataDir)
+    await runDueRoutines(deps(ext, at(7, 0), autoEnd(g)))
+    expect(g.calls).toHaveLength(0)
+    expect(lastRun(ext.dataDir)["acme:sales:morning"]).toEqual({ date: "2026-11-09", outcome: "skipped" })
+  })
+
+  it("a refused start is stamped failed, leaves an unread chat saying so, and is not retried", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir, "refuse")
+    await runDueRoutines(deps(s, at(7, 0), f.start))
+    const chatId = String(f.calls[0].input.chatId)
+    expect(lastRun(s.dataDir)["acme:sales:morning"]).toEqual({ date: "2026-11-09", chatId, outcome: "failed" })
+    const chatDeps = { dataDir: path.join(s.dataDir, "chats") }
+    const turns = await readRecentTurns({ companyId: "acme", botSlug: "sales", chatId }, {}, chatDeps)
+    expect(turns.map((t) => t.role)).toEqual(["user", "assistant"])
+    expect((turns[1] as AssistantTurn).failure?.message).toContain("Busy.")
+    expect((await listChats("acme", "sales", chatDeps))[0].unread).toBe(true)
+    await runDueRoutines(deps(s, at(7, 30), f.start))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("an answer that fails is stamped failed and not retried", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir, "failed")
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(lastRun(s.dataDir)["acme:sales:morning"].outcome).toBe("failed")
+    await runDueRoutines(deps(s, at(7, 1), autoEnd(f)))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it(`runs at most ${MAX_ROUTINE_RUNS_PER_TICK} routines per tick; the rest go on the next`, async () => {
+    // 5 routines per bot max, so three bots' worth.
+    const s = setup([1, 2, 3, 4, 5].map((i) => ({ id: `r${i}` })))
+    for (const bot of ["ops", "hr"]) {
+      fs.mkdirSync(path.join(s.root, "bots", bot))
+      fs.copyFileSync(path.join(s.root, "bots", "sales", "bot.yaml"), path.join(s.root, "bots", bot, "bot.yaml"))
+      fs.writeFileSync(path.join(s.root, "bots", bot, "soul.md"), "")
+    }
+    const keys = ["sales", "ops", "hr"].flatMap((b) => [1, 2, 3, 4, 5].map((i) => `acme:${b}:r${i}`))
+    fs.writeFileSync(path.join(s.dataDir, ROUTINES_ON_FILE), JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
+    const f = fakeStart(s.dataDir)
+    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
+    expect(f.calls).toHaveLength(MAX_ROUTINE_RUNS_PER_TICK)
+    await runDueRoutines(deps(s, at(7, 1), autoEnd(f)))
+    expect(f.calls).toHaveLength(15)
+  })
+})
+
+describe("runRoutineNow", () => {
+  it("runs a paused routine at any time, claim first, and counts as today's run", async () => {
+    const s = setup([{ id: "morning", time: "18:00" }], { on: [] })
+    const f = fakeStart(s.dataDir)
+    const r = await runRoutineNow("acme", "sales", "morning", deps(s, at(9, 0), f.start))
+    expect(r).toEqual({ ok: true, chatId: f.calls[0].input.chatId })
+    expect(f.calls[0].lastRunAtStart["acme:sales:morning"]).toMatchObject({ outcome: "claimed" })
+    f.calls[0].end()
+    for (let i = 0; i < 200 && lastRun(s.dataDir)["acme:sales:morning"].outcome !== "done"; i++) await new Promise((r) => setImmediate(r))
+    expect(lastRun(s.dataDir)["acme:sales:morning"].outcome).toBe("done")
+    // Switched on later the same day: the 18:00 run doesn't also fire.
+    fs.writeFileSync(path.join(s.dataDir, ROUTINES_ON_FILE), JSON.stringify({ "acme:sales:morning": true }))
+    await runDueRoutines(deps(s, at(18, 0), f.start))
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it("refuses a routine that isn't there, or a bad key, without stamping", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    expect((await runRoutineNow("acme", "sales", "nope", deps(s, at(9, 0), f.start))).ok).toBe(false)
+    expect((await runRoutineNow("acme", "../x", "morning", deps(s, at(9, 0), f.start))).ok).toBe(false)
+    expect(f.calls).toHaveLength(0)
+    expect(lastRun(s.dataDir)).toEqual({})
+  })
+})

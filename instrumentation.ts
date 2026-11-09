@@ -26,6 +26,7 @@ export async function register(): Promise<void> {
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
     const { runDueChatSends } = await import("./lib/chat/send-later")
+    const { runDueRoutines } = await import("./lib/routines/run")
     // Once per launch: points `alacran-outlook` at THIS install's node and
     // script, so an app update or move never leaves every AI a dead command.
     // Writes nothing when it is already right, and never replaces a file that
@@ -41,6 +42,9 @@ export async function register(): Promise<void> {
       // "Send it at 3:00 pm" chat messages whose time has come (lib/chat/send-later.ts). Each is taken
       // out of the queue before its AI starts, so a tick can never send one twice.
       void runDueChatSends().catch(() => {})
+      // Bot routines whose time has come (lib/routines/run.ts): each is stamped as taken before its
+      // answer starts, one at a time under one runner lock, so an overlapping tick never fires one twice.
+      void runDueRoutines().catch(() => {})
     }
     // 1.0: move app-created companies from ~/Alacran into ~/.alacran/companies,
     // once, BEFORE the first tick — a schedule firing mid-move would run in a

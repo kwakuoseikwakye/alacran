@@ -29,7 +29,7 @@ describe("/c/<id>/bots/<bot>", () => {
   })
 
   it("opens the bot's newest chat", async () => {
-    vi.mocked(listChats).mockResolvedValueOnce([{ chatId: CHAT, title: "hi", updatedAt: "2026-11-05T10:00:00.000Z" }])
+    vi.mocked(listChats).mockResolvedValueOnce([{ chatId: CHAT, title: "hi", updatedAt: "2026-11-05T10:00:00.000Z", unread: false }])
     await expect(open("assistant")).rejects.toThrow(`redirect:/c/acme/bots/assistant/${CHAT}`)
     expect(listChats).toHaveBeenCalledWith("acme", "assistant", {}, 1)
   })

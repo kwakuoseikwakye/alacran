@@ -415,8 +415,8 @@ describe("AC37: read-only on every AI", () => {
 })
 
 describe("answers: cards, quotes, outside text and sources", () => {
-  async function answerWith(raw: string, opts: { companyId?: string; text?: string } = {}) {
-    const { res, waitForSpawn } = await send(opts.text ?? "we bake wedding cakes now", { companyId: opts.companyId })
+  async function answerWith(raw: string, opts: { companyId?: string; text?: string; turnId?: string } = {}) {
+    const { res, waitForSpawn } = await send(opts.text ?? "we bake wedding cakes now", { companyId: opts.companyId, turnId: opts.turnId })
     const s = await waitForSpawn()
     for (const line of claude(raw)) s.child.out(line)
     s.child.close(0)
@@ -434,6 +434,17 @@ describe("answers: cards, quotes, outside text and sources", () => {
     const proposals = answer.cards.filter((c) => c.kind === "fact").map((c) => (c as { proposal: { quote?: string } }).proposal)
     expect(proposals[0].quote).toBeUndefined()
     expect(proposals[1].quote).toBe("We bake WEDDING cakes")
+  })
+
+  it("F4: a fact from a routine's message carries origin routine; a chat's does not", async () => {
+    const chat = await answerWith(fact({}))
+    expect(chat.answer.cards[0]).toMatchObject({ kind: "fact" })
+    expect((chat.answer.cards[0] as { proposal: object }).proposal).not.toHaveProperty("fromRoutine")
+    // The runner saves the tagged message first; the answer path picks it up as the existing turn.
+    await appendTurn(REF, { v: 1, id: TURN2, role: "user", text: "Morning check", at: "2026-11-05T07:00:00Z", routine: { id: "morning", name: "Morning" } }, { dataDir: chatDir })
+    const { answer } = await answerWith(fact({ field: "customer.segment", value: "Brides" }), { turnId: TURN2 })
+    expect(answer.cards[0]).toMatchObject({ kind: "fact", proposal: { fromRoutine: true } })
+    expect((await listProposals("acme", {}, memory()))[0].fromRoutine).toBe(true)
   })
 
   it("AC30: a proposal citing a message someone sent is marked as outside text", async () => {

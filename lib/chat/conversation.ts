@@ -1,4 +1,4 @@
-import { appendFile, mkdir, open, readdir, stat } from "node:fs/promises"
+import { appendFile, mkdir, open, readdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
 import { isBotSlug } from "@/lib/bots/types"
@@ -67,6 +67,24 @@ export const chatFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join
 /** Held while an answer is being written in this chat — by the route and by send-later alike. */
 export const chatLockFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.lock`)
 
+/** Empty marker beside the chat: an answer nobody has opened yet (a routine's). */
+export const chatUnreadFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.unread`)
+
+/** Idempotent: an existing marker is left as it is. */
+export async function markChatUnread(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
+  await ensureChatDir(ref, deps)
+  await writeFile(chatUnreadFile(ref, deps), "", { flag: "wx", mode: 0o600 }).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== "EEXIST") throw err
+  })
+}
+
+/** Idempotent: no marker is already read. */
+export async function clearChatUnread(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
+  await unlink(chatUnreadFile(ref, deps)).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== "ENOENT") throw err
+  })
+}
+
 export async function ensureChatDir(ref: ChatRef, deps: ConversationDeps = {}): Promise<string> {
   const dir = checked(ref, deps)
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -131,7 +149,7 @@ export async function readRecentTurns(
   }
 }
 
-export type ChatSummary = { chatId: string; title: string; updatedAt: string }
+export type ChatSummary = { chatId: string; title: string; updatedAt: string; unread: boolean }
 export const LIST_MAX_CHATS = 50
 const TITLE_MAX_CHARS = 60
 /** A user message is at most 4,000 characters, so its JSON line fits well inside this. */
@@ -139,19 +157,23 @@ const FIRST_LINE_BYTES = 32 * 1024
 
 /**
  * A bot's chats, newest first, at most 50. The title is derived, never stored:
- * the first message's first 60 characters. Plain reads only. Never throws.
+ * the routine's name for a routine's chat, else the first message's first 60
+ * characters. `unread` comes from the same readdir, so it costs no file open.
+ * Plain reads only. Never throws.
  * `limit` caps how many are returned, and so how many files are opened for a title.
  */
 export async function listChats(companyId: string, botSlug: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS): Promise<ChatSummary[]> {
   try {
     const dir = botChatsDir(companyId, botSlug, deps)
-    const ids = (await readdir(dir)).filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
+    const names = await readdir(dir)
+    const unread = new Set(names.filter((n) => n.endsWith(".unread")).map((n) => n.slice(0, -7)))
+    const ids = names.filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
     const dated = await Promise.all(
       ids.map(async (chatId) => ({ chatId, mtime: await stat(path.join(dir, `${chatId}.jsonl`)).then((s) => s.mtimeMs, () => -1) }))
     )
     const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, Math.min(limit, LIST_MAX_CHATS))
     return await Promise.all(
-      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, botSlug, chatId }, deps), updatedAt: new Date(mtime).toISOString() }))
+      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, botSlug, chatId }, deps), updatedAt: new Date(mtime).toISOString(), unread: unread.has(chatId) }))
     )
   } catch {
     return []
@@ -165,7 +187,9 @@ async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> 
     if (!opened) return "New chat"
     const first = (await opened.read(0, Math.min(opened.size, FIRST_LINE_BYTES))).toString("utf-8").split("\n")[0]
     const turn = JSON.parse(first)
-    const text = isChatTurn(turn) && turn.role === "user" ? turn.text.replace(/\s+/g, " ").trim() : ""
+    const user = isChatTurn(turn) && turn.role === "user" ? turn : null
+    const named = typeof user?.routine?.name === "string" ? user.routine.name : ""
+    const text = (named || (user?.text ?? "")).replace(/\s+/g, " ").trim()
     return text ? text.slice(0, TITLE_MAX_CHARS) : "New chat"
   } catch {
     return "New chat"

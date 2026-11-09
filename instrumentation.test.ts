@@ -12,6 +12,11 @@ describe("instrumentation", () => {
     }
   })
   it("keeps the other tick jobs", () => {
-    for (const s of ["runDueSchedulesImpl", "runDueChatSends", "syncAllSharedKnowledge"]) expect(src).toContain(s)
+    for (const s of ["runDueSchedulesImpl", "runDueChatSends", "syncAllSharedKnowledge", "runDueRoutines"]) expect(src).toContain(s)
+  })
+  it("runs due routines on the tick, imported inside the nodejs block, never awaited", () => {
+    const block = src.slice(src.indexOf('if (process.env.NEXT_RUNTIME === "nodejs")'))
+    expect(block).toContain('await import("./lib/routines/run")')
+    expect(block).toContain("void runDueRoutines().catch(() => {})")
   })
 })

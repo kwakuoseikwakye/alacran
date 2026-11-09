@@ -9,7 +9,15 @@ import { isUnfilled } from "@/lib/memory-core/unfilled"
  * shapes and the browser renders them, so neither can drift from the other.
  */
 
-export type UserTurn = { v: 1; id: string; role: "user"; text: string; at: string }
+export type UserTurn = {
+  v: 1
+  id: string
+  role: "user"
+  text: string
+  at: string
+  /** Sent by a bot routine (lib/routines/run.ts), not typed: the chat is titled by the routine's name. */
+  routine?: { id: string; name: string }
+}
 export type AnswerStatus = "finished" | "stopped" | "failed"
 export type SourceChip = { path: string; name: string; date?: string }
 export type ChatFailure = ClassifiedFailure & {

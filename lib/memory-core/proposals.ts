@@ -27,7 +27,8 @@ import { isUnfilled } from "./unfilled"
  * exactly that one file.
  */
 
-export type ProposalOrigin = "chat"
+/** Where a suggestion came from: a chat the person had, or a bot routine's unattended run. */
+export type ProposalOrigin = "chat" | "routine"
 export type ProposalStatus = "pending" | "kept" | "discarded"
 export type ProposalChange = { field: string; was: string; now: string }
 export type ProposalRecord = {
@@ -59,6 +60,8 @@ export type ProposalView = {
   quote?: string
   outside: boolean
   sourceName?: string
+  /** Suggested during a routine's unattended run, not a chat the person had. Absent for chat. */
+  fromRoutine?: true
   createdAt: string
   decidedAt?: string
   committed?: boolean
@@ -315,7 +318,7 @@ export async function proposeFactChange(
   if (agent.kind !== "command-set") {
     return refuse("not-command-set", "This folder isn't set up as a company, so there's no company file to save to.")
   }
-  if (input?.origin !== "chat") return refuse("invalid", "That suggestion didn't say where it came from, so it wasn't saved.")
+  if (input?.origin !== "chat" && input?.origin !== "routine") return refuse("invalid", "That suggestion didn't say where it came from, so it wasn't saved.")
   if (!Array.isArray(input.changes) || input.changes.length === 0 || input.changes.length > MAX_CHANGES) {
     return refuse("invalid", "There's nothing to save in that.")
   }
@@ -358,7 +361,7 @@ export async function proposeFactChange(
     ...(quote ? { quote } : {}),
     ...(source ? { source } : {}),
     outside: input.outside === true || Boolean(source && OUTSIDE_TEXT_DIRS.some((p) => source.startsWith(p))),
-    origin: "chat",
+    origin: input.origin,
     createdAt: d.now().toISOString(),
     status: "pending",
   }
@@ -394,6 +397,7 @@ function toView(r: ProposalRecord): ProposalView {
     ...(r.quote ? { quote: r.quote } : {}),
     outside: r.outside,
     ...(r.source ? { sourceName: sourceName(r.source) } : {}),
+    ...(r.origin === "routine" ? { fromRoutine: true as const } : {}),
     createdAt: r.createdAt,
     ...(r.decidedAt ? { decidedAt: r.decidedAt } : {}),
     ...(r.committed !== undefined ? { committed: r.committed } : {}),

@@ -325,7 +325,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     const quote = theirQuote(fact.quote, said)
     const proposed = await proposeFactChange(
       agent.id,
-      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: "chat" },
+      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: turn.routine ? "routine" : "chat" },
       memDeps
     )
     if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })
