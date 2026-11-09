@@ -7,7 +7,7 @@ import { dataPath } from "../data-dir"
  * Composio, with the user's OWN key (`composio.json`, machine-wide). Off by default. Like the
  * ElevenLabs key in voice.json: the user's key, pasted by them, 0600, read only server-side, never
  * returned to the page (see `ComposioSettingsView`), never put in a config file, argv or env.
- * The chat run's agent is denied reading this file (lib/chat/answer.ts `denyReadPaths`).
+ * Every chat run's agent is denied reading this file (lib/chat/answer.ts `denyReadPaths`).
  */
 
 export type ComposioAccount = { id: string; label: string }
@@ -114,22 +114,19 @@ export async function setComposioEnabledImpl(on: unknown, filePath?: string): Pr
 }
 
 export async function labelComposioAccountImpl(slug: unknown, id: unknown, label: unknown, filePath?: string): Promise<Saved> {
-  if (typeof slug !== "string" || typeof id !== "string" || typeof label !== "string") return { ok: false, message: "I can't find that account." }
+  if (typeof slug !== "string" || !TOOLKIT_SLUG.test(slug) || typeof id !== "string" || typeof label !== "string") return { ok: false, message: "I can't find that account." }
+  if (!(await readComposioSettingsImpl(filePath)).accounts[slug]?.some((a) => a.id === id)) return { ok: false, message: "I can't find that account." }
   const clean = label.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, LABEL_MAX)
-  let found = false
   await updateComposioSettings((s) => {
-    const list = (s.accounts[slug] ?? []).map((a) => {
-      if (a.id !== id) return a
-      found = true
-      return { ...a, label: clean }
-    })
-    return { ...s, accounts: { ...s.accounts, [slug]: list } }
+    // Re-checked inside the write: an account removed in between is not re-created by its label.
+    if (!s.accounts[slug]?.some((a) => a.id === id)) return s
+    return { ...s, accounts: { ...s.accounts, [slug]: s.accounts[slug].map((a) => (a.id === id ? { ...a, label: clean } : a)) } }
   }, filePath)
-  return found ? { ok: true } : { ok: false, message: "I can't find that account." }
+  return { ok: true }
 }
 
 export async function chooseComposioAccountImpl(slug: unknown, id: unknown, filePath?: string): Promise<Saved> {
-  if (typeof slug !== "string" || typeof id !== "string") return { ok: false, message: "I can't find that account." }
+  if (typeof slug !== "string" || !TOOLKIT_SLUG.test(slug) || typeof id !== "string") return { ok: false, message: "I can't find that account." }
   const s = await readComposioSettingsImpl(filePath)
   if (!s.accounts[slug]?.some((a) => a.id === id)) return { ok: false, message: "I can't find that account." }
   await updateComposioSettings((cur) => ({ ...cur, chosen: { ...cur.chosen, [slug]: id } }), filePath)

@@ -25,10 +25,17 @@ export function capText(text: string, cap: number = RESULT_CAP): string {
   return `${buf.subarray(0, cap).toString("utf-8").replace(/�$/, "")}\n[cut: the result was longer than ${cap / 1024} KB]`
 }
 
+export const RELAY_BODY_MAX = 1024 * 1024
+export const UNAUTHORIZED: RelayResponse = { status: 401, body: { error: "Unauthorized" } }
+
+/** The run's pass from an `Authorization: Bearer` header, or null. Checked before the body is read. */
+export function relayGrant(authorization: string | null, check: (token: string | null) => RelayGrant | null = (t) => checkRelayToken(t)): RelayGrant | null {
+  return check(authorization?.match(/^Bearer ([A-Za-z0-9_-]{16,128})$/)?.[1] ?? null)
+}
+
 export async function handleRelay(authorization: string | null, raw: unknown, deps: RelayDeps = {}): Promise<RelayResponse> {
-  const token = authorization?.match(/^Bearer ([A-Za-z0-9_-]{16,128})$/)?.[1] ?? null
-  const grant = (deps.check ?? ((t) => checkRelayToken(t)))(token)
-  if (!grant) return { status: 401, body: { error: "Unauthorized" } }
+  const grant = relayGrant(authorization, deps.check)
+  if (!grant) return UNAUTHORIZED
 
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { status: 400, body: rpcError(null, -32600, "Invalid request").body }
   const msg = raw as Rpc

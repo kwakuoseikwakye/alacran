@@ -11,7 +11,7 @@ await vi.hoisted(async () => {
   process.env.ALACRAN_DATA_DIR = fs.mkdtempSync(`${os.tmpdir()}/composio-data-`)
 })
 
-import { COMPOSIO_BASE, MESSAGES, createConnectLink, isReadOnlyTags, listToolkits, executeTool, type FetchFn } from "./client"
+import { COMPOSIO_BASE, MESSAGES, createConnectLink, isReadOnlyTags, listToolkits, listToolkitTools, executeTool, type FetchFn } from "./client"
 import {
   clearComposioCache,
   composioConnectedTools,
@@ -23,6 +23,8 @@ import {
   searchComposioCatalogImpl,
 } from "./catalog"
 import {
+  chooseComposioAccountImpl,
+  labelComposioAccountImpl,
   readComposioSettingsImpl,
   readComposioSettingsViewImpl,
   removeComposioKeyImpl,
@@ -127,7 +129,7 @@ describe("client", () => {
       [async () => json({}, 429), MESSAGES[429]],
       [async () => json({}, 500), "Composio couldn't do that right now (error 500)."],
       [async () => { throw new TypeError("fetch failed") }, MESSAGES.network],
-      [async () => { throw new DOMException("timed out", "TimeoutError") }, MESSAGES.network],
+      [async () => { throw new DOMException("timed out", "TimeoutError") }, MESSAGES.timeout],
       [async () => new Response("<html>not json", { status: 200 }), MESSAGES.shape],
       [async () => json({ items: "nope" }), MESSAGES.shape],
     ]
@@ -138,7 +140,7 @@ describe("client", () => {
       expect(JSON.stringify(r)).not.toContain(KEY)
       seen.add(message)
     }
-    expect(seen.size).toBe(6) // network and timeout share one; both bad shapes share one
+    expect(seen.size).toBe(7) // both bad shapes share one
   })
   it("only ever calls the v3 base, with the key in x-api-key", async () => {
     expect(COMPOSIO_BASE).toBe("https://backend.composio.dev/api/v3")
@@ -182,6 +184,31 @@ describe("client", () => {
     const r = await executeTool(fetch, KEY, { slug: "GMAIL_FETCH_EMAILS", userId: "u", accountId: "ca_1", version: "v1", arguments: { q: "x" } })
     expect(r).toEqual({ ok: true, data: { successful: false, text: "no access" } })
     expect(calls[0].body).toEqual({ connected_account_id: "ca_1", user_id: "u", arguments: { q: "x" }, version: "v1" })
+  })
+})
+
+describe("tool lists fail closed", () => {
+  it("a tool that doesn't name the requested toolkit is dropped", async () => {
+    const { fetch } = fakeComposio({
+      "GET /tools": () =>
+        json({ items: [TOOLS.items[0], { ...TOOLS.items[0], slug: "OTHER_READ", toolkit: { slug: "slack" } }, { ...TOOLS.items[0], slug: "NO_KIT", toolkit: undefined }] }),
+    })
+    const r = await listToolkitTools(fetch, KEY, "gmail")
+    expect(r.ok && r.data.tools.map((t) => t.slug)).toEqual(["GMAIL_FETCH_EMAILS"])
+  })
+})
+
+describe("account labels and choice", () => {
+  it("refuse a bad app name or an unknown account and write nothing", async () => {
+    await onWith({ gmail: [{ id: "ca_1", label: "" }] })
+    const before = await readFile(file, "utf-8")
+    for (const [slug, id] of [["../x", "ca_1"], ["gmail", "ca_nope"], ["slack", "ca_1"]]) {
+      expect((await labelComposioAccountImpl(slug, id, "Work", file)).ok).toBe(false)
+      expect((await chooseComposioAccountImpl(slug, id, file)).ok).toBe(false)
+    }
+    expect(await readFile(file, "utf-8")).toBe(before)
+    expect(await labelComposioAccountImpl("gmail", "ca_1", "Work\u0007", file)).toEqual({ ok: true })
+    expect((await readComposioSettingsImpl(file)).accounts.gmail).toEqual([{ id: "ca_1", label: "Work" }])
   })
 })
 
@@ -233,6 +260,8 @@ describe("catalog when on", () => {
     expect(calls[0].url.searchParams.get("user_ids")).toMatch(/^alacran_/)
     await updateComposioSettings((s) => ({ ...s, chosen: { gmail: "ca_1" } }), file)
     expect(await disconnectComposioAccountImpl("gmail", "ca_1", deps)).toEqual({ ok: true })
+    const del = calls.find((c) => c.method === "DELETE")!
+    expect(del.url.searchParams.get("revoke_on_delete")).toBe("true")
     const s = await readComposioSettingsImpl(file)
     expect(s.accounts.gmail).toEqual([{ id: "ca_2", label: "" }])
     expect(s.chosen).toEqual({})

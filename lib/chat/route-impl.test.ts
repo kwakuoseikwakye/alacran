@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { dataPath } from "@/lib/data-dir"
 import { AI_EXECUTORS, KIRO_CHAT_AGENT_NAME, type AiExecutorId } from "@/lib/ai-executors"
 import { keepProposal, listProposals, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { handleChatPost } from "./route-impl"
@@ -715,13 +716,17 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     deps({ readBot: async () => bot({ tools, agent }), listTools: async () => connected, runTmpDir: tmp })
   const files = async () => readdir(tmp).catch(() => [] as string[])
 
-  it("no grants: argv is exactly today's, no file is written, and the prompt has no tools block", async () => {
+  it("no grants: argv is the plain chat plus the key-file denies, no file is written, and the prompt has no tools block", async () => {
     const { res, waitForSpawn } = await sendTo("sales", CHAT, "hello", { d: withTools([]) })
     const s = await waitForSpawn()
+    const abs = (p: string) => `Read(//${path.resolve(p).slice(1)})`
     expect(s.args.filter((a) => a !== promptOf(s))).toEqual([
       "-p",
       "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
-      "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
+      "--disallowedTools", [
+        "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
+        abs(`${tmp}/**`), abs(dataPath("composio.json")), abs(dataPath("voice.json")),
+      ].join(","),
       "--permission-mode", "manual",
       "--output-format", "stream-json", "--verbose",
       "--include-partial-messages", "--no-session-persistence",
@@ -729,6 +734,8 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     ])
     expect(promptOf(s)).not.toContain("Tools you can use")
     expect(s.args).not.toContain("--restricted")
+    expect(s.args).not.toContain("--mcp-config")
+    expect(s.args[s.args.indexOf("--disallowedTools") + 1]).not.toContain("Read(./secrets/**)")
     expect(await files()).toEqual([])
     s.child.close(0)
     await events(res)

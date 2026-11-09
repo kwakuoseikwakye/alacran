@@ -323,12 +323,14 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   if (signal?.aborted) {
     return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
-  let toolOpts: ChatArgsOpts | undefined
+  // Every run, tools or not: the files that hold keys, and where a run's tool config is written, are never readable.
+  const denyReadPaths = [`${path.resolve(d.runTmpDir)}/**`, path.resolve(dataPath("composio.json")), path.resolve(dataPath("voice.json"))]
+  let toolOpts: ChatArgsOpts = { denyReadPaths }
   if (plan.mcpTools.length > 0) {
     try {
       const written = await writeRunMcpConfig(plan, d.runTmpDir)
       cleanupConfig = written.cleanup
-      toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools, denyReadPaths: [`${path.resolve(d.runTmpDir)}/**`, path.resolve(dataPath("composio.json"))] }
+      toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools, denyReadPaths }
     } catch {
       return fail(chatFailure("other", label, { detail: "Couldn't prepare this bot's tools for this answer." }))
     }

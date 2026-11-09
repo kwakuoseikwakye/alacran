@@ -536,3 +536,13 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
     }
   })
 })
+
+describe("claude-code chatArgs: key files are denied on every run", () => {
+  it("denyReadPaths alone adds absolute Read denies and nothing else", () => {
+    const args = AI_EXECUTORS["claude-code"].chatArgs!("P", { denyReadPaths: ["/d/composio.json", "/d/voice.json"] })
+    const denied = args[args.indexOf("--disallowedTools") + 1]
+    expect(denied.endsWith(",Read(//d/composio.json),Read(//d/voice.json)")).toBe(true)
+    expect(denied).not.toContain("Read(./secrets/**)")
+    for (const flag of ["--restricted", "--mcp-config", "--permission-prompts"]) expect(args).not.toContain(flag)
+  })
+})

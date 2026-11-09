@@ -22,6 +22,8 @@ import type { Toolkit } from "@/lib/composio/client"
 export const COMPOSIO_STATEMENT =
   "With Composio on, these apps' data and sign-ins go through Composio's service under your own Composio account."
 
+export const CONNECT_HINT = "Connecting an app sets it up in your Composio account."
+
 type Result = { ok: true } | { ok: false; message: string }
 
 /**
@@ -233,6 +235,7 @@ function ComposioApps({
 
       <div className="space-y-2">
         <p className="text-sm font-semibold">Add an app</p>
+        <p className="text-xs text-muted-foreground">{CONNECT_HINT}</p>
         <form
           className="flex gap-2"
           onSubmit={(e) => {

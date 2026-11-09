@@ -23,7 +23,7 @@
  *      https://docs.composio.dev/reference/v3/api-reference/auth-configs/postAuthConfigs
  *  - POST   /connected_accounts/link {auth_config_id, user_id} → {redirect_url, connected_account_id}
  *      https://docs.composio.dev/reference/v3/api-reference/connected-accounts/postConnectedAccountsLink
- *  - DELETE /connected_accounts/{nanoid}
+ *  - DELETE /connected_accounts/{nanoid}?revoke_on_delete=true  (also revokes the app's own grant upstream)
  *      https://docs.composio.dev/reference/v3/api-reference/connected-accounts/deleteConnectedAccountsByNanoid
  *  - POST   /tools/execute/{tool_slug} {connected_account_id, user_id, arguments, version} →
  *      {data, error, successful}
@@ -42,6 +42,7 @@ export const MESSAGES = {
   403: "Composio says this key isn't allowed to do that.",
   429: "Composio is busy — try again in a minute.",
   network: "Couldn't reach Composio.",
+  timeout: "Composio took too long to answer.",
   shape: "Composio answered in a way Alacrán doesn't understand.",
 } as const
 
@@ -65,8 +66,8 @@ async function call(
       signal: AbortSignal.timeout(TIMEOUT_MS),
       redirect: "error",
     })
-  } catch {
-    return { ok: false, message: MESSAGES.network }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error && err.name === "TimeoutError" ? MESSAGES.timeout : MESSAGES.network }
   }
   if (res.status === 401 || res.status === 403 || res.status === 429) return { ok: false, message: MESSAGES[res.status] }
   if (!res.ok) return { ok: false, message: `Composio couldn't do that right now (error ${res.status}).` }
@@ -112,7 +113,8 @@ export async function listToolkitTools(fetchFn: FetchFn, key: string, toolkit: s
   const tools: ComposioTool[] = []
   for (const it of r.data.items) {
     if (!isObj(it) || typeof it.slug !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(it.slug)) continue
-    if (isObj(it.toolkit) && it.toolkit.slug !== toolkit) continue
+    // Fail closed: a tool that doesn't say it belongs to the toolkit asked for is not this toolkit's.
+    if (!isObj(it.toolkit) || it.toolkit.slug !== toolkit) continue
     if (isObj(it.toolkit) && typeof it.toolkit.name === "string") name = it.toolkit.name
     tools.push({
       slug: it.slug,
@@ -180,7 +182,8 @@ export async function createConnectLink(fetchFn: FetchFn, key: string, userId: s
 }
 
 export async function deleteConnectedAccount(fetchFn: FetchFn, key: string, id: string): Promise<Result<null>> {
-  const r = await call(fetchFn, key, "DELETE", `/connected_accounts/${encodeURIComponent(id)}`)
+  // Documented for v3: also revokes the account's upstream credentials (a background job on Composio's side).
+  const r = await call(fetchFn, key, "DELETE", `/connected_accounts/${encodeURIComponent(id)}`, { query: { revoke_on_delete: "true" } })
   return r.ok ? { ok: true, data: null } : r
 }
 

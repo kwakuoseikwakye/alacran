@@ -289,7 +289,7 @@ function claudeCodeArgs(
 export type ChatArgsOpts = {
   mcpConfigPath?: string
   mcpTools?: string[]
-  /** Absolute paths the agent must never Read in a tools run (the run's config dir, the Composio key file). */
+  /** Absolute paths the agent must never Read, in every chat run (the run-config dir, the files holding keys). */
   denyReadPaths?: string[]
 }
 
@@ -312,7 +312,7 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
       // Fail closed: a config file with no allowed tool names, or tool names with no file, adds nothing.
       const granted = opts?.mcpConfigPath && opts.mcpTools?.length ? opts : null
       // --restricted drops the company's own project settings, so its `Read(./secrets/**)` deny is restated here.
-      const toolDenies = granted ? ["Read(./secrets/**)", ...(opts?.denyReadPaths ?? []).map(absRule)] : []
+      const toolDenies = [...(granted ? ["Read(./secrets/**)"] : []), ...(opts?.denyReadPaths ?? []).map(absRule)]
       return [
         ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: [...CHAT_DENIED, ...toolDenies] }, "stream-json"),
         "--include-partial-messages",
