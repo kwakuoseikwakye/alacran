@@ -86,6 +86,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   required (nullable) field on `AiExecutor`, so registering another executor
   fails `tsc` until someone answers for it. Name the agents in the UI, never
   hardcoded config filenames.
+- **Which agents may answer a bot chat is `canChat` in `lib/ai-executors.ts`**
+  (a chat mode AND membership of `ADMITTED_CHAT_AGENTS`). The AI picker, a
+  bot's effective AI and the chat's refusal all ask it; never test `chatArgs`
+  alone. Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
   `runCompanyCommandImpl` and `bashPatterns` may look dead today. Do not delete

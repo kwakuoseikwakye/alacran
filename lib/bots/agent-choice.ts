@@ -30,7 +30,7 @@ function problem(id: AiExecutorId, statuses: ToolStatus[]): string | null {
 }
 
 /**
- * The bot's AI tab. Eligibility is the registry's `chatArgs` plus readiness, never a list of names.
+ * The bot's AI tab. Eligibility is `canChat` (chat mode + admitted) plus readiness, never a list of names.
  * The notes mirror `botExecutor` (lib/chat/answer.ts): a retired or chat-less agent falls back to the
  * company default; a chat agent that isn't ready is still used, so its answers fail until it is.
  * The default is checked the same way, since it can be unable to chat too.
