@@ -44,7 +44,7 @@ async function find(companyId: string, id: string, deps: ApproveDeps): Promise<T
 const SETTLED: Record<string, string> = {
   running: "Already running. Give it a moment.",
   done: "Already done. It won't be run again.",
-  failed: "That one already ran and didn't finish, so it won't run again on its own. Ask the bot to draft it again.",
+  failed: "That one already ran or tried to, so it won't run again on its own. Check in that app before asking for it again.",
   discarded: "That was discarded.",
 }
 
