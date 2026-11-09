@@ -80,6 +80,9 @@ function setShell(alacran: Record<string, unknown> | undefined, shell = true) {
   vi.stubGlobal("document", { documentElement: { hasAttribute: () => shell } })
 }
 
+// The button's onClick fires toggle() without returning it; let it settle.
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 const render = (props: Parameters<typeof DictationButton>[0], states: unknown[]) => {
   h.stateI = 0
   h.refI = 0
@@ -107,7 +110,8 @@ describe("a session in the Mac shell", () => {
 
     const el = render({ value: "Hi", onChange, locale: "fr-FR", onStart }, [true, false, null])!
     expect(el.type).toBe(DictationButtonView)
-    await (el.props.onClick as () => Promise<void>)()
+    ;(el.props.onClick as () => void)()
+    await flush()
     await Promise.resolve()
     expect(onStart).toHaveBeenCalledOnce()
     expect(bridge.start).toHaveBeenCalledWith({ locale: "fr-FR" })
@@ -130,13 +134,68 @@ describe("a session in the Mac shell", () => {
     expect(bridge.cancel).toHaveBeenCalledOnce() // nothing live left to cancel on unmount
   })
 
+  it("the previous session's cancelled end, arriving before start answers, doesn't end the new one (I2)", async () => {
+    const bridge = fakeBridge()
+    let answer!: (v: { ok: true }) => void
+    bridge.start.mockImplementation(() => new Promise((res) => (answer = res)))
+    setShell({ shell: "mac", dictation: bridge })
+    const onChange = vi.fn()
+    render({ value: "Hi", onChange, locale: "en-US" }, [])
+    h.effects[0]()
+    const el = render({ value: "Hi", onChange, locale: "en-US" }, [true, false, null])!
+    ;(el.props.onClick as () => void)()
+    bridge.end("cancelled") // the shell cancelling the old session, in order before the reply
+    answer({ ok: true })
+    await flush()
+    await Promise.resolve()
+    bridge.say("hello")
+    expect(onChange).toHaveBeenLastCalledWith("Hi hello")
+    expect(h.setters[1]).not.toHaveBeenCalledWith(false)
+  })
+
+  it("Send while it is still starting leaves the button idle once start answers", async () => {
+    const bridge = fakeBridge()
+    let answer!: (v: { ok: true }) => void
+    bridge.start.mockImplementation(() => new Promise((res) => (answer = res)))
+    setShell({ shell: "mac", dictation: bridge })
+    const onChange = vi.fn()
+    render({ value: "", onChange, locale: "en-US" }, [])
+    h.effects[0]()
+    const el = render({ value: "", onChange, locale: "en-US" }, [true, false, null])!
+    ;(el.props.onClick as () => void)()
+    dictation.cancelDictation(bridge)
+    answer({ ok: true })
+    await flush()
+    expect(h.setters[1]).toHaveBeenLastCalledWith(false)
+    bridge.say("late")
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("typing mid-dictation survives the next transcript (M1)", async () => {
+    const bridge = fakeBridge()
+    setShell({ shell: "mac", dictation: bridge })
+    const onChange = vi.fn()
+    render({ value: "", onChange, locale: "en-US" }, [])
+    h.effects[0]()
+    const el = render({ value: "", onChange, locale: "en-US" }, [true, false, null])!
+    ;(el.props.onClick as () => void)()
+    await flush()
+    bridge.say("buy milk")
+    bridge.say("buy milk now") // two events before any re-render: not an edit
+    expect(onChange).toHaveBeenLastCalledWith("buy milk now")
+    render({ value: "buy milk now, eggs", onChange, locale: "en-US" }, [true, true, null])
+    bridge.say("buy milk now please")
+    expect(onChange).toHaveBeenLastCalledWith("buy milk now, eggs please")
+  })
+
   it("leaving mid-dictation cancels it", async () => {
     const bridge = fakeBridge()
     setShell({ shell: "mac", dictation: bridge })
     render({ value: "", onChange: vi.fn(), locale: "en-US" }, [])
     const cleanup = h.effects[0]() as () => void
     const el = render({ value: "", onChange: vi.fn(), locale: "en-US" }, [true, false, null])!
-    await (el.props.onClick as () => Promise<void>)()
+    ;(el.props.onClick as () => void)()
+    await flush()
     cleanup()
     expect(bridge.cancel).toHaveBeenCalledOnce()
   })
@@ -147,7 +206,8 @@ describe("a session in the Mac shell", () => {
     render({ value: "", onChange: vi.fn(), locale: "en-US" }, [])
     h.effects[0]()
     const el = render({ value: "", onChange: vi.fn(), locale: "en-US" }, [true, false, null])!
-    await (el.props.onClick as () => Promise<void>)()
+    ;(el.props.onClick as () => void)()
+    await flush()
     bridge.end("mic-denied")
     expect(h.setters[2]).toHaveBeenLastCalledWith("Alacrán can't use the microphone. Reset it in Preferences › Voice.")
   })
@@ -158,7 +218,8 @@ describe("a session in the Mac shell", () => {
     h.effects[0]()
     expect(h.setters[0]).toHaveBeenCalledWith(true)
     const el = render({ value: "", onChange: vi.fn(), locale: "en-US" }, [true, false, null])!
-    await (el.props.onClick as () => Promise<void>)()
+    ;(el.props.onClick as () => void)()
+    await flush()
     expect(h.setters[2]).toHaveBeenLastCalledWith("Dictation isn't available here. Press Fn twice to use your Mac's own dictation.")
   })
 

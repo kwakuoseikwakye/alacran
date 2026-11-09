@@ -7,7 +7,7 @@ globalThis.React = React
 
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement("a", { href }, children) }))
 
-import { DictationButton, DictationButtonView, appendDictation, pressDictation } from "./dictation-button"
+import { DictationButton, DictationButtonView, appendDictation, nextDraft, pressDictation, type Session } from "./dictation-button"
 import { dictationMessage } from "@/lib/voice/dictation-messages"
 import { Composer } from "@/components/os/composer"
 import type { DesktopDictation } from "@/lib/desktop-dictation"
@@ -31,6 +31,23 @@ describe("what the box holds while dictating (Review Focus 3)", () => {
   })
   it("an empty transcript leaves the typed text alone", () => {
     expect(appendDictation("Typed", "")).toBe("Typed")
+  })
+})
+
+describe("typing while dictating (M1)", () => {
+  const session = (base: string): Session => ({ base, written: base, heard: "", offset: 0, generation: 0, pending: false })
+  it("keeps what was typed mid-dictation and carries on after it", () => {
+    const s = session("Hi")
+    expect(nextDraft(s, "Hi", "buy")).toBe("Hi buy")
+    expect(nextDraft(s, "Hi buy", "buy milk")).toBe("Hi buy milk")
+    // The person types; the next transcript is still cumulative.
+    expect(nextDraft(s, "Hi buy milk, and", "buy milk and eggs")).toBe("Hi buy milk, and and eggs")
+    expect(nextDraft(s, "Hi buy milk, and and eggs", "buy milk and eggs today")).toBe("Hi buy milk, and and eggs today")
+  })
+  it("nothing typed: the dictated tail is simply replaced", () => {
+    const s = session("")
+    nextDraft(s, "", "one")
+    expect(nextDraft(s, "one", "one two")).toBe("one two")
   })
 })
 
@@ -117,8 +134,9 @@ describe("no audio leaves the Mac (Global Constraint)", () => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const f = path.join(d, e.name)
         if (e.isDirectory()) walk(f)
+        // This file is the one place the names appear: as the pattern above.
         else if (/\.(tsx?|jsx?)$/.test(e.name) && f !== __filename) {
-          if (/webkitSpeechRecognition|SpeechRecognition\(/.test(fs.readFileSync(f, "utf-8"))) hits.push(f)
+          if (/\bSpeechRecognition\b|webkitSpeechRecognition/.test(fs.readFileSync(f, "utf-8"))) hits.push(f)
         }
       }
     }

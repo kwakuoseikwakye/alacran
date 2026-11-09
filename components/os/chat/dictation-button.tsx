@@ -23,6 +23,35 @@ export function appendDictation(base: string, text: string): string {
   return `${base} ${text}`
 }
 
+export type Session = {
+  /** The box's text the dictated words go after. */
+  base: string
+  /** What dictation last put in the box. */
+  written: string
+  /** The latest cumulative transcript. */
+  heard: string
+  /** How much of the transcript was already in the box when `base` was taken. */
+  offset: number
+  generation: number
+  /** Pressed, and the shell hasn't answered start() yet. */
+  pending: boolean
+}
+
+/**
+ * The box after a transcript event. If the box no longer holds what dictation
+ * last wrote, the person typed: their text becomes the base and only the part
+ * of the transcript heard since then follows it. Mutates the session.
+ */
+export function nextDraft(s: Session, current: string, text: string): string {
+  if (current !== s.written) {
+    s.base = current
+    s.offset = s.heard.length
+  }
+  s.heard = text
+  s.written = appendDictation(s.base, text.slice(s.offset).trimStart())
+  return s.written
+}
+
 /** A press: real dictation when the shell has it, the Fn-Fn explanation when it doesn't. */
 export async function pressDictation(
   bridge: DesktopDictation | null,
@@ -84,6 +113,10 @@ export function DictationButtonView({
  * Owns the session: what was in the box at the press, the latest transcript,
  * and cancelling on unmount. Send and Stop cancel from outside through
  * `cancelDictation`, whose generation bump makes any late transcript stale.
+ *
+ * Typing while dictating is kept: when the box no longer holds what dictation
+ * last wrote, the person's edit becomes the new base and only words heard
+ * after it are added.
  */
 export function DictationButton({
   value,
@@ -100,9 +133,11 @@ export function DictationButton({
   const [shown, setShown] = useState(false)
   const [listening, setListening] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const session = useRef<{ base: string; generation: number } | null>(null)
+  const session = useRef<Session | null>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const valueRef = useRef(value)
+  valueRef.current = value
 
   useEffect(() => {
     setShown(document.documentElement.hasAttribute("data-shell"))
@@ -110,9 +145,16 @@ export function DictationButton({
     if (!bridge) return
     const live = () => session.current !== null && session.current.generation === dictationGeneration()
     const offText = bridge.onTranscript((t) => {
-      if (live()) onChangeRef.current(appendDictation(session.current!.base, t.text))
+      if (!live()) return
+      const next = nextDraft(session.current!, valueRef.current, t.text)
+      // Ahead of the re-render, so a second event before it isn't read as an edit.
+      valueRef.current = next
+      onChangeRef.current(next)
     })
     const offEnd = bridge.onEnd((e) => {
+      // Starting cancels the shell's previous session, and its "cancelled"
+      // arrives before start() answers: that end is not this session's.
+      if (session.current?.pending) return
       const mine = live()
       session.current = null
       setListening(false)
@@ -137,9 +179,17 @@ export function DictationButton({
     }
     setMessage(null)
     onStart?.()
-    session.current = { base: value, generation: dictationGeneration() }
+    const s: Session = { base: value, written: value, heard: "", offset: 0, generation: dictationGeneration(), pending: true }
+    session.current = s
     setListening(true)
     const result = await pressDictation(bridge, locale)
+    s.pending = false
+    if (result.ok && s.generation !== dictationGeneration()) {
+      // Sent or stopped while it was starting: the cancel already went out.
+      if (session.current === s) session.current = null
+      setListening(false)
+      return
+    }
     if (!result.ok) {
       session.current = null
       setListening(false)

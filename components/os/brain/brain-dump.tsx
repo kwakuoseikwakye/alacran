@@ -164,7 +164,7 @@ export function BrainDump({
             placeholder={dragOver ? 'drop it — one note per document' : 'Add a note, or drop documents here'}
             className="w-full resize-none border-0 bg-transparent px-1.5 py-1 pr-9 text-xs leading-relaxed text-os-text placeholder:text-os-dim focus:outline-none"
           />
-          <span className="absolute right-0 top-0">
+          <span className="dictation-corner absolute right-0 top-0">
             <DictationButton value={text} onChange={setText} locale={dictationLocale} />
           </span>
         </div>
@@ -252,7 +252,7 @@ export function BrainDump({
             placeholder="Capture a thought here"
             className="w-full resize-y rounded-lg border border-os-border bg-os-bg px-3 py-2 pr-12 text-sm leading-relaxed text-os-text placeholder:text-os-dim focus:border-os-border-bright focus:outline-none"
           />
-          <span className="absolute right-2 top-2">
+          <span className="dictation-corner absolute right-2 top-2">
             <DictationButton value={text} onChange={setText} locale={dictationLocale} />
           </span>
         </div>
