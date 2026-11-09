@@ -8,6 +8,7 @@ import { AlacranMark } from "@/components/alacran-mark"
 import { AddCompanyForm, type OnboardingTab } from "@/components/add-company-form"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import { ImportDialog } from "@/components/os/import/import-dialog"
+import { NewBotDialog } from "@/components/os/bots/new-bot-dialog"
 import { summaryText } from "@/components/os/import/import-helpers"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -311,6 +312,7 @@ export function BotScreen({
   const [name, setName] = useState(initialName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [gallery, setGallery] = useState(false)
 
   async function start(keepName = false) {
     setBusy(true)
@@ -367,6 +369,18 @@ export function BotScreen({
           {busy ? "Opening…" : "Start chatting"}
         </Button>
       </form>
+      <p className="text-center text-sm">
+        <button type="button" className="text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setGallery(true)} disabled={busy}>
+          Or start from a template instead
+        </button>
+      </p>
+      {/* Creating from here also retires the first-run guide, as Start chatting does. */}
+      <NewBotDialog
+        companyId={companyId}
+        open={gallery}
+        onOpenChange={(o) => setGallery(o)}
+        onCreated={() => dismissFirstRunGuide(companyId).catch(() => null)}
+      />
     </Frame>
   )
 }

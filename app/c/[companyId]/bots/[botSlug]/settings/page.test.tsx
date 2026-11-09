@@ -48,6 +48,12 @@ async function render(o: { kind?: string; bots?: BotDef[]; slug?: string; tab?: 
 }
 
 describe("bot settings page", () => {
+  it("names the template a bot came from, and says nothing for an id that isn't one (Review Focus 5)", async () => {
+    expect(await render({ bots: [ASSISTANT, { ...SALES, from: "sales/sales-follow-up" }] })).toContain("<p>Acme · from template Sales follow-up</p>")
+    const html = await render({ bots: [ASSISTANT, { ...SALES, from: "sales/ghost" }] })
+    expect(html).toContain("<p>Acme</p>")
+    expect(html).not.toContain("from template")
+  })
   it("shows the six tabs, Instructions first by default", async () => {
     const html = await render()
     for (const t of ["Instructions", "AI", "Skills", "Tools", "Routines", "Voice"]) expect(html).toContain(`>${t}</a>`)

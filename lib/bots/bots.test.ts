@@ -64,6 +64,14 @@ describe("bots", () => {
     await symlink(outside, path.join(root, "bots"))
     expect(await listBots(root)).toEqual([implicitAssistant()])
   })
+  it("keeps a template-shaped from:, drops anything else (Review Focus 5)", async () => {
+    await bot("a", "name: A\nfrom: sales/sales-follow-up")
+    await bot("b", "name: B\nfrom: ../../etc/passwd")
+    await bot("c", "name: C\nfrom: {x: 1}")
+    expect((await readBot(root, "a"))!.from).toBe("sales/sales-follow-up")
+    expect((await readBot(root, "b"))!.from).toBeUndefined()
+    expect((await readBot(root, "c"))!.from).toBeUndefined()
+  })
   it("rejects a 41-character slug", () => {
     expect(isBotSlug("a".repeat(40))).toBe(true)
     expect(isBotSlug("a".repeat(41))).toBe(false)

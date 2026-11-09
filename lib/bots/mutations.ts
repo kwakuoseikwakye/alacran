@@ -14,7 +14,7 @@ import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
-import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, stripSoulControl } from "./types"
+import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
 type Company = { id: string; rootPath: string; kind: string }
@@ -71,8 +71,6 @@ export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-/** A template id as `listBotTemplates` builds it: `<pack>/<role>`, both slugs. Kept as text only, never as a path. */
-export const isTemplateId = (s: unknown): s is string => typeof s === "string" && s.split("/").length === 2 && s.split("/").every(isBotSlug)
 
 type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string }
 

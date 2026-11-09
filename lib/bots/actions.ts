@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache"
 import type { AiExecutorId } from "@/lib/ai-executors"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
+import { AI_EXECUTORS } from "@/lib/ai-executors"
+import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
+import { listLibrary } from "@/lib/skills/library"
+import { botAgentChoices, type AgentChoices } from "./agent-choice"
 import { createBotFromImportedSkillImpl, createBotFromTemplateImpl } from "./from-template"
+import { listBotTemplates, type BotTemplate } from "./templates"
+import { oneLine } from "./types"
 import { createBotImpl, deleteBotImpl, retryBotCommitImpl, setBotSkillImpl, updateBotImpl, type BotInput } from "./mutations"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
@@ -53,6 +60,35 @@ export async function listBotChats(companyId: string, botSlug: string): Promise<
   try {
     if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
     return { ok: true, chats: await listChats(companyId, botSlug) }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export type BotGallery = { templates: BotTemplate[]; library: Array<{ name: string; description: string }>; agents: AgentChoices }
+
+/**
+ * What the New bot gallery offers, read when it opens rather than on every page render: the bundled ready bots,
+ * the skills in Alacrán's library, and the agents a new bot can run on. Plain reads; never throws.
+ */
+export async function loadBotGallery(companyId: string): Promise<({ ok: true } & BotGallery) | { ok: false; message: string }> {
+  try {
+    const company = (await getEffectiveAgents()).find((agent) => agent.id === companyId)
+    if (!company) return { ok: false, message: "That company isn't on this computer." }
+    if (company.kind !== "command-set") return { ok: false, message: "Alacrán doesn't manage this folder, so bots can't be added to it." }
+    const [templates, library, statuses, defaultId] = await Promise.all([
+      listBotTemplates(),
+      listLibrary(),
+      aiExecutorStatusesImpl().catch(() => []),
+      getAiExecutorIdForAgent(companyId),
+    ])
+    return {
+      ok: true,
+      templates,
+      // Descriptions come from files on this computer: one plain line each.
+      library: library.map((s) => ({ name: s.name, description: oneLine(s.description, 200) })),
+      agents: botAgentChoices({ statuses: statuses.filter((s) => Object.hasOwn(AI_EXECUTORS, s.id)), agent: null, defaultId }),
+    }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }

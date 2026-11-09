@@ -8,6 +8,7 @@ import { AI_EXECUTORS } from "@/lib/ai-executors"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { botAgentChoices } from "@/lib/bots/agent-choice"
 import { botSkillChoices } from "@/lib/bots/skills"
+import { listBotTemplates } from "@/lib/bots/templates"
 import { AgentPicker, InstructionsForm, SkillsPanel } from "@/components/os/bots/bot-settings"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
@@ -65,6 +66,8 @@ export default async function BotSettingsPage({
   const defaultId = await getAiExecutorIdForAgent(agent.id)
   // Only a bot saved in the company can be removed, and never the last one.
   const lastBot = bot.implicit || bots.filter((b) => !b.implicit).length <= 1
+  // `from:` is only ever looked up by id among the bundled templates and shown as that template's own name.
+  const fromName = bot.from ? (await listBotTemplates().catch(() => [])).find((t) => t.id === bot.from)?.name : undefined
 
   let body: React.ReactNode
   if (tab === "instructions") {
@@ -121,7 +124,7 @@ export default async function BotSettingsPage({
           </span>
           <div>
             <h1>{name}</h1>
-            <p>{agent.name}</p>
+            <p>{fromName ? `${agent.name} · from template ${fromName}` : agent.name}</p>
           </div>
         </div>
       </header>

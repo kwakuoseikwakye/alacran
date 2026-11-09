@@ -33,10 +33,15 @@ export type BotDef = {
   implicit: boolean
   /** bot.yaml names an agent this app no longer offers (`agent` is then null); kept so settings can say so. */
   retiredAgent?: string
+  /** The template this bot was made from (`from:` in bot.yaml), only when it has a template id's shape. Text only. */
+  from?: string
 }
 
 export const isBotSlug = (s: unknown): s is string =>
   typeof s === "string" && s.length <= 40 && BOT_SLUG_PATTERN.test(s)
+
+/** A template id as `listBotTemplates` builds it: `<pack>/<role>`, both slugs. Kept as text only, never as a path. */
+export const isTemplateId = (s: unknown): s is string => typeof s === "string" && s.split("/").length === 2 && s.split("/").every(isBotSlug)
 
 export function implicitAssistant(): BotDef {
   return {

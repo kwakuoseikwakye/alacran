@@ -10,6 +10,7 @@ import {
   implicitAssistant,
   stripSoulControl,
   isBotSlug,
+  isTemplateId,
   type BotDef,
 } from "./types"
 
@@ -61,6 +62,7 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
       soul: stripSoulControl(soul).slice(0, SOUL_MAX_CHARS),
       implicit: false,
       ...(retired ? { retiredAgent: retired } : {}),
+      ...(isTemplateId(raw.from) ? { from: raw.from } : {}),
     }
   } catch {
     return null
