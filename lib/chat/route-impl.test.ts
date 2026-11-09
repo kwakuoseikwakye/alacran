@@ -803,6 +803,22 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
     expect(await files()).toEqual([])
   })
 
+  it("H4: a drafted tool_call for a granted, connected tool is stored and becomes an Approvals card; an ungranted or malformed one is a note and nothing is stored", async () => {
+    const call = (tool: string, args: unknown = { a: 1 }) =>
+      `<action_proposal>${JSON.stringify({ kind: "tool_call", fields: { tool, name: "post_comment", arguments: args, summary: "Post it" } })}</action_proposal>`
+    const storeDir = path.join(base, "tool-actions")
+    const { res, waitForSpawn } = await sendTo("sales", CHAT, "hello", { d: { ...withTools(["mcp:figma"]), actions: { dir: storeDir } } })
+    const s = await waitForSpawn()
+    for (const l of claude("Drafted. " + call("mcp:figma") + call("mcp:vercel") + call("mcp:figma", "nope"))) s.child.out(l)
+    s.child.close(0)
+    const cards = answerOf(await events(res))!.cards
+    expect(cards.filter((c) => c.kind === "action")).toHaveLength(1)
+    expect(cards.filter((c) => c.kind === "note").map((c) => (c as { text: string }).text)).toEqual(Array(2).fill("A drafted action was malformed and was not kept."))
+    const stored = JSON.parse(await readFile(path.join(storeDir, "acme.json"), "utf-8")).actions
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({ toolId: "mcp:figma", status: "pending", arguments: { a: 1 } })
+  })
+
   it("Composio grants contribute nothing until a relay issuer exists", async () => {
     const composio: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
     const { res, waitForSpawn } = await sendTo("sales", CHAT, "hello", { d: withTools(["composio:gmail"], [composio]) })

@@ -28,6 +28,7 @@ import type { ExecFileFn } from "@/lib/git-commit-file"
 import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, type ChatRef } from "./conversation"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
+import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
@@ -82,6 +83,8 @@ export type ChatDeps = {
   runTmpDir?: string
   /** Composio's relay (Phase H5). Null until then: Composio grants contribute nothing. */
   issueRelayToken?: RelayIssuer | null
+  /** Where drafted tool actions wait for Approve. */
+  actions?: ActionStoreDeps
 }
 
 /** listBots, not readBot: a company with no bots/ still has its implicit Assistant. */
@@ -115,6 +118,7 @@ const resolve = (deps: ChatDeps) => ({
   listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
   runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
   issueRelayToken: deps.issueRelayToken ?? null,
+  actions: deps.actions ?? {},
 })
 type Deps = ReturnType<typeof resolve>
 
@@ -344,7 +348,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
   const parsed = parseChatAnswer(run.text)
   // An answer that is only a Save card, with no prose, is still an answer.
-  const empty = !shown && !parsed.action && parsed.facts.length === 0
+  const empty = !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.malformedToolCalls === 0
   if (run.code !== 0 || run.isError || empty) {
     const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
@@ -358,6 +362,16 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     (run.end === "exited" && run.usedMcp) || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   const cards: ChatCard[] = []
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
+  // Drafted tool actions: kept only for a tool this bot is granted AND that is connected right now (plan.grants);
+  // nothing runs here, the card just points at Approvals.
+  for (const call of parsed.toolCalls) {
+    const saved = plan.grants.some((g) => g.id === call.tool)
+      ? await addToolAction(agent.id, { botSlug: bot.slug, chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary }, d.actions).catch(() => null)
+      : null
+    if (saved) cards.push({ kind: "action", actionId: saved.id, summary: call.summary })
+    else cards.push({ kind: "note", text: "A drafted action was malformed and was not kept." })
+  }
+  for (let i = 0; i < parsed.malformedToolCalls; i++) cards.push({ kind: "note", text: "A drafted action was malformed and was not kept." })
   const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
   for (const fact of canSave ? parsed.facts : []) {
     const quote = theirQuote(fact.quote, said)

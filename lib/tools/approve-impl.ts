@@ -1,0 +1,107 @@
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
+import type { Agent } from "@/lib/adapters/types"
+import type { AiExecutor } from "@/lib/ai-executors"
+import { botExecutor } from "@/lib/chat/answer"
+import { dataPath } from "@/lib/data-dir"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { listBots, type BotDef } from "@/lib/bots/bots"
+import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
+import { NO_TOOLS, writeRunMcpConfig } from "./run-config"
+import { listConnectedTools, type ConnectedTool } from "./connected"
+import { type ActionStoreDeps, type ToolAction, listToolActions, transitionToolAction } from "./actions-store"
+import { type ActionSpawnFn, defaultActionSpawn, runMcpAction, toolActionArgs } from "./execute-mcp"
+
+export type ComposioExecute = (toolkitSlug: string, name: string, args: Record<string, unknown>) => Promise<{ ok: true; result: string } | { ok: false; message: string }>
+
+export type ApproveDeps = {
+  store?: ActionStoreDeps
+  agents?: () => Promise<Agent[]>
+  readBot?: (rootPath: string, slug: string) => Promise<BotDef | null>
+  listTools?: (rootPath: string) => Promise<ConnectedTool[]>
+  resolveExecutor?: (agentId: string) => Promise<AiExecutor>
+  spawn?: ActionSpawnFn
+  runTmpDir?: string
+  scratchDir?: string
+  timeoutMs?: number
+  newNonce?: () => string
+  /** H5 wires the real one. */
+  executeComposio?: ComposioExecute
+}
+
+export type ApproveResult = { ok: boolean; message: string }
+
+const NOT_FOUND: ApproveResult = { ok: false, message: "I can't find that action any more." }
+const BUSY: ApproveResult = { ok: false, message: "That's busy right now. Try again in a moment." }
+const NO_COMPOSIO: ComposioExecute = async () => ({ ok: false, message: "Composio isn't set up." })
+const GONE = "That tool isn't connected to this bot any more, so nothing was done. It's still here if you reconnect it, or you can discard it."
+
+async function find(companyId: string, id: string, deps: ApproveDeps): Promise<ToolAction | null> {
+  return (await listToolActions(companyId, deps.store)).find((a) => a.id === id) ?? null
+}
+
+const SETTLED: Record<string, string> = {
+  running: "Already running. Give it a moment.",
+  done: "Already done. It won't be run again.",
+  failed: "That one already ran and didn't finish, so it won't run again on its own. Ask the bot to draft it again.",
+  discarded: "That was discarded.",
+}
+
+/**
+ * Approve runs ONE call with the exact stored arguments. `running` is written under the lock before anything is
+ * executed, so a second click (or a second window) finds it taken. A refusal before that point leaves it pending.
+ */
+export async function approveToolActionImpl(companyId: string, id: string, deps: ApproveDeps = {}): Promise<ApproveResult> {
+  const action = await find(companyId, id, deps)
+  if (!action) return NOT_FOUND
+  if (action.status !== "pending") return { ok: false, message: SETTLED[action.status] }
+
+  const agent = (await (deps.agents ?? getEffectiveAgents)()).find((a) => a.id === companyId)
+  if (!agent) return { ok: false, message: "I can't find that company." }
+  const readBot = deps.readBot ?? (async (root, slug) => (await listBots(root)).find((b) => b.slug === slug) ?? null)
+  const bot = await readBot(agent.rootPath, action.botSlug).catch(() => null)
+  const tool = bot?.tools.includes(action.toolId) ? (await (deps.listTools ?? ((r) => listConnectedTools(r)))(agent.rootPath).catch(() => [])).find((t) => t.id === action.toolId) : undefined
+  if (!bot || !tool) return { ok: false, message: GONE }
+
+  let executor: AiExecutor | null = null
+  if (tool.kind === "mcp") {
+    executor = await botExecutor(agent.id, bot, deps.resolveExecutor ?? resolveAiExecutorForAgent).catch(() => null)
+    if (!executor || executor.id !== "claude-code" || !tool.url) {
+      return { ok: false, message: "Run this from Terminal: this bot's AI can't run it from here. The exact data is on the card." }
+    }
+  }
+
+  const taken = await transitionToolAction(companyId, id, ["pending"], { status: "running", startedAt: (deps.store?.now ?? (() => new Date()))().toISOString() }, deps.store)
+  if (!taken) return BUSY
+  if (!taken.changed) return taken.found ? { ok: false, message: SETTLED[taken.found.status] } : NOT_FOUND
+
+  let outcome: { ok: true; result: string } | { ok: false; message: string }
+  try {
+    if (tool.kind === "composio") {
+      outcome = await (deps.executeComposio ?? NO_COMPOSIO)(tool.name, action.name, action.arguments).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
+    } else {
+      const runTmp = deps.runTmpDir ?? dataPath("run-tmp")
+      const config = await writeRunMcpConfig({ ...NO_TOOLS, servers: [{ name: tool.name, url: tool.url! }] }, runTmp)
+      try {
+        const cwd = path.join(deps.scratchDir ?? dataPath("chat-scratch"), companyId, "actions")
+        await mkdir(cwd, { recursive: true, mode: 0o700 })
+        const args = toolActionArgs(tool.name, action.name, JSON.stringify(action.arguments, null, 2), config.path, deps.newNonce?.())
+        outcome = await runMcpAction(executor!.binaryName, args, cwd, deps.spawn ?? defaultActionSpawn, deps.timeoutMs)
+      } finally {
+        await config.cleanup()
+      }
+    }
+  } catch {
+    outcome = { ok: false, message: "Something went wrong before it could finish." }
+  }
+  const text = outcome.ok ? outcome.result : outcome.message
+  await transitionToolAction(companyId, id, ["running"], { status: outcome.ok ? "done" : "failed", result: text }, deps.store).catch(() => {})
+  return outcome.ok ? { ok: true, message: text ? `Done. ${text}` : "Done." } : { ok: false, message: `Didn't finish. ${text}` }
+}
+
+export async function discardToolActionImpl(companyId: string, id: string, deps: ApproveDeps = {}): Promise<ApproveResult> {
+  const moved = await transitionToolAction(companyId, id, ["pending"], { status: "discarded" }, deps.store)
+  if (!moved) return BUSY
+  if (!moved.found) return NOT_FOUND
+  return moved.changed ? { ok: true, message: "Discarded. Nothing was done." } : { ok: false, message: SETTLED[moved.found.status] }
+}

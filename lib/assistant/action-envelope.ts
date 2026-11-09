@@ -89,6 +89,9 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
     const cleanedJson = cleanJsonString(rawProposalContent)
     const parsed = JSON.parse(cleanedJson)
 
+    // A drafted tool call is a different thing (its arguments are an object, not strings): never read it as a command.
+    if (parsed?.kind === "tool_call") return { speech: cleanSpeech, proposal: null }
+
     if (
       typeof parsed === "object" &&
       parsed !== null &&
@@ -127,7 +130,29 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
  */
 export type FactProposalBlock = { field: string; value: string; reason: string; quote?: string; source?: string }
 
+/** An action a bot drafted for a connected tool. Nothing here has run; the app validates the grant before keeping it. */
+export type ToolCallDraft = { tool: string; name: string; arguments: Record<string, unknown>; summary: string }
+
+export const MAX_TOOL_ARGS_BYTES = 20_000
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/
+const TOOL_ID = /^(mcp|composio):[A-Za-z0-9_-]{1,64}$/
+
+/** `{kind:"tool_call", fields:{tool,name,arguments,summary}}`; null when it is not well formed. */
+function toolCallBlock(o: Record<string, unknown>): ToolCallDraft | null {
+  const f = o.fields as Record<string, unknown> | null
+  if (!f || typeof f !== "object") return null
+  const args = f.arguments
+  if (typeof f.tool !== "string" || !TOOL_ID.test(f.tool) || typeof f.name !== "string" || !TOOL_NAME.test(f.name)) return null
+  if (!args || typeof args !== "object" || Array.isArray(args) || JSON.stringify(args).length > MAX_TOOL_ARGS_BYTES) return null
+  const summary = typeof f.summary === "string" ? f.summary.trim().slice(0, 300) : ""
+  if (!summary) return null
+  return { tool: f.tool, name: f.name, arguments: args as Record<string, unknown>, summary }
+}
+
 export type ParsedChatAnswer = {
+  /** Drafted tool calls (valid shape only, at most 3) and how many tool_call blocks were dropped as malformed. */
+  toolCalls: ToolCallDraft[]
+  malformedToolCalls: number
   /** What the person reads: every block removed. */
   text: string
   action: ActionProposal | null
@@ -184,6 +209,16 @@ function factBlock(body: string): FactProposalBlock | null {
 
 /** Splits a finished chat answer into what the person reads and what the app acts on. Malformed blocks are dropped. */
 export function parseChatAnswer(raw: string): ParsedChatAnswer {
+  const toolBlocks = [...raw.matchAll(BLOCK("action_proposal"))].flatMap((m) => {
+    try {
+      const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null
+      return o && typeof o === "object" && o.kind === "tool_call" ? [toolCallBlock(o)] : []
+    } catch {
+      return []
+    }
+  })
+  const toolCalls = toolBlocks.filter((t): t is ToolCallDraft => t !== null).slice(0, 3)
+  const malformedToolCalls = toolBlocks.length - toolBlocks.filter(Boolean).length
   const action = [...raw.matchAll(BLOCK("action_proposal"))].map((m) => parseActionProposal(m[0]).proposal).find(Boolean) ?? null
   const facts = [...raw.matchAll(BLOCK("fact_proposal"))]
     .map((m) => factBlock(m[1]))
@@ -196,5 +231,5 @@ export function parseChatAnswer(raw: string): ParsedChatAnswer {
       )
     ),
   ]
-  return { text: visibleAnswerText(raw), action, facts, sources }
+  return { text: visibleAnswerText(raw), action, toolCalls, malformedToolCalls, facts, sources }
 }
