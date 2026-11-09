@@ -14740,3 +14740,60 @@ before merge, one commit each.
    https://kiro.dev/docs/reference/built-in-tools/; not verified against an
    installed `kiro-cli`). Codex is unchanged and SECURITY.md now says a Codex
    bot can read the saved keys; whether to go further is the owner's call.
+
+## v261 (2026-11-10): 1.0.0
+
+### What's new for you (feature, v1.0.0)
+Alacrán 1.0 is built around chat: each company has bots you talk to, and everything else got simpler.
+- Each company has bots. A bot has its own name, colour, instructions and AI, and keeps its own list of chats. A company starts with one Assistant, and you can add more.
+- Ready-made bots for common jobs: sales follow-up, campaign planning, a support desk, hiring, a weekly briefing and code review. Pick one, check its details, and it is ready to use.
+- Bots can run small routines on a schedule, such as a morning briefing. Routines start paused, and you switch each one on, on each computer.
+- The first time you open Alacrán it walks you through choosing your AI and creating or adding your first company, and it can bring in skills and connected tools you already use on this Mac. Nothing is changed where it came from.
+- Your data now lives in one hidden Alacrán folder inside your home folder, the same on every computer. Companies Alacrán created for you are moved there once, the first time 1.0 opens; anything it isn't sure about stays where it was and keeps working, and Home tells you what happened.
+- Many screens were removed so the chat is the front door: departments, personas, automations, analytics, the roadmap, diagnostics, the content, social, funnel, finances and comms pages, the network map and the old assistant page with its voice orb. Your company's files are untouched.
+- Preferences is one page, grouped into You, AI, Your data and App.
+- Talk instead of type on the Mac app: dictation happens on your Mac and nothing is sent to anyone. Replies can be read aloud with this Mac's voice, or with ElevenLabs using your own key.
+- Bots can use the tools you connect, such as Figma. A bot only reads from a tool in chat; anything that would send, post, pay, delete or change access is drafted and waits in Approvals until you press Approve, and runs exactly once.
+- If you want more apps, you can switch on Composio with your own Composio key. It stays off until you do, and while it is on those apps' data and sign-ins go through Composio's service under your own account.
+
+### Known limits in 1.0.0
+
+- **Hand-test pending.** The items under v260 "Unverified, waiting for the
+  owner hand-test (H7)" and v259's hand-test list (dictation, permissions,
+  read-aloud) have not run against real accounts. Each agent in
+  `ADMITTED_CHAT_AGENTS` (`lib/ai-executors.ts`) stays admitted to bot chat
+  only if its real chat run passes; a failure removes it there (one line),
+  and the AI picker then stops offering it.
+- **Codex** chat starts with `-c mcp_servers={}`, never checked against a real
+  binary (A1 F3), and a Codex bot can read the saved key files (SECURITY.md).
+- **Tools in chat** read only on Claude Code bots, and only Figma has read
+  tools on the allowlist today; other presets can draft actions for
+  Approvals but not read in chat.
+- **Digests can quote chat messages unfenced** (A1 minor): a digest that
+  quotes a message someone sent is read back as the company's own text.
+- **Mac dictation** needs the language's on-device model; only English (US)
+  was on-device on the build machine. Other languages are added once in
+  System Settings › Keyboard › Dictation.
+- **The move runs once.** A company skipped for a temporary reason (a git
+  call that timed out, a run in progress) is not retried; it stays
+  registered and working at its old path.
+
+### Release-pass fixes (H7)
+
+- **Move journal.** Each move records `{id, from, to}` in
+  `migration-1.0-journal.json` before the rename, and a half-done move is only
+  finished for a folder the journal says was moved — so an unrelated folder
+  of the same name in `~/.alacran/companies` is never adopted (and never
+  gets the company's trusted-folder key).
+- **Strip race.** The operating-guide strip's outer limit is the git call
+  limit plus 2 s, so its restore never races a dying git for `index.lock`.
+  A rejected commit was already verified to restore the original bytes.
+- **Retry sweep.** "Try saving to history again" only commits the Assistant
+  beside a bot when its files are byte-for-byte what the app wrote, never a
+  person's own uncommitted Assistant (a content check instead of passing
+  `retrySlugs` from the page, so nothing the client sends decides it).
+- **Outside text.** The card for something that may have come from outside
+  text now says "This may have come from a message someone sent" — the app
+  sets it conservatively, so "came from" overclaimed.
+- **`ADMITTED_CHAT_AGENTS`** (Ruling 9) gates the AI picker, the bot's
+  effective AI and the chat's refusal through one `canChat`.
