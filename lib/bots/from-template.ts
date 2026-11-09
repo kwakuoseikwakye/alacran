@@ -69,13 +69,18 @@ export async function createBotFromTemplateImpl(
 
     const pack = (await listPackState(root, deps.packsRoot)).find((p) => p.id === template.packId)
     if (!pack) return fail("That template's pack is missing from this install.")
+    let addedNow = false
     if (!pack.installed) {
       const added = await deps.addPack(companyId, template.packId, deps.packsRoot, deps.bot.exec)
-      if (!added.ok) return fail(`Couldn't add the ${pack.label} pack, so no bot was created: ${added.message}`)
+      // Another add may have finished it meanwhile (a second click, a second window): look again before giving up.
+      if (!added.ok && !(await listPackState(root, deps.packsRoot)).some((p) => p.id === template.packId && p.installed)) {
+        return fail(`Couldn't add the ${pack.label} pack, so no bot was created: ${added.message}`)
+      }
+      addedNow = added.ok
     }
 
     const created = await createBotImpl(companyId, { ...choices, from: template.id }, deps.bot)
-    if (!created.ok) return created
+    if (!created.ok) return addedNow ? fail(`The ${pack.label} pack was added, but the bot wasn't: ${created.message}`) : created
     return { ok: true, slug: created.slug, ...(await switchOn(companyId, root, created.slug, skills, deps.bot, created.message)) }
   } catch (err) {
     return fail(`Couldn't add the bot: ${errText(err)}`)
@@ -97,7 +102,7 @@ export async function createBotFromImportedSkillImpl(
     if (!skill) return fail("That skill isn't in Alacrán's library any more.")
     // The description came from a file on this Mac: one plain line, no control characters.
     const what = stripSoulControl(oneLine(skill.description, 200)).replace(/[.\s]+$/, "") || skill.name
-    const created = await createBotImpl(companyId, { ...choices, soul: `You help with ${what}.` }, deps.bot)
+    const created = await createBotImpl(companyId, { ...choices, soul: `You help with this: ${what.charAt(0).toLowerCase()}${what.slice(1)}.` }, deps.bot)
     if (!created.ok) return created
     const r = await setBotSkillImpl(companyId, created.slug, skillName, true, deps.bot)
     if (!r.ok) return { ok: true, slug: created.slug, missingSkills: [], message: `The bot was added, but ${r.message}` }

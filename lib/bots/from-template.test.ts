@@ -3,12 +3,23 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { realBotDeps, type BotWriteDeps } from "./mutations"
 import { readBot } from "./bots"
 
 // addCompanyPackImpl resolves the company itself; point it at the same disposable repo the bot writers use.
 const agents = vi.fn()
 vi.mock("@/lib/get-effective-agents", () => ({ getEffectiveAgents: () => agents() }))
+// The real writer, with a seam to make one switch fail.
+const switchFail = vi.hoisted(() => ({ name: null as string | null }))
+vi.mock("./mutations", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./mutations")>()
+  return {
+    ...real,
+    setBotSkillImpl: (...a: Parameters<typeof real.setBotSkillImpl>) =>
+      a[2] === switchFail.name ? Promise.resolve({ ok: false as const, message: "locked" }) : real.setBotSkillImpl(...a),
+  }
+})
+const { realBotDeps } = await import("./mutations")
+type BotWriteDeps = import("./mutations").BotWriteDeps
 
 const { addCompanyPackImpl } = await import("@/lib/add-company-pack")
 const { createBotFromTemplateImpl, createBotFromImportedSkillImpl } = await import("./from-template")
@@ -21,6 +32,7 @@ const tmp = (p: string) => {
   return d
 }
 afterEach(() => {
+  switchFail.name = null
   while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
@@ -113,6 +125,32 @@ describe("createBotFromTemplateImpl", () => {
     expect(c.exists("bots/sales-follow-up")).toBe(false)
   })
 
+  it("a pack add that reports failure but did land is carried on from", async () => {
+    const c = makeCompany()
+    c.deps.addPack.mockImplementationOnce(async (...a) => {
+      await addCompanyPackImpl(...a)
+      return { ok: false, message: "already running" }
+    })
+    expect(await createBotFromTemplateImpl("acme", TPL, choices, c.deps)).toMatchObject({ ok: true, slug: "sales-follow-up" })
+  })
+
+  it("a pack added in this call but a bot that couldn't be written says the pack stayed", async () => {
+    const c = makeCompany()
+    fs.renameSync(path.join(c.dir, "bots"), path.join(c.dir, "bots-real"))
+    fs.symlinkSync(path.join(c.dir, "bots-real"), path.join(c.dir, "bots"))
+    const res = await createBotFromTemplateImpl("acme", TPL, choices, c.deps)
+    expect(res).toMatchObject({ ok: false, message: expect.stringContaining("The Sales pack was added, but the bot wasn't:") })
+    expect(c.exists(".agents/skills/follow-up-lead/SKILL.md")).toBe(true)
+  })
+
+  it("a skill that fails to switch on after the bot is made: still ok, with a sentence naming it", async () => {
+    const c = makeCompany()
+    switchFail.name = "pipeline-review"
+    const res = await createBotFromTemplateImpl("acme", TPL, choices, c.deps)
+    expect(res).toMatchObject({ ok: true, slug: "sales-follow-up", missingSkills: [], message: expect.stringContaining("Couldn't switch on pipeline-review") })
+    expect((await readBot(c.dir, "sales-follow-up"))?.skills).toEqual(["follow-up-lead", "draft-proposal"])
+  })
+
   // withFileLock is an in-process promise chain: a nested take of the same key waits on itself forever.
   it("never nests the company lock (would hang)", async () => {
     const c = makeCompany()
@@ -128,10 +166,10 @@ describe("createBotFromImportedSkillImpl", () => {
   it("creates a bot with that library skill switched on and copied in", async () => {
     const c = makeCompany()
     fs.mkdirSync(path.join(c.libraryDir, "tidy-notes"))
-    fs.writeFileSync(path.join(c.libraryDir, "tidy-notes/SKILL.md"), "---\nname: tidy-notes\ndescription: tidying meeting notes.\n---\nbody")
+    fs.writeFileSync(path.join(c.libraryDir, "tidy-notes/SKILL.md"), "---\nname: tidy-notes\ndescription: Tidying meeting notes.\n---\nbody")
     const res = await createBotFromImportedSkillImpl("acme", "tidy-notes", { name: "Notes", color: "#0369a1", agent: null }, c.deps)
     expect(res).toMatchObject({ ok: true, slug: "notes" })
-    expect(await readBot(c.dir, "notes")).toMatchObject({ skills: ["tidy-notes"], soul: "You help with tidying meeting notes." })
+    expect(await readBot(c.dir, "notes")).toMatchObject({ skills: ["tidy-notes"], soul: "You help with this: tidying meeting notes." })
     expect(c.exists(".agents/skills/tidy-notes/SKILL.md")).toBe(true)
     expect(c.clean()).toBe(true)
   })
