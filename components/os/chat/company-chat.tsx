@@ -29,6 +29,8 @@ import {
   type UserTurn,
 } from "@/lib/chat/thread"
 import { cancelDictation } from "@/lib/desktop-dictation"
+import { isReading, readAloud, replyToRead, stopReading, subscribeReading } from "@/lib/voice/reader"
+import type { Speaker } from "@/lib/voice/settings-impl"
 import { DictationButton } from "./dictation-button"
 import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
@@ -61,6 +63,12 @@ export type CompanyChatProps = {
   openingLine?: string
   /** BCP-47 tag the mic listens in (persona.spokenLanguage). */
   dictationLocale?: string
+  /** This bot's replies are read aloud (effectiveReadAloud). Off when absent. */
+  readAloud?: boolean
+  speaker?: Speaker
+  /** The system voice chosen in Preferences, and the language replies are in. */
+  voiceURI?: string
+  replyLanguage?: string
 }
 
 type Handlers = {
@@ -92,6 +100,11 @@ export type ChatViewProps = {
   tips: string[]
   openingLine?: string
   dictationLocale?: string
+  /** A reply is being read aloud: the composer shows "Stop reading". */
+  reading?: boolean
+  onStopReading?: () => void
+  /** Starting dictation stops reading. */
+  onDictationStart?: () => void
   draft: string
   notice: string | null
   announcement: string
@@ -145,6 +158,8 @@ export function CompanyChat(props: CompanyChatProps) {
     return () => {
       unmountedRef.current = true
       abortRef.current?.abort()
+      // Opening another chat (this one is keyed per chat) or leaving ends the reading.
+      stopReading()
     }
   }, [])
 
@@ -232,6 +247,16 @@ export function CompanyChat(props: CompanyChatProps) {
             dispatch({ type: "end", answer: event.answer })
             // Said once, when it is finished — never word by word.
             setAnnouncement(event.answer.failure?.message ?? event.answer.text)
+            const spoken = replyToRead(event.answer, props.readAloud === true)
+            if (spoken && !unmountedRef.current) {
+              void readAloud(spoken, {
+                speaker: props.speaker ?? "system",
+                voiceURI: props.voiceURI,
+                language: props.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE,
+              }).then((note) => {
+                if (note && !unmountedRef.current) setNotice(note)
+              })
+            }
           }
         }
       }
@@ -251,12 +276,14 @@ export function CompanyChat(props: CompanyChatProps) {
       stickRef.current = true
       // Before the box empties, so a transcript in flight can't refill it.
       cancelDictation()
+      stopReading()
       dispatch({ type: "send", turn })
       storeDraft("")
       void run(trimmed, turn.id, false)
     },
     stop() {
       const live = state.live
+      stopReading()
       if (!live) return
       cancelDictation()
       stoppedRef.current = true
@@ -297,6 +324,10 @@ export function CompanyChat(props: CompanyChatProps) {
     },
   }
 
+  // Follows the reader, for the composer's "Stop reading" button.
+  const [reading, setReading] = useState(false)
+  useEffect(() => subscribeReading(() => setReading(isReading())), [])
+
   return ChatView({
     companyId,
     companyName: props.companyName,
@@ -315,6 +346,9 @@ export function CompanyChat(props: CompanyChatProps) {
     tips: props.tips,
     openingLine: props.openingLine,
     dictationLocale: props.dictationLocale,
+    reading,
+    onStopReading: stopReading,
+    onDictationStart: stopReading,
     draft,
     notice,
     announcement,
@@ -392,7 +426,15 @@ export function ChatView(v: ChatViewProps) {
         busy={Boolean(v.live)}
         placeholder={`Message ${v.botName}…`}
         label={`Message ${v.botName}`}
-        dictation={<DictationButton value={v.draft} onChange={v.on.draft} locale={v.dictationLocale ?? DEFAULT_ASSISTANT_LANGUAGE} />}
+        onStopReading={v.reading ? v.onStopReading : undefined}
+        dictation={
+          <DictationButton
+            value={v.draft}
+            onChange={v.on.draft}
+            locale={v.dictationLocale ?? DEFAULT_ASSISTANT_LANGUAGE}
+            onStart={v.onDictationStart}
+          />
+        }
       />
     </section>
   )

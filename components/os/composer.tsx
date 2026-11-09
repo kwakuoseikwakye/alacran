@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import type { FormEvent, KeyboardEvent, ReactNode } from "react"
-import { ArrowUp, Square } from "lucide-react"
+import { ArrowUp, Square, VolumeX } from "lucide-react"
 
 /** Past this the box scrolls instead of growing. */
 export const COMPOSER_MAX_H = 168
@@ -40,6 +40,7 @@ export function Composer({
   placeholder,
   label,
   dictation,
+  onStopReading,
 }: {
   value: string
   onChange: (value: string) => void
@@ -50,6 +51,8 @@ export function Composer({
   label: string
   /** The mic, when the chat has one; it sits just before Send/Stop. */
   dictation?: ReactNode
+  /** Present only while a reply is being read aloud: shows "Stop reading". */
+  onStopReading?: () => void
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -91,6 +94,11 @@ export function Composer({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
+      {onStopReading ? (
+        <button type="button" onClick={onStopReading} aria-label="Stop reading" title="Stop reading">
+          <VolumeX aria-hidden />
+        </button>
+      ) : null}
       {dictation}
       {busy ? (
         <button type="button" onClick={onStop} aria-label="Stop the answer">

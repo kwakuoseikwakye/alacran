@@ -40,12 +40,17 @@ vi.mock("@/lib/desktop-dictation", async (orig) => {
   const real = await orig<typeof import("@/lib/desktop-dictation")>()
   return { ...real, cancelDictation: vi.fn(real.cancelDictation) }
 })
+vi.mock("@/lib/voice/reader", async (orig) => {
+  const real = await orig<typeof import("@/lib/voice/reader")>()
+  return { ...real, stopReading: vi.fn(real.stopReading), readAloud: vi.fn(async () => null) }
+})
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
 import { DictationButton, DictationButtonView } from "./dictation-button"
 import { CompanyChat } from "./company-chat"
 import { Composer } from "@/components/os/composer"
 import * as dictation from "@/lib/desktop-dictation"
+import * as reader from "@/lib/voice/reader"
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
 const find = (node: unknown, match: (el: El) => boolean): El[] => {
@@ -263,5 +268,109 @@ describe("the chat ends dictation (Review Focus 3)", () => {
     const composer = find(mount(), (el) => el.type === Composer)[0]
     ;(composer.props.onStop as () => void)()
     expect(cancel).toHaveBeenCalledOnce()
+  })
+})
+
+describe("the chat stops reading aloud (Ruling 6)", () => {
+  const props = {
+    companyId: "acme", botSlug: "assistant", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
+    tips: ["Summarize my week"], readAloud: true,
+  }
+  const mount = (over: Record<string, unknown> = {}) => {
+    h.stateI = 0
+    h.refI = 0
+    h.states = []
+    h.effects = []
+    return CompanyChat({ ...props, ...over }) as unknown as El
+  }
+  const stop = vi.mocked(reader.stopReading)
+  beforeEach(() => {
+    h.chatOver = {}
+    stop.mockClear()
+  })
+
+  it("on send", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})))
+    const tip = find(mount(), (el) => el.type === "button" && el.props.children === "Summarize my week")[0]
+    ;(tip.props.onClick as () => void)()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("on Stop", () => {
+    h.chatOver = { live: { turnId: "u1", text: "partial" } }
+    const composer = find(mount(), (el) => el.type === Composer)[0]
+    ;(composer.props.onStop as () => void)()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("when dictation starts", () => {
+    const composer = find(mount(), (el) => el.type === Composer)[0]
+    ;((composer.props.dictation as El).props.onStart as () => void)()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("when the chat unmounts (another chat opened)", () => {
+    mount()
+    const cleanups = h.effects.map((fn) => fn()).filter((c): c is () => void => typeof c === "function")
+    cleanups.forEach((c) => c())
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it("the Stop reading button shows only while reading, and stops it", () => {
+    expect(find(mount(), (el) => el.type === Composer)[0].props.onStopReading).toBeUndefined()
+    // The reading flag is the chat's last state slot.
+    const slot = h.stateI - 1
+    h.states = []
+    h.states[slot] = true
+    h.stateI = 0
+    h.refI = 0
+    const composer = find(CompanyChat(props) as unknown as El, (el) => el.type === Composer)[0]
+    ;(composer.props.onStopReading as () => void)()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+})
+
+describe("which answers are read aloud (Ruling 6)", () => {
+  const base = {
+    companyId: "acme", botSlug: "assistant", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
+    tips: ["Summarize my week"], speaker: "elevenlabs" as const, voiceURI: "Samantha", replyLanguage: "fr-FR",
+  }
+  const read = vi.mocked(reader.readAloud)
+
+  async function answer(over: Record<string, unknown>, end: Record<string, unknown>) {
+    read.mockClear()
+    h.chatOver = {}
+    h.stateI = 0
+    h.refI = 0
+    h.states = []
+    const frame = `data: ${JSON.stringify({ type: "end", answer: { v: 1, id: "a1", role: "assistant", replyTo: "u", sources: [], cards: [], executorId: "claude-code", at: "x", ...end } })}\n\n`
+    const fetched = vi.fn(async () => new Response(frame, { status: 200 }))
+    vi.stubGlobal("fetch", fetched)
+    vi.stubGlobal("crypto", { randomUUID: () => "11111111-1111-4111-8111-111111111111" })
+    const tree = CompanyChat({ ...base, ...over }) as unknown as El
+    const tip = find(tree, (el) => el.type === "button" && el.props.children === "Summarize my week")[0]
+    ;(tip.props.onClick as () => void)()
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalled())
+    // Let the stream drain.
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    vi.unstubAllGlobals()
+  }
+
+  it("a finished answer, read-aloud on: read as plain text with the chosen voice", async () => {
+    await answer({ readAloud: true }, { status: "finished", text: "Done. See [the plan](https://x.y)." })
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    expect(read).toHaveBeenCalledWith("Done. See the plan.", { speaker: "elevenlabs", voiceURI: "Samantha", language: "fr-FR" })
+  })
+
+  it("read-aloud off: nothing spoken", async () => {
+    await answer({ readAloud: false }, { status: "finished", text: "Done." })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it("a failed answer is never read", async () => {
+    await answer({ readAloud: true }, { status: "failed", text: "", failure: { kind: "unknown", message: "It broke." } })
+    expect(read).not.toHaveBeenCalled()
   })
 })

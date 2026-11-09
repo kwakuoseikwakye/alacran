@@ -26,6 +26,7 @@ vi.mock("@/lib/bots/bots", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
 vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))
+vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
 
 import ChatPage from "./page"
 import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
@@ -44,6 +45,7 @@ import { listProposals } from "@/lib/memory-core/proposals"
 import { listBots, implicitAssistant, type BotDef } from "@/lib/bots/bots"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { readMigrationNotice } from "@/lib/migrate/notice"
+import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 const SALES: BotDef = { ...implicitAssistant(), slug: "sales", name: "Sales", color: "#2563eb", implicit: false }
@@ -124,6 +126,19 @@ describe("a bot's chat page", () => {
     expect(readRecentTurns).toHaveBeenCalledWith({ companyId: "acme", botSlug: "sales", chatId: CHAT })
     expect(listQueuedSends).toHaveBeenCalledWith({ companyId: "acme", botSlug: "sales", chatId: CHAT })
     expect(text(tree)).toContain('"children":"Sales"')
+  })
+
+  it("reads replies aloud by Preferences unless the bot says otherwise, with the voice but never the key", async () => {
+    const persona = { assistantName: "", userName: "", spokenLanguage: "en-US", replyLanguage: "fr-FR", voiceURI: "Samantha" }
+    vi.mocked(readVoiceSettingsViewImpl).mockResolvedValue({ readAloud: true, speaker: "elevenlabs", hasElevenLabsKey: true, elevenlabsVoiceId: null, persona })
+    vi.mocked(readPersonaForCompany).mockResolvedValue(persona)
+    const follows = chatProps(await render())
+    expect(follows).toMatchObject({ readAloud: true, speaker: "elevenlabs", voiceURI: "Samantha", replyLanguage: "fr-FR" })
+    expect(JSON.stringify(follows)).not.toMatch(/elevenlabsKey|hasElevenLabsKey/)
+    const never = chatProps(await render({ bots: [{ ...SALES, voice: { readAloud: false } }], botSlug: "sales" }))
+    expect(never.readAloud).toBe(false)
+    vi.mocked(readVoiceSettingsViewImpl).mockRejectedValueOnce(new Error("unreadable"))
+    expect(chatProps(await render()).readAloud).toBe(false)
   })
 
   it("a valid chat id with no file yet is an empty chat, not a 404", async () => {

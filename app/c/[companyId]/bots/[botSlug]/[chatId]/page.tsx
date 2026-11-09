@@ -26,6 +26,8 @@ import { noticeLines, readMigrationNotice } from "@/lib/migrate/notice"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { firstRunStage, homeHeadline, profileAnsweredFrom, type FirstRunStage } from "@/lib/os/first-run"
 import { openingLineFor } from "@/lib/welcome/steps"
+import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { effectiveReadAloud } from "@/lib/voice/read-aloud"
 
 export const dynamic = "force-dynamic"
 
@@ -52,7 +54,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const ref = { companyId: agent.id, botSlug: bot.slug, chatId }
   const dataDir = path.join(COMPANY_COMMANDS_DATA_DIR, agent.id)
 
-  const [turns, queued, proposals, companyMemory, persona, executor, ai] = await Promise.all([
+  const [turns, queued, proposals, companyMemory, persona, executor, ai, voice] = await Promise.all([
     isNew ? Promise.resolve([]) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
     listProposals(agent.id),
@@ -60,6 +62,8 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
     readPersonaForCompany(agent.rootPath).catch(() => null),
     botExecutor(agent.id, bot),
     companyAiStatusImpl(agent.id),
+    // The view, never the full settings: the ElevenLabs key stays in the route.
+    readVoiceSettingsViewImpl().catch(() => null),
   ])
 
   let stage: FirstRunStage = "done"
@@ -153,6 +157,10 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         tips={chatTips(companyMemory, { canSave: guided, now })}
         openingLine={openingLine}
         dictationLocale={persona?.spokenLanguage}
+        readAloud={voice ? effectiveReadAloud(bot, voice) : false}
+        speaker={voice?.speaker ?? "system"}
+        voiceURI={voice?.persona?.voiceURI || undefined}
+        replyLanguage={persona?.replyLanguage}
         initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
       />
     </main>
