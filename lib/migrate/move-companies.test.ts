@@ -336,7 +336,8 @@ describe("fix round 1: half-done moves and the registry", () => {
     const root = await makeCompany("acme")
     await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
     await writeFile(claudeConfigPath, JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true } } }))
-    // The state a hard kill leaves: folder renamed, registry and config not yet.
+    // The state a hard kill leaves: journal written, folder renamed, registry and config not yet.
+    await writeFile(path.join(dataDir, "migration-1.0-journal.json"), JSON.stringify([{ id: "a", from: root, to: target() }]))
     await mkdir(path.dirname(target()), { recursive: true })
     await fsRename(root, target())
 
@@ -347,6 +348,21 @@ describe("fix round 1: half-done moves and the registry", () => {
       [target()]: { hasTrustDialogAccepted: true },
     })
     expect(await exists(marker())).toBe(true)
+  })
+
+  it("Window A: never adopts a same-named folder the journal doesn't say we moved (trust key stays)", async () => {
+    // The old folder is gone and an UNRELATED ~/.alacran/companies/acme exists.
+    const root = path.join(home, "Alacran", "acme")
+    await mkdir(path.join(home, "Alacran"), { recursive: true })
+    await mkdir(target(), { recursive: true })
+    await writeRegistry([{ id: "a", name: "Acme", rootPath: root }])
+    const config = JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true } } })
+    await writeFile(claudeConfigPath, config)
+
+    const outcomes = await runCompanyMoveOnce(deps(), marker())
+    expect(outcomes).toEqual([{ id: "a", from: root, skipped: "not-under-old-folder" }])
+    expect((await readRegistry())[0].rootPath).toBe(root)
+    expect(await readFile(claudeConfigPath, "utf-8")).toBe(config)
   })
 
   it("Window A: does not claim a target that another registered company already owns", async () => {

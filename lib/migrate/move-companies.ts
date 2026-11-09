@@ -53,6 +53,21 @@ export type MoveDeps = {
   clock?: () => number
   /** Set by runCompanyMoveOnce: past this instant, remaining companies are skipped. */
   deadline?: number
+  /** Where `{id,from,to}` is recorded before each rename. Default: beside the registry. */
+  journalPath?: string
+}
+
+type JournalEntry = { id: string; from: string; to: string }
+const journalPathOf = (deps: MoveDeps) =>
+  deps.journalPath ?? path.join(path.dirname(deps.registryPath), "migration-1.0-journal.json")
+
+async function readJournal(deps: MoveDeps): Promise<JournalEntry[]> {
+  try {
+    const parsed = JSON.parse(await readFile(journalPathOf(deps), "utf-8"))
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
 }
 
 const outOfTime = (deps: MoveDeps) => deps.deadline !== undefined && (deps.clock ?? Date.now)() >= deps.deadline
@@ -140,8 +155,11 @@ export async function planCompanyMoves(companies: RegisteredCompany[], deps: Mov
 
 /**
  * A previous run renamed the folder and then died (or failed twice) before the
- * registry said so: `from` is gone, it was directly in ~/Alacran, and
- * ~/.alacran/companies/<same name> exists and no other company claims it.
+ * registry said so: `from` is gone, it was directly in ~/Alacran,
+ * ~/.alacran/companies/<same name> exists, no other company claims it, AND the
+ * journal says this run moved exactly that `from` to that `to`. Without the
+ * journal entry a same-named folder could be someone else's, and adopting it
+ * would also move this company's trust key onto it.
  */
 async function isHalfDone(c: RegisteredCompany, companies: RegisteredCompany[], deps: MoveDeps): Promise<boolean> {
   const fs = deps.fs ?? realFs
@@ -152,6 +170,8 @@ async function isHalfDone(c: RegisteredCompany, companies: RegisteredCompany[], 
   if (!parentIsOld || (await fs.exists(c.rootPath))) return false
   const to = path.join(deps.home, ...COMPANIES_SUBPATH, path.basename(c.rootPath))
   if (!(await fs.exists(to))) return false
+  const journal = await readJournal(deps)
+  if (!journal.some((e) => e.id === c.id && e.from === c.rootPath && e.to === to)) return false
   const realTo = await realOrNull(to)
   for (const other of companies) {
     if (other.id === c.id) continue
@@ -210,6 +230,15 @@ export async function applyCompanyMoves(plan: MoveOutcome[], deps: MoveDeps): Pr
       continue
     }
     const source = (await realOrNull(from)) ?? from
+    try {
+      // Recorded BEFORE the rename, so a kill between the two leaves proof that
+      // the folder at `to` is the one we moved (isHalfDone requires it).
+      const journal = await readJournal(deps)
+      await writeJsonAtomic(journalPathOf(deps), [...journal, { id, from, to }])
+    } catch {
+      out.push({ id, from, skipped: "rename-failed" })
+      continue
+    }
     try {
       await mkdir(path.dirname(to), { recursive: true })
       await fs.rename(source, to)
