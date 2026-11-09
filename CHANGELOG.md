@@ -14706,3 +14706,37 @@ the same Approve path.
 - That a Figma tool off the allowlist is refused, and that Composio's
   `readOnlyHint` tags appear on a real account (a known read tool shows in
   chat, a send tool does not).
+
+### v260 security fixes
+
+A dedicated security review of the phase found six things; all six were fixed
+before merge, one commit each.
+
+1. **DNS rebinding.** Server actions only compared Origin with Host, which a
+   page on a rebound `evil.com` satisfies, so it could have called Approve,
+   saved a Composio key or changed a bot's tools. A root `middleware.ts` now
+   refuses any request whose Host is not `127.0.0.1`, `localhost` or `[::1]`
+   (any port) with a plain 403, on every path including static files. Both
+   shells load `http://127.0.0.1:<port>/`; checked against a real standalone
+   server (loopback 200, `evil.com` and `127.0.0.1.evil.com` 403).
+2. **Approve runs exactly the approved call, once.** Prevention: the run gets
+   a PreToolUse hook through `--settings` (kept under `--restricted`) that
+   allows only the approved tool with deep-equal arguments, once, using an
+   O_EXCL marker; the hook source ships inside the server bundle and is
+   written per run, so packaging needed no change, and it is set to block if
+   it fails. Detection: the run is now `stream-json`; a second call, or a call
+   with another tool or other arguments, marks the action failed whatever the
+   agent reports. The hook contract was read from the installed Claude Code
+   2.1.321's own schema, not run against a real `claude`.
+3. **Key files' temp copies** are denied too (`composio.json*`, `voice.json*`).
+4. **Relay port.** If `PORT` isn't a valid port, no relay pass is issued and
+   the chat runs without Composio reads, instead of guessing 3000.
+5. **Every Claude Code chat** now runs `--restricted --permission-prompts none`
+   with the `Read(./secrets/**)` deny, tools or not. `--restricted` also
+   confines the file tools to the company folder.
+6. **Kiro and Codex.** Kiro's chat agent file lists the key files, the run
+   temp folder and Alacrán's chat and tool-action records as denied reads
+   (Kiro CLI 2.x `toolsSettings.read.deniedPaths`, from
+   https://kiro.dev/docs/reference/built-in-tools/; not verified against an
+   installed `kiro-cli`). Codex is unchanged and SECURITY.md now says a Codex
+   bot can read the saved keys; whether to go further is the owner's call.
