@@ -236,9 +236,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode
   acceptEdits`.** Only `Edit(<pattern>)` rules are path-matched by Claude Code.
-- **A chat run that loads tools uses Claude Code's `--restricted`; never let a
-  settings file decide what a chat agent may call.** Unknown tools are writes,
-  and key files are denied on every chat run.
+- **Every Claude Code chat run uses `--restricted` and `--permission-prompts
+  none`; never let a settings file decide what a chat agent may call.** Unknown
+  tools are writes, and key files are denied on every chat run.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
 

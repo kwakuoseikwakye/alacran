@@ -99,8 +99,9 @@ to revoke the app's credentials.
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. Chats that load tools run with Claude Code's `--restricted`, so a
-  settings file cannot widen what the agent may call.
+  a write. Every Claude Code chat runs with `--restricted`, so a settings file
+  cannot widen what the agent may call and its file tools stay inside the
+  company folder.
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.

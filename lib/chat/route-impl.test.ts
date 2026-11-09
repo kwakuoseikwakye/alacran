@@ -724,18 +724,17 @@ describe("H3: granted tools can read during a chat (Claude Code only)", () => {
       "-p",
       "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
       "--disallowedTools", [
-        "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
+        "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**),Read(./secrets/**)",
         abs(`${tmp}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`),
       ].join(","),
       "--permission-mode", "manual",
       "--output-format", "stream-json", "--verbose",
       "--include-partial-messages", "--no-session-persistence",
       "--strict-mcp-config",
+      "--restricted", "--permission-prompts", "none",
     ])
     expect(promptOf(s)).not.toContain("Tools you can use")
-    expect(s.args).not.toContain("--restricted")
     expect(s.args).not.toContain("--mcp-config")
-    expect(s.args[s.args.indexOf("--disallowedTools") + 1]).not.toContain("Read(./secrets/**)")
     expect(await files()).toEqual([])
     s.child.close(0)
     await events(res)

@@ -311,17 +311,21 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     chatArgs: (prompt, opts) => {
       // Fail closed: a config file with no allowed tool names, or tool names with no file, adds nothing.
       const granted = opts?.mcpConfigPath && opts.mcpTools?.length ? opts : null
-      // --restricted drops the company's own project settings, so its `Read(./secrets/**)` deny is restated here.
-      const toolDenies = [...(granted ? ["Read(./secrets/**)"] : []), ...(opts?.denyReadPaths ?? []).map(absRule)]
+      // Every chat runs --restricted, which drops the company's own project settings, so its `Read(./secrets/**)` deny is restated here.
+      const toolDenies = ["Read(./secrets/**)", ...(opts?.denyReadPaths ?? []).map(absRule)]
       return [
         ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: [...CHAT_DENIED, ...toolDenies] }, "stream-json"),
         "--include-partial-messages",
         "--no-session-persistence",
         // Only the file the app wrote for this one run (granted servers) loads; --strict-mcp-config ignores every other source.
         "--strict-mcp-config",
-        // With tools: ignore every settings file (an "allow mcp__x" rule from a past sign-in must not re-enable a write
-        // tool) and deny anything that would prompt.
-        ...(granted ? ["--restricted", "--permission-prompts", "none", "--mcp-config", granted.mcpConfigPath!] : []),
+        // Every chat, tools or not: ignore every settings file (an "allow mcp__x" rule from a past sign-in must not
+        // re-enable a write tool), deny anything that would prompt, and confine the file tools to the working
+        // directory, which is the company root (the run's cwd; no --add-dir).
+        "--restricted",
+        "--permission-prompts",
+        "none",
+        ...(granted ? ["--mcp-config", granted.mcpConfigPath!] : []),
       ]
     },
     chatStream: "claude-stream-json",

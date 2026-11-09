@@ -501,11 +501,12 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
     expect(argv).toEqual([
       "-p", "PROMPT",
       "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
-      "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**)",
+      "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**),Read(./secrets/**)",
       "--permission-mode", "manual",
       "--output-format", "stream-json", "--verbose",
       "--include-partial-messages", "--no-session-persistence",
       "--strict-mcp-config",
+      "--restricted", "--permission-prompts", "none",
     ])
     expect(argv).not.toContain("--mcp-config")
   })
@@ -538,11 +539,18 @@ describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC
 })
 
 describe("claude-code chatArgs: key files are denied on every run", () => {
-  it("denyReadPaths alone adds absolute Read denies and nothing else", () => {
-    const args = AI_EXECUTORS["claude-code"].chatArgs!("P", { denyReadPaths: ["/d/composio.json", "/d/voice.json"] })
+  it("denyReadPaths alone adds absolute Read denies and no tools", () => {
+    const args = AI_EXECUTORS["claude-code"].chatArgs!("P", { denyReadPaths: ["/d/composio.json*", "/d/voice.json*"] })
     const denied = args[args.indexOf("--disallowedTools") + 1]
-    expect(denied.endsWith(",Read(//d/composio.json),Read(//d/voice.json)")).toBe(true)
-    expect(denied).not.toContain("Read(./secrets/**)")
-    for (const flag of ["--restricted", "--mcp-config", "--permission-prompts"]) expect(args).not.toContain(flag)
+    expect(denied.endsWith(",Read(./secrets/**),Read(//d/composio.json*),Read(//d/voice.json*)")).toBe(true)
+    expect(args).not.toContain("--mcp-config")
+  })
+  it("every chat run is confined, with or without tools", () => {
+    for (const opts of [undefined, { denyReadPaths: ["/d/x"] }, { mcpConfigPath: "/t/c.mcp.json", mcpTools: ["mcp__figma__whoami"] }]) {
+      const args = AI_EXECUTORS["claude-code"].chatArgs!("P", opts)
+      expect(args).toContain("--restricted")
+      expect(args[args.indexOf("--permission-prompts") + 1]).toBe("none")
+      expect(args[args.indexOf("--disallowedTools") + 1]).toContain("Read(./secrets/**)")
+    }
   })
 })
