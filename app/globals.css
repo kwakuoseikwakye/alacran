@@ -557,17 +557,15 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .dash-content .sm\:grid-cols-2 { grid-template-columns:1fr !important; gap:0 !important; }
 .dash-content .xl\:grid-cols-3,.dash-content .\32xl\:grid-cols-4 { grid-template-columns:1fr !important; }
 
-.preferences-native { max-width:860px; margin:0 auto; padding-bottom:60px; }
-/* top:0, not --toolbar-h: #app-scroll's padding-top already clears the toolbar,
-   and a sticky offset is measured inside that padding, so --toolbar-h left a
-   52px gap the page showed through. */
-/* No rule under it: a short fade lets content dissolve beneath the bar instead. */
-.preferences-toolbar { position:sticky; top:0; z-index:2; margin-bottom:22px; padding:10px 0 12px; background:var(--bg); }
-.preferences-toolbar::after { content:""; position:absolute; left:0; right:0; top:100%; height:16px; background:linear-gradient(var(--bg), transparent); pointer-events:none; }
-.preferences-toolbar ul { display:flex; justify-content:center; gap:8px; overflow-x:auto; }
-.preferences-toolbar a { display:block; min-width:max-content; padding:8px 12px; border-radius:8px; color:var(--text-2); font-size:12px; }
+.preferences-native { display:grid; grid-template-columns:210px minmax(0,680px); gap:36px; justify-content:center; padding-bottom:60px; }
+/* The side menu: grouped headings over plain anchors, sticky beside the content. */
+.preferences-toolbar { position:sticky; top:0; align-self:start; padding:10px 0; }
+.preferences-toolbar ul { display:grid; gap:2px; }
+.preferences-toolbar a { display:block; padding:9px 12px; border-radius:8px; color:var(--text-2); font-size:13px; }
 .preferences-toolbar a:hover,.preferences-toolbar a.active { background:var(--surface-2); color:var(--text); }
-.preferences-toolbar a.active { box-shadow:inset 0 -2px var(--accent); }
+.preferences-toolbar a.active { box-shadow:inset 2px 0 var(--accent); }
+.section-tabs-group { display:block; margin:16px 0 4px; padding:0 12px; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.preferences-toolbar li:first-child > .section-tabs-group { margin-top:0; }
 .preferences-content { max-width:680px; margin:0 auto; }
 /* Grouped panels, not ruled lines: each section is one soft surface with its
    title inside, and space — not a border — separates the rows within it.
@@ -594,6 +592,12 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .native-section-label,.native-search-button span,.native-search-button kbd { display:none; }
   .native-search-button { width:34px; justify-content:center; padding:0; }
   .company-info-native { grid-template-columns:1fr; }
+  .preferences-native { grid-template-columns:minmax(0,1fr); gap:0; }
+  .preferences-toolbar { z-index:2; background:var(--bg); }
+  .preferences-toolbar ul { display:flex; align-items:center; overflow-x:auto; }
+  .preferences-toolbar li { display:flex; align-items:center; }
+  .preferences-toolbar a { min-width:max-content; }
+  .section-tabs-group { margin:0 4px 0 10px; white-space:nowrap; }
   .company-info-index { display:flex; overflow-x:auto; padding:16px; border-right:0; }
   .company-info-index header { min-width:180px; margin:0 18px 0 0; }
   .company-info-section-tabs ul { display:flex; }

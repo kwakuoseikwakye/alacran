@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { RefreshCw, ArrowUpCircle, ExternalLink, RotateCcw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { SectionTabs } from "@/components/section-tabs"
+import { SectionTabs, type SectionTab } from "@/components/section-tabs"
 /**
  * One settings section. Replaces the Card each of these used to be: a settings
  * page is a document you scan, and five bordered boxes stacked in a column give
@@ -45,14 +45,15 @@ function Row({
   )
 }
 
-const SECTIONS = [
-  { id: "appearance", label: "Appearance" },
-  { id: "assistant", label: "Assistant" },
-  { id: "voice", label: "Voice" },
-  { id: "advanced", label: "Advanced" },
-  { id: "updates", label: "Updates" },
-  { id: "local", label: "On this computer" },
-  { id: "about", label: "Help & about" },
+/** The groups Preferences is sorted into. A group with no sections is not rendered, so AI and
+ *  Your data appear only once something lives there. */
+export const SECTIONS: SectionTab[] = [
+  { id: "profile", label: "Profile & language", group: "You" },
+  { id: "appearance", label: "Appearance", group: "You" },
+  { id: "voice", label: "Voice", group: "You" },
+  { id: "updates", label: "Updates", group: "App" },
+  { id: "about", label: "Help & about", group: "App" },
+  { id: "advanced", label: "Advanced", group: "App" },
 ]
 import { CommandLine } from "@/components/copy-button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -251,23 +252,26 @@ function ResetButton({ storageKey, label, doneLabel }: { storageKey: string; lab
 /**
  * The one switch that turns the terminal-literate half of the app back on.
  *
- * Off by default. Everything it reveals — the Network map, MCP connectors,
+ * Everything it reveals — the Network map, MCP connectors,
  * Open in Terminal, Notion, the company path
  * field — is either meaningless or actively confusing to someone who has
  * never used a terminal, which is who this app is for now.
  */
 function AdvancedModeSection() {
-  // Matches readAdvancedMode's default, so the switch does not render off for a
-  // frame and then flip on.
+  // On until the browser says otherwise (readAdvancedMode: unset means on), so
+  // the switch does not render off for a frame and then flip on.
   const [on, setOn] = useState(true)
   useEffect(() => setOn(readAdvancedMode()), [])
 
   return (
-    <Section id="advanced" title="Advanced mode">
+    <Section id="advanced" title="Advanced">
+      {/* Old links to #local still land here. */}
+      <span id="local" />
       <p className="text-sm text-muted-foreground">
         Shows the extra tools: the network map, MCP connectors, opening a company in a terminal, other AI agents,
-        Notion, and choosing where a company&apos;s folder lives. New installs start with it off. Nothing here is
-        needed for day-to-day use, and switching it never changes what your companies can do.
+        Notion, and choosing where a company&apos;s folder lives. It is on unless you turn it off, and a new
+        install that goes through the welcome screens starts with it off. Nothing here is needed for day-to-day
+        use, and switching it never changes what your companies can do.
       </p>
       <Row title="Advanced mode" description={on ? "On" : "Off"}>
         <Switch
@@ -279,6 +283,12 @@ function AdvancedModeSection() {
           aria-label="Advanced mode"
         />
       </Row>
+      <LaunchAtLoginRow />
+      <ResetButton
+        storageKey={CARD_ORDER_KEY}
+        label="Reset company order"
+        doneLabel="Done — the Companies page uses its default order again."
+      />
     </Section>
   )
 }
@@ -478,23 +488,23 @@ export function SettingsPanel({
       <SectionTabs className="preferences-toolbar" items={SECTIONS} />
 
       <div className="preferences-content">
-        <Section id="appearance" title="Appearance">
-          <p className="text-sm text-muted-foreground">Choose how Alacrán looks. It changes straight away.</p>
-          <ThemeToggle />
-        </Section>
-
-        {/* The same form the Assistant page shows on first run. It is here so
+        {/* The same form first run shows. It is here so
             the answers are changeable afterwards — v72's rule is that a thing
             already in use must stay reachable, and a name you can set once and
             never edit is the same trap from the other end. */}
-        <Section id="assistant" title="Assistant">
+        <Section id="profile" title="Profile & language">
+          {/* Old links to #assistant still land here. */}
+          <span id="assistant" />
           <p className="text-sm text-muted-foreground">
-            What you call each other, the languages you each speak, and the voice it answers in. Used by the
-            Assistant page and by &ldquo;Ask&rdquo; on any company.
+            What you call each other, the languages you each speak, and the voice it answers in. Used by
+            &ldquo;Ask&rdquo; on any company.
           </p>
           <PersonaForm initial={persona} submitLabel="Save" />
-          <AssistantExecutorSetting initialExecutorId={assistantExecutorId} />
-          <AutoDispatchSetting companies={companies} initial={autoDispatchCompanies} />
+        </Section>
+
+        <Section id="appearance" title="Appearance">
+          <p className="text-sm text-muted-foreground">Choose how Alacrán looks. It changes straight away.</p>
+          <ThemeToggle />
         </Section>
 
         <Section id="voice" title="Voice">
@@ -510,20 +520,11 @@ export function SettingsPanel({
             initialAgentOutdated={elevenlabsAgentOutdated}
             initialVoiceId={elevenlabsVoiceId}
           />
+          <AssistantExecutorSetting initialExecutorId={assistantExecutorId} />
+          <AutoDispatchSetting companies={companies} initial={autoDispatchCompanies} />
         </Section>
-
-        <AdvancedModeSection />
 
         <UpdatesSection currentVersion={currentVersion} canAutoUpdate={canAutoUpdate} />
-
-        <Section id="local" title="On this computer">
-          <LaunchAtLoginRow />
-          <ResetButton
-            storageKey={CARD_ORDER_KEY}
-            label="Reset company order"
-            doneLabel="Done — the Companies page uses its default order again."
-          />
-        </Section>
 
         <Section id="about" title="Help & about">
           <p className="text-sm text-muted-foreground">
@@ -550,6 +551,8 @@ export function SettingsPanel({
           </div>
           <CopySupportDetails version={currentVersion} />
         </Section>
+
+        <AdvancedModeSection />
       </div>
     </div>
   )

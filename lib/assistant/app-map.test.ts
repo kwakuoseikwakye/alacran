@@ -43,6 +43,15 @@ describe("buildAppMapBlock removed pages", () => {
   })
 })
 
+describe("buildAppMapBlock preferences", () => {
+  it("describes Preferences by its groups", () => {
+    const line = buildAppMapBlock().split("\n").find((l) => l.includes("Preferences")) ?? ""
+    expect(line).toContain("You:")
+    expect(line).toContain("App:")
+    expect(line).toContain("advanced mode")
+  })
+})
+
 describe("pageSlugFromPath", () => {
   it("reads company and machine-wide routes", () => {
     expect(pageSlugFromPath("/c/acme/records")).toBe("records")

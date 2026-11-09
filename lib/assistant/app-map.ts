@@ -18,7 +18,7 @@ const PAGE_PURPOSE: Record<string, string> = {
   records: "Records: the company's own record folders and any departments the person added, kept up to date by jobs.",
   agents: "Company profile: the company's details, and which AI agent runs its jobs.",
   connectors: "Connected tools: Google, GitHub, Notion, chats and the other tools jobs can read from.",
-  settings: "Preferences: appearance, the assistant's name and language, voice and the microphone switch, advanced mode, updates.",
+  settings: "Preferences, in four groups. You: profile and language, appearance, voice and the microphone switch. App: updates, help and about, advanced mode.",
   files: "Files: the company's folder, browsable.",
   terminal: "Terminal: live AI assistant and command-line sessions in the company's folder, in a grid or one at a time. 'Save what we learned' asks an assistant session to write itself up as a note for approval.",
   brain: "What Alacrán knows: the company's memory — facts, decisions and notes — as a plain list, with a map view too.",

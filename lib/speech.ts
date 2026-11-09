@@ -135,7 +135,7 @@ export type SpeechFailureMessage = { caption: string; next: string }
 const FAILURE_MESSAGE: Readonly<Record<SpeechFailure, SpeechFailureMessage>> = {
   "no-engine": {
     caption: "This window has no working speech engine.",
-    next: "Type your question instead, or switch to Deepgram under Settings › Voice.",
+    next: "Type your question instead, or switch to Deepgram under Preferences › Voice.",
   },
   microphone: {
     caption: "Microphone blocked.",

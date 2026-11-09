@@ -77,7 +77,7 @@ export function VoiceSettingsSection({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm font-semibold">Who hears you</p>
-            <p className="text-xs text-muted-foreground">Used by the Assistant page when you speak.</p>
+            <p className="text-xs text-muted-foreground">Used when you speak to the Assistant.</p>
           </div>
           <select
             className="h-9 rounded-md border border-os-border bg-os-surface px-3 text-sm text-os-text outline-none focus-visible:border-os-accent focus-visible:ring-1 focus-visible:ring-os-accent"
