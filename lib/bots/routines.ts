@@ -145,6 +145,20 @@ export async function forgetRoutineOn(companyId: string, botSlug: string, routin
   if (key) await updateOn(key, () => false, deps)
 }
 
+/** Drops every switch (and last-run stamp is left alone) belonging to a bot, e.g. when the bot is deleted. */
+export async function forgetBotRoutines(companyId: string, botSlug: string, deps: RoutineStateDeps = {}) {
+  if (!routineKey(companyId, botSlug, "x")) return
+  const prefix = `${companyId}:${botSlug}:`
+  const file = stateFile(ROUTINES_ON_FILE, deps)
+  await withFileLock(file, async () => {
+    const current = (await readRoutineState(deps)).on
+    const keys = Object.keys(current).filter((k) => k.startsWith(prefix))
+    if (!keys.length) return
+    for (const k of keys) delete current[k]
+    await writeJsonAtomic(file, current)
+  })
+}
+
 /** A routine retimed while ON on this computer: re-applies the switch-on rule for its new time. Off stays off. */
 export async function refreshRoutineOn(companyId: string, botSlug: string, routineId: string, time: string, deps: RoutineStateDeps = {}) {
   const key = routineKey(companyId, botSlug, routineId)

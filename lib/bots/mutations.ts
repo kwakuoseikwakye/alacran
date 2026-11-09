@@ -15,7 +15,7 @@ import { committablePaths } from "@/lib/portable-skills"
 import { listBots, readBot } from "./bots"
 import { companySkillFile, isSkillName } from "./skills"
 import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
-import { forgetRoutineOn, refreshRoutineOn } from "./routines"
+import { forgetBotRoutines, forgetRoutineOn, refreshRoutineOn } from "./routines"
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_SLUG, SOUL_MAX_CHARS, checkBotName, isBotSlug, isTemplateId, stripSoulControl } from "./types"
 
 export type BotInput = { name: string; color: string; agent: AiExecutorId | null; soul: string }
@@ -254,12 +254,15 @@ export async function deleteBotImpl(companyId: string, slug: string, deps: BotWr
     await deps.exec("git", ["-C", root, "rm", "-r", "-q", "--", rel])
     // commitFile's `git add` fails on a pathspec git rm already removed, so commit the staged removal directly.
     const msg = `Remove bot ${name}`
+    let result: { ok: true } & Committed
     try {
       await gitCommit(root, ["commit", "-m", msg, "--", rel], deps.exec)
-      return { ok: true as const }
+      result = { ok: true as const }
     } catch (err) {
-      return { ok: true as const, ...savedLocally(err) }
+      result = { ok: true as const, ...savedLocally(err) }
     }
+    await forgetBotRoutines(companyId, slug, { dataDir: deps.dataDir }).catch(() => {})
+    return result
   })
 }
 
@@ -452,6 +455,12 @@ export async function saveRoutineImpl(
       // Raw entries, not just readable ones: hand-edited invalid entries must not let the file grow past the cap.
       if (Math.max(bot.routines.length, ids.length) >= MAX_ROUTINES) return fail(`A bot can have at most ${MAX_ROUTINES} routines.`)
       id = pickSlug(v.value.name, "routine", (s) => !ids.includes(s))
+      // A new routine always starts paused: drop any stale switch (deleted-and-recreated bot, hand-edited yaml) first, fail closed.
+      try {
+        await forgetRoutineOn(companyId, slug, id, { dataDir: deps.dataDir })
+      } catch {
+        return fail("Couldn't prepare the routine on this computer. Try again.")
+      }
     }
     const routine: Routine = { id, ...v.value }
 
