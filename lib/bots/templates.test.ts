@@ -36,6 +36,7 @@ describe("listBotTemplates against the real packs", () => {
       expect(isBotSlug(t.id.split("/")[1])).toBe(true)
       expect(isPaletteColor(t.color)).toBe(true)
       expect(t.soul.length).toBeLessThanOrEqual(SOUL_MAX_CHARS)
+      expect(t.soul.startsWith("You are")).toBe(false)
       expect(t.purpose && t.tryLine && t.category && t.skills.length).toBeTruthy()
     }
   })
