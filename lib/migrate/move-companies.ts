@@ -319,6 +319,8 @@ export async function runCompanyMoveOnce(deps: MoveDeps, markerPath: string): Pr
   return outcomes
 }
 
+export const STRIP_GRACE_MS = 2_000
+
 const RETRY_STRIP: ReadonlySet<StripResult> = new Set(["busy", "commit-failed"])
 
 /**
@@ -344,7 +346,10 @@ export async function runGuideStripOnce(deps: MoveDeps, markerPath: string): Pro
   )
   if (marker.guide !== undefined && todo.length === 0) return null
   const gitCallMs = deps.limits?.gitCallMs ?? GIT_CALL_TIMEOUT_MS
-  const exec = withTimeout(deps.exec, () => gitCallMs)
+  // The inner exec SIGTERMs git at gitCallMs and git then removes its own
+  // index.lock. The outer limit waits STRIP_GRACE_MS longer, so the restore's
+  // `git reset` never races a still-dying git for that lock.
+  const exec = withTimeout(deps.exec, () => gitCallMs + STRIP_GRACE_MS)
   for (const c of todo) guide[c.id] = await stripOperatingGuide(c.rootPath, exec, () => deps.lockHeld(c.id))
   await writeJsonAtomic(markerPath, { ...marker, guide })
   return guide

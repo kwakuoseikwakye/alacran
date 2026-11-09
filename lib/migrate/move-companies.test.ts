@@ -467,6 +467,16 @@ describe("final review: startup never hangs on a user repo (I2), and only a read
     expect(await exists(marker())).toBe(true)
   })
 
+  it("the strip's outer limit outlasts a git call that takes longer than gitCallMs (no race with a dying git)", async () => {
+    const block = "<!-- alacran:operating-guide:start v1 -->\nx\n<!-- alacran:operating-guide:end -->\n"
+    const a = await makeCompany("a", path.join(home, "Projects"))
+    await writeFile(path.join(a, "AGENTS.md"), `# a\n${block}`)
+    await writeRegistry([{ id: "a", name: "A", rootPath: a }])
+    await runCompanyMoveOnce(deps(), marker())
+    const slow: MoveDeps["exec"] = (_c, _args) => new Promise((r) => setTimeout(() => r({ stdout: "", stderr: "" }), 100))
+    expect(await runGuideStripOnce(deps({ exec: slow, limits: { gitCallMs: 20 } }), marker())).toEqual({ a: "stripped" })
+  })
+
   it("the strip waits for the move marker, maps a hung git to busy, and retries only busy/commit-failed", async () => {
     const block = "<!-- alacran:operating-guide:start v1 -->\nx\n<!-- alacran:operating-guide:end -->\n"
     const out = path.join(home, "Projects")
