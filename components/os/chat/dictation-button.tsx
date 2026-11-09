@@ -47,9 +47,22 @@ export function nextDraft(s: Session, current: string, text: string): string {
     s.base = current
     s.offset = s.heard.length
   }
+  // The recognizer revises earlier words ("buy milk now" → "buy milk know
+  // please"), so only what the new transcript still shares with the last one
+  // — cut back to a word boundary — counts as already in the box.
+  if (s.offset > 0) s.offset = Math.min(s.offset, sharedWordPrefix(s.heard, text))
   s.heard = text
   s.written = appendDictation(s.base, text.slice(s.offset).trimStart())
   return s.written
+}
+
+/** Length of the common prefix of two transcripts, cut back to where a word starts in `b`. */
+export function sharedWordPrefix(a: string, b: string): number {
+  let n = 0
+  while (n < a.length && n < b.length && a[n] === b[n]) n++
+  if (n === b.length || /\s/.test(b[n]) || (n > 0 && /\s/.test(b[n - 1]))) return n
+  while (n > 0 && !/\s/.test(b[n - 1])) n--
+  return n
 }
 
 /** A press: real dictation when the shell has it, the Fn-Fn explanation when it doesn't. */

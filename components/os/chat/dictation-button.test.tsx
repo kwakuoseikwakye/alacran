@@ -44,6 +44,18 @@ describe("typing while dictating (M1)", () => {
     expect(nextDraft(s, "Hi buy milk, and", "buy milk and eggs")).toBe("Hi buy milk, and and eggs")
     expect(nextDraft(s, "Hi buy milk, and and eggs", "buy milk and eggs today")).toBe("Hi buy milk, and and eggs today")
   })
+  it("an edit, then the recognizer revises an earlier word: the revised word comes whole", () => {
+    const s = session("")
+    nextDraft(s, "", "buy milk now")
+    // The person edits the box mid-dictation.
+    expect(nextDraft(s, "Buy milk now!", "buy milk know please")).toBe("Buy milk now! know please")
+  })
+  it("a word that grows after an edit is not split", () => {
+    const s = session("")
+    nextDraft(s, "", "buy milk now")
+    expect(nextDraft(s, "Buy milk now.", "buy milk nowhere")).toBe("Buy milk now. nowhere")
+    expect(nextDraft(s, "Buy milk now. nowhere", "buy milk nowhere else")).toBe("Buy milk now. nowhere else")
+  })
   it("nothing typed: the dictated tail is simply replaced", () => {
     const s = session("")
     nextDraft(s, "", "one")
