@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { botDisplayName, listBots, type BotDef } from "@/lib/bots/bots"
+import { botDisplayName, listBots } from "@/lib/bots/bots"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
@@ -9,10 +9,11 @@ import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { botAgentChoices } from "@/lib/bots/agent-choice"
 import { botSkillChoices } from "@/lib/bots/skills"
 import { listBotTemplates } from "@/lib/bots/templates"
-import { AgentPicker, InstructionsForm, SkillsPanel } from "@/components/os/bots/bot-settings"
+import { AgentPicker, InstructionsForm, SkillsPanel, VoicePanel } from "@/components/os/bots/bot-settings"
 import { RoutinesPanel } from "@/components/os/bots/routines-panel"
 import { isRoutineOn, readRoutineState } from "@/lib/bots/routines"
 import { localStamp } from "@/lib/schedules/schedules-impl"
+import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { DeleteBotDialog } from "@/components/os/bots/delete-bot-dialog"
 
 export const dynamic = "force-dynamic"
@@ -29,19 +30,9 @@ type Tab = (typeof TABS)[number]["id"]
 
 const LATER = "You’ll be able to change this in a later update."
 
-/** Phase C stores these and shows them; later phases edit them (Ruling 11). */
-function readOnlyValues(bot: BotDef, tab: Exclude<Tab, "instructions" | "ai" | "skills" | "routines">): string[] {
-  const text = (v: unknown) => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : null)
-  if (tab === "tools") return bot.tools
-  return Object.entries(bot.voice).flatMap(([k, v]) => (text(v) === null ? [] : [`${k}: ${text(v)}`]))
-}
+const EMPTY_TOOLS = "No connected tools given to this bot yet."
 
-const EMPTY: Record<Exclude<Tab, "instructions" | "ai" | "skills" | "routines">, string> = {
-  tools: "No connected tools given to this bot yet.",
-  voice: "Uses the default voice.",
-}
-
-/** One bot's settings (Ruling 11): Instructions, AI and Skills work now; the other three are shown read-only. */
+/** One bot's settings (Ruling 11): Tools is shown read-only. */
 export default async function BotSettingsPage({
   params,
   searchParams,
@@ -107,14 +98,23 @@ export default async function BotSettingsPage({
       return typeof on === "object" && on.skipDate === today
     })
     body = <RoutinesPanel companyId={agent.id} botSlug={bot.slug} routines={bot.routines} onIds={onIds} tomorrowIds={tomorrowIds} skipped={bot.routinesSkipped} editable={editable} />
+  } else if (tab === "voice") {
+    const prefs = await readVoiceSettingsViewImpl().catch(() => null)
+    body = editable ? (
+      <VoicePanel companyId={agent.id} slug={bot.slug} initial={bot.voice.readAloud} preferencesOn={prefs?.readAloud ?? false} />
+    ) : (
+      <p className="text-sm">
+        {bot.voice.readAloud === undefined ? `Follows the Preferences setting (currently ${prefs?.readAloud ? "on" : "off"}).` : bot.voice.readAloud ? "Always reads replies aloud." : "Never reads replies aloud."}
+      </p>
+    )
   } else {
-    const values = readOnlyValues(bot, tab)
+    const values = bot.tools
     body = (
       <div className="grid gap-3 text-sm">
         {values.length ? (
           <ul className="grid gap-1">{values.map((v, i) => <li key={i}>{v}</li>)}</ul>
         ) : (
-          <p>{EMPTY[tab]}</p>
+          <p>{EMPTY_TOOLS}</p>
         )}
         <p className="text-muted-foreground">{LATER}</p>
       </div>

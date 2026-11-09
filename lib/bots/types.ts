@@ -42,7 +42,8 @@ export type BotDef = {
   routines: Routine[]
   /** Entries in bot.yaml's `routines:` that couldn't be read (skipped, never thrown). */
   routinesSkipped?: number
-  voice: Record<string, unknown>
+  /** Only `readAloud` is read; absent = follow Preferences. */
+  voice: { readAloud?: boolean }
   soul: string
   implicit: boolean
   /** bot.yaml names an agent this app no longer offers (`agent` is then null); kept so settings can say so. */

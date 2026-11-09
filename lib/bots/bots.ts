@@ -49,7 +49,8 @@ export async function readBot(rootPath: string, slug: string, deps: BotDeps = {}
     const name = cleanName || slug
     const agent = typeof raw.agent === "string" && Object.hasOwn(AI_EXECUTORS, raw.agent) ? (raw.agent as BotDef["agent"]) : null
     const retired = typeof raw.agent === "string" && !agent ? stripSoulControl(raw.agent).trim().slice(0, 40) : ""
-    const voice = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice : {}
+    const ra = raw.voice && typeof raw.voice === "object" && !Array.isArray(raw.voice) ? raw.voice.readAloud : undefined
+    const voice: BotDef["voice"] = typeof ra === "boolean" ? { readAloud: ra } : {}
     const soul = await safeRead("soul.md").catch(() => "")
     const { routines, skipped } = parseRoutines(raw.routines)
     return {

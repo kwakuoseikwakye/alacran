@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, saveRoutineImpl, deleteRoutineImpl, realBotDeps, type BotWriteDeps } from "./mutations"
+import { createBotImpl, updateBotImpl, deleteBotImpl, retryBotCommitImpl, saveRoutineImpl, deleteRoutineImpl, setBotReadAloudImpl, realBotDeps, type BotWriteDeps } from "./mutations"
 import { setRoutineOnImpl } from "./routines"
 import { listBots, readBot, SOUL_MAX_CHARS } from "./bots"
 import { defaultExecFile } from "@/lib/default-exec-file"
@@ -437,5 +437,52 @@ describe("routines on a bot", () => {
     const { deps } = withData(r)
     expect(await deleteRoutineImpl("acme", "assistant", "d", deps)).toMatchObject({ ok: false })
     expect(r.read("bots/assistant/bot.yaml")).toContain("id: d")
+  })
+})
+
+describe("setBotReadAloudImpl", () => {
+  it("round-trips true, false and null (null deletes the key); other voice keys and comments stay", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "# mine\nname: Assistant\nvoice:\n  pitch: low\n"); r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "a")
+    r.put("unrelated.txt", "x")
+    expect(await setBotReadAloudImpl("acme", "assistant", true, r.deps)).toEqual({ ok: true })
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({ readAloud: true })
+    expect(r.read("bots/assistant/bot.yaml")).toContain("pitch: low")
+    expect(r.read("bots/assistant/bot.yaml")).toContain("# mine")
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml"])
+    expect(r.git("status", "--porcelain")).toContain("unrelated.txt")
+    await setBotReadAloudImpl("acme", "assistant", false, r.deps)
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({ readAloud: false })
+    await setBotReadAloudImpl("acme", "assistant", null, r.deps)
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({})
+    expect(r.read("bots/assistant/bot.yaml")).not.toContain("readAloud")
+    expect(r.read("bots/assistant/bot.yaml")).toContain("pitch: low")
+  })
+  it("a malformed voice value reads as absent, and setting replaces it", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: Assistant\nvoice: loud\n"); r.put("bots/assistant/soul.md", ""); r.git("add", "."); r.git("commit", "-qm", "a")
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({})
+    expect((await setBotReadAloudImpl("acme", "assistant", true, r.deps)).ok).toBe(true)
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({ readAloud: true })
+  })
+  it("a readAloud that is not a boolean reads as absent", async () => {
+    const r = makeRepo()
+    r.put("bots/assistant/bot.yaml", "name: Assistant\nvoice:\n  readAloud: 'yes'\n"); r.put("bots/assistant/soul.md", "")
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({})
+  })
+  it("the implicit Assistant is written to disk the first time", async () => {
+    const r = makeRepo()
+    expect(await setBotReadAloudImpl("acme", "assistant", true, r.deps)).toEqual({ ok: true })
+    expect(r.lastFiles()).toEqual(["bots/assistant/bot.yaml", "bots/assistant/soul.md"])
+    expect((await readBot(r.dir, "assistant"))?.voice).toEqual({ readAloud: true })
+  })
+  it("refuses an external company, a non-boolean, and writes nothing", async () => {
+    const r = makeRepo("external"); r.seedAssistant()
+    const n = r.commits()
+    expect((await setBotReadAloudImpl("acme", "assistant", true, r.deps)).ok).toBe(false)
+    const c = makeRepo(); c.seedAssistant()
+    expect((await setBotReadAloudImpl("acme", "assistant", "yes" as never, c.deps)).ok).toBe(false)
+    expect(r.commits()).toBe(n)
+    expect(r.read("bots/assistant/bot.yaml")).not.toContain("readAloud")
   })
 })

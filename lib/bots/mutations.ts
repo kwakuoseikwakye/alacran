@@ -74,10 +74,10 @@ export function pickBotSlug(name: string, taken: ReadonlySet<string>): string {
 }
 
 
-type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string; routines?: Routine[] }
+type NewBot = { name: string; color: string; agent: AiExecutorId | null; skills?: string[]; from?: string; routines?: Routine[]; readAloud?: boolean }
 
 function botYaml(b: NewBot): string {
-  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: b.routines ?? [], voice: {} })
+  return yaml.stringify({ name: b.name, color: b.color, ...(b.agent ? { agent: b.agent } : {}), ...(b.from ? { from: b.from } : {}), skills: b.skills ?? [], tools: [], routines: b.routines ?? [], voice: b.readAloud === undefined ? {} : { readAloud: b.readAloud } })
 }
 
 /** The registered company's root, refusing anything Alacrán doesn't manage. */
@@ -404,6 +404,49 @@ export async function setBotSkillImpl(
       return fail(`Couldn't save the bot: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `${on ? "Switch on" : "Switch off"} skill ${skillName} for bot ${bot.name}`, deps)) }
+  })
+}
+
+/**
+ * Sets a bot's own read-aloud choice: true/false, or null to follow Preferences (the key is deleted). Only bot.yaml
+ * changes, in one pathspec-scoped commit; other `voice:` keys and everything else in the file are kept.
+ */
+export async function setBotReadAloudImpl(
+  companyId: string,
+  slug: string,
+  value: boolean | null,
+  deps: BotWriteDeps = realBotDeps,
+): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, "save the voice choice", async (root) => {
+    if (!isBotSlug(slug)) return fail("That isn't a bot.")
+    if (value !== null && typeof value !== "boolean") return fail("Choose one of the options offered.")
+    const yamlRel = `bots/${slug}/bot.yaml`
+    const current = await readBot(root, slug)
+    const bot = current ?? (await listBots(root)).find((b) => b.implicit && b.slug === slug)
+    if (!bot) return fail("That bot doesn't exist, or its bot.yaml can't be read. Fix it by hand first.")
+    if (current && current.voice.readAloud === (value ?? undefined)) return { ok: true as const }
+    const unsafe = await refuseUnsafe(root, [current ? yamlRel : `bots/${slug}`], deps)
+    if (unsafe) return unsafe
+
+    let touched: string[]
+    if (current) {
+      const doc = yaml.parseDocument(await fs.readFile(path.join(root, yamlRel), "utf8"))
+      if (doc.errors.length || !yaml.isMap(doc.contents)) return fail("bot.yaml can't be read. Fix it by hand first.")
+      // A hand-edited `voice:` that isn't a map is replaced only when setting; clearing leaves it alone.
+      if (value === null) {
+        if (yaml.isMap(doc.get("voice", true))) doc.deleteIn(["voice", "readAloud"])
+      } else {
+        if (!yaml.isMap(doc.get("voice", true))) doc.set("voice", doc.createNode({}))
+        doc.setIn(["voice", "readAloud"], value)
+      }
+      await replaceFile(path.join(root, yamlRel), doc.toString({ lineWidth: 0 }), deps)
+      touched = [yamlRel]
+    } else {
+      // Ruling 4 (Phase C): the implicit Assistant is written to disk the first time the owner changes it.
+      if (value === null) return { ok: true as const }
+      touched = await writeNewBot(root, slug, { ...bot, readAloud: value })
+    }
+    return { ok: true as const, ...(await commit(root, touched, `Set read-aloud for bot ${bot.name}`, deps)) }
   })
 }
 

@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { ImportDialog } from "@/components/os/import/import-dialog"
 import { ColorPicker } from "@/components/os/departments/color-picker"
-import { retryBotCommit, setBotSkill, updateBot } from "@/lib/bots/actions"
+import { retryBotCommit, setBotReadAloud, setBotSkill, updateBot } from "@/lib/bots/actions"
 import { SOUL_MAX_CHARS } from "@/lib/bots/types"
 import type { AgentChoices } from "@/lib/bots/agent-choice"
 import type { AiExecutorId } from "@/lib/ai-executors"
@@ -291,5 +291,53 @@ export function SkillsPanel({
         />
       ) : null}
     </div>
+  )
+}
+
+export type ReadAloudChoice = "default" | "on" | "off"
+export const readAloudChoice = (v: boolean | undefined): ReadAloudChoice => (v === undefined ? "default" : v ? "on" : "off")
+
+/** The bot's own read-aloud choice; "default" follows Preferences, whose current state the first label names. */
+export function VoicePanel({ companyId, slug, initial, preferencesOn }: { companyId: string; slug: string; initial: boolean | undefined; preferencesOn: boolean }) {
+  const router = useRouter()
+  const [saved, setSaved] = useState<ReadAloudChoice>(readAloudChoice(initial))
+  const [choice, setChoice] = useState<ReadAloudChoice>(saved)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [pending, start] = useTransition()
+  const options: Array<{ id: ReadAloudChoice; label: string }> = [
+    { id: "default", label: `Use my Preferences setting (currently ${preferencesOn ? "on" : "off"})` },
+    { id: "on", label: "Always read replies aloud" },
+    { id: "off", label: "Never read replies aloud" },
+  ]
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => {
+          const res = asOutcome(await setBotReadAloud(companyId, slug, choice === "default" ? null : choice === "on"))
+          setOutcome(res)
+          if (res.kind !== "error") {
+            setSaved(choice)
+            router.refresh()
+          }
+        })
+      }}
+    >
+      <fieldset className="grid gap-2" disabled={pending}>
+        <legend className="mb-2 text-sm font-medium">Reading replies aloud</legend>
+        {options.map((o) => (
+          <label key={o.id} className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="radio" name="bot-read-aloud" value={o.id} checked={o.id === choice} onChange={() => { setChoice(o.id); setOutcome(null) }} />
+            {o.label}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending || choice === saved}>{pending ? "Saving…" : "Save"}</Button>
+        {choice !== saved && !pending ? <span className="text-sm text-muted-foreground">Unsaved changes</span> : null}
+        <OutcomeLine outcome={outcome} companyId={companyId} slug={slug} onDone={() => setOutcome({ kind: "saved" })} />
+      </div>
+    </form>
   )
 }
