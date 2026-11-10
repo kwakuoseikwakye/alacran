@@ -3,6 +3,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { ConnectedTool } from "./connected"
 import { isReadTool } from "./read-tools"
+import { RELAY_SERVER } from "./relay-tokens"
 
 /** What a chat run gets from the bot's grants: the servers to load and the exact tool names to allow. */
 export type ChatToolPlan = {
@@ -26,7 +27,6 @@ export type RelayIssuer = (
 
 export const NO_TOOLS: ChatToolPlan = { servers: [], mcpTools: [], reads: [], grants: [], relay: null, revoke: () => {} }
 
-const RELAY_SERVER = "alacran-apps"
 
 /**
  * Fail closed: only a grant that is also a connected tool counts (a stale grant is ignored), and only

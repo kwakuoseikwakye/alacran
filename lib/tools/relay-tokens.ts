@@ -26,6 +26,7 @@ export const issueRelayToken: RelayIssuer = ({ companyId, botSlug, toolkits, rea
   const url = relayUrl(port)
   if (!url) return null
   const tools = new Map<string, string>()
+  // ponytail: keyed by slug, so two toolkits sharing a slug keep the last one (the read stays read-only, it just runs against that toolkit or is refused); Composio slugs carry their toolkit prefix in practice. Key on toolkit/slug if that ever stops holding.
   for (const toolkit of toolkits) for (const slug of readTools[toolkit] ?? []) tools.set(slug, toolkit)
   const token = randomBytes(32).toString("base64url")
   tokens.set(token, { companyId, botSlug, toolkits, tools, expiresAt: now() + ttlMs })

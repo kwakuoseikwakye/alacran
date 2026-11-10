@@ -14660,7 +14660,7 @@ company's `Read(./secrets/**)` deny is restated because it goes with them.
 
 **H4, writes are drafted, then run once.** A write the bot wants becomes an
 `<action_proposal>` with `kind: "tool_call"`, kept only if its tool is in the
-run's grants (else "A drafted action was malformed and was not kept"). It
+run's grants (else "This bot can't use that tool, so the drafted action wasn't kept"; an unreadable draft gets "A drafted action couldn't be read, so it wasn't kept"). It
 waits in Approvals, "Actions to approve" (not in Approve All Safe), with a
 warning that the arguments contain text from outside. **Approve** re-checks the
 grant and connection, flips pending to running under a lock before executing,

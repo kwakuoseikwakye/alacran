@@ -348,8 +348,8 @@ export const TERMINAL_ONLY_NOTE = "This bot’s AI can’t use connected tools i
 /** What a tool's row says under its name. Pure, so it is testable without a DOM. */
 export function toolRowState(tool: ConnectedTool | undefined, canUseInChat: boolean): { note: string; stale: boolean } {
   if (!tool) return { note: "No longer connected. It is ignored in chat.", stale: true }
-  if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait in Approvals.", stale: false }
   if (!canUseInChat) return { note: TERMINAL_ONLY_NOTE, stale: false }
+  if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait in Approvals.", stale: false }
   return { note: `Reads in chat: ${tool.readTools.length} tools · Anything that sends or changes waits in Approvals`, stale: false }
 }
 

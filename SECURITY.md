@@ -90,8 +90,9 @@ to revoke the app's credentials.
 
 - **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
   ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
-  and read only by the local server, never shown back, and never given to the
-  agent. Every Claude Code chat is denied reading both files (and their
+  and read only by the local server, never shown back, and never put in an
+  agent's arguments, environment or tool config (a Codex bot can still read
+  it from disk; see below). Every Claude Code chat is denied reading both files (and their
   temporary copies) and the per-run temp directory; a Kiro chat's agent file
   lists the same paths, plus Alacrán's chat and tool-action records, as
   denied reads.
