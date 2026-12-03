@@ -15156,3 +15156,31 @@ React's internals and what that costs. **Deferred to part 4:** the phone
 first-run card height and the tray's inner scroll with four cards. Both need a
 live measurement of the first-run and tray states that part 4's creation paths
 exercise.
+
+**Round-1 review fixes.** (1) The panel's flex wrapper had made the closed chat
+full-bleed: `.chat-split > main` grew to the whole row, which resolves
+`.native-home`'s auto margins to 0. It no longer grows unless the panel is open
+(then with 24px gutters), so the closed chat is part 2's centred 920px column
+again — measured live at 1280 (x=296, w=920) and 390 (w=342). jsdom cannot
+measure layout, so `skills-panel.test.tsx` pins the rules as CSS text.
+(2) `syncAgentSkills` wrote `.agents/mirror.json` with a plain `writeFile`, so
+a committed link there sent the write outside the company (older than this
+part, but part 3 added three triggers). It now refuses, with a conflict and
+nothing written, when the manifest escapes the company or isn't a plain file,
+and otherwise writes a temp file and renames it over the manifest. Every caller
+already handles a conflict report. (3) `addLibrarySkillImpl` refuses a name a
+pack ships, as New skill and Make my own copy do, with its own sentence since a
+library skill can't be renamed there. (4) `installSkillTree` refuses any
+`SKILL.md` (any case) below a tree's top level, so no source — library, copy,
+pack, or a later import — can install a skill inside a skill. (5)
+`skillSegments` (now async) and `isAppManagedSkillPath` compare against the
+real path of `.agents` / `.agents/skills`, so the rules and the read-only rule
+still hold when that folder is itself a link. (6) A library skill holding a
+password is pinned as refused, with nothing written. (7) A move to where the
+thing already is says so instead of "Something is already there." The panel's
+status line says what was done ("File added.", "Moved.", "Deleted.", …) and
+clears on any new view; an empty file says "This file is empty."; Delete and
+Remove skill use the destructive tone; the dialog keeps its title while it
+closes. The stray scrollbars in the file dialogs came from the primary button's
+invisible liquid layer reaching 2px past its edge inside the dialog's scrolling
+body; the dialogs give it that room from their own className.

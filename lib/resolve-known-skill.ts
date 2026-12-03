@@ -48,13 +48,18 @@ export const APP_MANAGED_MESSAGE =
  * Where a real path sits in the company's shared skills folder: `segs` are its segments after
  * `.agents/skills` (empty for that folder itself), or null when it is outside it. `.agents` itself counts
  * as touching the folder too (`segs` null, `touches` true), because moving or deleting it moves or
- * deletes every skill. Both arguments must be realpath'd, as path-guard's are.
+ * deletes every skill. Both arguments must be realpath'd, as path-guard's are, and so is the base:
+ * `.agents` or `.agents/skills` may itself be a link, and a path reached through it is still in the
+ * skills folder.
  */
-export function skillSegments(realRoot: string, realPath: string): { segs: string[] | null; touches: boolean } {
-  const rel = path.relative(path.join(realRoot, ".agents", "skills"), realPath)
+export async function skillSegments(realRoot: string, realPath: string): Promise<{ segs: string[] | null; touches: boolean }> {
+  const agents = path.join(realRoot, ".agents")
+  const realAgents = await realpath(agents).catch(() => agents)
+  const realSkills = await realpath(path.join(agents, "skills")).catch(() => path.join(realAgents, "skills"))
+  const rel = path.relative(realSkills, realPath)
   if (rel === "") return { segs: [], touches: true }
   if (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) return { segs: rel.split(path.sep), touches: true }
-  return { segs: null, touches: realPath === path.join(realRoot, ".agents") }
+  return { segs: null, touches: realPath === realAgents || realPath === agents }
 }
 
 /** True when `<realRoot>/.agents/skills/<name>` is a skill: its folder holds a SKILL.md file. */
@@ -72,7 +77,7 @@ export async function isSkillFolder(realRoot: string, name: string): Promise<boo
 export async function resolveSkillPlace(filePath: string): Promise<{ ok: true; realPath: string; agentRootPath: string } | null> {
   const guard = await resolveWithinAgentRoot(filePath)
   if (!guard) return null
-  const { segs } = skillSegments(guard.agentRootPath, guard.realPath)
+  const { segs } = await skillSegments(guard.agentRootPath, guard.realPath)
   if (!segs || segs.length < 2 || !(await isSkillFolder(guard.agentRootPath, segs[0]))) return null
   const st = await stat(guard.realPath).catch(() => null)
   return st?.isFile() ? { ok: true, realPath: guard.realPath, agentRootPath: guard.agentRootPath } : null

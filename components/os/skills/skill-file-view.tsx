@@ -36,12 +36,15 @@ export function SkillFileView({
   companyRoot,
   canWrite,
   onBack,
+  onDone,
 }: {
   item: OpenSkillItem
   companyRoot: string
   /** False for a folder Alacrán only opens: nothing is written there. */
   canWrite: boolean
   onBack: () => void
+  /** After a create, move or delete here: what was done, in a sentence. The view closes. */
+  onDone: (done: string) => void
 }) {
   const [content, setContent] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -105,10 +108,15 @@ export function SkillFileView({
         <p className="skill-file-view-note">{problem}</p>
       ) : content === null ? (
         <p className="skill-file-view-note">Reading…</p>
-      ) : owned ? (
-        <SkillEditor key={item.path} path={item.path} initialContent={content} editing={editing} onEditingChange={setEditing} />
       ) : (
-        <pre className="skill-file-view-text">{content}</pre>
+        <>
+          {content === "" && !editing ? <p className="skill-file-view-note">This file is empty.</p> : null}
+          {owned ? (
+            <SkillEditor key={item.path} path={item.path} initialContent={content} editing={editing} onEditingChange={setEditing} onSaved={setContent} />
+          ) : content ? (
+            <pre className="skill-file-view-text">{content}</pre>
+          ) : null}
+        </>
       )}
 
       {owned ? (
@@ -119,7 +127,7 @@ export function SkillFileView({
           selectedName={item.name}
           canModifySelection={!isTopSkillMd}
           skillDir={isTopSkillMd ? item.skillDir : undefined}
-          onDone={onBack}
+          onDone={onDone}
         />
       ) : null}
     </section>

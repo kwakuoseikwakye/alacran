@@ -109,7 +109,7 @@ export async function createEntryImpl(
   if (!(await isDirectory(guard.realPath))) return { ok: false, message: "That isn't a folder." }
 
   const target = path.join(guard.realPath, trimmed)
-  const place = skillSegments(guard.agentRootPath, target)
+  const place = await skillSegments(guard.agentRootPath, target)
   if (place.touches) {
     if (!place.segs || place.segs.length < 2 || !(await isSkillFolder(guard.agentRootPath, place.segs[0]))) {
       return { ok: false, message: NOT_IN_SKILL }
@@ -173,8 +173,10 @@ export async function moveEntryImpl(
   if (!parentGuard || parentGuard.agentRootPath !== guard.agentRootPath) {
     return { ok: false, message: "That destination folder isn't inside this company." }
   }
+  const destination = path.join(parentGuard.realPath, path.basename(target))
+  if (destination === guard.realPath) return { ok: false, message: "That's already where it is." }
 
-  const skillProblem = await moveSkillProblem(guard.agentRootPath, guard.realPath, path.join(parentGuard.realPath, path.basename(target)))
+  const skillProblem = await moveSkillProblem(guard.agentRootPath, guard.realPath, destination)
   if (skillProblem === undefined) {
     // Not a skill move: exactly as before.
   } else if (skillProblem !== null) {
@@ -210,8 +212,8 @@ export async function moveEntryImpl(
  * ordinary move), null when it is a permitted move inside one skill, else the refusal.
  */
 async function moveSkillProblem(root: string, fromReal: string, toReal: string): Promise<string | null | undefined> {
-  const from = skillSegments(root, fromReal)
-  const to = skillSegments(root, toReal)
+  const from = await skillSegments(root, fromReal)
+  const to = await skillSegments(root, toReal)
   if (!from.touches && !to.touches) return undefined
   if (from.touches && (!from.segs || from.segs.length === 0)) return SKILLS_FOLDER
   if (!from.segs) return SAME_SKILL
@@ -246,7 +248,7 @@ export async function deleteEntryImpl(
     return { ok: false, message: "That's the company's own folder. Remove the company instead." }
   }
 
-  const place = skillSegments(guard.agentRootPath, guard.realPath)
+  const place = await skillSegments(guard.agentRootPath, guard.realPath)
   if (place.touches) {
     if (!place.segs || place.segs.length === 0) return { ok: false, message: SKILLS_FOLDER }
     if (!(await isSkillFolder(guard.agentRootPath, place.segs[0]))) return { ok: false, message: ONLY_IN_SKILL }

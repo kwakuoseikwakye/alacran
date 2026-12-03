@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { addLibrarySkillImpl, addPackSkillImpl, copySkillImpl, createSkillImpl, realAssistantDeps, type AssistantWriteDeps } from "./mutations"
+import { addLibrarySkillImpl, addPackSkillImpl, copySkillImpl, createSkillImpl, realAssistantDeps, withSkillName, type AssistantWriteDeps } from "./mutations"
 import { isAppManagedSkillPath } from "@/lib/vendored-skills"
 import { readCompanySkills } from "./skills"
 import { ASSISTANT_SKILLS_MAX } from "./basics"
@@ -83,6 +83,32 @@ describe("addLibrarySkillImpl", () => {
     fs.symlinkSync("/etc/hosts", path.join(r.lib, "invoices", "hosts"))
     expect(await addLibrarySkillImpl("acme", "invoices", r.deps)).toMatchObject({ ok: false })
     expect(r.exists(".agents/skills/invoices")).toBe(false)
+  })
+
+  it("refuses a name one of Alacrán's packs ships, so a later Update skills can't replace it, and writes nothing", async () => {
+    const r = makeRepo(); r.libSkill("seo-audit")
+    const before = r.commits()
+    expect(await addLibrarySkillImpl("acme", "seo-audit", r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("Alacrán ships its own skill called seo-audit") })
+    expect(r.commits()).toBe(before)
+    expect(r.exists(".agents")).toBe(false)
+  })
+
+  it("keeps the credential check on the library path: a skill holding a password is refused and nothing is written", async () => {
+    const r = makeRepo(); r.libSkill("invoices")
+    r.put("invoices/notes.md", "password: hunter2hunter2\n", r.lib)
+    const before = r.commits()
+    expect(await addLibrarySkillImpl("acme", "invoices", r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("Couldn't bring that skill") })
+    expect(r.commits()).toBe(before)
+    expect(r.exists(".agents/skills/invoices")).toBe(false)
+    expect(r.git("status", "--porcelain")).toBe("")
+  })
+
+  it.each([["refs/SKILL.md"], ["refs/deep/skill.md"]])("refuses a library skill with a nested %s, and writes nothing", async (nested) => {
+    const r = makeRepo(); r.libSkill("invoices")
+    r.put(`invoices/${nested}`, "---\nname: inner\n---\n", r.lib)
+    expect(await addLibrarySkillImpl("acme", "invoices", r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("can't hold another skill") })
+    expect(r.exists(".agents/skills/invoices")).toBe(false)
+    expect(r.git("status", "--porcelain")).toBe("")
   })
 
   it("commits everything the sync did, so a fresh clone's mirror record matches its copies", async () => {
@@ -225,6 +251,40 @@ describe("copySkillImpl", () => {
     expect(r.commits()).toBe(before)
     expect(r.exists(".agents/skills/seo-audit")).toBe(false)
     expect(r.exists(".agents/skills/mine-two")).toBe(false)
+  })
+})
+
+describe("copySkillImpl, edge cases", () => {
+  it("refuses a source holding a nested SKILL.md (any case), so a copy can't make a skill inside a skill", async () => {
+    const r = makeRepo()
+    r.put(".agents/skills/src/SKILL.md", "---\nname: src\n---\n")
+    r.put(".agents/skills/src/refs/Skill.MD", "---\nname: inner\n---\n")
+    r.git("add", "."); r.git("commit", "-qm", "src")
+    const before = r.commits()
+    expect(await copySkillImpl("acme", "src", "my-src", r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("can't hold another skill") })
+    expect(r.commits()).toBe(before)
+    expect(r.exists(".agents/skills/my-src")).toBe(false)
+  })
+
+  it("says the skill isn't there when the folder has no SKILL.md", async () => {
+    const r = makeRepo()
+    r.put(".agents/skills/stray/notes.md", "x")
+    expect(await copySkillImpl("acme", "stray", "mine", r.deps)).toEqual({ ok: false, message: "That skill isn't in this company any more." })
+    expect(r.exists(".agents/skills/mine")).toBe(false)
+  })
+})
+
+describe("withSkillName", () => {
+  it("fills an empty frontmatter instead of adding a second block", () => {
+    expect(withSkillName("---\n---\nBody\n", "mine")).toBe("---\nname: mine\n---\nBody\n")
+    expect(withSkillName("---\r\n---\r\n", "mine")).toBe("---\r\nname: mine\n---\r\n")
+  })
+  it("still renames, inserts, and adds a block when there is none", () => {
+    expect(withSkillName("---\nname: old\ndescription: d\n---\nB\n", "mine")).toBe("---\nname: mine\ndescription: d\n---\nB\n")
+    expect(withSkillName("---\ndescription: d\n---\nB\n", "mine")).toBe("---\nname: mine\ndescription: d\n---\nB\n")
+    expect(withSkillName("Just text\n", "mine")).toBe("---\nname: mine\n---\nJust text\n")
+    // A "---" inside a value is not the closing fence.
+    expect(withSkillName("---\ndescription: a---\nx: y\n---\nB\n", "mine")).toBe("---\nname: mine\ndescription: a---\nx: y\n---\nB\n")
   })
 })
 

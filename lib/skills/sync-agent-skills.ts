@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 /**
@@ -171,6 +171,19 @@ export async function syncAgentSkills(root: string): Promise<SyncReport> {
     report.conflicts.push({ path: CANONICAL_SKILLS_DIR, reason: "outside-company" })
     return report
   }
+  // The manifest is written on every sync, so a link there would carry that write wherever it points.
+  // Anything but a plain file (or nothing) is left exactly as found, and nothing else is written either:
+  // copies made without recording them in the manifest would read as somebody else's next time.
+  const manifestPath = path.join(root, ...MIRROR_MANIFEST.split("/"))
+  if (await escapesRoot(root, MIRROR_MANIFEST)) {
+    report.conflicts.push({ path: MIRROR_MANIFEST, reason: "outside-company" })
+    return report
+  }
+  const manifestStat = await lstat(manifestPath).catch(() => null)
+  if (manifestStat && !manifestStat.isFile()) {
+    report.conflicts.push({ path: MIRROR_MANIFEST, reason: "not-generated" })
+    return report
+  }
   const names = await listSkillNames(sourceRoot)
   const manifest = await readManifest(root)
   const next: Manifest = { version: 1, skills: {} }
@@ -238,12 +251,19 @@ export async function syncAgentSkills(root: string): Promise<SyncReport> {
     }
   }
 
-  const existing = await readFile(path.join(root, MIRROR_MANIFEST), "utf-8").catch(() => null)
+  const existing = await readFile(manifestPath, "utf-8").catch(() => null)
   if (existing !== null || Object.keys(next.skills).length > 0) {
     const text = `${JSON.stringify(next, null, 2)}\n`
     if (text !== existing) {
-      await mkdir(path.dirname(path.join(root, MIRROR_MANIFEST)), { recursive: true })
-      await writeFile(path.join(root, MIRROR_MANIFEST), text)
+      await mkdir(path.dirname(manifestPath), { recursive: true })
+      // Temp file + rename: a rename replaces whatever is at the name (a link appearing since the check
+      // included) instead of writing through it.
+      const temp = `${manifestPath}.${process.pid}.${Date.now()}.tmp`
+      await writeFile(temp, text, { flag: "wx" })
+      await rename(temp, manifestPath).catch(async (e) => {
+        await rm(temp, { force: true })
+        throw e
+      })
       report.written.push(MIRROR_MANIFEST)
     }
   }

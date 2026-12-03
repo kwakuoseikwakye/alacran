@@ -239,10 +239,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   `resolveKnownSkillPath` gates reads and writes both, so the read-only rule
   lives in a `resolveWritableSkillPath` wrapper.
 - **Writes under `.agents/skills` stay inside one owned skill, one level deep.**
-  Enforced in `lib/file-ops-impl.ts` and `resolveWritableSkillPath` on real
-  paths, so no screen can get round it: nothing outside an existing skill,
-  nothing in an app-shipped one, no `SKILL.md` below a skill's top level, no
-  skill folder moved. Each permitted write regenerates and commits the
+  Enforced in `lib/file-ops-impl.ts`, `resolveWritableSkillPath` and
+  `installSkillTree` on real paths, so no screen can get round it: nothing
+  outside an existing skill, nothing in an app-shipped one, no `SKILL.md` below
+  a skill's top level, no skill folder moved. Each permitted write regenerates and commits the
   `.claude/skills` / `.kiro/skills` copies and `.agents/mirror.json` with it.
 - **A realpath guard returns null for a path that does not exist, which is every
   create.** Run it on the parent and validate the name separately. Refuse a name

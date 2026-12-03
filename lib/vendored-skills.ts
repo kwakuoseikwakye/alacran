@@ -1,4 +1,4 @@
-import { readFile, readdir } from "node:fs/promises"
+import { readFile, readdir, realpath } from "node:fs/promises"
 import path from "node:path"
 import { pathExists } from "./path-exists"
 import { readCompanySkills, type EnabledSkill } from "./assistant/skills"
@@ -249,8 +249,12 @@ export async function isAppManagedSkillPath(
   // The editable source is the shared folder; the legacy `.claude/skills` is still claimed for companies
   // that have not been moved (and for the generated copies, which are protected twice over).
   for (const dir of [CANONICAL_SKILLS_RELATIVE_DIR, VENDORED_SKILLS_RELATIVE_DIR]) {
-    const rel = path.relative(path.join(rootPath, dir), filePath)
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) continue
+    // The folder as written and as it really is: callers pass either, and a skills folder that is itself a
+    // link must not turn a shipped skill reached through its real path into "yours to edit".
+    const base = path.join(rootPath, dir)
+    const bases = [base, await realpath(base).catch(() => base)]
+    const rel = bases.map((b) => path.relative(b, filePath)).find((r) => r && !r.startsWith("..") && !path.isAbsolute(r))
+    if (!rel) continue
 
     const skillName = rel.split(path.sep)[0]
 

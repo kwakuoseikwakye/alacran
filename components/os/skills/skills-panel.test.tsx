@@ -15,7 +15,10 @@ vi.mock("@/lib/get-activity-detail", () => ({ getActivityDetail: vi.fn(async () 
 vi.mock("@/lib/add-portable-skills", () => ({ addPortableSkills: vi.fn(), previewPortableSkills: vi.fn() }))
 vi.mock("@/components/os/import/import-button", () => ({ ImportButton: () => React.createElement("button", null, "Bring in skills from this computer") }))
 
+import { readFileSync } from "node:fs"
+import nodePath from "node:path"
 import { SkillsPanel } from "./skills-panel"
+import { DONE } from "@/components/file-actions"
 import { SkillFileView } from "./skill-file-view"
 import type { PanelSkill } from "@/lib/os/skills/types"
 
@@ -124,6 +127,7 @@ describe("SkillFileView", () => {
         companyRoot: ROOT,
         canWrite: true,
         onBack: () => {},
+        onDone: () => {},
       })
     )
 
@@ -143,5 +147,43 @@ describe("SkillFileView", () => {
     const html = view(`${ROOT}/.agents/skills/s/SKILL.md`, true)
     for (const word of [">Edit<", "Rename or move", "Delete", "New file", "Remove skill"]) expect(html).not.toContain(word)
     expect(html).toContain("read-only")
+  })
+})
+
+// Round-1 review: each file action says what it did, so the panel never shows a stale "Skill made.".
+describe("file action status lines", () => {
+  it("names the action just done, one sentence each", () => {
+    expect(DONE).toEqual({
+      "create-file": "File added.",
+      "create-folder": "Folder added.",
+      move: "Moved.",
+      delete: "Deleted.",
+      "remove-skill": "Skill removed.",
+    })
+  })
+})
+
+// jsdom can't measure layout, so the rules that keep the chat's centred column are pinned as text.
+// Closed, the chat must not grow (a growing flex item resolves .native-home's auto margins to 0 and runs
+// edge to edge); open, it grows beside the panel with its own 24px gutters.
+describe("chat column beside the skills panel", () => {
+  const css = readFileSync(nodePath.join(process.cwd(), "app/globals.css"), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "")
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf("}", at))
+  }
+  it("keeps part 2's centred 920px column with the panel closed", () => {
+    expect(rule(".native-home")).toContain("width:min(920px, calc(100% - 48px)); margin:auto")
+    expect(rule(".chat-split > main")).toMatch(/flex:\s*0 1 auto/)
+    expect(css).not.toMatch(/\.chat-split > main \{[^}]*flex:\s*1/)
+  })
+  it("grows the chat with 24px gutters only when the panel is open", () => {
+    const open = rule(".chat-split:has(> .skills-panel) > main")
+    expect(open).toContain("flex-grow: 1")
+    expect(open).toContain("margin-inline: 24px")
+  })
+  it("reserves the panel's scrollbar space, so the list and a file end at the same right edge", () => {
+    expect(rule(".skills-panel")).toContain("scrollbar-gutter: stable")
   })
 })

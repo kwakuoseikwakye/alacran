@@ -2784,10 +2784,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
    it — so opening Skills never remounts the chat. No glass: a plain surface
    with a border, its own scroller, and the chat beside it stays live. */
 .chat-split { display: flex; height: 100%; min-height: 0; }
-.chat-split > main { flex: 1 1 auto; min-width: 0; }
-.chat-split:has(> .skills-panel) > main { margin-inline: 24px; }
+/* Closed, the chat keeps part 2's centred column: a flex item that does not
+   grow keeps .native-home's own width, so its auto margins centre it. Only
+   with the panel beside it does the chat grow, keeping 24px gutters. */
+.chat-split > main { flex: 0 1 auto; min-width: 0; }
+.chat-split:has(> .skills-panel) > main { flex-grow: 1; margin-inline: 24px; }
 .skills-panel {
-  flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto;
+  flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto; scrollbar-gutter: stable;
   display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
   border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
 }
@@ -2838,7 +2841,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .skill-file-view-list li { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
 /* A phone has no room beside the chat: the list is the whole screen, with Close back to the chat. */
 @media (max-width: 640px) {
-  .chat-split:has(> .skills-panel) > main { margin-inline: auto; }
+  .chat-split:has(> .skills-panel) > main { flex-grow: 0; margin-inline: auto; }
   .skills-panel { position: fixed; inset: 0; z-index: 40; height: auto; padding-bottom: 96px; border-left: 0; }
 }
 .brand-logo path { fill: var(--logo-dark); }

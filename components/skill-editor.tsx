@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { DiffView } from "@/components/diff-view"
 import { saveSkillContent } from "@/lib/save-skill-content"
+import { ROOM_FOR_BUTTON } from "@/components/file-actions"
 
 export function SkillEditor({
   path,
@@ -86,7 +87,7 @@ export function SkillEditor({
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="max-w-2xl">
+        <AlertDialogContent className={`max-w-2xl ${ROOM_FOR_BUTTON}`}>
           <AlertDialogHeader>
             <AlertDialogTitle>Save changes?</AlertDialogTitle>
             <AlertDialogDescription asChild>

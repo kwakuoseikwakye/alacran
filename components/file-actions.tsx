@@ -59,18 +59,22 @@ export function FileActions({
   /** True when that skill came from a starter pack, i.e. `Update skills` will
    *  put it back. Said out loud in the dialog rather than discovered later. */
   skillIsAppManaged?: boolean
-  onDone?: () => void
+  /** Called after a change, with a short sentence saying what was done ("File added."). */
+  onDone?: (done: string) => void
 }) {
   const router = useRouter()
-  const [open, setOpen] = useState<null | "create-file" | "create-folder" | "move" | "delete" | "remove-skill">(null)
+  // Which dialog, kept after it closes: the title and buttons must not switch while it fades out.
+  const [open, setOpen] = useState<FileActionMode>("create-file")
+  const [shown, setShown] = useState(false)
   const [value, setValue] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  function start(which: NonNullable<typeof open>) {
+  function start(which: FileActionMode) {
     setError(null)
     setValue(which === "move" && selectedPath ? relativeTo(companyRoot, selectedPath) : "")
     setOpen(which)
+    setShown(true)
   }
 
   async function run() {
@@ -89,8 +93,8 @@ export function FileActions({
       setError(result.message)
       return
     }
-    setOpen(null)
-    onDone?.()
+    setShown(false)
+    onDone?.(DONE[open])
     router.refresh()
   }
 
@@ -122,10 +126,15 @@ export function FileActions({
         )}
       </div>
 
-      <AlertDialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <AlertDialogContent>
+      <AlertDialog open={shown} onOpenChange={setShown}>
+        {/* The primary button's (invisible) liquid layer reaches 2px past its edge, which made the dialog's
+            scrolling body overflow by a pixel: a stray scrollbar each way, and Cancel/Move clipped once a
+            refusal showed. 2px of padding, cancelled by an equal negative margin, gives it room without
+            moving anything. */}
+        <AlertDialogContent className={ROOM_FOR_BUTTON}>
           <AlertDialogHeader>
-            <AlertDialogTitle>
+            {/* Clear of the corner close button: a long file name ran under it on a phone. */}
+            <AlertDialogTitle className="px-8 sm:pl-0">
               {open === "remove-skill"
                 ? `Remove the ${skillName(skillDir)} skill?`
                 : open === "delete"
@@ -190,6 +199,7 @@ export function FileActions({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              variant={open === "delete" || open === "remove-skill" ? "destructive" : "default"}
               disabled={pending || (open !== "delete" && open !== "remove-skill" && !value.trim())}
               onClick={(e) => {
                 // The primitive closes on click; this dialog has to stay open
@@ -213,6 +223,20 @@ export function FileActions({
       </AlertDialog>
     </>
   )
+}
+
+/** For AlertDialogContent's className: room inside its scrolling body for the primary button's halo. */
+export const ROOM_FOR_BUTTON = "[&>div]:-m-0.5 [&>div]:p-0.5"
+
+export type FileActionMode = "create-file" | "create-folder" | "move" | "delete" | "remove-skill"
+
+/** What each action says once it has worked. */
+export const DONE: Record<FileActionMode, string> = {
+  "create-file": "File added.",
+  "create-folder": "Folder added.",
+  move: "Moved.",
+  delete: "Deleted.",
+  "remove-skill": "Skill removed.",
 }
 
 /** The skill's own name, i.e. the folder's. Display-only. */

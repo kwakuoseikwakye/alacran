@@ -43,9 +43,19 @@ export function SkillsPanel(props: Props) {
   const [open, setOpen] = useState<OpenSkillItem | null>(null)
   const [overrides, setOverrides] = useState<DepartmentOverrides>({})
   const [message, setMessage] = useState<string | null>(null)
+  // A status line answers the last thing done: any new view or new action replaces or clears it.
+  const show = (item: OpenSkillItem | null) => {
+    setMessage(null)
+    setOpen(item)
+  }
 
   // Once, on mount: the panel is where focus goes when it opens. Never again, so typing elsewhere isn't stolen.
   useEffect(() => headingRef.current?.focus(), [])
+  // The answer to what was just done can be far above the button pressed (the library is at the bottom).
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (message) statusRef.current?.scrollIntoView({ block: "nearest" })
+  }, [message])
   // localStorage exists only in the browser; the derived grouping is a correct first paint.
   useEffect(() => setOverrides(loadOverrides()), [])
 
@@ -74,22 +84,33 @@ export function SkillsPanel(props: Props) {
         </Link>
       </header>
 
+      {message ? (
+        <p ref={statusRef} className="skills-panel-message" role="status">
+          {message}
+        </p>
+      ) : null}
+
       {open ? (
-        <SkillFileView item={open} companyRoot={companyRoot} canWrite={canWrite} onBack={() => setOpen(null)} />
+        <SkillFileView
+          item={open}
+          companyRoot={companyRoot}
+          canWrite={canWrite}
+          onBack={() => show(null)}
+          onDone={(done) => {
+            setOpen(null)
+            setMessage(done)
+          }}
+        />
       ) : (
         <>
           <p className="skills-panel-intro">
             What {companyName}&apos;s assistant knows how to do. Every AI the company uses gets the same skills.
           </p>
-          {message ? (
-            <p className="skills-panel-message" role="status">
-              {message}
-            </p>
-          ) : null}
 
           {canWrite ? (
             <div className="skills-panel-tools">
               <NewSkillForm
+                onStart={() => setMessage(null)}
                 onDone={(r) => {
                   void after(r, "Skill made.")
                   if (r.ok && "path" in r && r.path) {
@@ -98,7 +119,7 @@ export function SkillsPanel(props: Props) {
                 }}
                 companyId={companyId}
               />
-              <AddSkill sources={props} have={owned} companyId={companyId} onDone={(r) => void after(r, "Skill added.")} />
+              <AddSkill sources={props} have={owned} companyId={companyId} onStart={() => setMessage(null)} onDone={(r) => void after(r, "Skill added.")} />
             </div>
           ) : null}
 
@@ -116,10 +137,10 @@ export function SkillsPanel(props: Props) {
                     {skill.appManaged ? <span className="skills-panel-badge">From Alacrán</span> : null}
                   </summary>
                   <div className="skills-panel-body">
-                    <SkillTree nodes={skill.files} skill={skill} onOpen={setOpen} />
+                    <SkillTree nodes={skill.files} skill={skill} onOpen={show} />
                     {skill.truncated ? <p className="skills-panel-note">More files than can be shown here.</p> : null}
                     <div className="skills-panel-actions">
-                      {canWrite && !skill.appManaged ? <FileActions companyRoot={companyRoot} parentPath={skill.dir} skillDir={skill.dir} /> : null}
+                      {canWrite && !skill.appManaged ? <FileActions companyRoot={companyRoot} parentPath={skill.dir} skillDir={skill.dir} onDone={setMessage} /> : null}
                       {canWrite && skill.appManaged ? (
                         <CopyForm
                           companyId={companyId}
@@ -193,7 +214,7 @@ function SkillTree({ nodes, skill, onOpen }: { nodes: SkillFileNode[]; skill: Pa
 
 type Result = { ok: boolean; message?: string; path?: string }
 
-function NewSkillForm({ companyId, onDone }: { companyId: string; onDone: (r: Result) => void }) {
+function NewSkillForm({ companyId, onStart, onDone }: { companyId: string; onStart: () => void; onDone: (r: Result) => void }) {
   const [name, setName] = useState("")
   const [when, setWhen] = useState("")
   const [pending, setPending] = useState(false)
@@ -209,7 +230,7 @@ function NewSkillForm({ companyId, onDone }: { companyId: string; onDone: (r: Re
     onDone(r)
   }
   return (
-    <details className="skills-panel-form">
+    <details className="skills-panel-form" onToggle={(e) => e.currentTarget.open && onStart()}>
       <summary>New skill</summary>
       <form onSubmit={submit}>
         <label>
@@ -255,7 +276,19 @@ function CopyForm({ companyId, skill, onDone }: { companyId: string; skill: stri
   )
 }
 
-function AddSkill({ sources, have, companyId, onDone }: { sources: PanelSources; have: Set<string>; companyId: string; onDone: (r: Result) => void }) {
+function AddSkill({
+  sources,
+  have,
+  companyId,
+  onStart,
+  onDone,
+}: {
+  sources: PanelSources
+  have: Set<string>
+  companyId: string
+  onStart: () => void
+  onDone: (r: Result) => void
+}) {
   const [pending, setPending] = useState<string | null>(null)
   async function add(key: string, call: () => Promise<Result>) {
     setPending(key)
@@ -273,7 +306,7 @@ function AddSkill({ sources, have, companyId, onDone }: { sources: PanelSources;
     </li>
   )
   return (
-    <details className="skills-panel-form">
+    <details className="skills-panel-form" onToggle={(e) => e.currentTarget.open && onStart()}>
       <summary>Add a skill</summary>
       <p className="skills-panel-note">A copy lands in this company. One you already have is never replaced.</p>
       {sources.packs.map((p) => (

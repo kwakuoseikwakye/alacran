@@ -328,6 +328,38 @@ describe("inside a company's skills", () => {
     expect(await exists(".agents/skills/other/SKILL.md")).toBe(true)
   })
 
+  it("keeps the rules when .agents/skills is itself a link inside the company: judged by the real folder", async () => {
+    const { rename } = await import("node:fs/promises")
+    await rename(path.join(root, ".agents/skills"), path.join(root, "skills-src"))
+    await symlink("../skills-src", path.join(root, ".agents/skills"), "dir")
+    git("add", "-A"); git("commit", "-qm", "link the skills folder")
+    const { createEntryImpl } = await load()
+    await refused(createEntryImpl(path.join(root, ".agents/skills/mine/refs"), "SKILL.md", "file", realExec))
+    await refused(createEntryImpl(path.join(root, "skills-src/mine/refs"), "SKILL.md", "file", realExec))
+    await refused(createEntryImpl(path.join(root, ".agents/skills"), "loose", "folder", realExec))
+    expect(await exists("skills-src/mine/refs/SKILL.md")).toBe(false)
+    expect(await exists("skills-src/loose")).toBe(false)
+
+    // An app-shipped skill behind the link stays read-only, by either path.
+    const { readFile } = await import("node:fs/promises")
+    await put(".claude/commands/draft-campaign.md", "x")
+    await put(".agents/vendored/UPSTREAM-marketing.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/vendored/UPSTREAM-marketing.md"), "utf8"))
+    await put("skills-src/copywriting/SKILL.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/skills/copywriting/SKILL.md"), "utf8"))
+    git("add", "-A"); git("commit", "-qm", "pack")
+    const { APP_MANAGED_MESSAGE } = await import("./resolve-known-skill")
+    for (const dir of [".agents/skills/copywriting", "skills-src/copywriting"]) {
+      expect((await createEntryImpl(path.join(root, dir), "x.md", "file", realExec)).message).toBe(APP_MANAGED_MESSAGE)
+    }
+  })
+
+  it("says a move to the same place is already there, rather than blaming the person", async () => {
+    const { moveEntryImpl } = await load()
+    const before = count()
+    expect(await moveEntryImpl(path.join(root, ".agents/skills/mine/refs/a.md"), ".agents/skills/mine/refs/a.md", realExec)).toEqual({ ok: false, message: "That's already where it is." })
+    expect(await moveEntryImpl(path.join(root, "notes/n.md"), "/notes/n.md ", realExec)).toEqual({ ok: false, message: "That's already where it is." })
+    expect(count()).toBe(before)
+  })
+
   it("leaves everything outside .agents/skills exactly as it was: one plain commit of the path", async () => {
     const { createEntryImpl } = await load()
     expect(await createEntryImpl(path.join(root, "notes"), "m.md", "file", realExec)).toMatchObject({ ok: true })
