@@ -42,7 +42,7 @@ export async function register(): Promise<void> {
       // "Send it at 3:00 pm" chat messages whose time has come (lib/chat/send-later.ts). Each is taken
       // out of the queue before its AI starts, so a tick can never send one twice.
       void runDueChatSends().catch(() => {})
-      // Bot routines whose time has come (lib/routines/run.ts): each is stamped as taken before its
+      // The assistant's routines whose time has come (lib/routines/run.ts): each is stamped as taken before its
       // answer starts, one at a time under one runner lock, so an overlapping tick never fires one twice.
       void runDueRoutines().catch(() => {})
     }
@@ -68,8 +68,8 @@ export async function register(): Promise<void> {
       try {
         const { migrateLegacyChatsOnce } = await import("./lib/migrate/chats")
         const { dataPath } = await import("./lib/data-dir")
-        // Each company's old single conversation becomes a chat of its Assistant
-        // bot, and queued "send later" messages follow. Awaited BEFORE the first
+        // Each company's old single conversation becomes one of its assistant's
+        // chats, and queued "send later" messages follow. Awaited BEFORE the first
         // tick so send-later never fires on a not-yet-migrated queue.
         await migrateLegacyChatsOnce({ dataDir: dataPath("."), markerPath: dataPath("migration-chats-1.0.json") })
       } catch {

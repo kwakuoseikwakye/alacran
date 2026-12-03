@@ -113,7 +113,7 @@ export function AiAgentsSection({ initial }: { initial: ToolStatus[] }) {
   return (
     <Section id="ai" title="AI agents">
       <p className="text-sm text-muted-foreground">
-        The AI apps Alacrán can use on this computer. Each bot picks one of the ready ones.
+        The AI apps Alacrán can use on this computer. Each company picks one of the ready ones on its Company profile.
       </p>
       {visibleAiStatuses(statuses, advanced).map((s) => {
         const readiness = readinessOf(s)
@@ -165,7 +165,7 @@ function RemoveFromLibraryButton({ name }: { name: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove &quot;{name}&quot; from your library?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bots that already use it keep their copy. The original on this computer isn&apos;t touched, so you
+              Companies that already have it keep their copy. The original on this computer isn&apos;t touched, so you
               can bring it in again later.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -184,7 +184,7 @@ export function SkillsLibrarySection({ skills }: { skills: LibrarySkill[] }) {
   return (
     <Section id="skills" title="Skills library">
       <p className="text-sm text-muted-foreground">
-        Skills you brought in from other AI apps on this computer. You switch them on for each bot in its settings.
+        Skills you brought in from other AI apps on this computer, kept in Alacrán&apos;s library.
       </p>
       {skills.length === 0 && <p className="text-sm text-muted-foreground">Your library is empty.</p>}
       {skills.map((s) => (
@@ -210,7 +210,7 @@ export function ConnectedToolsSection({ children }: { children?: React.ReactNode
     <Section id="tools" title="Connected tools">
       <Row
         title="Google, GitHub, chats and more"
-        description="The accounts and apps your bots can read from. Set them up on their own page."
+        description="The accounts and apps your assistant can read from. Set them up on their own page."
       >
         <Button asChild variant="outline" size="sm">
           <Link href="/system/connectors">Open Connected tools</Link>

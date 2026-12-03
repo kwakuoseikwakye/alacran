@@ -130,7 +130,7 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
  */
 export type FactProposalBlock = { field: string; value: string; reason: string; quote?: string; source?: string }
 
-/** An action a bot drafted for a connected tool. Nothing here has run; the app validates the grant before keeping it. */
+/** An action the assistant drafted for a connected tool. Nothing here has run; the app validates the grant before keeping it. */
 export type ToolCallDraft = { tool: string; name: string; arguments: Record<string, unknown>; summary: string }
 
 export const MAX_TOOL_ARGS_BYTES = 20_000

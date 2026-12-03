@@ -73,7 +73,7 @@ export function CompanyTools({
       <div>
         <h2 className="font-semibold">{companyName}&apos;s tools</h2>
         <p className="text-os-muted text-xs">
-          Apps this company can reach. Each bot chooses which of them it may use in Bot settings &rsaquo; Tools.
+          Apps this company can reach. Choose which of them its assistant may use in Company profile &rsaquo; Tools.
         </p>
       </div>
       {servers.length === 0 ? (

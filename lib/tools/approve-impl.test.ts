@@ -5,9 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { parseChatAnswer } from "@/lib/assistant/action-envelope"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
 import type { Agent } from "@/lib/adapters/types"
-import type { BotDef } from "@/lib/bots/bots"
 import { addToolAction, listToolActions, STALE_RUNNING_MS } from "./actions-store"
-import { approveToolActionImpl, discardToolActionImpl, type ApproveDeps } from "./approve-impl"
+import { approveToolActionImpl, discardToolActionImpl, GONE, type ApproveDeps } from "./approve-impl"
 import type { ConnectedTool } from "./connected"
 import { runMcpAction, type ActionChild, type ActionSpawnFn } from "./execute-mcp"
 import { toolActionArgs } from "./execute-mcp"
@@ -15,8 +14,8 @@ import { executeComposioForApproval } from "@/lib/composio/catalog"
 
 const agent = { id: "acme", name: "Acme", rootPath: "/x/acme" } as Agent
 const mcpTool: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [], inChat: "custom" }
-const bot = (tools: string[]) => ({ slug: "helper", name: "Helper", tools, agent: undefined }) as unknown as BotDef
-const draft = { botSlug: "helper", chatId: "c1", toolId: "mcp:figma", name: "post_comment", arguments: { text: "hi" }, summary: "Post a comment" }
+const granted = (tools: string[]) => async () => ({ tools, routines: [] })
+const draft = { chatId: "c1", toolId: "mcp:figma", name: "post_comment", arguments: { text: "hi" }, summary: "Post a comment" }
 
 let dir: string
 let spawns: Array<{ cmd: string; args: string[] }>
@@ -48,7 +47,7 @@ beforeEach(async () => {
   deps = {
     store: { dir: path.join(dir, "store") },
     agents: async () => [agent],
-    readBot: async () => bot(["mcp:figma"]),
+    readSettings: granted(["mcp:figma"]),
     listTools: async () => [mcpTool],
     resolveExecutor: async () => AI_EXECUTORS["claude-code"],
     spawn: fakeSpawn(),
@@ -171,13 +170,37 @@ describe("approve", () => {
   })
   it("refuses and stays pending when the grant or the connection is gone", async () => {
     const a = await add()
-    for (const change of [{ readBot: async () => bot([]) }, { listTools: async () => [] }]) {
+    for (const change of [{ readSettings: granted([]) }, { listTools: async () => [] }]) {
       const r = await approveToolActionImpl("acme", a.id, { ...deps, ...change })
       expect(r.ok).toBe(false)
       expect(r.message).toMatch(/isn't connected/)
     }
     expect(spawns).toHaveLength(0)
     expect((await listToolActions("acme", deps.store))[0].status).toBe("pending")
+  })
+  // AC8: a drafted action whose grant was switched off afterwards gets the existing "gone" message and runs nothing.
+  it("a grant switched off after drafting returns GONE, runs nothing and leaves it pending", async () => {
+    const a = await add()
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, readSettings: granted([]) })
+    expect(r).toEqual({ ok: false, message: GONE })
+    expect(GONE).not.toMatch(/\bbot\b/)
+    expect(spawns).toHaveLength(0)
+    expect((await listToolActions("acme", deps.store))[0].status).toBe("pending")
+  })
+  // AC9: an action stored before there was one assistant (with a botSlug) is the assistant's, under the same checks.
+  it("an action stored with a botSlug shows, approves once with its stored arguments, and discards like any other", async () => {
+    const file = path.join(dir, "store", "acme.json")
+    const legacy = (id: string) => ({ id, botSlug: "helper", chatId: "c1", toolId: "mcp:figma", name: "post_comment", arguments: { text: "hi" }, summary: "Post a comment", createdAt: "2026-11-05T10:00:00.000Z", status: "pending" })
+    await (await import("node:fs/promises")).mkdir(path.dirname(file), { recursive: true })
+    await (await import("node:fs/promises")).writeFile(file, JSON.stringify({ v: 1, actions: [legacy("old-1"), legacy("old-2")] }))
+    expect((await listToolActions("acme", deps.store)).map((x) => x.id)).toEqual(["old-1", "old-2"])
+    expect(await approveToolActionImpl("acme", "old-1", deps)).toMatchObject({ ok: true })
+    expect(spawns).toHaveLength(1)
+    expect(spawns[0].args.join("\n")).toContain('"text": "hi"')
+    expect((await approveToolActionImpl("acme", "old-1", deps)).message).toMatch(/Already done/)
+    expect(spawns).toHaveLength(1)
+    expect(await discardToolActionImpl("acme", "old-2", deps)).toEqual({ ok: true, message: "Discarded. Nothing was done." })
+    expect(await approveToolActionImpl("acme", "old-2", { ...deps, readSettings: granted([]) })).toMatchObject({ ok: false, message: expect.stringMatching(/discarded/) })
   })
   it("another agent runs nothing: Run this from Terminal, still pending", async () => {
     const a = await add()
@@ -190,7 +213,7 @@ describe("approve", () => {
     const exec = vi.fn(async () => ({ ok: true as const, result: "sent" }))
     const a = (await addToolAction("acme", { ...draft, toolId: "composio:gmail", name: "SEND", arguments: { to: "a@b.c" } }, deps.store))!
     const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "none" } as ConnectedTool]
-    const r = await approveToolActionImpl("acme", a.id, { ...deps, readBot: async () => bot(["composio:gmail"]), listTools: async () => tools, executeComposio: exec })
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, readSettings: granted(["composio:gmail"]), listTools: async () => tools, executeComposio: exec })
     expect(r.ok).toBe(true)
     expect(exec.mock.calls).toEqual([["gmail", "SEND", { to: "a@b.c" }]])
     expect(spawns).toHaveLength(0)
@@ -201,7 +224,7 @@ describe("approve", () => {
     // The real executor, pointed at an empty settings file (never the developer's own).
     const fetch = vi.fn()
     const executeComposio: ApproveDeps["executeComposio"] = (t, n, args) => executeComposioForApproval(t, n, args, { settingsPath: path.join(dir, "composio.json"), fetch })
-    const r = await approveToolActionImpl("acme", a.id, { ...deps, readBot: async () => bot(["composio:gmail"]), listTools: async () => tools, executeComposio })
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, readSettings: granted(["composio:gmail"]), listTools: async () => tools, executeComposio })
     expect(r.message).toMatch(/Composio isn't set up/)
     expect(fetch).not.toHaveBeenCalled()
   })

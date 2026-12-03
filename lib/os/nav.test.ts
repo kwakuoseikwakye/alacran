@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileHref, mobileNavItems, visibleGroups } from "./nav"
+import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
 
 const find = (slug: string) => {
   const item = NAV_GROUPS.flatMap((group) => group.items).find((candidate) => candidate.slug === slug)
@@ -8,7 +8,7 @@ const find = (slug: string) => {
 }
 const slugs = (advanced: boolean) => visibleGroups(advanced).flatMap((group) => group.items).map((item) => item.slug)
 
-// Ruling 9: the bots are rendered from data above these; the static list is
+// The assistant's chats are rendered from data above these; the static list is
 // the company's pages and the pinned foot.
 describe("NAV_GROUPS", () => {
   it("is the company's pages, then the foot", () => {
@@ -29,10 +29,11 @@ describe("NAV_GROUPS", () => {
     expect(find("brain").advancedOnly).toBeUndefined()
   })
 
-  // Home is the first bot now, reached from the Bots section.
+  // Home is the assistant's chat, reached from the Chats section.
   it("has no Home or Ask item", () => {
     const all = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
     expect(all).not.toContain("dashboard")
+    expect(all).not.toContain("chat")
     expect(all).not.toContain("ask")
   })
 })
@@ -41,7 +42,7 @@ describe("hrefFor", () => {
   it("scopes company destinations to the active company", () => {
     expect(hrefFor(find("records"), "acme")).toBe("/c/acme/records")
     expect(hrefFor(find("skills"), "acme")).toBe("/c/acme/skills")
-    expect(hrefFor(CHAT_ITEM, "acme")).toBe("/c/acme/dashboard")
+    expect(hrefFor(CHAT_ITEM, "acme")).toBe("/c/acme/chat")
   })
 
   it("sends a company destination to the picker without an active company", () => {
@@ -67,9 +68,9 @@ describe("activeItem", () => {
     expect(activeItem("/c/acme/skills/some-skill")?.slug).toBe("skills")
   })
 
-  it("lights the phone's Chat tab on every bot route and on Home", () => {
-    expect(activeItem("/c/acme/bots/sales/new")).toBe(CHAT_ITEM)
-    expect(activeItem("/c/acme/dashboard")).toBe(CHAT_ITEM)
+  it("lights the phone's Chat tab on every chat route", () => {
+    expect(activeItem("/c/acme/chat")).toBe(CHAT_ITEM)
+    expect(activeItem("/c/acme/chat/new")).toBe(CHAT_ITEM)
   })
 
   it("no longer maps removed department slugs onto Records", () => {
@@ -81,19 +82,6 @@ describe("mobileNavItems", () => {
   // The shell adds Menu, which opens the whole sidebar (Terminal included in advanced mode).
   it("is Chat, Approvals, Records in both modes", () => {
     expect(mobileNavItems().map((item) => item.label)).toEqual(["Chat", "Approvals", "Records"])
-  })
-})
-
-describe("mobileHref", () => {
-  it("sends Chat to the bot you're in, else the first bot", () => {
-    expect(mobileHref(CHAT_ITEM, "/c/acme/bots/sales/00000000-0000-4000-8000-000000000001", "acme")).toBe("/c/acme/bots/sales")
-    expect(mobileHref(CHAT_ITEM, "/c/acme/records", "acme")).toBe("/c/acme/dashboard")
-    expect(mobileHref(CHAT_ITEM, "/", null)).toBe("/")
-  })
-
-  it("leaves every other tab where hrefFor puts it", () => {
-    const records = NAV_GROUPS[0].items.find((item) => item.slug === "records")!
-    expect(mobileHref(records, "/c/acme/bots/sales", "acme")).toBe("/c/acme/records")
   })
 })
 

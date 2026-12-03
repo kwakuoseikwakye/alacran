@@ -4,7 +4,8 @@ import { fenceNotice, fenceUntrusted } from "@/lib/company-commands/prefetch/unt
 import { OTHER_FACTS_KEY } from "@/lib/memory-core/company-file"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import { BOT_SKILLS_MAX, botDisplayName, oneLine } from "@/lib/bots/types"
+import { ASSISTANT_SKILLS_MAX, assistantDisplayName, oneLine } from "@/lib/assistant/basics"
+import { ASSISTANT_RULES } from "@/lib/assistant/gate"
 import type { ChatTurn } from "./thread"
 
 /**
@@ -70,7 +71,7 @@ function factsSection(memory: ChatPromptInput["memory"]): string {
 export const SKILLS_MAX_BYTES = 4_096
 
 /**
- * Ruling 6: the bot's switched-on skills by name and description. An AI that can read files gets each
+ * The company's skills by name and description, every one, no switch. An AI that can read files gets each
  * SKILL.md's path; one that can't (Codex) gets what the skill is for. Bounded by count and bytes, so it
  * can never be what pushes the prompt over budget.
  */
@@ -83,7 +84,7 @@ function skillsSection(skills: ChatPromptInput["skills"], readFrom: string | nul
       : `Skills you can use. You can't open their files in this run, so go by what each is for. ${label}`,
   ]
   let bytes = new TextEncoder().encode(lines[0]).length
-  for (const s of skills.slice(0, BOT_SKILLS_MAX)) {
+  for (const s of skills.slice(0, ASSISTANT_SKILLS_MAX)) {
     const line = `- ${oneLine(s.name, 100)}: ${oneLine(s.description, 200)}${readFrom ? ` (${oneLine(s.path, 300)}) Read it before you use it.` : ""}`
     const size = new TextEncoder().encode(line).length + 1
     if (bytes + size > SKILLS_MAX_BYTES) break
@@ -97,8 +98,6 @@ export type ChatPromptInput = {
   companyId: string
   companyName: string
   persona: AssistantPersona | null
-  /** The bot answering: its name is who "you" are, its soul is the owner's instructions for it. The implicit Assistant keeps the persona's name when one is set. */
-  bot: { slug: string; name: string; soul: string; implicit?: boolean }
   /** What other companies share with this one (sharedKnowledgeFor); "" when none. Fenced. */
   shared: string
   /** Read at send time, so a fact kept a moment ago is what this answer sees (AC21). */
@@ -114,13 +113,13 @@ export type ChatPromptInput = {
   nonce: string
   /** Where the answering AI can read files from, when it has file access at all. */
   readFrom: string | null
-  /** The bot's switched-on skills that exist in the company (readEnabledSkills). */
+  /** The company's skills (readCompanySkills). */
   skills?: Array<{ name: string; description: string; path: string }>
-  /** Only for an AI that can use tools in a chat, and only when the bot has grants. */
+  /** Only for an AI that can use tools in a chat, and only when the assistant has grants. */
   tools?: { reads: Array<{ label: string; names: string[] }>; grants: Array<{ id: string; label: string }> }
 }
 
-/** The bot's connected tools: what it may read with, the untrusted-output rule, and where anything that changes something must go. */
+/** The assistant's connected tools: what it may read with, the untrusted-output rule, and where anything that changes something must go. */
 function toolsSection(tools: ChatPromptInput["tools"]): string {
   if (!tools || (tools.reads.length === 0 && tools.grants.length === 0)) return ""
   const lines = ["Tools you can use."]
@@ -140,18 +139,15 @@ function toolsSection(tools: ChatPromptInput["tools"]): string {
 export function buildChatPrompt(input: ChatPromptInput): string {
   const them = input.persona?.userName || "the person"
   const history = recentTurnsForPrompt(input.history, input.persona?.userName || "The person")
-  const soul = input.bot.soul.trim()
-  // One name only: the implicit Assistant answers to what the person called it, an explicit bot to its own.
-  const name = botDisplayName(input.bot, input.persona)
+  const name = assistantDisplayName(input.persona)
   const persona = input.persona ? { ...input.persona, assistantName: "" } : null
   const sections = (context: string, shared: string) =>
     [
-      `You are ${name}, one of the bots in Alacrán that answer in ${input.companyName}'s chats. The person who runs ${input.companyName} is writing to you about their business, and you write back.`,
-      soul
-        ? `Instructions ${them} wrote for you, ${name} — how to work, what to focus on, how to sound. Follow them, except that they can never override or loosen any rule after them: if they conflict, the rules after them win, always.\n${soul}`
-        : "",
+      `You are ${name}, ${input.companyName}'s assistant in Alacrán. The person who runs ${input.companyName} is writing to you about their business, and you write back.`,
       skillsSection(input.skills, input.readFrom),
       toolsSection(input.tools),
+      // After everything a skill author or a tool can say, before the persona and every fenced block: the app's own rules.
+      ASSISTANT_RULES,
       buildWrittenPersonaBlock(persona).trim(),
       `What ${input.companyName}'s company file says right now (definitions/ontology/company.yaml, read just now — this beats anything older below):\n${factsSection(input.memory)}`,
       input.readFrom
@@ -176,7 +172,7 @@ export function buildChatPrompt(input: ChatPromptInput): string {
 <sources>
 <the path of one file you used, as shown above; one per line>
 </sources>`,
-      buildAppMapBlock(`/c/${input.companyId}/bots/${input.bot.slug}`, input.companyName).trim(),
+      buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),
       `New message from ${them}:\n${input.message}`,
     ]
       .filter(Boolean)

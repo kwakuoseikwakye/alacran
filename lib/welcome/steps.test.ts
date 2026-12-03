@@ -42,12 +42,8 @@ describe("step routing", () => {
     expect(resolveWelcome({ step: "2" }, [])).toEqual({ step: 2 })
   })
 
-  it("screen 3 needs a registered command-set company", () => {
-    expect(resolveWelcome({ step: "3", company: "acme" }, [acme])).toEqual({ step: 3, company: acme })
-    expect(resolveWelcome({ step: "3", company: "ghost" }, [acme])).toEqual({ redirect: "/" })
-    expect(resolveWelcome({ step: "3" }, [acme])).toEqual({ redirect: "/" })
-    expect(resolveWelcome({ step: "3", company: ["acme"] }, [acme])).toEqual({ redirect: "/" })
-    expect(resolveWelcome({ step: "3", company: "proj" }, [outside])).toEqual({ redirect: "/" })
+  it("there is no screen 3: an old ?step=3 link goes home once a company exists", () => {
+    expect(resolveWelcome({ step: "3", company: "acme" } as never, [acme])).toEqual({ redirect: "/" })
   })
 })
 
@@ -96,48 +92,18 @@ describe("screen 2: create", () => {
   })
 })
 
-describe("screen 3: start chatting", () => {
-  const deps = () => ({ updateBot: vi.fn(async () => ({ ok: true })), dismissFirstRunGuide: vi.fn(async () => ({ ok: true })) })
-  const input = { companyId: "acme", botSlug: "assistant", initialName: "Assistant" }
-
-  it("an unchanged name is not rewritten; the guide is dismissed; the chat opens", async () => {
-    const d = deps()
-    await expect(startChatting({ ...input, name: " Assistant " }, d)).resolves.toEqual({ ok: true, href: "/c/acme/bots/assistant/new" })
-    expect(d.updateBot).not.toHaveBeenCalled()
-    expect(d.dismissFirstRunGuide).toHaveBeenCalledWith("acme")
-  })
-
-  it("a changed name is saved on the company's first bot, name only", async () => {
-    const d = deps()
-    await startChatting({ ...input, name: "Ama" }, d)
-    expect(d.updateBot).toHaveBeenCalledWith("acme", "assistant", { name: "Ama" })
-    expect(d.dismissFirstRunGuide).toHaveBeenCalledWith("acme")
-  })
-
-  it("an adopted folder whose first bot isn't 'assistant': renames and opens THAT bot", async () => {
-    const d = deps()
-    await expect(startChatting({ companyId: "acme", botSlug: "sales", initialName: "Sales", name: "Deals" }, d)).resolves.toEqual({ ok: true, href: "/c/acme/bots/sales/new" })
-    expect(d.updateBot).toHaveBeenCalledWith("acme", "sales", { name: "Deals" })
-  })
-
-  it("a failed rename stops and says why; nothing is dismissed", async () => {
-    const d = deps()
-    d.updateBot.mockResolvedValueOnce({ ok: false, message: "Keep the name to 40 characters or fewer." } as never)
-    await expect(startChatting({ ...input, name: "x".repeat(50) }, d)).resolves.toEqual({ ok: false, message: "Keep the name to 40 characters or fewer." })
-    expect(d.dismissFirstRunGuide).not.toHaveBeenCalled()
-  })
-
-  it("after a failed rename, 'keep the name' skips the rename, dismisses and opens the chat", async () => {
-    const d = deps()
-    await expect(startChatting({ ...input, name: "x".repeat(50), keepName: true }, d)).resolves.toEqual({ ok: true, href: "/c/acme/bots/assistant/new" })
-    expect(d.updateBot).not.toHaveBeenCalled()
-    expect(d.dismissFirstRunGuide).toHaveBeenCalledWith("acme")
+describe("after screen 2: start chatting", () => {
+  it("dismisses the old guide and opens the assistant's new chat", async () => {
+    const dismissFirstRunGuide = vi.fn(async () => ({ ok: true }))
+    await expect(startChatting("acme", { dismissFirstRunGuide })).resolves.toBe("/c/acme/chat/new")
+    expect(dismissFirstRunGuide).toHaveBeenCalledWith("acme")
   })
 
   it("a failed dismissal still opens the chat", async () => {
-    const d = deps()
-    d.dismissFirstRunGuide.mockRejectedValueOnce(new Error("disk"))
-    await expect(startChatting({ ...input, name: "Assistant" }, d)).resolves.toMatchObject({ ok: true })
+    const dismissFirstRunGuide = vi.fn(async () => {
+      throw new Error("disk")
+    })
+    await expect(startChatting("acme", { dismissFirstRunGuide })).resolves.toBe("/c/acme/chat/new")
   })
 })
 
@@ -152,10 +118,9 @@ describe("screen 1's scan runs once (Strict Mode guard)", () => {
 })
 
 describe("screen 4: the opening line (Ruling 8)", () => {
-  const base = { isFirstBot: true, commandSet: true, empty: true, profileAnswered: false, heroShowing: false, companyName: "Kwakye Studio" }
-  it("only on the first bot's empty chat of an undescribed command-set company, with no hero asking the same", () => {
+  const base = { commandSet: true, empty: true, profileAnswered: false, heroShowing: false, companyName: "Kwakye Studio" }
+  it("only on the assistant's empty chat of an undescribed command-set company, with no hero asking the same", () => {
     expect(openingLineFor(base)).toBe("Hi! I don't know anything about Kwakye Studio yet. What do you sell, and who to?")
-    expect(openingLineFor({ ...base, isFirstBot: false })).toBeUndefined()
     expect(openingLineFor({ ...base, empty: false })).toBeUndefined()
     expect(openingLineFor({ ...base, profileAnswered: true })).toBeUndefined()
     expect(openingLineFor({ ...base, commandSet: false })).toBeUndefined()

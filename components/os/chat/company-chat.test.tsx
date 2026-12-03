@@ -25,7 +25,7 @@ function view(over: Partial<ChatViewProps> = {}): ChatViewProps {
     companyId: "acme",
     companyName: "Acme",
     botName: "Acme",
-    aiHref: "/c/acme/bots/assistant/settings?tab=ai",
+    aiHref: "/c/acme/agents#ai",
     greeting: "Good morning.",
     canSave: true,
     executorId: "claude-code",
@@ -144,7 +144,7 @@ describe("failures (AC15, AC32)", () => {
     }
     const thread = buildThread([user, failed])
     expect(html(view({ thread }))).toContain("Send it at 3:00 pm")
-    const queued = html(view({ thread, queued: { u1: { companyId: "acme", botSlug: "assistant", chatId: "cccccccc-2222-4333-8444-555555555555", turnId: "u1", sendAt: "2026-11-05T15:00:00Z", label: "3:00 pm", queuedAt: "" } } }))
+    const queued = html(view({ thread, queued: { u1: { companyId: "acme", chatId: "cccccccc-2222-4333-8444-555555555555", turnId: "u1", sendAt: "2026-11-05T15:00:00Z", label: "3:00 pm", queuedAt: "" } } }))
     expect(queued).toContain("It will go at 3:00 pm.")
     expect(queued).toContain("Cancel")
   })
@@ -197,7 +197,7 @@ describe("a page per bot chat (C6)", () => {
   it("Switch AI is a link to the bot's own AI tab, not the company picker", () => {
     const failed: AssistantTurn = { ...withJob, cards: [], text: "", status: "failed", failure: { kind: "unsupported", message: "That AI can't answer here." } }
     const out = html(view({ thread: buildThread([user, failed]) }))
-    expect(out).toContain('<a href="/c/acme/bots/assistant/settings?tab=ai">Switch AI</a>')
+    expect(out).toContain('<a href="/c/acme/agents#ai">Switch AI</a>')
     expect(out).not.toContain("<summary>Switch AI")
   })
 
@@ -210,7 +210,7 @@ describe("a page per bot chat (C6)", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     const out = renderToStaticMarkup(
       React.createElement(CompanyChat, {
-        companyId: "acme", botSlug: "assistant", botName: "Assistant", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+        companyId: "acme", botName: "Assistant", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
         aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [], tips: [],
         initialDraft: "We moved to Kumasi.",
       })

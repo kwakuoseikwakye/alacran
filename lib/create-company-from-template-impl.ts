@@ -74,9 +74,7 @@ export async function createCompanyFromTemplateImpl(
       await cp(packSourcePath, rootPath, {
         recursive: true,
         force: true,
-        // `bots/` is gallery material (lib/bots/templates.ts), never a company file.
-        filter: (src) =>
-          path.basename(src) !== ".DS_Store" && path.relative(packSourcePath, src).split(path.sep)[0] !== "bots",
+        filter: (src) => path.basename(src) !== ".DS_Store",
       })
     }
 

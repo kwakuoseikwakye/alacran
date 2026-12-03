@@ -18,7 +18,7 @@ const graph: MemoryGraph = {
   counts: { alwaysFiles: 2, lookupFiles: 143, unsureFacts: 7 },
 }
 const render = (g: MemoryGraph, initialSelectedId?: string) =>
-  renderToStaticMarkup(React.createElement(MemoryMap, { companyId: "acme", firstBotSlug: "assistant", graph: g, initialSelectedId }))
+  renderToStaticMarkup(React.createElement(MemoryMap, { companyId: "acme", graph: g, initialSelectedId }))
 
 describe("confirmDraft", () => {
   it("asks about the node, with its summary, capped", () => {
@@ -84,7 +84,7 @@ describe("MemoryMap", () => {
       edges: [...graph.edges, { source: "docs/decisions/a.md", target: "hub:decisions" }, { source: "AGENTS.md", target: "docs/decisions/a.md" }, { source: "notes/far.md", target: "hub:notes" }],
     }
     const html = renderToStaticMarkup(
-      React.createElement(MemoryMap, { companyId: "acme", firstBotSlug: "assistant", graph: g, initialNote: { id: "AGENTS.md", text: "Start with docs/decisions/a.md <b>" } })
+      React.createElement(MemoryMap, { companyId: "acme", graph: g, initialNote: { id: "AGENTS.md", text: "Start with docs/decisions/a.md <b>" } })
     )
     const files = html.slice(html.indexOf('aria-label="Files"'), html.indexOf("</nav>"))
     expect(files).toContain("Decisions")
@@ -141,7 +141,7 @@ describe("MemoryMap", () => {
 
   it("keeps the map mounted, hidden, under an open note", () => {
     const html = renderToStaticMarkup(
-      React.createElement(MemoryMap, { companyId: "acme", firstBotSlug: "assistant", graph, initialNote: { id: "AGENTS.md", text: "x" } })
+      React.createElement(MemoryMap, { companyId: "acme", graph, initialNote: { id: "AGENTS.md", text: "x" } })
     )
     expect(html).toContain("Back to the map")
     expect(html).toMatch(/class="hidden [^"]*"[^>]*>.*Always knows/)

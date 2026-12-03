@@ -172,8 +172,8 @@ export function UnifiedConnectionsBoard({
           <Sparkles className="h-4 w-4 shrink-0 text-purple-400 mt-0.5" />
           <div>
             <span className="font-semibold text-purple-200">Model Context Protocol (MCP) Tools</span>: The pool
-            every company picks from. Adding one here makes it available everywhere; each bot chooses which
-            of these it may use in Bot settings &rsaquo; Tools. No API keys pasted here.
+            every company picks from. Adding one here makes it available everywhere; each company chooses which
+            of these its assistant may use in Company profile &rsaquo; Tools. No API keys pasted here.
           </div>
         </div>
       ) : mechanismFilter === "api-key" ? (

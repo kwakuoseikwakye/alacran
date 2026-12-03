@@ -21,21 +21,24 @@ specific promises about what leaves a user's machine.
   file holds only the standing conventions and rules.
 - The audience is non-technical founders and business owners. A new
   user-facing feature defaults to hidden in the simple mode and opts in to
-  Advanced, never the reverse. Bot chats (Home) are a stated exception and
-  ship in both modes: they are the simple front door, and they replace screens
+  Advanced, never the reverse. The assistant's chats (Home) are a stated
+  exception and ship in both modes: they are the simple front door, and they replace screens
   a person had to be taught to use, so hiding them would hide the gentler path.
-- **Bot definitions live in the company repo at `bots/<slug>/{bot.yaml,soul.md}`;
-  chats are app data in `~/.alacran/chats`**, outside the repo and never
-  committed. A bot slug and a chat id become path segments, so both are
-  shape-validated before use.
-- **Routine definitions live in `bot.yaml` and travel with the company; their
-  ON state never does** (`routines-on.json` in app data, absent = paused, on
-  every computer). The runner stamps a due routine as claimed in
-  `routines-last-run.json` before its answer starts, so a tick never fires it
-  twice and a failure is not retried that day.
-- **Bot templates live in `templates/packs/<pack>/bots/<role>/` and are
-  never copied into a company.** A template applies only when a bot is created
-  from it; changing one later never rewrites an existing bot.
+- **Each company has one assistant. Its settings (tool grants, routines) live
+  in the company repo at `definitions/integrations/assistant.yaml`**, beside
+  its persona, written one key at a time and committed alone; never in
+  `AGENTS.md`, `CLAUDE.md` or `bots/`. A `bots/` folder left from 1.0's
+  unreleased bots is never read, changed or deleted. Chats are app data in
+  `~/.alacran/chats/<company>/assistant/`, outside the repo and never
+  committed; a chat id becomes a path segment, so it is shape-validated.
+- **Routine definitions live in that settings file and travel with the
+  company; their ON state never does** (`routines-on.json` in app data, keyed
+  `<company>:<routine>`, absent = paused, on every computer). The runner stamps
+  a due routine as claimed in `routines-last-run.json` before its answer
+  starts, so a tick never fires it twice and a failure is not retried that day.
+- **The gate rows the assistant stops at live in `lib/assistant/gate.ts`**, in
+  the app's own prompt, so an empty company with no `AGENTS.md` is gated too.
+  A test keeps them word-for-word equal to the starter template's §6.
 - Contributor-facing docs (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`) are part of the product. A change that
   makes one of them wrong is not finished.
@@ -86,9 +89,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   required (nullable) field on `AiExecutor`, so registering another executor
   fails `tsc` until someone answers for it. Name the agents in the UI, never
   hardcoded config filenames.
-- **Which agents may answer a bot chat is `canChat` in `lib/ai-executors.ts`**
-  (a chat mode AND membership of `ADMITTED_CHAT_AGENTS`). The AI picker, a
-  bot's effective AI and the chat's refusal all ask it; never test `chatArgs`
+- **Which agents may answer the assistant's chat is `canChat` in
+  `lib/ai-executors.ts`** (a chat mode AND membership of
+  `ADMITTED_CHAT_AGENTS`). The company AI picker (`chatPickerExecutors`),
+  `setAiExecutorImpl` and the chat's refusal all ask it; never test `chatArgs`
   alone. Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in

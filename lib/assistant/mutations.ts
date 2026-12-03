@@ -1,0 +1,274 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+import yaml from "yaml"
+import { commitFile, type ExecFileFn } from "@/lib/git-commit-file"
+import { defaultExecFile } from "@/lib/default-exec-file"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { slugify } from "@/lib/os/departments/rules"
+import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
+import { lockKey } from "@/lib/os/departments/mutations"
+import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
+import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
+import { committablePaths } from "@/lib/portable-skills"
+import { companySkillFile, isSkillName } from "./skills"
+import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
+import { forgetRoutineOn, refreshRoutineOn } from "./routines"
+import { ASSISTANT_SETTINGS_FILE, readAssistantSettings } from "./settings"
+import { isSlug } from "./basics"
+
+type Company = { id: string; rootPath: string; kind: string }
+/** `libraryDir`: Alacrán's own skills library, where a skill the company lacks is copied from. */
+/** `dataDir`: app data, where a deleted routine's on-this-computer switch is dropped. */
+export type AssistantWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string; now?: () => Date }
+export const realAssistantDeps: AssistantWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
+
+type Fail = { ok: false; message: string }
+const fail = (message: string): Fail => ({ ok: false, message })
+const errText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+/** The registered company's root, refusing anything Alacrán doesn't manage. */
+async function companyRoot(companyId: string, deps: AssistantWriteDeps): Promise<string | Fail> {
+  const company = (await deps.agents()).find((a) => a.id === companyId)
+  if (!company) return fail(`Company not found: ${companyId}`)
+  if (company.kind !== "command-set") return fail("Alacrán doesn't manage this folder, so its assistant can't be changed here.")
+  return company.rootPath
+}
+
+/** Run `fn` under the company's write lock (shared with departments and add-company-pack); never throws. */
+async function locked<T extends { ok: boolean }>(companyId: string, deps: AssistantWriteDeps, what: string, fn: (root: string) => Promise<T | Fail>): Promise<T | Fail> {
+  try {
+    const root = await companyRoot(companyId, deps)
+    if (typeof root !== "string") return root
+    return await withFileLock(lockKey(root), () => fn(root))
+  } catch (err) {
+    return fail(`Couldn't ${what}: ${errText(err)}`)
+  }
+}
+
+/** Every path must stay inside the company and have no uncommitted changes. */
+async function refuseUnsafe(root: string, rels: string[], deps: AssistantWriteDeps): Promise<Fail | null> {
+  for (const rel of rels) {
+    if (!(await contained(root, path.join(root, rel)))) return fail("That file points outside this company, so nothing was changed.")
+  }
+  const dirty = await dirtyPaths(root, rels, deps.exec)
+  if (dirty.length) return fail(`${dirty[0].slice(3)} has changes that aren't saved to history yet. Save or discard them first.`)
+  return null
+}
+
+/** Temp file + rename, so a reader never sees half a file. */
+async function replaceFile(file: string, text: string, deps: AssistantWriteDeps) {
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  try {
+    await fs.writeFile(tmp, text, { encoding: "utf8", flag: "wx" })
+    await deps.rename(tmp, file)
+  } catch (err) {
+    await fs.rm(tmp, { force: true }).catch(() => {})
+    throw err
+  }
+}
+
+type Committed = { message?: string }
+async function commit(root: string, paths: string[], msg: string, deps: AssistantWriteDeps): Promise<Committed> {
+  try {
+    await commitFile(root, paths, msg, deps.exec)
+    return {}
+  } catch (err) {
+    return { message: `Saved locally; history update failed: ${errText(err)}` }
+  }
+}
+
+/**
+ * The settings file parsed for an edit (an empty document when absent), after the safety checks. Persona keys,
+ * other keys and comments survive because only `doc.set` touches it.
+ */
+async function openSettings(root: string, deps: AssistantWriteDeps): Promise<{ doc: yaml.Document; file: string } | Fail> {
+  const unsafe = await refuseUnsafe(root, [ASSISTANT_SETTINGS_FILE], deps)
+  if (unsafe) return unsafe
+  const file = path.join(root, ...ASSISTANT_SETTINGS_FILE.split("/"))
+  const st = await fs.lstat(file).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null
+    throw err
+  })
+  if (!st) return { doc: new yaml.Document({}), file }
+  // Never write through a link, even one that stays inside.
+  if (!st.isFile()) return fail(`${ASSISTANT_SETTINGS_FILE} isn't a plain file, so nothing was changed.`)
+  const doc = yaml.parseDocument(await fs.readFile(file, "utf8"))
+  if (doc.errors.length) return fail(`${ASSISTANT_SETTINGS_FILE} can't be read. Fix it by hand first.`)
+  if (doc.contents === null) return { doc: new yaml.Document({}), file }
+  if (!yaml.isMap(doc.contents)) return fail(`${ASSISTANT_SETTINGS_FILE} can't be read. Fix it by hand first.`)
+  return { doc, file }
+}
+
+async function save(root: string, doc: yaml.Document, file: string, msg: string, deps: AssistantWriteDeps): Promise<Committed> {
+  await replaceFile(file, doc.toString({ lineWidth: 0 }), deps)
+  return commit(root, [ASSISTANT_SETTINGS_FILE], msg, deps)
+}
+
+const TOOL_ID = /^(mcp|composio):[a-z0-9][a-z0-9_-]{0,63}$/i
+
+/** Switches one connected tool (`mcp:<name>` / `composio:<slug>`) on or off for the assistant. Only the settings file changes. */
+export async function setAssistantToolImpl(companyId: string, toolId: string, on: boolean, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, on ? "give the assistant the tool" : "take the tool away", async (root) => {
+    if (typeof on !== "boolean") return fail("Choose on or off.")
+    // Removing is harmless, so a hand-edited grant that doesn't match the id format can still be taken away.
+    if (typeof toolId !== "string" || !(on ? TOOL_ID.test(toolId) : toolId.length > 0 && toolId.length <= 200)) return fail("That isn't a tool.")
+    const { tools } = await readAssistantSettings(root)
+    if (tools.includes(toolId) === on) return { ok: true as const }
+    const opened = await openSettings(root, deps)
+    if ("ok" in opened) return opened
+    opened.doc.set("tools", on ? [...tools, toolId] : tools.filter((t) => t !== toolId))
+    return { ok: true as const, ...(await save(root, opened.doc, opened.file, `${on ? "Let" : "Stop"} the assistant ${on ? "use" : "using"} ${toolId}`, deps)) }
+  })
+}
+
+/** `slugify(name)` (or `fallback`), suffixed -2, -3... until free; always within the 40-char slug limit. */
+function pickSlug(name: string, fallback: string, free: (slug: string) => boolean): string {
+  const base = slugify(name) || fallback
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? "" : `-${n}`
+    const slug = `${base.slice(0, 40 - suffix.length).replace(/-+$/, "")}${suffix}`
+    if (free(slug)) return slug
+  }
+}
+
+/** The settings document's `routines:` list node (created when absent). */
+function routinesNode(doc: yaml.Document): yaml.YAMLSeq | Fail {
+  const node = doc.get("routines", true)
+  if (node === undefined || (yaml.isScalar(node) && node.value === null)) doc.set("routines", doc.createNode([]))
+  else if (!yaml.isSeq(node)) return fail(`The routines in ${ASSISTANT_SETTINGS_FILE} aren't a list. Fix it by hand first.`)
+  return doc.get("routines", true) as yaml.YAMLSeq
+}
+const entryId = (item: unknown) => (yaml.isMap(item) ? item.get("id") : undefined)
+
+/**
+ * Adds a routine (no `id`: one is made from the name) or edits one by `id`. Only the settings file changes, in
+ * one pathspec-scoped commit; other keys, comments and an edited entry's own extra keys are kept. Whether it runs
+ * is a separate, per-computer choice (routines.ts), so a saved routine starts paused.
+ */
+export async function saveRoutineImpl(companyId: string, input: unknown, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true; id: string } & Committed) | Fail> {
+  return locked(companyId, deps, "save the routine", async (root) => {
+    const v = checkRoutineFields(input)
+    if (!v.ok) return v
+    const editId = (input as { id?: unknown }).id
+    if (editId !== undefined && !isSlug(editId)) return fail("That isn't a routine.")
+    const current = await readAssistantSettings(root)
+    const opened = await openSettings(root, deps)
+    if ("ok" in opened) return opened
+    const seq = routinesNode(opened.doc)
+    if ("ok" in seq) return seq
+    const ids = seq.items.map(entryId)
+    let id: string
+    if (editId !== undefined) {
+      const n = ids.filter((x) => x === editId).length
+      if (n === 0) return fail("That routine doesn't exist any more.")
+      if (n > 1) return fail("Two routines share this id. Fix it by hand first.")
+      id = editId
+    } else {
+      // Raw entries, not just readable ones: hand-edited invalid entries must not let the file grow past the cap.
+      if (Math.max(current.routines.length, ids.length) >= MAX_ROUTINES) return fail(`The assistant can have at most ${MAX_ROUTINES} routines.`)
+      id = pickSlug(v.value.name, "routine", (s) => !ids.includes(s))
+      // A new routine always starts paused: drop any stale switch (a recreated id, a hand-edited file) first, fail closed.
+      try {
+        await forgetRoutineOn(companyId, id, { dataDir: deps.dataDir })
+      } catch {
+        return fail("Couldn't prepare the routine on this computer. Try again.")
+      }
+    }
+    const routine: Routine = { id, ...v.value }
+    if (editId !== undefined) {
+      const item = seq.items.find((it) => entryId(it) === id) as yaml.YAMLMap
+      // An edit that leaves out `days` keeps the stored ones; checkRoutineFields only defaults them for an add.
+      const fields = (input as { days?: unknown }).days === undefined ? (["name", "prompt", "time"] as const) : (["name", "prompt", "time", "days"] as const)
+      for (const k of fields) item.set(k, opened.doc.createNode(routine[k]))
+    } else {
+      seq.add(opened.doc.createNode(routine))
+    }
+    const committed = await save(root, opened.doc, opened.file, `${editId !== undefined ? "Update" : "Add"} routine ${routine.name}`, deps)
+    // Retimed while ON here: a time that has already passed today waits for tomorrow, best-effort like delete's forget.
+    if (editId !== undefined && current.routines.find((r) => r.id === id)?.time !== routine.time) {
+      await refreshRoutineOn(companyId, id, routine.time, { dataDir: deps.dataDir, now: deps.now }).catch(() => {})
+    }
+    return { ok: true as const, id, ...committed }
+  })
+}
+
+/** Removes a routine from the settings file (one commit), then drops its on-this-computer switch, best-effort. */
+export async function deleteRoutineImpl(companyId: string, id: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, "remove the routine", async (root) => {
+    if (!isSlug(id)) return fail("That isn't a routine.")
+    const current = await readAssistantSettings(root)
+    const opened = await openSettings(root, deps)
+    if ("ok" in opened) return opened
+    const seq = opened.doc.get("routines", true)
+    // Every entry with this id goes: a duplicated id is unreadable past its first entry anyway.
+    const kept = yaml.isSeq(seq) ? seq.items.filter((it) => entryId(it) !== id) : null
+    if (!yaml.isSeq(seq) || !kept || kept.length === seq.items.length) return fail("That routine doesn't exist any more.")
+    seq.items = kept
+    const name = current.routines.find((r) => r.id === id)?.name ?? id
+    const committed = await save(root, opened.doc, opened.file, `Remove routine ${name}`, deps)
+    await forgetRoutineOn(companyId, id, { dataDir: deps.dataDir }).catch(() => {})
+    return { ok: true as const, ...committed }
+  })
+}
+
+/** The paths a library skill's copy into the company touches; the dirty-path refusal uses them. */
+const skillCopyPaths = (name: string) => [`${CANONICAL_SKILLS_DIR}/${name}`, ...MIRROR_DIRS.map((d) => `${d}/${name}`)]
+
+/** The library's copy of a skill as it lands in a company: read as untrusted (no links, size caps, credential check). */
+async function libraryTree(name: string, deps: AssistantWriteDeps): Promise<Tree> {
+  const tree = await readUntrusted(path.join(deps.libraryDir ?? LIBRARY_DIR(), name))
+  // Where it came from on this Mac is the library's business, not the company's history.
+  tree.delete(SOURCE_FILE)
+  return tree
+}
+
+/**
+ * Copies a library skill into `.agents/skills/<name>`, then generates the other agents' copies. Returns every
+ * path to commit: the skill, and everything the sync wrote or removed (all app-generated copies plus the manifest).
+ * Committing only this skill's copies would leave HEAD's manifest describing copies HEAD doesn't hold, which a
+ * fresh clone then reads as hand-edited forever.
+ */
+export async function copyLibrarySkill(root: string, name: string, deps: AssistantWriteDeps): Promise<string[]> {
+  const tree = await libraryTree(name, deps)
+  const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
+  const dest = path.join(dir, name)
+  await fs.mkdir(dir, { recursive: true })
+  // A fresh temp folder beside the destination: nothing in it can be overwritten, and the rename never crosses a disk.
+  const tmp = await fs.mkdtemp(path.join(dir, ".add-"))
+  try {
+    await writeTree(tmp, tree)
+    if (await fs.lstat(dest).then(() => true, () => false)) throw new Error(`${CANONICAL_SKILLS_DIR}/${name} already exists`)
+    await deps.rename(tmp, dest)
+  } catch (err) {
+    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {})
+    throw err
+  }
+  const report = await syncAgentSkills(root)
+  // git refuses the whole commit over one ignored path (a repo that ignores .claude/) or a removal it never
+  // tracked, so those are left out; the copies on disk are still right.
+  return committablePaths(root, [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written, ...report.removed], deps.exec)
+}
+
+/**
+ * Brings one skill from Alacrán's library into the company, once. A company skill of the same name is never
+ * overwritten: that is refused with a sentence. One pathspec-scoped commit of exactly what was written.
+ */
+export async function addLibrarySkillImpl(companyId: string, skillName: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, "bring the skill into this company", async (root) => {
+    if (!isSkillName(skillName)) return fail("That isn't a skill.")
+    if (await companySkillFile(root, skillName)) return fail(`This company already has a skill called ${skillName}, so nothing was changed.`)
+    if (!(await fs.lstat(path.join(deps.libraryDir ?? LIBRARY_DIR(), skillName)).then((s) => s.isDirectory(), () => false))) {
+      return fail("That skill isn't in Alacrán's library any more.")
+    }
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(skillName), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    let touched: string[]
+    try {
+      touched = await copyLibrarySkill(root, skillName, deps)
+    } catch (err) {
+      return fail(`Couldn't bring that skill into this company: ${errText(err)}`)
+    }
+    return { ok: true as const, ...(await commit(root, touched, `Add skill ${skillName} from the library`, deps)) }
+  })
+}

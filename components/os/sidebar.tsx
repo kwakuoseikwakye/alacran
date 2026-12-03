@@ -1,17 +1,16 @@
 "use client"
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { PanelLeft, Plus, Settings, X } from "lucide-react"
-import { visibleGroups, hrefFor, activeItem, SIDEBAR_CHATS, type NavItem, type SidebarBot } from "@/lib/os/nav"
-import { listBotChats } from "@/lib/bots/actions"
+import { MessageCircle, PanelLeft, Plus, X } from "lucide-react"
+import { visibleGroups, hrefFor, activeItem, SIDEBAR_CHATS, type NavItem, type SidebarAssistant } from "@/lib/os/nav"
+import { listAssistantChats } from "@/lib/assistant/actions"
 import { NAV_ICONS } from "@/components/os/icons"
 import { useAdvancedMode } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
-import { NewBotDialog } from "@/components/os/bots/new-bot-dialog"
 
 export const DEFAULT_SIDEBAR_W = 232
 export const MIN_SIDEBAR_W = 190
@@ -56,7 +55,7 @@ export function UnreadDot() {
 
 export const rowLabel = (label: string, unread?: boolean) => (unread ? `${label} (unread)` : label)
 
-/** One row: a destination, a bot or a chat. `slug` is its highlight key. */
+/** One row: a destination or a chat. `slug` is its highlight key. */
 function SidebarRow({
   href, slug, label, icon, children, className = "app-sidebar-link", selected, onScreen, collapsed, onSelect, onTip, prefetch, go,
   unread,
@@ -111,16 +110,16 @@ function NavRow({ item, companyId, pendingReviews, ...shared }: RowShared & { it
   )
 }
 
-/** The bot open in the URL, and the chat if one is: /c/<id>/bots/<bot>/<chat>. */
-export function openBotFrom(pathname: string): { bot: string; chat: string | undefined } | null {
+/** On the assistant's chat, and which chat if one is: /c/<id>/chat/<chat>. */
+export function openChatFrom(pathname: string): { chat: string | undefined } | null {
   const segments = pathname.split("/").filter(Boolean)
-  return segments[0] === "c" && segments[2] === "bots" && segments[3] ? { bot: segments[3], chat: segments[4] } : null
+  return segments[0] === "c" && segments[2] === "chat" ? { chat: segments[3] } : null
 }
 
-type Chat = SidebarBot["chats"][number]
+type Chat = SidebarAssistant["chats"][number]
 
 /**
- * The open bot's chats: the layout's fresh newest eight, then — once "All
+ * The assistant's chats: the layout's fresh newest eight, then — once "All
  * chats" is expanded — the fetched list's others. Fresh first, so a chat made
  * after expanding still shows (and can take the highlight).
  */
@@ -131,20 +130,19 @@ export function visibleChats(fresh: Chat[], expanded: Chat[] | null): Chat[] {
   return [...head, ...expanded.filter((chat) => !seen.has(chat.chatId))]
 }
 
-/** Highlight key for a bot route: chat:<id> for a listed chat, new:<bot> on /new, else bot:<bot>. */
-export function botRowKey(open: { bot: string; chat: string | undefined }, chats: Chat[], rail: boolean): string {
-  if (rail) return `bot:${open.bot}`
-  if (open.chat === "new") return `new:${open.bot}`
+/** Highlight key on a chat route: chat:<id> for a listed chat, "new" on /new, else the rail's single Chat row. */
+export function chatRowKey(open: { chat: string | undefined }, chats: Chat[], rail: boolean): string {
+  if (rail) return "chat"
+  if (open.chat === "new") return "new"
   if (open.chat && chats.some((chat) => chat.chatId === open.chat)) return `chat:${open.chat}`
-  return `bot:${open.bot}`
+  return "chat"
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
- * The frame's left side (Ruling 9): the company switcher, then the company's
- * bots — each a row, the open bot's newest chats folded beneath it — then the
- * company's pages, then the foot (Connected tools, Terminal and Skills in
+ * The frame's left side: the company switcher, then the assistant's newest
+ * chats and "New chat" (one Chat row in the icon rail) — then the company's pages, then the foot (Connected tools, Terminal and Skills in
  * advanced mode, Preferences), pinned while the middle scrolls. One highlight
  * slides to the selected row instead of each link painting its own.
  * Resizable; collapses to an icon rail. On a phone it is hidden, and the
@@ -156,17 +154,15 @@ export function Sidebar({
   companyId,
   pendingReviews = 0,
   companies = [],
-  bots = [],
-  canAddBot = false,
+  assistant,
   drawerOpen = false,
   onCloseDrawer,
 }: {
   companyId: string | null
   pendingReviews?: number
   companies?: Array<{ id: string; name: string }>
-  bots?: SidebarBot[]
-  /** False for an external company: no "+" beside Bots. */
-  canAddBot?: boolean
+  /** The company's assistant and its newest chats; none on the root fallback. */
+  assistant?: SidebarAssistant
   /** Phone only: the sidebar is open as a drawer over the page. */
   drawerOpen?: boolean
   onCloseDrawer?: () => void
@@ -180,13 +176,10 @@ export function Sidebar({
   const [pendingSlug, setPendingSlug] = useState<string | null>(null)
   const [tip, setTip] = useState<{ label: string; y: number } | null>(null)
   const [highlight, setHighlight] = useState<{ region: "main" | "foot"; y: number; h: number } | null>(null)
-  // "All chats", fetched on demand for one bot; keyed so it never leaks to another bot or company.
+  // "All chats", fetched on demand; keyed so it never leaks to another company.
   const [allChats, setAllChats] = useState<{ key: string; chats: Chat[] } | null>(null)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [chatsState, setChatsState] = useState<{ key: string; status: "loading" | "error" } | null>(null)
-  const [newBotOpen, setNewBotOpen] = useState(false)
-  // The palette's "New bot" arrives as ?newBot=1 (it can only navigate).
-  const newBotAsked = new URLSearchParams(search).get("newBot") === "1"
   const asideRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -196,12 +189,11 @@ export function Sidebar({
   const routeCompanyId = pathname.startsWith("/c/") ? pathname.split("/")[2] || null : null
   const effectiveCompanyId = routeCompanyId ?? companyId
   const current = activeItem(pathname, search)
-  const open = effectiveCompanyId ? openBotFrom(pathname) : null
-  const openKey = open ? `${effectiveCompanyId}/${open.bot}` : null
-  const openBot = open ? bots.find((bot) => bot.slug === open.bot) : undefined
+  const open = effectiveCompanyId ? openChatFrom(pathname) : null
+  const openKey = effectiveCompanyId
   const expanded = openKey !== null && expandedKey === openKey && allChats?.key === openKey ? allChats.chats : null
-  const openChats = visibleChats(openBot?.chats ?? [], expanded)
-  const onScreen = open ? botRowKey(open, openChats, rail) : (current?.slug ?? null)
+  const openChats = visibleChats(assistant?.chats ?? [], expanded)
+  const onScreen = open ? chatRowKey(open, openChats, rail) : (current?.slug ?? null)
   // The highlight moves on click, before the next page has rendered.
   const selected = pendingSlug ?? onScreen
 
@@ -236,7 +228,7 @@ export function Sidebar({
     }
     setHighlight(selected ? (find("main", mainRef.current) ?? find("foot", footRef.current)) : null)
   // drawerOpen: the aside is display:none on a phone until the drawer opens, so every row measures 0 before then.
-  }, [selected, rail, drawerOpen, advanced, width, effectiveCompanyId, bots, openChats.length])
+  }, [selected, rail, drawerOpen, advanced, width, effectiveCompanyId, assistant, openChats.length])
 
   // The drawer is modal: focus moves in, Tab stays in, Escape closes.
   useEffect(() => {
@@ -336,21 +328,21 @@ export function Sidebar({
     go: (href: string) => router.push(href),
   }
   const navProps = { ...shared, companyId: effectiveCompanyId, pendingReviews }
-  const botHref = (slug: string, rest = "") => `/c/${effectiveCompanyId}/bots/${slug}${rest}`
+  const chatHref = (rest = "") => `/c/${effectiveCompanyId}/chat${rest}`
   const highlightSpan = (region: "main" | "foot") =>
     highlight?.region === region ? (
       <span className="app-sidebar-highlight" aria-hidden style={{ transform: `translateY(${highlight.y}px)`, height: highlight.h }} />
     ) : null
 
-  function toggleAllChats(slug: string) {
+  function toggleAllChats() {
     if (!effectiveCompanyId || !openKey) return
     const key = openKey
     if (expandedKey === key) return setExpandedKey(null)
-    // Already fetched for this bot: fresh chats are merged in, so no second fetch.
+    // Already fetched for this company: fresh chats are merged in, so no second fetch.
     if (allChats?.key === key) return setExpandedKey(key)
     if (chatsState?.key === key && chatsState.status === "loading") return
     setChatsState({ key, status: "loading" })
-    void listBotChats(effectiveCompanyId, slug).then(
+    void listAssistantChats(effectiveCompanyId).then(
       (res) => {
         if (res.ok) {
           setAllChats({ key, chats: res.chats })
@@ -399,97 +391,67 @@ export function Sidebar({
       <nav className="app-sidebar-nav" aria-label="Main navigation">
         <div ref={mainRef} className="app-sidebar-scroll">
           {highlightSpan("main")}
-          {effectiveCompanyId && bots.length > 0 ? (
-            <div className="app-sidebar-group" role="group" aria-label="Bots">
-              {rail ? null : (
-                <div className="app-sidebar-group-head">
-                  <p className="app-sidebar-group-label">Bots</p>
-                  {canAddBot ? (
-                    <button type="button" onClick={() => setNewBotOpen(true)} className="app-sidebar-add">
-                      <Plus aria-hidden strokeWidth={1.8} />
-                      <span>New bot</span>
-                    </button>
-                  ) : null}
-                </div>
-              )}
-              {bots.map((bot) => (
-                <Fragment key={bot.slug}>
-                  <div className="app-sidebar-bot-row" data-open={bot.slug === openBot?.slug ? "" : undefined}>
+          {effectiveCompanyId && assistant ? (
+            <div className="app-sidebar-group" role="group" aria-label="Chats">
+              {rail ? (
+                <SidebarRow
+                  {...shared}
+                  href={chatHref()}
+                  slug="chat"
+                  label="Chat"
+                  unread={assistant.chats.some((c) => c.unread)}
+                  icon={<MessageCircle aria-hidden strokeWidth={1.7} />}
+                >
+                  {assistant.chats.some((c) => c.unread) ? <UnreadDot /> : null}
+                </SidebarRow>
+              ) : (
+                <>
+                  <p className="app-sidebar-group-label">Chats</p>
+                  <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`}>
+                    {openChats.map((chat) => (
+                      <SidebarRow
+                        key={chat.chatId}
+                        {...shared}
+                        href={chatHref(`/${chat.chatId}`)}
+                        slug={`chat:${chat.chatId}`}
+                        label={chat.title}
+                        icon={null}
+                        className="app-sidebar-link app-sidebar-chat"
+                        unread={chat.unread}
+                      >
+                        {chat.unread ? <UnreadDot /> : null}
+                      </SidebarRow>
+                    ))}
                     <SidebarRow
                       {...shared}
-                      href={botHref(bot.slug)}
-                      slug={`bot:${bot.slug}`}
-                      label={bot.name}
-                      unread={bot.slug !== openBot?.slug && bot.chats.some((c) => c.unread)}
-                      icon={
-                        <span className="app-sidebar-bot-dot" style={{ background: bot.color }} aria-hidden>
-                          {(Array.from(bot.name)[0] ?? "").toUpperCase()}
-                        </span>
-                      }
-                    >
-                      {bot.slug !== openBot?.slug && bot.chats.some((c) => c.unread) ? <UnreadDot /> : null}
-                    </SidebarRow>
-                    {/* Shown on hover or focus, and always for the open bot; a company the app only opens has no settings to change. */}
-                    {!rail && canAddBot ? (
-                      <Link
-                        href={botHref(bot.slug, "/settings")}
-                        prefetch={false}
-                        aria-label={`${bot.name} settings`}
-                        aria-current={open?.bot === bot.slug && open.chat === "settings" ? "page" : undefined}
-                        title={`${bot.name} settings`}
-                        className="app-sidebar-bot-gear"
+                      href={chatHref("/new")}
+                      slug="new"
+                      label="New chat"
+                      icon={<Plus aria-hidden strokeWidth={1.8} />}
+                      className="app-sidebar-link app-sidebar-chat"
+                    />
+                    {assistant.more ? (
+                      <button
+                        type="button"
+                        className="app-sidebar-link app-sidebar-chat"
+                        onClick={() => toggleAllChats()}
+                        aria-expanded={isExpanded}
+                        aria-busy={chatsStatus === "loading" ? true : undefined}
+                        disabled={chatsStatus === "loading"}
                       >
-                        <Settings aria-hidden strokeWidth={1.7} />
-                      </Link>
+                        <span className="app-sidebar-label">
+                          {chatsStatus === "loading" ? "Loading chats…" : isExpanded ? "Show fewer" : "All chats"}
+                        </span>
+                      </button>
+                    ) : null}
+                    {chatsStatus === "error" ? (
+                      <p className="app-sidebar-chat-note" role="status">
+                        Couldn&apos;t load the other chats. Try again.
+                      </p>
                     ) : null}
                   </div>
-                  {!rail && bot.slug === openBot?.slug ? (
-                    <div className="app-sidebar-chats" role="group" aria-label={`${bot.name} chats`}>
-                      {openChats.map((chat) => (
-                        <SidebarRow
-                          key={chat.chatId}
-                          {...shared}
-                          href={botHref(bot.slug, `/${chat.chatId}`)}
-                          slug={`chat:${chat.chatId}`}
-                          label={chat.title}
-                          icon={null}
-                          className="app-sidebar-link app-sidebar-chat"
-                          unread={chat.unread}
-                        >
-                          {chat.unread ? <UnreadDot /> : null}
-                        </SidebarRow>
-                      ))}
-                      <SidebarRow
-                        {...shared}
-                        href={botHref(bot.slug, "/new")}
-                        slug={`new:${bot.slug}`}
-                        label="New chat"
-                        icon={<Plus aria-hidden strokeWidth={1.8} />}
-                        className="app-sidebar-link app-sidebar-chat"
-                      />
-                      {bot.more ? (
-                        <button
-                          type="button"
-                          className="app-sidebar-link app-sidebar-chat"
-                          onClick={() => toggleAllChats(bot.slug)}
-                          aria-expanded={isExpanded}
-                          aria-busy={chatsStatus === "loading" ? true : undefined}
-                          disabled={chatsStatus === "loading"}
-                        >
-                          <span className="app-sidebar-label">
-                            {chatsStatus === "loading" ? "Loading chats…" : isExpanded ? "Show fewer" : "All chats"}
-                          </span>
-                        </button>
-                      ) : null}
-                      {chatsStatus === "error" ? (
-                        <p className="app-sidebar-chat-note" role="status">
-                          Couldn&apos;t load the other chats. Try again.
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </Fragment>
-              ))}
+                </>
+              )}
             </div>
           ) : null}
           {company.length > 0 ? (
@@ -508,19 +470,6 @@ export function Sidebar({
           ))}
         </div>
       </nav>
-
-      {canAddBot && effectiveCompanyId ? (
-        <NewBotDialog
-          companyId={effectiveCompanyId}
-          open={newBotOpen || newBotAsked}
-          takenColors={bots.map((bot) => bot.color)}
-          onOpenChange={(o, leaving) => {
-            setNewBotOpen(o)
-            // Drop ?newBot=1 on a plain close; when the dialog is navigating to the new chat, that push replaces it.
-            if (!o && newBotAsked && !leaving) router.replace(pathname)
-          }}
-        />
-      ) : null}
 
       {rail && tip ? (
         <div className="app-sidebar-tip" style={{ top: tip.y + 16 }} role="tooltip">

@@ -304,6 +304,8 @@ describe("createCompanyFromTemplateImpl", () => {
           for (const dir of [".agents", ".claude", ".kiro"]) await stat(path.join(target, dir, "skills", name, "SKILL.md"))
         }
         await expect(stat(path.join(target, ".claude", "commands"))).rejects.toThrow()
+        // One assistant (AC2): no starter, no pack, ever leaves a bots/ folder behind.
+        await expect(stat(path.join(target, "bots"))).rejects.toThrow()
 
         expect(await needsPortableSkills(target, path.join(templates, "packs"))).toBe(false)
         if (pack && VENDORED_SKILL_PACKS.some((v) => v.packDirName === pack)) {

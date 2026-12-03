@@ -6,7 +6,7 @@ import type { RelayIssuer } from "./run-config"
  * memory, keyed on globalThis because Next bundles the chat route and the relay route separately.
  * The pass names the exact read tools it may call, fixed when it is issued.
  */
-export type RelayGrant = { companyId: string; botSlug: string; toolkits: string[]; tools: Map<string, string>; expiresAt: number }
+export type RelayGrant = { companyId: string; toolkits: string[]; tools: Map<string, string>; expiresAt: number }
 
 const g = globalThis as unknown as { __alacranRelayTokens?: Map<string, RelayGrant> }
 const tokens: Map<string, RelayGrant> = (g.__alacranRelayTokens ??= new Map())
@@ -22,14 +22,14 @@ export function relayUrl(port: string | undefined = process.env.PORT): string | 
   return n >= 1 && n <= 65535 ? `http://127.0.0.1:${n}/api/tools/relay` : null
 }
 
-export const issueRelayToken: RelayIssuer = ({ companyId, botSlug, toolkits, readTools = {}, ttlMs }, now = Date.now, port = process.env.PORT) => {
+export const issueRelayToken: RelayIssuer = ({ companyId, toolkits, readTools = {}, ttlMs }, now = Date.now, port = process.env.PORT) => {
   const url = relayUrl(port)
   if (!url) return null
   const tools = new Map<string, string>()
   // ponytail: keyed by slug, so two toolkits sharing a slug keep the last one (the read stays read-only, it just runs against that toolkit or is refused); Composio slugs carry their toolkit prefix in practice. Key on toolkit/slug if that ever stops holding.
   for (const toolkit of toolkits) for (const slug of readTools[toolkit] ?? []) tools.set(slug, toolkit)
   const token = randomBytes(32).toString("base64url")
-  tokens.set(token, { companyId, botSlug, toolkits, tools, expiresAt: now() + ttlMs })
+  tokens.set(token, { companyId, toolkits, tools, expiresAt: now() + ttlMs })
   return {
     url,
     token,

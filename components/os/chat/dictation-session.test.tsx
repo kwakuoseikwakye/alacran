@@ -299,7 +299,7 @@ describe("the message goes away (L2)", () => {
 
 describe("the chat ends dictation (Review Focus 3)", () => {
   const props = {
-    companyId: "acme", botSlug: "assistant", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], dictationLocale: "pt-BR",
   }
@@ -334,7 +334,7 @@ describe("the chat ends dictation (Review Focus 3)", () => {
 
 describe("the chat stops reading aloud (Ruling 6)", () => {
   const props = {
-    companyId: "acme", botSlug: "assistant", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], readAloud: true,
   }
@@ -404,7 +404,7 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
 
 describe("which answers are read aloud (Ruling 6)", () => {
   const base = {
-    companyId: "acme", botSlug: "assistant", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], speaker: "elevenlabs" as const, voiceURI: "Samantha", replyLanguage: "fr-FR",
   }
@@ -443,7 +443,7 @@ describe("which answers are read aloud (Ruling 6)", () => {
     const stop = vi.mocked(reader.stopReading)
     await answer({ readAloud: true, chatId: "new" }, { status: "finished", text: "Done." })
     await vi.waitFor(() => expect(replace).toHaveBeenCalledOnce())
-    const target = "/c/acme/bots/assistant/11111111-1111-4111-8111-111111111111"
+    const target = "/c/acme/chat/11111111-1111-4111-8111-111111111111"
     expect(replace).toHaveBeenCalledWith(target)
     stop.mockClear()
     // The page is keyed by chat id, so the replace unmounts this instance — at its own address.

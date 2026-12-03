@@ -8,7 +8,6 @@ import { AlacranMark } from "@/components/alacran-mark"
 import { AddCompanyForm, type OnboardingTab } from "@/components/add-company-form"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import { ImportDialog } from "@/components/os/import/import-dialog"
-import { NewBotDialog } from "@/components/os/bots/new-bot-dialog"
 import { summaryText } from "@/components/os/import/import-helpers"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -20,9 +19,7 @@ import { recheckConnectStatus } from "@/lib/connect/connect-actions"
 import { readinessOf } from "@/lib/executor-readiness"
 import { scanThisMacAction } from "@/lib/import/actions"
 import type { ScanResult } from "@/lib/import/scan"
-import { updateBot } from "@/lib/bots/actions"
 import { dismissFirstRunGuide } from "@/lib/os/first-run-actions"
-import { MAX_NAME } from "@/lib/os/departments/rules"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { RegisteredCompany } from "@/lib/companies-registry"
 import {
@@ -209,17 +206,17 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
     setError(null)
     const result = await createWelcomeCompany({ name, chip, homeDir }, createCompanyFromTemplate)
     if (result.ok) {
-      router.push(`/welcome?step=3&company=${encodeURIComponent(result.companyId)}`)
-      return // stay busy while the next screen opens
+      router.push(await startChatting(result.companyId, { dismissFirstRunGuide }))
+      return // stay busy while the chat opens
     }
     setBusy(false)
     setError(result.message)
   }
 
-  function added(company: RegisteredCompany) {
+  async function added(company: RegisteredCompany) {
     setDialogTab(null)
-    // A folder the app only opens has no bots to name.
-    router.push(company.kind === "external" ? "/" : `/welcome?step=3&company=${encodeURIComponent(company.id)}`)
+    // A folder the app only opens has no assistant to talk to.
+    router.push(company.kind === "external" ? "/" : await startChatting(company.id, { dismissFirstRunGuide }))
   }
 
   return (
@@ -283,108 +280,13 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
               defaultOpen
               homeDir={homeDir}
               initialTab={dialogTab}
-              onSuccess={added}
+              onSuccess={(company) => void added(company)}
               refreshOnSuccess={false}
               onCancel={() => setDialogTab(null)}
             />
           ) : null}
         </DialogContent>
       </Dialog>
-    </Frame>
-  )
-}
-
-/* ---------------------------------------------------------------- screen 3 */
-
-export function BotScreen({
-  companyId,
-  companyName,
-  botSlug,
-  initialName,
-  takenColors = [],
-}: {
-  companyId: string
-  companyName: string
-  /** The company's bots' colours, so a template's colour isn't reused. */
-  takenColors?: string[]
-  /** The company's first bot: an adopted folder's bots/ may hold no "assistant". */
-  botSlug: string
-  initialName: string
-}) {
-  const router = useRouter()
-  const [name, setName] = useState(initialName)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [gallery, setGallery] = useState(false)
-
-  async function start(keepName = false) {
-    setBusy(true)
-    setError(null)
-    const result = await startChatting({ companyId, botSlug, initialName, name, keepName }, { updateBot, dismissFirstRunGuide })
-    if (result.ok) {
-      router.push(result.href)
-      return
-    }
-    setBusy(false)
-    setError(result.message)
-  }
-
-  return (
-    <Frame
-      title="Meet your first bot"
-      intro={`Your main point of contact for ${companyName}. You can add more bots — sales, marketing, hiring — any time.`}
-    >
-      <div aria-hidden className="mx-auto grid size-11 place-items-center rounded-full bg-primary text-lg font-bold text-primary-foreground">
-        {(name.trim().charAt(0) || initialName.charAt(0) || "A").toUpperCase()}
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void start()
-        }}
-        className="space-y-4"
-      >
-        <div className="space-y-1">
-          <label htmlFor="welcome-bot-name" className="text-sm font-medium">Name</label>
-          <Input
-            id="welcome-bot-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-required
-            maxLength={MAX_NAME}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "welcome-bot-error" : undefined}
-          />
-        </div>
-        {error ? (
-          // Never a dead end: the name can wait, the chat can't.
-          <div id="welcome-bot-error" role="alert" className="space-y-2 text-sm">
-            <p className="text-destructive">{error}</p>
-            <p className="flex flex-wrap gap-x-3 gap-y-1">
-              <button type="button" className="underline underline-offset-4" onClick={() => void start(true)} disabled={busy}>
-                Keep the name &ldquo;{initialName}&rdquo; and start chatting
-              </button>
-              <Link href="/" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">Go to your companies</Link>
-            </p>
-          </div>
-        ) : null}
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Opening…" : "Start chatting"}
-        </Button>
-      </form>
-      <p className="text-center text-sm">
-        <button type="button" className="text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setGallery(true)} disabled={busy}>
-          Or start from a template instead
-        </button>
-      </p>
-      {/* Creating from here also retires the first-run guide, as Start chatting does. */}
-      <NewBotDialog
-        companyId={companyId}
-        open={gallery}
-        takenColors={takenColors}
-        onOpenChange={(o) => setGallery(o)}
-        onCreated={() => dismissFirstRunGuide(companyId).catch(() => null)}
-      />
     </Frame>
   )
 }
