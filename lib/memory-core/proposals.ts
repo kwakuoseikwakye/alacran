@@ -472,15 +472,15 @@ export async function keepProposal(
       return refuse("unsafe", "That suggestion points somewhere other than your company file, so it can't be saved.")
     }
 
-    let finals = record.changes.map((c) => c.now)
-    if (edits !== undefined) {
-      if (!Array.isArray(edits) || edits.length !== record.changes.length) return refuse("invalid", "That edit didn't match the suggestion, so nothing was saved.")
-      finals = []
-      for (const [i, e] of edits.entries()) {
-        const v = checkValue(e ?? record.changes[i].now)
-        if (typeof v !== "string") return v
-        finals.push(v)
-      }
+    if (edits !== undefined && (!Array.isArray(edits) || edits.length !== record.changes.length)) {
+      return refuse("invalid", "That edit didn't match the suggestion, so nothing was saved.")
+    }
+    // Every Keep re-checks what it would write, edited or not: a record stored under an older rule is checked by this one.
+    const finals: string[] = []
+    for (const [i, c] of record.changes.entries()) {
+      const v = checkValue((edits as unknown[] | undefined)?.[i] ?? c.now)
+      if (typeof v !== "string") return v
+      finals.push(v)
     }
 
     const runDir = path.join(d.runDataRoot, companyId)

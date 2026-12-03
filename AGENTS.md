@@ -270,14 +270,21 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **GitHub import (`lib/import/github.ts`) is the app's only fetcher of
   third-party content.** URLs are built from its two host constants
   (`api.github.com`, `raw.githubusercontent.com`) plus validated, encoded
-  segments; it never follows a redirect and sends only `Accept`. Every file is
+  segments; it never follows a redirect and sets only `Accept` (Node adds its
+  own defaults, none about the person). Every file is
   checked against its listed size and git blob SHA. Nothing is written before
   Install, and Install re-reads the pinned commit. Extend it; don't add a
   second fetcher.
-- **`lib/hidden-text.ts` is the hidden-character rule for imports and fact
-  proposals.** It lets through ZWNJ, ZWJ, the direction marks and VS15/VS16,
-  which real writing needs. A skill drafted in chat keeps part 4's stricter
-  `HIDDEN` rule in `lib/chat/skill-draft.ts`.
+- **`lib/hidden-text.ts` holds both hidden-character rules.** `hidesText` is
+  for prose in imports and fact proposals: it lets through ZWNJ, ZWJ, the
+  direction marks and VS15/VS16, which real writing needs, but not runs of
+  three. `HIDDEN` is the strict one, for identifiers (skill names, path
+  segments) and skills drafted in chat. A test keeps `HIDDEN` refusing
+  everything `hidesText` refuses.
+- **`writeTree` writes only into a fresh folder, with `wx`.** Two names a disk
+  folds into one (`SKILL.md` and `ſKILL.md` on APFS) then fail instead of the
+  second replacing the first. Compare names with `foldName` (NFKC plus a full
+  case fold), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode

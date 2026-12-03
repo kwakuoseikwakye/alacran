@@ -143,8 +143,14 @@ describe("From GitHub", () => {
       expect(html).toContain("From GitHub")
       expect(html).toMatch(/<input[^>]*type="url"/)
       expect(html).toContain("Show files")
-      expect(html).not.toContain(">Install<")
+      expect(html).not.toMatch(/>Install/)
       expect(previewGithubSkill).not.toHaveBeenCalled()
+      // Its answers sit in its own status line, under the field inside the section, not at the panel's top.
+      const section = html.slice(html.indexOf('aria-label="From GitHub"'))
+      expect(section.indexOf('role="status"')).toBeGreaterThan(section.indexOf("Show files"))
+      expect(section).toContain('title="Read this folder from GitHub and list every file. Nothing is installed yet."')
+      // Part 3's Add buttons say what they do too.
+      expect(html).toContain('title="Add a copy of this skill to this company."')
     } finally {
       mode.advanced = false
     }
@@ -184,7 +190,27 @@ describe("From GitHub", () => {
     expect(row("bin/tool")).not.toContain("<pre>")
     expect(row("SKILL.md")).toContain("<pre>")
     expect(row("SKILL.md")).not.toContain("skills-panel-badge")
-    expect(html.indexOf(">Install<")).toBeGreaterThan(html.indexOf(">bin/tool<"))
+    expect(html.indexOf(">Install pdf<")).toBeGreaterThan(html.indexOf(">bin/tool<"))
+    expect(html).toContain('title="Add these files to this company&#x27;s skills."')
+    expect(html).toContain('title="Close this list. Nothing is installed."')
+    expect(html).toContain('title="Read this file&#x27;s text."')
+    expect(html).toContain('<span class="sr-only"> scripts/run.sh</span>')
+    expect(html).not.toContain("anyone&#x27;s copy")
+  })
+
+  it("says when the address names a commit by id, which GitHub serves from anyone's copy", () => {
+    const at = (address: string) =>
+      renderToStaticMarkup(
+        React.createElement(GithubPreviewList, {
+          preview: { address, commit: "03c203da".padEnd(40, "0"), name: "pdf", description: "", settings: [], files: [] },
+          pending: false,
+          onInstall: () => {},
+          onCancel: () => {},
+        })
+      )
+    expect(at("https://github.com/acme/skills/tree/03c203d/skills/pdf")).toContain("GitHub shows commits from anyone&#x27;s copy of a repository under its name")
+    expect(at("https://github.com/acme/skills/tree/main/skills/pdf")).not.toContain("anyone&#x27;s copy")
+    expect(at("https://github.com/acme/skills")).not.toContain("anyone&#x27;s copy")
   })
 })
 

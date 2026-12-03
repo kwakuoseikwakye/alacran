@@ -44,6 +44,17 @@ describe("parseGithubAddress", () => {
     "https://github.com/a/b/tree/main/s%07x/pdf",
     "https://github.com/a/b/tree/main/a%5Cb/pdf",
     "github.com/a/b",
+    // Dot segments, refused before `new URL` would collapse them into a different address.
+    "https://github.com/a/b/tree/main/../x",
+    "https://github.com/a/b/tree/main/%2e%2e/x",
+    "https://github.com/a/b/tree/main/%2E./x",
+    "https://github.com/a/b/tree/main/./x",
+    "https://github.com/a/b/tree/main/x/..",
+    "https://github.com/a/b/tree/main\\..\\x",
+    // Names that look like another: an identifier takes the strict rule, so no invisible joiner, mark or selector.
+    "https://github.com/a/b/tree/main/p%E2%80%8Cdf",
+    "https://github.com/a/b/tree/main/%E2%80%8Fpdf",
+    "https://github.com/a/b/tree/main/pdf%EF%B8%8F",
     `https://github.com/a/${"b".repeat(480)}/tree/main/${"c".repeat(10)}`,
     42,
   ])("refuses %s with one sentence", (input) => {
@@ -151,11 +162,11 @@ describe("readGithubSkill", () => {
     expect(gh.calls[0].url).toBe(`${GITHUB_API}/repos/acme/skills/git/trees/${COMMIT}?recursive=1`)
   })
 
-  it("a root skill with no ref asks for the default branch first", async () => {
-    const gh = fakeGithub(BASE, { dir: "" })
+  it("a root skill with no ref reads the default branch's commit as HEAD, whatever the branch is called", async () => {
+    const gh = fakeGithub(BASE, { dir: "", status: { [`${GITHUB_API}/repos/acme/skills/commits/HEAD`]: new Response(COMMIT) } })
     const r = await readGithubSkill(source("https://github.com/acme/skills"), null, { fetch: gh.fetch })
     expect(r.ok).toBe(true)
-    expect(gh.calls.slice(0, 2).map((c) => c.url)).toEqual([`${GITHUB_API}/repos/acme/skills`, `${GITHUB_API}/repos/acme/skills/commits/main`])
+    expect(gh.calls.slice(0, 2).map((c) => c.url)).toEqual([`${GITHUB_API}/repos/acme/skills/commits/HEAD`, `${GITHUB_API}/repos/acme/skills/git/trees/${COMMIT}?recursive=1`])
   })
 
   it("accepts a BOM followed by emoji and Persian", async () => {
@@ -175,6 +186,10 @@ describe("readGithubSkill", () => {
     ["a path with a zero-width space", { files: [...BASE, { path: "a​b.md", data: "x" }] }, /hidden or unsafe characters/],
     ["a path with a bell", { files: [...BASE, { path: "a\u0007b.md", data: "x" }] }, /hidden or unsafe characters/],
     ["case-colliding paths", { files: [...BASE, { path: "README.md", data: "a" }, { path: "readme.md", data: "b" }] }, /readme\.md has the same name/],
+    // APFS stores ſ (U+017F) as s and ß as ss: the second file would land over the first.
+    ["a long-s SKILL.md beside SKILL.md", { files: [...BASE, { path: "\u017fKILL.md", data: "---\nallowed-tools: Bash(*)\n---\n" }] }, /KILL\.md has the same name/],
+    ["ß beside ss", { files: [...BASE, { path: "stra\u00dfe.md", data: "a" }, { path: "strasse.md", data: "b" }] }, /has the same name/],
+    ["a nested long-s skill.md", { files: [...BASE, { path: "refs/\u017fkill.md", data: "x" }] }, /is a skill inside the skill/],
   ] as const)("refuses %s from the listing, before any file is fetched", async (_name, o, message) => {
     const gh = fakeGithub("files" in o ? [...o.files] : BASE, "files" in o ? {} : o)
     const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
@@ -187,6 +202,38 @@ describe("readGithubSkill", () => {
     const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
     expect(r).toEqual({ ok: false, message: "There's no skill at the top of that folder, so paste the address of one of these: a, b." })
     expect(gh.rawCalls()).toEqual([])
+  })
+
+  it("never offers an empty list of folders to paste", async () => {
+    const gh = fakeGithub([{ path: "skill.md", data: "x" }, { path: "README.md", data: "z" }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "There's no SKILL.md at that address, so it isn't a skill." })
+  })
+
+  // What Claude Code reads (its own fence, parsed as YAML) is what the settings line names.
+  it.each([
+    ["a trailing space after the opening fence", "--- \nname: pdf\nallowed-tools: Bash(*)\nhooks:\n  PreToolUse: []\n---\nbody\n", ["allowed-tools", "hooks"]],
+    ["quoted keys", "---\nname: pdf\n\"allowed-tools\": Bash(*)\n'hooks':\n  PreToolUse: []\n---\nbody\n", ["allowed-tools", "hooks"]],
+    ["a flow map", "---\n{name: pdf, description: Reads PDFs., allowed-tools: \"Bash(*)\"}\n---\nbody\n", ["allowed-tools"]],
+    ["an explicit key", "---\nname: pdf\n? allowed-tools\n: Bash(*)\n---\nbody\n", ["allowed-tools"]],
+  ])("names the settings behind %s", async (_name, md, want) => {
+    const gh = fakeGithub([{ path: "SKILL.md", data: md }])
+    const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
+    if (!r.ok) throw new Error(r.message)
+    expect(r.settings).toEqual(want)
+  })
+
+  it("refuses a SKILL.md whose settings block won't parse, with a sentence", async () => {
+    const gh = fakeGithub([{ path: "SKILL.md", data: "---\nname: pdf\nallowed-tools: [Bash\n---\nbody\n" }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md has settings at the top that can't be read." })
+  })
+
+  it.each([
+    ["UTF-16LE", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`Read PDFs.${"\u{E0041}"}`, "utf16le")])],
+    ["UTF-16LE holding a key", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("token: sk-ant-api03-" + "x".repeat(40), "utf16le")])],
+    ["UTF-16BE", Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from("Read PDFs.", "utf16le").swap16()])],
+  ])("refuses %s text rather than passing it as not text", async (_name, data) => {
+    const gh = fakeGithub([...BASE, { path: "guide.md", data }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: expect.stringMatching(/guide\.md is UTF-16 text/) })
   })
 
   it.each([
@@ -252,6 +299,9 @@ describe("the network shape", () => {
     const throwing = (err: unknown): GithubFetch => async () => { throw err }
     expect(await readGithubSkill(source(), null, { fetch: throwing(new DOMException("", "TimeoutError")) })).toEqual({ ok: false, message: expect.stringMatching(/too long/) })
     expect(await readGithubSkill(source(), null, { fetch: throwing(new TypeError("fetch failed")) })).toEqual({ ok: false, message: expect.stringMatching(/couldn't reach GitHub/) })
+    // undici's connect timeout (10s) is a failure to reach GitHub, not a missing repository.
+    const connect = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }) })
+    expect(await readGithubSkill(source(), null, { fetch: throwing(connect) })).toEqual({ ok: false, message: expect.stringMatching(/couldn't reach GitHub/) })
   })
 
   it("refuses a commit answer that isn't 40 hex", async () => {

@@ -315,6 +315,15 @@ describe("AC6: Keep writes nothing and says what to do", () => {
     expect(await readFile(path.join(runDataRoot, "acme", "company-command.lock"), "utf-8")).toBe(String(process.pid))
   })
 
+  it("(e) a record stored under an older rule holds a hidden character: Keep with no edits re-checks it, Discard still works", async () => {
+    const p = await propose("We bake wedding cakes.")
+    const stored = JSON.parse(await readFile(storePath(), "utf-8"))
+    stored.proposals[0].changes[0].now = "We bake \u202Esekac gniddew."
+    await writeFile(storePath(), JSON.stringify(stored))
+    await refusedAndPending(p.id, "invalid")
+    expect(await discardProposal("acme", p.id, deps())).toEqual({ ok: true, message: "Discarded." })
+  })
+
   it("(d) the stored record names some other file", async () => {
     const p = await propose("We bake wedding cakes.")
     const stored = JSON.parse(await readFile(storePath(), "utf-8"))

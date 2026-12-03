@@ -93,11 +93,21 @@ export async function escapesRoot(root: string, rel: string): Promise<boolean> {
   }
 }
 
+/**
+ * Two names macOS and Windows store as one file: Unicode compatibility forms folded (NFKC) and case folded fully
+ * (upper then lower, so ſ, ß and ς meet s, ss and σ). Over-folds rather than under-folds: a false match only refuses.
+ */
+export const foldName = (s: string) => s.normalize("NFKC").toUpperCase().toLowerCase()
+
+/**
+ * Writes every file into a folder that must be fresh: `wx` refuses to overwrite, so two names the disk folds into
+ * one (`SKILL.md` and `ſKILL.md` on APFS) fail loudly instead of the second silently replacing the first.
+ */
 export async function writeTree(dir: string, tree: Tree): Promise<void> {
   for (const [rel, { data, mode }] of tree) {
     const file = path.join(dir, ...rel.split("/"))
     await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, data, { mode })
+    await writeFile(file, data, { mode, flag: "wx" })
   }
 }
 

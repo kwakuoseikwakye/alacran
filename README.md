@@ -643,8 +643,10 @@ plainly:
 - **GitHub import reads public repositories only, one skill folder at a time.**
   A branch whose name contains `/` needs the address of a commit instead, very
   large repositories are refused, and GitHub allows about 60 reads an hour
-  without an account (each import uses up to four, shared with the version
-  check).
+  without an account (each import uses up to three, shared with the version
+  check). An address that names a commit by its id says so in the preview,
+  because GitHub shows commits from anyone's copy of a repository under that
+  repository's name.
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.

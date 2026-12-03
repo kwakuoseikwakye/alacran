@@ -15431,41 +15431,60 @@ feature: the server cannot read a localStorage preference.
 
 **Addresses.** Only `https:` with hostname exactly `github.com`, no userinfo or
 port, at most 500 characters. Three shapes: a repository root, `tree/<ref>/<dir>`
-and `blob/<ref>/<dir>/SKILL.md`. Every decoded segment is refused if it is `.`
-or `..`, holds a separator, a control character or hidden text. The owner, repo
+and `blob/<ref>/<dir>/SKILL.md`. A `.`, `..` or `%2e` segment is refused in the
+pasted text itself, before `new URL` would collapse it into a different address.
+Every decoded segment is also refused if it holds a separator, a control
+character or any invisible character: a segment is an identifier, so it takes
+the strict rule, so `pdf` with a zero-width non-joiner inside it, an RLM
+before it or an emoji marker after it can't pass as `pdf`. The owner, repo
 and ref have fixed patterns; a ref is one segment, so a branch with `/` needs a
 commit address.
 
 **Network.** Exactly two host constants, `https://api.github.com` and
 `https://raw.githubusercontent.com`. Every URL is built from them plus validated,
-encoded segments; the pasted text is never sent. Every request is a GET with
-only `Accept` (no Authorization, Cookie or custom User-Agent; `GITHUB_TOKEN`
-and gh's token are never read), `redirect: "manual"`, and one
+encoded segments; the pasted text is never sent. Every request is a GET on
+which the app sets only `Accept` (no Authorization, Cookie or custom
+User-Agent; `GITHUB_TOKEN` and gh's token are never read; Node adds its own
+`user-agent: node`, `accept-language`, `accept-encoding` and `sec-fetch-mode`,
+none about the person), `redirect: "manual"`, and one
 `AbortSignal.timeout(60_000)` for the whole read. A 3xx (or status 0) is
 refused without reading `Location`. Bodies are read through a capped stream
 reader that also checks `content-length`: 256 KB for metadata, 8 MB for the
 listing, and each file at its listed size. 404 and 451, rate limits (429, or
 403 with no remaining reads), any other 403, other errors, a timeout and an
-unreachable network each have their own sentence. Up to three API calls (the
-default branch only when no ref was given, the ref's commit as a bare SHA, the
-recursive listing at that commit), then one raw read per file.
+unreachable network each have their own sentence (undici's 10-second connect
+timeout is "couldn't reach", a 404 is "no public skill"). Two API calls on
+Show files (the ref's commit as a bare SHA, read as `HEAD` when no ref was
+given so a default branch named like `release/1` works; then the recursive
+listing at that commit), one on Install, then one raw read per file.
 
 **Integrity.** Each file must equal its listed size and git blob SHA
 (`sha1("blob <n>\0" + data)`), so the bytes are provably the listed ones, and
 Install re-reads the pinned commit, which is immutable. From the listing alone,
 before any file is read: `.git` and `.DS_Store` skipped; submodules, links and
 any other non-file mode refused; more than 200 folders, 200 files or 2 MB
-refused; bad path segments refused; two paths equal after NFC and lowercasing
-refused (macOS would land one over the other); a missing top-level `SKILL.md`
+refused; bad path segments refused; two paths equal after NFKC and a full case
+fold (upper then lower, so `ſ`/`s`, `ß`/`ss` and `ς`/`σ` meet) refused, because
+macOS would land one over the other; a missing top-level `SKILL.md`
 refused, naming up to five skill folders below it so a pasted collection gets
-"paste one of these"; a nested `skill.md` in any case refused. On each file:
-credential-looking text refused, and a file without a NUL byte is read as UTF-8
-and refused if, after a leading BOM, it hides text. Scripts (a list of
+"paste one of these" (never an empty list); a nested `skill.md` under the same
+fold refused. On each file: credential-looking text refused, a file starting
+with a UTF-16 byte-order mark refused (its NULs would otherwise pass it as "not
+text" past both checks), and a file without a NUL byte is read as UTF-8 and
+refused if, after a leading BOM, it hides text. `writeTree` opens every file
+with `wx` into a fresh folder, so a fold the listing misses still fails rather
+than overwriting. Scripts (a list of
 extensions, `Makefile`, `justfile`, or a `#!` first line), executables (mode
 100755) and binaries are flagged, never stripped: the installed bytes and modes
-equal the listing. `SKILL.md` frontmatter keys beyond name, description,
-license, metadata and version are named, which is how `allowed-tools` and
-`hooks` surface.
+equal the listing. `SKILL.md`'s frontmatter is cut with Claude Code's own fence
+(`/^---\s*\n([\s\S]*?)---\s*\n?/`) and parsed with `yaml`; every top-level
+key beyond name, description, license, metadata and version is named, which is
+how `allowed-tools` and `hooks` surface, quoted, in a flow map or as `? key`.
+A block that won't parse is refused with a sentence. A commit named by its id
+gets a preview line saying GitHub shows commits from anyone's copy of a
+repository under its name (an unmerged fork's PR head was served under
+`anthropics/skills`); the cheaper honest fix was chosen over an extra API call
+to prove the commit is on the default branch.
 
 **One hidden-text rule for imports and facts (`lib/hidden-text.ts`).** It
 refuses `Cc`, `Cf`, `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`, except
@@ -15476,16 +15495,22 @@ fillers, the other controls and the line and paragraph separators, and lets
 through Persian, Indic scripts, emoji sequences, mixed-direction text and the
 difference between the two warning signs. Private-use characters render and are
 left alone. Part 4's category rule would have refused ⚠️ and Persian, common in
-real skills, which would make an import useless.
+real skills, which would make an import useless. **Residual channel:** those
+allowed marks can still encode bits between visible characters; that needs a
+visible "decode this" instruction in the same text, and runs of three or more
+are refused, which no writing system or emoji sequence needs.
 
-**Drafts keep part 4's stricter rule.** That trade-off is on the owner's list;
-adopting the new rule for drafts is a one-line swap in `skill-draft.ts`.
+**Drafts keep part 4's stricter rule**, now `HIDDEN` in the same file, which
+also covers skill names and path segments. That trade-off is on the owner's
+list; adopting the prose rule for drafts is a one-line swap in
+`skill-draft.ts`. A test walks every code point and pins that `HIDDEN` refuses
+whatever `hidesText` refuses.
 
 **Gaps carried from part 4, all folded in.**
 
 - (a) Fact proposals: `checkValue` is now `CONTROL.test(v) || hidesText(v)`. It
-  runs on propose and on Keep, so a pending proposal stored before this change
-  is re-checked; Discard still works. Soft hyphens, Mongolian vowel separators
+  runs on propose and on every Keep, edited or not, so a pending proposal stored
+  before this change is re-checked and refused; Discard still works. Soft hyphens, Mongolian vowel separators
   and flags built from tag characters (such as England's) are now refused in
   facts and imports.
 - (b) `addCompanyPackImpl` checks every path it could write with `contained`,
@@ -15511,7 +15536,7 @@ parallel fetches; and walking the tree one level at a time.
 with `/` needs a commit address; a truncated or over-8 MB listing is refused
 (the per-level walk is the upgrade); Git LFS files arrive as their pointer text;
 about 60 API reads an hour per address, shared with the version check, and an
-import uses up to four. The checks cannot stop visible but malicious
+import uses up to three. The checks cannot stop visible but malicious
 instructions, which is why it is Advanced only and the panel says to add only
 what you have read. Whether chat runs' `--restricted` ignores a skill's
 `allowed-tools` was not checked; that predates this slice and applies to every
@@ -15561,14 +15586,45 @@ the imported script was never executed.
    The `.claude` and `.kiro` copies of `with_server.py` are 100755 with the
    same blob.
 8. Show files again on the same address: "This company already has a skill
-   called webapp-testing, so nothing was changed." (refused before any request;
-   the open sockets at that moment were the earlier reads' keep-alive ones).
+   called webapp-testing, so nothing was changed." That it made no request rests
+   on the unit test; live, `lsof` only showed the earlier reads' keep-alive
+   sockets, which can't tell the two apart.
 9. `https://github.com/anthropics/this-repo-does-not-exist-alacran-live-check`:
    "There's no public skill at that address on GitHub."
-10. The preview was screenshotted at 1280 and 390, dark and light.
+10. The preview was screenshotted at 1280 dark, 390 dark and 390 light; QA did
+    not capture 1280 light.
 
 The design's four unverified assumptions all held: the `vnd.github.sha` accept
 type returns a bare SHA, raw files are served by commit SHA, Node's default
 User-Agent is accepted, and Node's `fetch` with `redirect: "manual"` hands back
 the 3xx itself (checked separately: `http://github.com/` came back as a plain
 301 response, which is what the moved sentence keys on).
+
+**Review round 1.** Each finding fixed with a test that fails without it:
+`writeTree` opens with `wx` (every caller writes into a fresh `mkdtemp` folder
+or a mirror target that is absent or just removed, checked with
+`/usr/bin/grep`), names compare by `foldName`, the settings block is read as
+YAML, a commit id gets its preview line, UTF-16 is refused, every Keep
+re-checks, names and segments take `HIDDEN`, dot segments are refused in the
+raw text, no ref reads `commits/HEAD`, and a suggestion list is never empty.
+The panel's From GitHub section now answers in its own status line under the
+field (the panel's own line sat about 4,600px above it), every button there
+and part 3's Add buttons carry a tooltip, Install names the skill, the field is
+disabled while a request is pending, each file's Show carries its path for
+screen readers, and rows, opened text and the preview are visibly separated.
+
+Its live pass, on port 3517 with `ALACRAN_DATA_DIR` and `CLAUDE_CONFIG_DIR` in
+a throwaway `/tmp` folder, `ALACRAN_DISABLE_BUILTINS=1` and a disposable `/tmp`
+company (the server stopped by its own PID and everything deleted afterwards):
+a gitlab address was refused with the sentence 8px under the field, in view, at
+1280 and 390 in both themes; the real address listed commit `6e83444` with the
+same six files and badges as above and "Install webapp-testing"; before Install
+the company was clean with one commit; Install answered "Skill added:
+webapp-testing." under the field and made one commit, and `git ls-files -s`
+matched GitHub's unauthenticated listing at that commit exactly (both mirrors'
+`with_server.py` 100755, same blob); Show files again gave "already has a skill
+called webapp-testing" and a missing repository "There's no public skill at
+that address on GitHub.", each under the field. `commits/HEAD` with the
+`vnd.github.sha` accept type was checked with one anonymous `curl` first and
+returns the default branch's bare SHA. No browser console errors. No chat, no
+AI, and the imported script was never run.

@@ -7,7 +7,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
-import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
+import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, foldName, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
 import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { companySkillFile, isSkillName } from "./skills"
@@ -256,7 +256,7 @@ async function libraryTree(name: string, deps: AssistantWriteDeps): Promise<Tree
  */
 export async function installSkillTree(root: string, name: string, tree: Tree, deps: AssistantWriteDeps): Promise<string[]> {
   // One level deep, whatever the source: a SKILL.md anywhere but the top would be a skill inside a skill.
-  const nested = [...tree.keys()].find((rel) => rel !== "SKILL.md" && /^skill\.md$/i.test(path.posix.basename(rel)))
+  const nested = [...tree.keys()].find((rel) => rel !== "SKILL.md" && foldName(path.posix.basename(rel)) === "skill.md")
   if (nested) throw new Error(`a skill can't hold another skill, and this one has ${nested}`)
   const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
   const dest = path.join(dir, name)

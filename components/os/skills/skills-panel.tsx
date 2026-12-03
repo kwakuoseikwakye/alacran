@@ -304,7 +304,14 @@ function AddSkill({
     <li key={key}>
       <span className="skills-panel-name">{name}</span>
       <span className="skills-panel-desc">{description}</span>
-      <Button type="button" size="sm" variant="outline" disabled={have.has(name) || pending !== null} onClick={() => void add(key, call)}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={have.has(name) || pending !== null}
+        onClick={() => void add(key, call)}
+        title={have.has(name) ? "This company already has this skill." : "Add a copy of this skill to this company."}
+      >
         {have.has(name) ? "Already added" : pending === key ? "Adding…" : "Add"}
       </Button>
     </li>
@@ -325,7 +332,7 @@ function AddSkill({
         <ul className="skills-panel-sources">{sources.library.map((s) => row(`library/${s.name}`, s.name, s.description, () => addLibrarySkill(companyId, s.name)))}</ul>
         <ImportButton />
       </section>
-      {advanced ? <GithubImport companyId={companyId} onStart={onStart} onDone={onDone} /> : null}
+      {advanced ? <GithubImport companyId={companyId} onStart={onStart} /> : null}
     </details>
   )
 }

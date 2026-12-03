@@ -1,18 +1,19 @@
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { BLOCK, MAX_SKILL_BYTES, MAX_SKILL_FILES } from "./scan"
-import { hasControlChars, isIgnoredEntry, type Tree } from "@/lib/skills/sync-agent-skills"
+import { parse as parseYaml } from "yaml"
+import { foldName, hasControlChars, isIgnoredEntry, type Tree } from "@/lib/skills/sync-agent-skills"
 import { isSkillName } from "@/lib/assistant/skills"
 import { oneLine } from "@/lib/assistant/basics"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
-import { parseFrontmatter } from "@/lib/skills/parse-frontmatter"
-import { hidesText } from "@/lib/hidden-text"
+import { HIDDEN, hidesText } from "@/lib/hidden-text"
 
 /**
  * The app's only fetcher of third-party content: one public skill folder on github.com, read anonymously.
  * Exactly two hosts, both constants; every URL is built from them plus validated, encoded segments, so the
- * person's own string is never sent anywhere. Every request is a GET carrying only `Accept` (no account, key,
- * cookie or custom User-Agent), never follows a redirect, and reads a capped body under one timeout.
+ * person's own string is never sent anywhere. Every request is a GET on which the app sets only `Accept` (no
+ * account, key, cookie or custom User-Agent; Node adds its own defaults, which carry nothing about the person),
+ * never follows a redirect, and reads a capped body under one timeout.
  * Extend this module rather than adding a second fetcher.
  */
 export const GITHUB_API = "https://api.github.com"
@@ -51,12 +52,16 @@ const SKILL_TOO_BIG = `That skill can't be added: it's ${BLOCK.big}.`
 const BAD_PATH = "That skill can't be added: one of its file names has hidden or unsafe characters."
 const cantAdd = (rel: string, reason: string) => `That skill can't be added: ${rel} ${reason}.`
 
-/** One decoded path segment that can't climb, hide or carry a separator. */
-const goodSegment = (s: string) => s !== "" && s !== "." && s !== ".." && !/[\\/]/.test(s) && !hasControlChars(s) && !hidesText(s)
+/** One decoded path segment that can't climb, hide or carry a separator. An identifier, so the strict rule. */
+const goodSegment = (s: string) => s !== "" && s !== "." && s !== ".." && !/[\\/]/.test(s) && !hasControlChars(s) && !HIDDEN.test(s)
+/** A `.`, `..` or `%2e` segment in the pasted path, which `new URL` would silently collapse. */
+const DOT_SEGMENT = /(^|[/\\])(\.|%2e){1,2}([/\\]|$)/i
 
 /** A github.com address of a skill folder, or a sentence why not. Never throws, never fetches. */
 export function parseGithubAddress(input: unknown): ({ ok: true } & GithubSource) | Fail {
   if (typeof input !== "string" || input.length > MAX_ADDRESS) return fail(NOT_A_SKILL_ADDRESS)
+  // Before `new URL` resolves them away: `/tree/main/../x` would otherwise quietly become a different address.
+  if (DOT_SEGMENT.test(input.trim().replace(/^[^/]*\/\/[^/\\]*/, "").split(/[?#]/)[0])) return fail(NOT_A_SKILL_ADDRESS)
   let u: URL
   try {
     u = new URL(input.trim())
@@ -84,7 +89,7 @@ export function parseGithubAddress(input: unknown): ({ ok: true } & GithubSource
     return fail("That branch name can't be read this way, so paste the address of the commit instead.")
   }
   const name = dir.length ? dir[dir.length - 1] : repo
-  if (!isSkillName(name) || hasControlChars(name) || hidesText(name)) return fail(BAD_NAME)
+  if (!isSkillName(name) || hasControlChars(name) || HIDDEN.test(name)) return fail(BAD_NAME)
   const enc = (s: string[]) => s.map(encodeURIComponent).join("/")
   const address = `https://github.com/${owner}/${repo}${ref ? `/tree/${ref}${dir.length ? `/${enc(dir)}` : ""}` : ""}`
   return { ok: true, owner, repo, ref: ref ?? null, dir: dir.join("/"), name, address }
@@ -139,13 +144,30 @@ const isScript = (rel: string, data: Buffer) => {
 
 const blobSha = (data: Buffer) => createHash("sha1").update(`blob ${data.length}\0`).update(data).digest("hex")
 
-/** Top-level frontmatter keys other than the usual five: settings that can let an AI do more (allowed-tools, hooks). */
+/** Claude Code's own frontmatter fence (2.1.335), so the block read here is the block it reads. */
+const CLAUDE_FENCE = /^---\s*\n([\s\S]*?)---\s*\n?/
+/**
+ * Top-level frontmatter keys other than the usual five (settings that can let an AI do more: allowed-tools, hooks),
+ * and the description. Parsed as YAML, as Claude Code parses it, so a quoted key, a flow map or a `? key` is still
+ * named. A block that won't parse is refused: what an AI would make of it can't be shown.
+ */
 const QUIET_KEYS = new Set(["name", "description", "license", "metadata", "version"])
-function frontmatterSettings(text: string): string[] {
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
-  if (!fm) return []
-  const keys = [...fm[1].matchAll(/^([A-Za-z0-9_-]+)\s*:/gm)].map((m) => m[1])
-  return [...new Set(keys.filter((k) => !QUIET_KEYS.has(k)))]
+function frontmatter(text: string): { settings: string[]; description: string } {
+  const fm = CLAUDE_FENCE.exec(text)
+  if (!fm) return { settings: [], description: "" }
+  let data: unknown
+  try {
+    data = parseYaml(fm[1])
+  } catch {
+    throw new Refusal(cantAdd("SKILL.md", "has settings at the top that can't be read"))
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { settings: [], description: "" }
+  const fields = data as Record<string, unknown>
+  const d = fields.description
+  return {
+    settings: Object.keys(fields).filter((k) => !QUIET_KEYS.has(k)),
+    description: typeof d === "string" ? oneLine(d, 300) : "",
+  }
 }
 
 type Entry = { path: string; mode: string; type: string; sha: string; size?: number }
@@ -161,8 +183,9 @@ function checkListing(entries: Entry[], dir: string): Listed[] {
   if (inside.length === 0) throw new Refusal(NOT_FOUND)
   if (!inside.some((e) => e.rel === "SKILL.md" && e.type === "blob")) {
     const below = inside
-      .filter((e) => /^skill\.md$/i.test(path.posix.basename(e.rel)) && e.rel.split("/").every(goodSegment))
+      .filter((e) => foldName(path.posix.basename(e.rel)) === "skill.md" && e.rel.split("/").every(goodSegment))
       .map((e) => path.posix.dirname(e.rel))
+      .filter((d) => d !== ".")
       .sort()
       .slice(0, 5)
     throw new Refusal(
@@ -177,8 +200,8 @@ function checkListing(entries: Entry[], dir: string): Listed[] {
   let bytes = 0
   for (const e of inside) {
     if (!e.rel.split("/").every(goodSegment)) throw new Refusal(BAD_PATH)
-    const key = e.rel.normalize("NFC").toLowerCase()
-    if (seen.has(key)) throw new Refusal(cantAdd(e.rel, "has the same name as another file once capital letters are ignored"))
+    const key = foldName(e.rel)
+    if (seen.has(key)) throw new Refusal(cantAdd(e.rel, "has the same name as another file once capital and look-alike letters are ignored"))
     seen.add(key)
     if (e.type === "commit") throw new Refusal(cantAdd(e.rel, "links to another repository"))
     if (e.mode === "120000") throw new Refusal(cantAdd(e.rel, BLOCK.link))
@@ -187,7 +210,7 @@ function checkListing(entries: Entry[], dir: string): Listed[] {
       continue
     }
     if (e.type !== "blob" || (e.mode !== "100644" && e.mode !== "100755")) throw new Refusal(cantAdd(e.rel, "isn't a plain file"))
-    if (e.rel !== "SKILL.md" && /^skill\.md$/i.test(path.posix.basename(e.rel))) throw new Refusal(cantAdd(e.rel, "is a skill inside the skill"))
+    if (e.rel !== "SKILL.md" && foldName(path.posix.basename(e.rel)) === "skill.md") throw new Refusal(cantAdd(e.rel, "is a skill inside the skill"))
     if (!Number.isSafeInteger(e.size) || e.size! < 0 || !SHA.test(e.sha)) throw new Refusal(ODD)
     bytes += e.size!
     files.push({ rel: e.rel, repoPath: e.path, sha: e.sha, size: e.size!, executable: e.mode === "100755" })
@@ -236,13 +259,8 @@ export async function readGithubSkill(
   try {
     let commit = pinned
     if (commit === null) {
-      let ref = source.ref
-      if (ref === null) {
-        const branch = (json(await get(repoUrl, "application/vnd.github+json", META_MAX, ODD)) as { default_branch?: unknown } | null)?.default_branch
-        if (typeof branch !== "string" || !REF.test(branch) || branch.includes("..")) throw new Refusal(ODD)
-        ref = branch
-      }
-      commit = (await get(`${repoUrl}/commits/${enc(ref)}`, "application/vnd.github.sha", META_MAX, ODD)).toString("utf8").trim()
+      // No ref: HEAD is the default branch, whatever it is called (`release/1` included).
+      commit = (await get(`${repoUrl}/commits/${enc(source.ref ?? "HEAD")}`, "application/vnd.github.sha", META_MAX, ODD)).toString("utf8").trim()
     }
     // The commit becomes a path segment of every later URL: a bare 40-hex SHA or nothing.
     if (!SHA.test(commit)) throw new Refusal(ODD)
@@ -267,17 +285,15 @@ export async function readGithubSkill(
       if (data.length !== f.size || blobSha(data) !== f.sha) throw new Refusal(changed)
       // latin1 maps every byte to one char, so a key inside a binary file is still seen.
       if (looksLikeCredential(data.toString("latin1"))) throw new Refusal(cantAdd(f.rel, BLOCK.secret))
+      // Text an AI would read as UTF-16 hides NULs between its letters: refused, since it can't be checked as text.
+      if ((data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff)) throw new Refusal(cantAdd(f.rel, "is UTF-16 text, which Alacrán can't check, so save it as UTF-8"))
       const binary = data.includes(0)
       let text: string | undefined
       if (!binary) {
         text = data.toString("utf8").replace(/^﻿/, "")
         if (hidesText(text)) throw new Refusal(cantAdd(f.rel, "has hidden characters that can change what it says"))
       }
-      if (f.rel === "SKILL.md" && text !== undefined) {
-        settings = frontmatterSettings(text)
-        const d = parseFrontmatter(text).description ?? ""
-        description = oneLine(d.replace(/^(["'])(.*)\1$/, "$2"), 300)
-      }
+      if (f.rel === "SKILL.md" && text !== undefined) ({ settings, description } = frontmatter(text))
       files.push({ path: f.rel, bytes: f.size, executable: f.executable, script: isScript(f.rel, data), binary, ...(text !== undefined ? { text } : {}) })
       tree.set(f.rel, { data, mode: f.executable ? 0o755 : 0o644 })
     }

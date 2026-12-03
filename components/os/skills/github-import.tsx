@@ -1,31 +1,45 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { installGithubSkill, previewGithubSkill } from "@/lib/assistant/actions"
 import type { GithubPreview } from "@/lib/import/github"
 
-type Result = { ok: boolean; message?: string }
+/**
+ * Whether the address names its commit by id (`…/tree/<id>/…`). GitHub serves a commit from anyone's fork under the
+ * parent's name, so such a commit may not be the repository's own work; the preview says so.
+ */
+const namesCommitId = (address: string) => /^[0-9a-f]{7,40}$/i.test(address.split("/")[6] ?? "")
 
 /**
  * "From GitHub" (Advanced only): an address, then every file the skill would add, then Install. GitHub is read
  * only in the submit handler, never in an effect, so nothing is fetched until the person presses Show files.
+ * Its answers go in its own status line under the field, not the panel's, which sits thousands of pixels above.
  */
-export function GithubImport({ companyId, onStart, onDone }: { companyId: string; onStart: () => void; onDone: (r: Result) => void }) {
+export function GithubImport({ companyId, onStart }: { companyId: string; onStart: () => void }) {
+  const router = useRouter()
   const [address, setAddress] = useState("")
   const [preview, setPreview] = useState<GithubPreview | null>(null)
   const [pending, setPending] = useState(false)
+  const [status, setStatus] = useState<string | null>(null)
+  // Install's button can be far below the field once a long list closes: bring the answer into view.
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (status) statusRef.current?.scrollIntoView({ block: "nearest" })
+  }, [status])
 
   async function show(e: FormEvent) {
     e.preventDefault()
     onStart()
     setPreview(null)
+    setStatus(null)
     setPending(true)
     const r = await previewGithubSkill(companyId, address)
     setPending(false)
     if (r.ok) setPreview(r)
-    else onDone(r)
+    else setStatus(r.message)
   }
 
   async function install() {
@@ -34,10 +48,11 @@ export function GithubImport({ companyId, onStart, onDone }: { companyId: string
     const r = await installGithubSkill(companyId, preview.address, preview.commit)
     setPending(false)
     if (r.ok) {
+      setStatus(`Skill added: ${preview.name}.${r.message ? ` ${r.message}` : ""}`)
       setPreview(null)
       setAddress("")
-    }
-    onDone(r)
+      router.refresh()
+    } else setStatus(r.message ?? "That didn't work.")
   }
 
   return (
@@ -54,16 +69,27 @@ export function GithubImport({ companyId, onStart, onDone }: { companyId: string
           onChange={(e) => {
             setAddress(e.target.value)
             setPreview(null)
+            setStatus(null)
           }}
           placeholder="https://github.com/owner/repo/tree/main/skills/name"
           aria-label="Address of a skill's folder on GitHub"
           maxLength={500}
           required
+          disabled={pending}
         />
-        <Button type="submit" size="sm" variant="outline" disabled={pending || !address.trim()}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={pending || !address.trim()}
+          title="Read this folder from GitHub and list every file. Nothing is installed yet."
+        >
           {pending && !preview ? "Reading…" : "Show files"}
         </Button>
       </form>
+      <p ref={statusRef} className="skills-panel-import-status" role="status">
+        {status}
+      </p>
       {preview ? <GithubPreviewList preview={preview} pending={pending} onInstall={() => void install()} onCancel={() => setPreview(null)} /> : null}
     </section>
   )
@@ -84,6 +110,12 @@ export function GithubPreviewList({ preview, pending, onInstall, onCancel }: { p
       <p className="skills-panel-note">
         {repo}, commit {preview.commit.slice(0, 7)}
       </p>
+      {namesCommitId(preview.address) ? (
+        <p className="skills-panel-note">
+          GitHub shows commits from anyone&apos;s copy of a repository under its name, so this commit may not be {repo}&apos;s own work. Read it
+          before you install.
+        </p>
+      ) : null}
       {flagged > 0 ? (
         <p className="skills-panel-note">
           {flagged} {flagged === 1 ? "file is" : "files are"} code, can run, or {flagged === 1 ? "isn't" : "aren't"} text. An AI using this skill could run{" "}
@@ -105,7 +137,9 @@ export function GithubPreviewList({ preview, pending, onInstall, onCancel }: { p
             {f.binary ? <span className="skills-panel-badge">Not text</span> : null}
             {f.text !== undefined ? (
               <details>
-                <summary>Show</summary>
+                <summary title="Read this file's text.">
+                  Show<span className="sr-only"> {f.path}</span>
+                </summary>
                 <pre>{f.text}</pre>
               </details>
             ) : null}
@@ -113,10 +147,10 @@ export function GithubPreviewList({ preview, pending, onInstall, onCancel }: { p
         ))}
       </ul>
       <div className="skills-panel-actions">
-        <Button type="button" size="sm" disabled={pending} onClick={onInstall}>
-          {pending ? "Installing…" : "Install"}
+        <Button type="button" size="sm" disabled={pending} onClick={onInstall} title="Add these files to this company's skills.">
+          {pending ? "Installing…" : `Install ${preview.name}`}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel}>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel} title="Close this list. Nothing is installed.">
           Cancel
         </Button>
       </div>

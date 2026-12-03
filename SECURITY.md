@@ -146,25 +146,42 @@ repository on github.com. It is the app's only fetcher of third-party content
   `https://raw.githubusercontent.com`. Only a `https://github.com/` address is
   accepted, and the URL that is requested is built from those constants plus
   the address's checked and encoded parts, never from the pasted text.
-- **Anonymous.** Each request is a GET with only an `Accept` header: no
-  account, token (not `GITHUB_TOKEN`, not gh's), cookie or custom User-Agent.
-  GitHub sees the repository asked for and your IP address.
+- **Anonymous.** Each request is a GET on which the app sets only an `Accept`
+  header: no account, token (not `GITHUB_TOKEN`, not gh's), cookie or custom
+  User-Agent. Node adds its own defaults (`user-agent: node`,
+  `accept-language`, `accept-encoding`, `sec-fetch-mode`), which carry nothing
+  about you. GitHub sees the repository asked for and your IP address.
 - **No redirects.** A redirect is refused ("That repository has moved")
   without reading where it points. One 60-second timeout covers the whole
   read, and every body is read with a size cap.
 - **Pinned and verified.** Show files resolves the address to one commit.
   Install reads exactly that commit again and checks every file against its
-  listed size and git blob SHA, so what is installed is byte for byte what
-  was listed.
+  listed size and git blob SHA, and writes each file only into a fresh folder
+  that refuses to overwrite, so what is installed is byte for byte what was
+  listed.
+- **A commit named by its id may be a fork's.** GitHub serves a commit from
+  any copy of a repository under the original's name, so an address with a
+  commit id is shown with a line saying exactly that. A branch name or no ref
+  reads the repository's own branch.
 - **Refused:** links, submodules, a `SKILL.md` inside the skill, two names
-  that differ only by capital letters, more than 200 files or folders or 2 MB,
-  a truncated or oversized listing, file names or text with hidden characters
-  (`lib/hidden-text.ts`), and anything that looks like a password or key.
-  Refusals made from the listing happen before any file is read.
+  a Mac or Windows disk would store as one (capitals, and look-alikes such as
+  `ſ` for `s` or `ß` for `ss`), more than 200 files or folders or 2 MB, a
+  truncated or oversized listing, `.` or `..` in the address, names and paths
+  with any invisible character, text with hidden characters
+  (`lib/hidden-text.ts`), UTF-16 text (which can't be checked as text), a
+  `SKILL.md` whose settings block can't be read, and anything that looks like
+  a password or key. Refusals made from the listing happen before any file is
+  read.
 - **Flagged, not stripped.** Scripts, executable files and files that aren't
   text are marked in the list, and settings in its `SKILL.md` that can let an
-  AI do more (`allowed-tools`, `hooks`) are named. They are installed as
-  published.
+  AI do more (`allowed-tools`, `hooks`) are named. The settings block is cut
+  with Claude Code's own fence and read as YAML, so a quoted key, a flow map
+  or a `? key` is named too. They are installed as published.
+- **A known residual channel.** Text may keep the joining and direction marks
+  real writing needs (ZWNJ, ZWJ, LRM, RLM, ALM, VS15, VS16). Those can still
+  encode bits between visible characters; using them needs a visible "decode
+  this" instruction in the same text, and runs of three or more are refused.
+  Names and paths allow none of them.
 - **Install** runs under the company's lock, refuses a name the company or a
   pack already has, writes through the same path every skill copy uses, and
   makes one commit naming the repository and commit. It cannot stop visible
