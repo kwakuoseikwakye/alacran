@@ -49,7 +49,6 @@ describe("Topbar Breadcrumbs", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
     const label = (pathname: string) => resolveTopbarBreadcrumbs(pathname, "c1", companies).sectionLabel
     expect(label("/c/c1/chat")).toBe("Chat")
-    expect(label("/c/c1/tasks")).toBe("Approvals")
     expect(label("/c/c1/records")).toBe("Records")
     expect(label("/c/c1/skills")).toBe("Skills")
   })
@@ -81,7 +80,7 @@ describe("Topbar Breadcrumbs", () => {
     const crumb = resolveTopbarBreadcrumbs("/", null, [{ id: "c1", name: "Acme" }])
     expect(crumb.companyLabel).toBe("All companies")
     expect(crumb.sectionLabel).toBe("")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/dashboard")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/chat")
   })
 
   it("resolves company scoped section breadcrumb", () => {
@@ -96,10 +95,10 @@ describe("Topbar Breadcrumbs", () => {
   })
 
   it("falls back to company id when name is not found in companies list", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/unknown-co/tasks", "unknown-co", [{ id: "c1", name: "Acme Corp" }])
+    const crumb = resolveTopbarBreadcrumbs("/c/unknown-co/records", "unknown-co", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("unknown-co")
-    expect(crumb.sectionLabel).toBe("Approvals")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/tasks")
+    expect(crumb.sectionLabel).toBe("Records")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/records")
   })
 
   it("defaults to the chat when company route has no subpath", () => {
@@ -109,16 +108,16 @@ describe("Topbar Breadcrumbs", () => {
     expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/chat")
   })
 
-  it("resolves system paths and resets target company navigation to dashboard", () => {
+  it("resolves system paths and resets target company navigation to the chat", () => {
     const crumb = resolveTopbarBreadcrumbs("/system/connectors", null, [{ id: "c1", name: "Acme" }])
     expect(crumb.companyLabel).toBe("All companies")
     expect(crumb.sectionLabel).toBe("Connected tools")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/dashboard")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/chat")
 
     const crumb2 = resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }])
     expect(crumb2.companyLabel).toBe("Acme")
     expect(resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }]).sectionLabel).toBe("Preferences")
-    expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
+    expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/chat")
   })
 
   it("exports the command palette event constant", () => {
@@ -146,12 +145,13 @@ describe("Topbar (the toolbar)", () => {
   // The sidebar holds the destinations and the company switcher now; the
   // toolbar is history, the page's name, and search.
   it("is one slim row: back, forward, the page name and search", () => {
-    route.pathname = "/c/c1/tasks"
+    route.pathname = "/c/c1/records"
     const html = render()
     expect(html).toContain('class="app-toolbar"')
     expect(html).toContain('aria-label="Back"')
     expect(html).toContain('aria-label="Forward"')
-    expect(html).toContain(">Approvals<")
+    expect(html).toContain(">Records<")
+    expect(html).not.toContain("Approvals")
     expect(html).toContain('aria-label="Search"')
     expect(html).not.toContain("assistant")
   })

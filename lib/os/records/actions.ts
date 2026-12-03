@@ -54,7 +54,7 @@ export async function createLeadActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true, id: res.record.id }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -79,7 +79,7 @@ export async function updateLeadStageActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -103,7 +103,7 @@ export async function createTransactionActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true, id: res.record.id }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -128,7 +128,7 @@ export async function updateTransactionStatusActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -152,7 +152,7 @@ export async function createContentItemActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true, id: res.record.id }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -177,7 +177,7 @@ export async function updateContentStageActionImpl(
     if (!res.ok) return { ok: false, error: res.error }
 
     deps.revalidate(`/c/${companyId}/records`)
-    deps.revalidate(`/c/${companyId}/dashboard`)
+    deps.revalidate(`/c/${companyId}/chat`)
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }

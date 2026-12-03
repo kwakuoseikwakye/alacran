@@ -537,18 +537,15 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .company-info-advanced[open] > summary > svg { transform:rotate(90deg); }
 .company-info-advanced > div { margin:12px 0 14px; }
 
-.native-approvals { display:grid; grid-template-columns:330px minmax(0,1fr); min-height:calc(100dvh - 170px); margin:-24px -32px -64px; }
-.native-approvals-list { display:flex; flex-direction:column; border-right:1px solid var(--border); padding:20px 12px; }
-.native-approvals-tabs { display:grid; grid-template-columns:1fr 1fr; padding:3px; border:1px solid var(--border); border-radius:8px; }
-.native-approvals-tabs button { min-height:32px; border-radius:6px; color:var(--text-2); font-size:12px; }
-.native-approvals-tabs button.active { background:var(--surface-3); color:var(--text); }
-.native-approvals-tabs span { margin-left:5px; padding:1px 6px; border-radius:99px; background:var(--border); }
+/* The pending reviews, inside the chat's "Waiting for your OK" tray: one column. */
+.native-approvals { display:grid; grid-template-columns:minmax(0,1fr); }
+.native-approvals-list { display:flex; flex-direction:column; border-bottom:1px solid var(--border); padding:0 0 12px; }
 .native-approvals-list > button { display:grid; gap:4px; margin-top:8px; padding:15px; border-radius:8px; text-align:left; }
 .native-approvals-list > button span { font-size:13px; font-weight:550; }
 .native-approvals-list > button small { color:var(--text-3); font-size:11px; }
 .native-approvals-list > button.active { background:var(--surface-2); }
 .native-approvals-list > p { margin-top:auto; padding:16px 8px; border-top:1px solid var(--border); color:var(--text-3); font-size:11px; line-height:1.5; }
-.native-approvals-detail { padding:28px 42px 80px; overflow:auto; }
+.native-approvals-detail { padding:16px 0 0; }
 .native-approvals-detail > div:first-child { border-radius:0 !important; border-width:0 0 1px !important; background:transparent !important; padding:0 0 20px !important; }
 .tasks-card { border:0 !important; border-radius:0 !important; background:transparent !important; padding:0 !important; box-shadow:none !important; }
 .approval-readable-preview { border:1px solid var(--border) !important; border-radius:8px !important; background:var(--surface) !important; }
@@ -613,10 +610,7 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .company-info-section-tabs a { min-width:max-content; }
   .company-info-section-tabs li:last-child a { margin-top:2px; padding-top:0; border-top:0; border-radius:8px; }
   .company-info-editor { padding:34px 24px 70px; }
-  .native-approvals { grid-template-columns:1fr; margin:-18px -18px -48px; }
-  .native-approvals-list { max-height:240px; border-right:0; border-bottom:1px solid var(--border); }
   .native-approvals-list > p { display:none; }
-  .native-approvals-detail { padding:24px 18px 60px; }
 }
 
 /* Bento Grid & Glass Cards */
@@ -736,92 +730,41 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .bottom-nav-item svg { display: block; }
 .bottom-nav-item.active { color: var(--primary); }
 
-/* Six labelled tabs do not fit on a phone. Measured with fonts loaded, as the
-   total the strip requires (the six item boxes plus its own 32px of horizontal
-   padding), NOT as a bare content width:
+/* The phone strip is ICONS ONLY at every width (one assistant, part 2): Chat,
+   Connected tools and Menu. Each label is still its link's accessible name,
+   hidden visually only (the clip-path recipe below, never `display: none`),
+   and the shell marks it `sr-only` as well.
 
-     labelled, Inter loaded ......... 487px   (was 541px with six items)
-     icons only ..................... 296px
+   Measured as the total the strip requires (the item boxes plus its own 32px
+   of horizontal padding): 3 x 44 + 32 = 164px, against a 320px narrowest
+   handset. Re-measured in the live pass at 390px on a production build with
+   fonts loaded; see CHANGELOG v263 for the figure.
 
-   v104 merged Agents and Skills into one destination, so the strip is FIVE
-   items at its widest (advanced mode on, Network included) rather than six.
-   Re-measured on a real production build: 487px required against the 560px
-   breakpoint, so the slack went 20px -> 73px. This is the direction that is
-   safe, but the number is recorded because a stale measurement in a comment
-   is worse than none.
-
-   v139 added Assistant, so advanced mode is SIX items again (541px) and
-   simple mode is five (487px). That is safe in both, and the reason is the
-   `max-width: 560px` rule below rather than the width itself: labels are
-   clipped to icons-only (296px) before the labelled strip can run out of
-   room, so the labelled band is only ever 561-640px, where 541px fits. The
-   "last two destinations off-screen" failure described further down predates
-   that rule and is what it was written to fix — do not re-derive it as a
-   reason to cap the item count.
-
-   Alacrán 1.0 (Ruling 9, C7 fix round 1) made the strip FOUR items in both
-   modes: Chat, Approvals, Records and Menu (a button opening the sidebar as a
-   drawer; Terminal moved into that drawer's foot). Re-measured on a production
-   build with fonts loaded, as above (items plus the 32px padding):
-
-     labelled at 600px ............... 331px   (59 + 96 + 83 + 61 + 32)
-     icons only at 390px ............. 208px   (4 x 44 + 32)
-
-   Both far inside their bands, with no horizontal overflow at either width.
-
-   One thing the earlier note missed and which will mislead the next
-   measurement: this app styles `::-webkit-scrollbar` at 11px, so the LAYOUT
-   viewport a media query sees is ~11px narrower than the window. A window of
-   561px evaluates `(max-width: 560px)` as TRUE.
-
-   (Re-measured when the type changed to Sora/Inter. Inter is 9px wider here
-   than Nunito Sans was, so the loaded figure moved 532 -> 541 and the
-   breakpoint's slack narrowed from 29px to 20px. Still safe in both font
-   states, but this is the number to re-check on any future type change —
-   it is the one measurement a font swap can silently break.)
-
-   Against 320-430px on real handsets, the labelled bar put its last two
-   destinations off-screen with no scroll affordance — unreachable, not merely
-   ugly. Pre-existing since the strip gained a 6th item; the plural renames
-   widened it.
-
-   The 560px breakpoint is therefore chosen with slack in BOTH font states
-   (20px loaded, 10px mid-swap), and re-verified empirically at 561px after the
-   type change: labels visible, zero overflow, nothing clipped. If you are here because
-   these numbers look tight, re-measure before moving the breakpoint — an
-   earlier version of this comment overstated the requirement by double-counting
-   the 32px padding, which makes the breakpoint look ~20px too low when it is
-   not.
-
-   Below the threshold the labels are hidden and the icons carry the bar.
-   That's the same shape as .app-sidebar on desktop, an icon-only rail beside
-   the labelled sub-nav — so this is the app's existing pattern at a smaller
-   size, not a new one.
-
-   The label is hidden VISUALLY ONLY, never `display: none`: it is the
-   accessible name for the link, so removing it would leave a screen reader
-   with six unlabelled destinations. This is the standard clip-path
-   visually-hidden recipe. */
-@media (max-width: 560px) {
-  .bottom-nav-item {
-    gap: 0;
-    /* 44px minimum touch target (the icon is 22px), and the width now divides
-       evenly enough that six of them fit the narrowest phone with room over. */
-    padding: 11px;
-  }
-  /* Hide only the text label. The first span wraps the icon; the old broad
-     selector clipped both and left the entire phone navigation invisible. */
-  .bottom-nav-item > span:last-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
+   History worth keeping, because it will mislead the next measurement: this
+   app styles `::-webkit-scrollbar` at 11px, so the LAYOUT viewport a media
+   query sees is ~11px narrower than the window (a 561px window evaluates
+   `(max-width: 560px)` as true). The labelled strip of earlier releases needed
+   up to 541px with Inter loaded, which is why labels used to be clipped below
+   560px only; with three icons there is no labelled band left to fit, so the
+   clip is unconditional and no breakpoint has to be re-derived after a type
+   change. */
+.bottom-nav-item {
+  gap: 0;
+  /* 44px minimum touch target (the icon is 22px). */
+  padding: 11px;
+}
+/* Hide only the text label. The first span wraps the icon; the old broad
+   selector clipped both and left the entire phone navigation invisible. */
+.bottom-nav-item > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Dashboard header strip */
@@ -2219,6 +2162,9 @@ select option {
 .app-sidebar-scroll { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow-x: hidden; overflow-y: auto; }
 .app-sidebar-group { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-group-label { padding: 0 10px 4px; color: var(--text-3); font-size: 12px; font-weight: 500; }
+/* The red count of everything waiting sits on "Chats" and opens the chat's tray. */
+.app-sidebar-group-label:has(.app-sidebar-badge) { display: flex; align-items: center; justify-content: space-between; }
+.app-sidebar-group-label .app-sidebar-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app-sidebar-foot { position: relative; flex: none; margin-top: auto; }
 /* The open company's chats, indented under a hairline guide so a chat never reads as a page. */
 .app-sidebar-chats { position: relative; display: flex; flex-direction: column; gap: 1px; }
@@ -2791,26 +2737,54 @@ select option {
 @keyframes mm-flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes mm-flare { 0% { transform: scale(0.4); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
 
-/* v252: Home chat. Home is the company's chat: a top bar, the conversation,
-   the tips and the box, with everything else "At a glance" below. Tokens only.
+/* v252: Home chat. Home is the company's chat: a small header, what waits for
+   the owner's OK, the conversation, and the box with its tools line. Tokens only.
    The box keeps the composer's glass (one of the four allowed places); bubbles
    and cards never get any. Motion is off under reduced motion. */
-.home-chat-page { padding-top: 40px; }
-/* The header's subtitle sat flush against whatever card follows it. */
-.home-chat-top + * { margin-top: 20px; }
+/* One assistant, part 2: the chat is the whole screen. A single centred column
+   that fills the space under the toolbar: the small header, anything waiting,
+   the conversation (its own scroller, which the scroll-stick depends on), and
+   the message bar with the tools line at the bottom. */
+.home-chat-page { display: flex; flex-direction: column; gap: 12px; height: 100%; padding-top: 12px; padding-bottom: 16px; }
+.home-chat-page > * { flex: none; }
 /* The first run is the whole window: no sidebar, so no room kept for one. */
 body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
-.home-chat-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-.home-chat-glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 19px; font-weight: 650; }
-.home-chat-top h1 { overflow: hidden; font-size: 26px; font-weight: 650; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
-.home-chat-top p { margin-top: 2px; color: var(--text-2); font-size: 14px; }
+.home-chat-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.home-chat-top h1 { min-width: 0; font-size: 15px; font-weight: 600; }
+.home-chat-name {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px; padding: 0 8px; margin-left: -8px;
+  border-radius: var(--r-control); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background-color .18s var(--ease);
+}
+.home-chat-name:hover, .home-chat-name[data-state="open"] { background: var(--surface-2); }
+.home-chat-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.home-chat-name svg { width: 14px; height: 14px; flex: none; color: var(--text-2); }
+.home-chat-glyph { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 24px; font-weight: 650; }
 .home-chat-top .ai-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; }
-.home-chat-top h1 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.home-chat { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
-.home-chat-log { max-height: min(62vh, 640px); overflow-y: auto; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
-.home-chat-empty { padding: 28px 8px; text-align: center; }
+.home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 280px; }
+/* No box any more, but still its own scroller: the scroll-stick reads it. */
+.home-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.home-chat-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 100%; padding: 28px 8px; text-align: center; }
 .home-chat-empty h2 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
-.home-chat-empty p { max-width: 52ch; margin: 8px auto 0; color: var(--text-2); font-size: 15px; line-height: 1.55; }
+.home-chat-empty p { max-width: 52ch; margin: 0 auto; color: var(--text-2); font-size: 15px; line-height: 1.55; }
+.home-chat-empty .chat-tips { justify-content: center; margin-top: 8px; }
+/* The paperclip: quiet, like the mic, never the primary Send look. */
+.composer:has(.composer-attach) { padding-left: 10px; }
+.composer .composer-attach { background: transparent; color: var(--text-2); }
+.composer .composer-attach:not(:disabled):hover { color: var(--text); background: var(--surface-3); }
+.composer .composer-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Under the message bar: the tools the assistant may use, and how it uses them. */
+.chat-tools-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.chat-tools-line ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
+.chat-tools-line li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
+.chat-tools-line a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+/* "Waiting for your OK": pinned above the conversation, folded to one line. */
+.waiting-tray { border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }
+.waiting-tray > summary { display: flex; align-items: center; min-height: 40px; padding: 0 14px; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.waiting-tray > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.waiting-tray-body { display: grid; gap: 12px; max-height: 50vh; overflow-y: auto; padding: 2px 14px 14px; }
+.waiting-tray-elsewhere { display: grid; gap: 6px; list-style: none; color: var(--text-2); font-size: 13px; }
+.waiting-tray-elsewhere a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .home-chat-turns { display: grid; gap: 18px; list-style: none; }
 .home-chat-turns > li { display: grid; gap: 10px; }
 .chat-user { justify-self: end; max-width: 80%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); color: var(--text); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2868,20 +2842,20 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .save-card-actions .save-card-keep { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 .save-card-actions button:disabled { cursor: default; opacity: .6; }
-.tasks-facts { display: grid; gap: 12px; margin-bottom: 24px; }
-.tasks-facts h2 { font-size: 15px; font-weight: 600; }
+/* A settled card stays in the chat as a one-line record. */
+.save-card-settled { gap: 4px; padding: 8px 12px; }
+.save-card-settled > p:first-child { color: var(--text-2); font-size: 13px; }
+.save-card-settled details > summary { width: fit-content; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.save-card-settled details p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
 .home-glance { margin-top: 44px; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .chat-writing .thinking i, .chat-chip, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a { animation: none !important; transition: none !important; }
+  .chat-writing .thinking i, .chat-chip, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
+  .home-chat-name { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {
-  .home-chat-page { padding-top: 20px; }
-  .home-chat-top { grid-template-columns: 36px minmax(0, 1fr); }
-  .home-chat-top .ai-chip { grid-column: 1 / -1; }
-  .home-chat-glyph { width: 36px; height: 36px; font-size: 16px; }
-  .home-chat-top h1 { font-size: 21px; }
-  .home-chat-log { max-height: 58vh; padding: 12px; }
+  .home-chat-page { padding-top: 8px; }
+  .home-chat-glyph { width: 44px; height: 44px; font-size: 19px; }
   .chat-user { max-width: 92%; }
 }

@@ -12,10 +12,9 @@ import { NAV_GROUPS } from "../os/nav"
  * adding a page never makes the assistant claim it doesn't exist.
  */
 const PAGE_PURPOSE: Record<string, string> = {
-  chat: "Chat: the company's assistant, with its chats at /c/<id>/chat. It knows every skill the company has and runs on the company's AI. The person writes questions about the company and gets written answers from its own files; telling the assistant something new offers a Save card, and nothing reaches the company file until they press Keep.",
-  tasks: "Approvals: every draft a job wrote and every fact the chat suggested saving, waiting for the person to keep or discard. Nothing is saved to the company until it is approved here.",
+  chat: "Chat: the company's assistant, with its chats at /c/<id>/chat. It knows every skill the company has and runs on the company's AI. The person writes questions about the company and gets written answers from its own files; telling the assistant something new offers a Save card, and nothing reaches the company file until they press Keep. Everything waiting for the person's OK shows as a card in the chat where it was drafted, or in the \"Waiting for your OK\" tray at the top of the chat; the red count on Chats in the sidebar opens it.",
   records: "Records: the company's own record folders and any departments the person added, kept up to date by jobs.",
-  agents: "Company profile: the company's details, which AI agent runs its chats and jobs, which connected tools the assistant may use, and its routines (messages it sends itself on a schedule, at most five).",
+  agents: "Company profile, opened from the company switcher: the company's details, which AI agent runs its chats and jobs, which connected tools the assistant may use, and its routines (messages it sends itself on a schedule, at most five).",
   connectors: "Connected tools: Google, GitHub, Notion, chats and the other tools jobs can read from.",
   settings: "Preferences, in four groups. You: profile and language, appearance, and voice (whether replies are read to you, by this Mac's voice or by ElevenLabs with your own key, and dictation, which works in the Mac app and turns speech into text on this Mac). AI: AI agents (which are ready, installing one, signing in), the skills library (bring skills in from this computer or remove one), and a link to Connected tools. Your data: where Alacrán keeps its files, the list of companies (open one or remove it from Alacrán, which never deletes its folder), and backup to GitHub. App: updates, help and about, advanced mode.",
   files: "Files: the company's folder, browsable.",
@@ -48,7 +47,7 @@ export function buildAppMapBlock(pathname?: string, companyName?: string): strin
   return `
 
 About Alacrán, the app you live in — use it to answer where things are and how to do something:
-Each company is a folder on this computer. Jobs, run by the company's AI agent by hand or on a schedule, read the company's files and connected tools and write DRAFTS. A draft lands in Approvals, and only an approval saves it to the company. The app never sends, pays or publishes anything; the person does that themselves.
+Each company is a folder on this computer. Jobs, run by the company's AI agent by hand or on a schedule, read the company's files and connected tools and write DRAFTS. A draft waits for your OK in the chat, and only an approval saves it to the company. The app never sends, pays or publishes anything; the person does that themselves.
 Pages:
 ${pages.join("\n")}${here}`
 }

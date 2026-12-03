@@ -6,12 +6,15 @@ import { Check, ChevronsUpDown, LayoutGrid } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
 import { AlacranMark } from "@/components/alacran-mark"
 import { resolveTopbarBreadcrumbs } from "@/components/os/topbar"
+import { CompanyPagesMenu } from "@/components/os/company-pages-menu"
+import { useAdvancedMode } from "@/components/advanced-only"
 
 /**
  * The company you are in, and the way to another one — the top of the
  * sidebar. Switching keeps you on the same page of the next company, and the
  * choice is remembered in the cookie the root layout reads for pages that are
- * not company-scoped (the picker, Preferences, Connected tools).
+ * not company-scoped (the picker, Preferences, Connected tools). The active
+ * company's own pages (Company profile among them) open from here too.
  */
 export function CompanySwitcher({
   companies,
@@ -24,6 +27,7 @@ export function CompanySwitcher({
 }) {
   const pathname = usePathname() || "/"
   const router = useRouter()
+  const advanced = useAdvancedMode()
   const [filter, setFilter] = useState("")
   const { companyLabel, targetPathForCompany } = resolveTopbarBreadcrumbs(pathname, activeCompanyId, companies)
   const shown = companies.filter((company) => company.name.toLowerCase().includes(filter.toLowerCase()))
@@ -72,6 +76,12 @@ export function CompanySwitcher({
           ))}
           {shown.length === 0 ? <p className="glass-menu-empty">No company by that name</p> : null}
           <DropdownMenu.Separator className="glass-menu-separator" />
+          {activeCompanyId ? (
+            <>
+              <CompanyPagesMenu companyId={activeCompanyId} advanced={advanced} />
+              <DropdownMenu.Separator className="glass-menu-separator" />
+            </>
+          ) : null}
           <DropdownMenu.Item onSelect={chooseAll} className="glass-menu-item">
             <LayoutGrid aria-hidden />
             <span>All companies</span>

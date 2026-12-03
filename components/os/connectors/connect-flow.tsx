@@ -30,6 +30,8 @@ export function ConnectFlow({
   const [values, setValues] = useSafeState<Record<string, string>>({})
   const [busy, setBusy] = useSafeState(false)
   const [error, setError] = useSafeState<string | null>(null)
+  // A saved key shows Manage; Manage reveals Disconnect.
+  const [managing, setManaging] = useSafeState(false)
 
   const save = async () => {
     setBusy(true)
@@ -67,21 +69,9 @@ export function ConnectFlow({
     }
   }
 
-  const statusChip = connected ? (
-    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-os-ok">
-      <span className="h-1.5 w-1.5 rounded-full bg-os-ok" />
-      Connected
-    </span>
-  ) : keySaved ? (
-    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-os-warn">
-      <span className="h-1.5 w-1.5 rounded-full bg-os-warn" />
-      Key saved
-    </span>
-  ) : (
-    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-os-dim">
-      Not connected
-    </span>
-  )
+  const statusChip = <span className="text-xs text-os-muted">{connected ? "Connected" : keySaved ? "Key saved" : "Not connected"}</span>
+  const BUTTON =
+    "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 disabled:opacity-40"
 
   if (open) {
     return (
@@ -123,18 +113,19 @@ export function ConnectFlow({
   }
 
   return (
-    <div className="mt-3 flex items-center justify-between">
+    <div className="mt-1 flex items-center justify-between gap-3">
       {statusChip}
       {connected || keySaved ? (
         keySaved ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void disconnect()}
-            className="rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-dim transition-colors hover:text-os-text disabled:opacity-40"
-          >
-            Disconnect
-          </button>
+          managing ? (
+            <button type="button" disabled={busy} onClick={() => void disconnect()} className={BUTTON}>
+              Disconnect
+            </button>
+          ) : (
+            <button type="button" onClick={() => setManaging(true)} className={BUTTON}>
+              Manage
+            </button>
+          )
         ) : (
           <span
             title="Credentials managed outside OS (canonical machine files)"
@@ -144,12 +135,8 @@ export function ConnectFlow({
           </span>
         )
       ) : keys.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="rounded-full border border-os-border-strong px-3 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-text transition-colors hover:bg-os-text hover:text-os-bg"
-        >
-          + Connect
+        <button type="button" onClick={() => setOpen(true)} className={BUTTON}>
+          Set up
         </button>
       ) : (
         <span

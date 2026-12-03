@@ -62,8 +62,7 @@ Every screenshot is a made-up sample company, not real data.
 
 <table>
   <tr>
-    <td width="50%"><img src="landing/screens/home-1200.webp" alt="Home: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" /><br /><sub><b>Home.</b> Your company's chat. Ask about the business, or tell it something new and keep what matters with a Save card. Nothing is saved until you press Keep.</sub></td>
-    <td width="50%"><img src="landing/screens/approvals-1200.webp" alt="Approvals: a drafted weekly summary waiting for your yes, with a plain-language preview" /><br /><sub><b>Approvals.</b> Every change the AI proposes waits for your yes, with a plain-language preview.</sub></td>
+    <td colspan="2"><img src="landing/screens/home-1200.webp" alt="Home: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" /><br /><sub><b>Home.</b> Your company's chat. Ask about the business, or tell it something new and keep what matters with a Save card. Nothing is saved until you press Keep.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="landing/screens/memory-1200.webp" alt="Brain: a map of what the AI knows about the company, from its facts, decisions, notes, past sessions and skills" /><br /><sub><b>Brain.</b> A map of what the AI knows: the company's facts, decisions, notes, past sessions and skills, and which of them it is unsure about.</sub></td>
@@ -100,8 +99,10 @@ no address bar.
   for each file it used that opens the file read-only. Tell it something new
   and it offers a **Save card**: what your company file says now, what it would
   say, and why. Nothing is written until you press **Keep** (or change the
-  wording first), and each save is one commit to one file. Waiting saves show
-  in **Approvals** too. With Claude Code the words appear as they are written;
+  wording first), and each save is one commit to one file. A card stays where
+  it was drafted, and anything else waiting for your OK sits in a tray at the
+  top of the chat. What Alacrán knows, Records and Company profile open from
+  the company switcher, or from the menu on the assistant's name above the chat. With Claude Code the words appear as they are written;
   Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
   Antigravity can't answer in the chat yet. If your AI's allowance runs out,
   the chat can send your message for you when it resets.
@@ -112,7 +113,7 @@ no address bar.
 - **Guided setup.** A plain-language wizard asks about the business domain,
   the stakeholders, how value flows, and where the bottleneck is, then
   writes a structured ontology file for you. On the last step, click "Let
-  Alacrán write it up" and your AI drafts it for you to read in Approvals, or
+  Alacrán write it up" and your AI drafts it; the draft waits for your OK at the top of the chat, or
   "Save my answers as they are" to keep your own words with no AI at all.
 - **A "Get Started" button for when you don't know where to start.** Your
   AI reads whatever skills and context you've actually built for this
@@ -141,7 +142,7 @@ no address bar.
   normal outcome, and it says so rather than inventing an edit.
 - **Let it run while you're not there.** Any job that doesn't need you to
   type something first — `digest`, `refresh`, `check-inbox`, `handoff`, `orientation` — can be set to
-  run once a day at a time you pick. By default the result waits for you as a diff, with a dot on the
+  run once a day at a time you pick. By default the result waits for you as a diff, with a count on the
   sidebar so you know something's there. Tick **"commit the result for me,
   without asking"** on a schedule and that one runs end to end unattended,
   landing as a real commit you read afterwards instead of before. It's off
@@ -165,7 +166,7 @@ no address bar.
   assistant may use.
   A granted tool can be **read from in chat** (today only Figma has tools
   Alacrán knows are read-only). Anything that would change something — post a
-  comment, send, create — is **drafted into Approvals** with the exact
+  comment, send, create — is **drafted as a card in the chat** with the exact
   arguments, and runs once, only when you press Approve. The scoped jobs
   above keep their own fixed narrow permissions and never see these tools.
 - **Composio (optional).** Switch it on in Connected tools with your own
@@ -431,7 +432,7 @@ committed without you unless you asked for that too. Walked through in words:
    accompli. Approve it and it becomes a real git commit. Reject it and
    nothing on disk ever changes. If you weren't at the machine — because it
    ran at 07:00 and you got up at 09:00 — the diff simply waits, and the
-   sidebar carries a dot until you've dealt with it. The one exception is a
+   sidebar carries a count until you've dealt with it. The one exception is a
    schedule you explicitly told to commit for itself: Alacrán still computes
    the diff and still makes the commit, it just doesn't wait for you to read
    it first.

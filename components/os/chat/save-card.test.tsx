@@ -51,6 +51,22 @@ describe("SaveCard (AC28)", () => {
   })
 })
 
+// AC16: a settled card stays in the chat as a one-line record.
+describe("SaveCard once settled", () => {
+  it("is one line: what happened and what it was about, no list and no buttons", () => {
+    const out = render(proposal({ status: "kept" }))
+    expect(out).toMatch(/class="save-card save-card-settled"/)
+    expect(out).toContain("Saved to your company file · What the business does")
+    expect(out).not.toContain("<dl")
+    expect(out).not.toContain("<button")
+  })
+
+  it("keeps the outside marker", () => {
+    expect(render(proposal({ status: "discarded", outside: true }))).toContain("From a message someone sent.")
+    expect(render(proposal({ status: "discarded" }))).not.toContain("message someone sent")
+  })
+})
+
 describe("cardMode (AC18)", () => {
   it("an open editor stays open across a refresh while the fact still waits, and closes only on a decision", () => {
     expect(cardMode("editing", "pending")).toBe("editing")

@@ -22,6 +22,15 @@ export type ConnectedDeps = {
 const TOOL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i
 const realDeps: ConnectedDeps = { readServers: (root) => readMcpServers(root), composioTools: () => composioConnectedTools() }
 
+/**
+ * The same list for a page that renders on every refresh: Composio's tool lists come
+ * from the cache only, so a cold cache (or an outage) is never a network call per render.
+ * A toolkit not in the cache shows by its slug until the relay or Preferences warms it.
+ */
+export function listConnectedToolsCached(root: string): Promise<ConnectedTool[]> {
+  return listConnectedTools(root, { ...realDeps, composioTools: () => composioConnectedTools({ cacheOnly: true }) })
+}
+
 export async function listConnectedTools(root: string, deps: ConnectedDeps = realDeps): Promise<ConnectedTool[]> {
   const servers = await deps.readServers(root).catch(() => [])
   // Excluded: a name outside the grant-id format can't be granted. Our own writer validates names, so only hand-added entries hit this.

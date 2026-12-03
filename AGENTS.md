@@ -24,6 +24,12 @@ specific promises about what leaves a user's machine.
   Advanced, never the reverse. The assistant's chats (Home) are a stated
   exception and ship in both modes: they are the simple front door, and they replace screens
   a person had to be taught to use, so hiding them would hide the gentler path.
+- **Nothing waiting for the owner's OK has a page of its own.** A card shows in
+  the chat it was drafted in; a "Waiting for your OK" tray at the top of the
+  chat holds the rest (`lib/os/waiting.ts`'s `trayFor`); `/c/<c>/tasks`
+  redirects to `/c/<c>/chat?waiting=1`. The sidebar's and the phone strip's
+  count come from `countWaitingApprovals`, and the tray's `count` (which
+  includes cards shown inline) equals it.
 - **Each company has one assistant. Its settings (tool grants, routines) live
   in the company repo at `definitions/integrations/assistant.yaml`**, beside
   its persona, written one key at a time and committed alone; never in

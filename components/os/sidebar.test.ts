@@ -81,14 +81,14 @@ describe("Sidebar", () => {
     expect(render({ assistant: ASSISTANT })).toContain("Acme Catering")
   })
 
-  // One assistant: its chats, then the company's pages, then the foot.
-  it("shows the assistant's chats and plain destinations, and nothing about bots", () => {
+  // AC18: one assistant's chats, then the foot. The company's pages open from the switcher.
+  it("shows only the assistant's chats above the foot, and nothing about bots", () => {
     const html = render({ assistant: ASSISTANT })
-    for (const label of ["Chats", "New chat", "What Alacrán knows", "Records", "Approvals", "Company profile", "Connected tools", "Preferences"]) {
+    for (const label of ["Chats", "New chat", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
-    expect(html.indexOf(">Chats<")).toBeLessThan(html.indexOf(">What Alacrán knows<"))
-    expect(html.indexOf(">Company profile<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    for (const label of ["What Alacrán knows", "Records", "Approvals", "Company profile"]) expect(html).not.toContain(`>${label}<`)
+    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Connected tools<"))
     expect(html).not.toMatch(/>Bots<|New bot|\/bots\/|app-sidebar-bot|settings" aria-label/)
     expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")
@@ -96,11 +96,14 @@ describe("Sidebar", () => {
     expect(html).not.toContain("Developer")
   })
 
-  it("adds Terminal and Skills to the foot in advanced mode", () => {
+  it("adds Terminal to the foot in advanced mode, and only there", () => {
     route.advanced = true
     const html = render({ assistant: ASSISTANT })
     const foot = html.slice(html.indexOf("app-sidebar-foot"))
-    for (const label of ["Connected tools", "Terminal", "Skills", "Preferences"]) expect(foot).toContain(`>${label}<`)
+    for (const label of ["Connected tools", "Terminal", "Preferences"]) expect(foot).toContain(`>${label}<`)
+    expect(html).not.toContain(">Skills<")
+    route.advanced = false
+    expect(render({ assistant: ASSISTANT })).not.toContain(">Terminal<")
   })
 
   it("lists the newest chats, at most eight, then New chat and All chats", () => {
@@ -150,7 +153,7 @@ describe("Sidebar", () => {
     const scroll = html.indexOf('class="app-sidebar-scroll"')
     const foot = html.indexOf('class="app-sidebar-foot"')
     expect(scroll).toBeGreaterThan(-1)
-    expect(html.slice(scroll, foot)).toContain(">Company profile<")
+    expect(html.slice(scroll, foot)).toContain(">New chat<")
     expect(html.slice(scroll, foot)).not.toContain(">Preferences<")
     expect(html.slice(foot)).toContain(">Preferences<")
   })
@@ -165,15 +168,38 @@ describe("Sidebar", () => {
     expect(html).toContain(">Connected tools<")
   })
 
-  it("marks the current company page", () => {
-    route.pathname = "/c/acme/tasks"
+  it("marks the current foot page", () => {
+    route.pathname = "/system/connectors"
     const html = render({ assistant: ASSISTANT })
-    expect(html).toMatch(/href="\/c\/acme\/tasks"[^>]*aria-current="page"/)
+    expect(html).toMatch(/href="\/system\/connectors"[^>]*aria-current="page"/)
     expect(html).not.toMatch(/data-slug="chat:[^"]*"[^>]*aria-current/)
   })
 
-  it("counts what is waiting on Approvals, where an approved item can fly to", () => {
-    expect(render({ assistant: ASSISTANT, pendingReviews: 3 })).toMatch(/data-approvals-badge[^>]*>3</)
+  // AC17: one red count of everything waiting, on "Chats", opening the chat's tray.
+  it("counts what is waiting on Chats, with a name, opening the tray", () => {
+    const html = render({ assistant: ASSISTANT, pendingReviews: 3 })
+    const badge = html.match(/<a[^>]*data-approvals-badge[^>]*>3<\/a>/)?.[0] ?? ""
+    expect(badge).toContain('aria-label="3 waiting for your OK"')
+    expect(badge).toContain('href="/c/acme/chat?waiting=1"')
+    expect(html.match(/data-approvals-badge/g)).toHaveLength(1)
+  })
+
+  it("shows no count when nothing waits", () => {
+    expect(render({ assistant: ASSISTANT, pendingReviews: 0 })).not.toContain("data-approvals-badge")
+  })
+
+  it("names the count on the rail's Chat row", () => {
+    // The rail is the collapsed state, which only the client effect sets; the root fallback draws the same single row.
+    const html = render({ pendingReviews: 3 })
+    expect(html).toMatch(/data-slug="chat"[^>]*aria-label="Chat, 3 waiting for your OK"/)
+  })
+
+  it("the root fallback (no assistant data) shows the Chat row and the count", () => {
+    route.pathname = "/system/settings"
+    const html = render({ pendingReviews: 2 })
+    expect(html).toMatch(/href="\/c\/acme\/chat"[^>]*data-slug="chat"/)
+    expect(html).toContain("data-approvals-badge")
+    expect(html).toMatch(/data-approvals-badge[^>]*>2</)
   })
 
   it("shows no company pages and no chats on the picker when no company is active", () => {

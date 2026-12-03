@@ -62,7 +62,7 @@ export async function answerLocally(question: string, deps: LocalAnswerDeps): Pr
     } else if (topic === "waiting") {
       const n = await deps.pendingCount()
       if (n === null) continue
-      parts.push(n === 0 ? "Nothing is waiting for your OK." : `${n} change${n === 1 ? " is" : "s are"} waiting for your OK in Approvals.`)
+      parts.push(n === 0 ? "Nothing is waiting for your OK." : `${n} change${n === 1 ? " is" : "s are"} waiting for your OK at the top of this chat.`)
     } else if (topic === "decisions") {
       const titles = (await deps.decisionTitles()).slice(0, 5)
       parts.push(titles.length === 0 ? "No decisions are recorded yet." : `Your most recent decisions:\n${titles.map((t) => `- ${t}`).join("\n")}`)

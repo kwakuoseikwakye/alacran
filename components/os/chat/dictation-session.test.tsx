@@ -299,14 +299,15 @@ describe("the message goes away (L2)", () => {
 
 describe("the chat ends dictation (Review Focus 3)", () => {
   const props = {
-    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", assistantName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], dictationLocale: "pt-BR",
   }
   const mount = () => {
     h.stateI = 0
     h.refI = 0
-    h.states = []
+    // The draft is the chat's first state slot: a message typed and ready to send.
+    h.states = ["Summarize my week"]
     return CompanyChat(props) as unknown as El
   }
 
@@ -317,8 +318,7 @@ describe("the chat ends dictation (Review Focus 3)", () => {
     const tree = mount()
     const composer = find(tree, (el) => el.type === Composer)[0]
     expect((composer.props.dictation as El).props.locale).toBe("pt-BR")
-    const tip = find(tree, (el) => el.type === "button" && el.props.children === "Summarize my week")[0]
-    ;(tip.props.onClick as () => void)()
+    ;(composer.props.onSend as () => void)()
     expect(cancel).toHaveBeenCalledOnce()
   })
 
@@ -334,14 +334,14 @@ describe("the chat ends dictation (Review Focus 3)", () => {
 
 describe("the chat stops reading aloud (Ruling 6)", () => {
   const props = {
-    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", assistantName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], readAloud: true,
   }
   const mount = (over: Record<string, unknown> = {}) => {
     h.stateI = 0
     h.refI = 0
-    h.states = []
+    h.states = ["Summarize my week"]
     h.refs = []
     h.effects = []
     return CompanyChat({ ...props, ...over }) as unknown as El
@@ -354,8 +354,8 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
 
   it("on send", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})))
-    const tip = find(mount(), (el) => el.type === "button" && el.props.children === "Summarize my week")[0]
-    ;(tip.props.onClick as () => void)()
+    const composer = find(mount(), (el) => el.type === Composer)[0]
+    ;(composer.props.onSend as () => void)()
     expect(stop).toHaveBeenCalledOnce()
   })
 
@@ -404,7 +404,7 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
 
 describe("which answers are read aloud (Ruling 6)", () => {
   const base = {
-    companyId: "acme", botName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+    companyId: "acme", assistantName: "Ama", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
     aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [],
     tips: ["Summarize my week"], speaker: "elevenlabs" as const, voiceURI: "Samantha", replyLanguage: "fr-FR",
   }
@@ -415,7 +415,7 @@ describe("which answers are read aloud (Ruling 6)", () => {
     h.chatOver = {}
     h.stateI = 0
     h.refI = 0
-    h.states = []
+    h.states = ["Summarize my week"]
     h.refs = []
     h.effects = []
     const frame = `data: ${JSON.stringify({ type: "end", answer: { v: 1, id: "a1", role: "assistant", replyTo: "u", sources: [], cards: [], executorId: "claude-code", at: "x", ...end } })}\n\n`
@@ -423,8 +423,8 @@ describe("which answers are read aloud (Ruling 6)", () => {
     vi.stubGlobal("fetch", fetched)
     vi.stubGlobal("crypto", { randomUUID: () => "11111111-1111-4111-8111-111111111111" })
     const tree = CompanyChat({ ...base, ...over }) as unknown as El
-    const tip = find(tree, (el) => el.type === "button" && el.props.children === "Summarize my week")[0]
-    ;(tip.props.onClick as () => void)()
+    const composer = find(tree, (el) => el.type === Composer)[0]
+    ;(composer.props.onSend as () => void)()
     await vi.waitFor(() => expect(fetched).toHaveBeenCalled())
     // Let the stream drain.
     for (let i = 0; i < 20; i++) await Promise.resolve()

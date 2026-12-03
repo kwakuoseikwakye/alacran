@@ -1,0 +1,81 @@
+import { describe, it, expect } from "vitest"
+import { actionView, trayFor } from "./waiting"
+import type { ChatTurn } from "@/lib/chat/thread"
+import type { ProposalView } from "@/lib/memory-core/proposals"
+import type { ToolAction } from "@/lib/tools/actions-store"
+
+const HERE = "aaaaaaaa-1111-4222-8333-444444444444"
+const THERE = "bbbbbbbb-1111-4222-8333-444444444444"
+const action = (id: string, chatId: string, status: ToolAction["status"] = "pending"): ToolAction => ({
+  id, chatId, toolId: "mcp:figma", name: "post", arguments: { a: 1 }, summary: `do ${id}`, createdAt: "", status,
+})
+const fact = (id: string, chatId?: string, status: ProposalView["status"] = "pending"): ProposalView => ({
+  id, status, changes: [{ field: "f", label: "Price", was: "", wasText: "", now: "x" }], because: "", outside: false, createdAt: "", ...(chatId ? { chatId } : {}),
+})
+const answer = (cards: Extract<ChatTurn, { role: "assistant" }>["cards"]): ChatTurn => ({
+  v: 1, id: "t", role: "assistant", replyTo: "u", status: "finished", text: "", sources: [], cards, executorId: "claude-code", at: "",
+})
+const none = { reviews: [], facts: [], actions: [] }
+
+describe("trayFor", () => {
+  it("keeps an action already in the loaded turns inline", () => {
+    const t = trayFor({ ...none, actions: [action("a1", HERE)] }, HERE, [answer([{ kind: "action", actionId: "a1", summary: "x" }])])
+    expect(t.actions).toEqual([])
+    expect(t.elsewhere).toEqual([])
+    expect(t.count).toBe(1)
+  })
+
+  it("links an action from another chat", () => {
+    const t = trayFor({ ...none, actions: [action("a1", THERE)] }, HERE, [])
+    expect(t.elsewhere).toEqual([{ chatId: THERE, summary: "do a1" }])
+    expect(t.actions).toEqual([])
+  })
+
+  it("puts this chat's action in the tray when its card isn't in the loaded turns", () => {
+    expect(trayFor({ ...none, actions: [action("a1", HERE)] }, HERE, []).actions.map((a) => a.id)).toEqual(["a1"])
+  })
+
+  it("puts a chat id that isn't a chat id's shape in the tray, never in a link", () => {
+    const t = trayFor({ ...none, actions: [action("a1", "../x")] }, HERE, [])
+    expect(t.actions.map((a) => a.id)).toEqual(["a1"])
+    expect(t.elsewhere).toEqual([])
+  })
+
+  it("puts a fact with no chat in the tray", () => {
+    expect(trayFor({ ...none, facts: [fact("f1")] }, HERE, []).facts.map((f) => f.id)).toEqual(["f1"])
+  })
+
+  it("links a fact from another chat, and keeps one shown in this chat inline", () => {
+    const proposal = fact("f2", HERE)
+    const t = trayFor({ ...none, facts: [fact("f1", THERE), proposal] }, HERE, [answer([{ kind: "fact", proposal }])])
+    expect(t.elsewhere).toEqual([{ chatId: THERE, summary: "Save to your company file: Price" }])
+    expect(t.facts).toEqual([])
+  })
+
+  it("always puts reviews in the tray", () => {
+    const reviews = [{ agentId: "acme", commandId: "digest" }]
+    expect(trayFor({ ...none, reviews }, HERE, []).reviews).toEqual(reviews)
+  })
+
+  it("counts reviews, pending facts and pending actions wherever they show", () => {
+    const t = trayFor(
+      { reviews: [{ agentId: "acme", commandId: "digest" }], facts: [fact("f1"), fact("f2", THERE)], actions: [action("a1", HERE), action("a2", THERE)] },
+      HERE,
+      [answer([{ kind: "action", actionId: "a1", summary: "x" }])]
+    )
+    expect(t.count).toBe(5)
+  })
+
+  it("leaves out anything already decided", () => {
+    const t = trayFor({ ...none, facts: [fact("f1", undefined, "kept"), fact("f2", undefined, "discarded")], actions: [action("a1", HERE, "done"), action("a2", HERE, "discarded")] }, HERE, [])
+    expect(t).toEqual({ reviews: [], facts: [], actions: [], elsewhere: [], count: 0 })
+  })
+})
+
+describe("actionView", () => {
+  it("builds the card from the store, with the tool's label", () => {
+    const view = actionView(action("a1", HERE), "Ama", [{ id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [], inChat: "custom" }])
+    expect(view).toMatchObject({ id: "a1", assistantName: "Ama", toolLabel: "Figma", toolName: "post", status: "pending" })
+    expect(actionView(action("a2", HERE), "Ama", []).toolLabel).toBe("mcp:figma")
+  })
+})

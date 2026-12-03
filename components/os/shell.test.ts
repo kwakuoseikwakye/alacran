@@ -30,10 +30,15 @@ describe("Shell's phone strip", () => {
     route.pathname = "/c/acme/chat/new"
   })
 
-  it("is Chat, Approvals, Records and Menu", () => {
+  // AC18: icons only; each label is still the link's accessible name.
+  it("is Chat, Connected tools and Menu, icons only", () => {
     const html = strip(render())
-    for (const label of ["Chat", "Approvals", "Records", "Menu"]) expect(html).toContain(`<span>${label}</span>`)
-    expect(html).not.toContain(">More<")
+    const names = [...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1])
+    expect(names).toEqual(["Chat", "Connected tools", "Menu"])
+    expect(html).not.toMatch(/<span>(Chat|Connected tools|Menu)<\/span>/)
+    expect(html).toContain('href="/system/connectors"')
+    expect(html).not.toContain("Approvals")
+    expect(html).not.toContain("Records")
   })
 
   it("Chat goes to the assistant's chat from anywhere", () => {
@@ -49,8 +54,9 @@ describe("Shell's phone strip", () => {
     expect(html).not.toContain("app-drawer-backdrop")
   })
 
-  it("keeps the Approvals dot", () => {
-    expect(strip(render(2))).toContain("rounded-full bg-primary")
+  it("puts the waiting dot on Chat, and the count in its name", () => {
+    const html = strip(render(2))
+    expect(html).toMatch(/href="\/c\/acme\/chat"[^>]*>.*rounded-full bg-primary.*Chat, 2 waiting for your OK<\/span><\/a>/)
     expect(strip(render(0))).not.toContain("rounded-full bg-primary")
   })
 })

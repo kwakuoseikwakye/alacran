@@ -55,11 +55,14 @@ export function UnreadDot() {
 
 export const rowLabel = (label: string, unread?: boolean) => (unread ? `${label} (unread)` : label)
 
+/** The count of what waits, as words: the red number is colour and a digit to the eye. */
+export const waitingLabel = (n: number) => `${n} waiting for your OK`
+
 /** One row: a destination or a chat. `slug` is its highlight key. */
 function SidebarRow({
   href, slug, label, icon, children, className = "app-sidebar-link", selected, onScreen, collapsed, onSelect, onTip, prefetch, go,
-  unread,
-}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string; unread?: boolean }) {
+  unread, waiting = 0,
+}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string; unread?: boolean; waiting?: number }) {
   return (
     <Link
       href={href}
@@ -68,7 +71,7 @@ function SidebarRow({
       prefetch={false}
       data-slug={slug}
       aria-current={selected === slug ? "page" : undefined}
-      aria-label={collapsed ? rowLabel(label, unread) : undefined}
+      aria-label={collapsed || waiting > 0 ? `${rowLabel(label, unread)}${waiting > 0 ? `, ${waitingLabel(waiting)}` : ""}` : undefined}
       // The rail shows only icons: a native tooltip is the floor, the styled tip sits on top of it.
       title={collapsed ? label : undefined}
       className={className}
@@ -96,16 +99,11 @@ function SidebarRow({
   )
 }
 
-function NavRow({ item, companyId, pendingReviews, ...shared }: RowShared & { item: NavItem; companyId: string | null; pendingReviews: number }) {
+function NavRow({ item, companyId, ...shared }: RowShared & { item: NavItem; companyId: string | null }) {
   const Icon = NAV_ICONS[item.icon]
   return (
     <SidebarRow {...shared} href={hrefFor(item, companyId)} slug={item.slug} label={item.label} icon={Icon ? <Icon aria-hidden strokeWidth={1.7} /> : null}>
       {item.slug === "terminal" && companyId && !shared.collapsed ? <AgentTerminalStatus agentId={companyId} layout="spinner" /> : null}
-      {item.slug === "tasks" && pendingReviews > 0 ? (
-        <span className="app-sidebar-badge" data-approvals-badge aria-label={`${pendingReviews} waiting`}>
-          {shared.collapsed ? null : pendingReviews}
-        </span>
-      ) : null}
     </SidebarRow>
   )
 }
@@ -142,8 +140,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
 
 /**
  * The frame's left side: the company switcher, then the assistant's newest
- * chats and "New chat" (one Chat row in the icon rail) — then the company's pages, then the foot (Connected tools, Terminal and Skills in
- * advanced mode, Preferences), pinned while the middle scrolls. One highlight
+ * chats and "New chat" (one Chat row in the icon rail), then the foot
+ * (Connected tools, Terminal in advanced mode, Preferences), pinned while the
+ * middle scrolls. The company's own pages open from the switcher. The red
+ * count of everything waiting for the owner's OK sits on "Chats" and opens the
+ * chat's tray. One highlight
  * slides to the selected row instead of each link painting its own.
  * Resizable; collapses to an icon rail. On a phone it is hidden, and the
  * bottom nav's Menu opens this same sidebar as a drawer (`drawerOpen`).
@@ -311,12 +312,10 @@ export function Sidebar({
     [router]
   )
 
-  // Company pages need a company; on the picker with none, only the
+  // A company page needs a company; on the picker with none, only the
   // machine-wide destinations show.
-  const [company, foot] = ["company", "foot"].map((id) =>
-    (visibleGroups(advanced).find((group) => group.id === id)?.items ?? []).filter(
-      (item) => effectiveCompanyId || item.scope === "system"
-    )
+  const foot = (visibleGroups(advanced).find((group) => group.id === "foot")?.items ?? []).filter(
+    (item) => effectiveCompanyId || item.scope === "system"
   )
   const shared: RowShared = {
     selected,
@@ -327,7 +326,8 @@ export function Sidebar({
     prefetch,
     go: (href: string) => router.push(href),
   }
-  const navProps = { ...shared, companyId: effectiveCompanyId, pendingReviews }
+  const navProps = { ...shared, companyId: effectiveCompanyId }
+  const waiting = effectiveCompanyId ? pendingReviews : 0
   const chatHref = (rest = "") => `/c/${effectiveCompanyId}/chat${rest}`
   const highlightSpan = (region: "main" | "foot") =>
     highlight?.region === region ? (
@@ -391,22 +391,42 @@ export function Sidebar({
       <nav className="app-sidebar-nav" aria-label="Main navigation">
         <div ref={mainRef} className="app-sidebar-scroll">
           {highlightSpan("main")}
-          {effectiveCompanyId && assistant ? (
+          {effectiveCompanyId ? (
             <div className="app-sidebar-group" role="group" aria-label="Chats">
-              {rail ? (
+              {rail || !assistant ? (
+                // The icon rail, and the root fallback (no chat list): one Chat row, its count in its name.
                 <SidebarRow
                   {...shared}
                   href={chatHref()}
                   slug="chat"
                   label="Chat"
-                  unread={assistant.chats.some((c) => c.unread)}
+                  unread={assistant?.chats.some((c) => c.unread)}
+                  waiting={waiting}
                   icon={<MessageCircle aria-hidden strokeWidth={1.7} />}
                 >
-                  {assistant.chats.some((c) => c.unread) ? <UnreadDot /> : null}
+                  {assistant?.chats.some((c) => c.unread) ? <UnreadDot /> : null}
+                  {waiting > 0 ? (
+                    <span className="app-sidebar-badge" data-approvals-badge aria-hidden>
+                      {rail ? null : waiting}
+                    </span>
+                  ) : null}
                 </SidebarRow>
               ) : (
                 <>
-                  <p className="app-sidebar-group-label">Chats</p>
+                  <p className="app-sidebar-group-label">
+                    Chats
+                    {waiting > 0 ? (
+                      <Link
+                        href={chatHref("?waiting=1")}
+                        prefetch={false}
+                        className="app-sidebar-badge"
+                        data-approvals-badge
+                        aria-label={waitingLabel(waiting)}
+                      >
+                        {waiting}
+                      </Link>
+                    ) : null}
+                  </p>
                   <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`}>
                     {openChats.map((chat) => (
                       <SidebarRow
@@ -452,14 +472,6 @@ export function Sidebar({
                   </div>
                 </>
               )}
-            </div>
-          ) : null}
-          {company.length > 0 ? (
-            <div className="app-sidebar-group" role="group" aria-label="Company">
-              {rail ? null : <p className="app-sidebar-group-label">Company</p>}
-              {company.map((item) => (
-                <NavRow key={item.slug} item={item} {...navProps} />
-              ))}
             </div>
           ) : null}
         </div>

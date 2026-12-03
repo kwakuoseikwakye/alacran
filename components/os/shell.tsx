@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { Menu } from "lucide-react"
 import { NAV_ICONS } from "@/components/os/icons"
 import { CommandPalette } from "@/components/os/command-palette"
-import { Sidebar } from "@/components/os/sidebar"
+import { Sidebar, waitingLabel } from "@/components/os/sidebar"
 import { mobileNavItems, hrefFor, activeItem, type SidebarAssistant } from "@/lib/os/nav"
 import { setAssistantNav } from "@/components/os/assistant-nav-store"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
@@ -20,9 +20,10 @@ const PHONE = "(max-width: 640px)"
  * `app/layout.tsx` keeps the `.app-shell-main` pane — so this is only ever the
  * navigation frame.
  *
- * On a phone the strip is Chat, Approvals, Records and Menu (Ruling 9, fix
- * round 1); Menu opens the whole sidebar — switcher, chats, company
- * pages and the foot — as a drawer, so nothing is a dead end on a phone.
+ * On a phone the strip is Chat, Connected tools and Menu, icons only (each
+ * label is still its link's accessible name); Menu opens the whole sidebar —
+ * switcher with the company's pages, chats and the foot — as a drawer, so
+ * nothing is a dead end on a phone. Chat carries the waiting count's dot.
  *
  * `rootFallback` marks the instance mounted by the ROOT layout, which only
  * knows the active company from a cookie. On a `/c/[companyId]` route the
@@ -107,11 +108,13 @@ export function Shell({
             >
               <span className="relative">
                 <Icon className="size-[22px]" aria-hidden />
-                {item.slug === "tasks" && pendingReviews > 0 ? (
-                  <span className="absolute -right-1 -top-1 size-2 rounded-full bg-primary" />
+                {item.slug === "chat" && pendingReviews > 0 ? (
+                  <span className="absolute -right-1 -top-1 size-2 rounded-full bg-primary" aria-hidden />
                 ) : null}
               </span>
-              <span>{item.label}</span>
+              <span className="sr-only">
+                {item.slug === "chat" && pendingReviews > 0 ? `${item.label}, ${waitingLabel(pendingReviews)}` : item.label}
+              </span>
             </Link>
           )
         })}
@@ -126,7 +129,7 @@ export function Shell({
           <span>
             <Menu className="size-[22px]" aria-hidden />
           </span>
-          <span>Menu</span>
+          <span className="sr-only">Menu</span>
         </button>
       </nav>
     </>

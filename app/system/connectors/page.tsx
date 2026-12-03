@@ -8,30 +8,22 @@ import { readMcpPool } from "@/lib/mcp-pool"
 import { cookies } from "next/headers"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
-import { listConnectedTools } from "@/lib/tools/connected"
+import { listConnectedToolsCached } from "@/lib/tools/connected"
+import { readAssistantSettings } from "@/lib/assistant/settings"
+import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
+import { readComposioSettingsViewImpl } from "@/lib/composio/settings-impl"
 import { MCP_PRESETS } from "@/lib/mcp-presets"
-import { CompanyTools } from "@/components/os/connectors/company-tools"
 import { UnifiedConnectionsBoard } from "@/components/os/connectors/unified-connections-board"
 
 export const dynamic = "force-dynamic"
 
-export default async function ConnectionsPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    view?: "all" | "marketplace" | "machine"
-    tab?: "all" | "marketplace" | "machine"
-  }>
-}) {
-  const { view, tab } = (await searchParams) ?? {}
-  const requestedView = view ?? tab
-  const initialViewMode =
-    requestedView === "marketplace" || requestedView === "machine" ? requestedView : "all"
-
-  const [connectStatus, statuses, mcpPool] = await Promise.all([
+/** Connected tools. A stale `?view=` or `?tab=` from an old link is ignored, never a 404. */
+export default async function ConnectionsPage() {
+  const [connectStatus, statuses, mcpPool, composio] = await Promise.all([
     getConnectStatus(),
     allConnectorStatuses(null),
     readMcpPool(),
+    readComposioSettingsViewImpl().catch(() => ({ enabled: false })),
   ])
 
   const agents = await getEffectiveAgents()
@@ -41,7 +33,15 @@ export default async function ConnectionsPage({
   )
   const found = agents.find((a) => a.id === activeId)
   const agent = found?.kind === "command-set" ? found : undefined
-  const tools = agent ? await listConnectedTools(agent.rootPath) : []
+  // The cached list: Composio tool names come from the cache only, so this page
+  // never makes a network call per render (it re-renders every 15 seconds).
+  const [tools, settings, executor] = agent
+    ? await Promise.all([
+        listConnectedToolsCached(agent.rootPath),
+        readAssistantSettings(agent.rootPath),
+        resolveAiExecutorForAgent(agent.id),
+      ])
+    : [[], null, null]
   const offers = [
     ...MCP_PRESETS,
     ...mcpPool
@@ -53,19 +53,13 @@ export default async function ConnectionsPage({
   const catalog = connectionCatalog(statuses, envLocal, mcpPool)
 
   return (
-    <div className="space-y-4">
-      <CompanyTools
-        key={agent?.id ?? "none"}
-        agentId={agent?.id ?? null}
-        companyName={agent?.name ?? null}
-        initial={tools}
-        offers={offers}
-      />
-      <UnifiedConnectionsBoard
-        initialConnectStatus={connectStatus}
-        initialCatalog={catalog}
-        initialViewMode={initialViewMode}
-      />
-    </div>
+    <UnifiedConnectionsBoard
+      key={agent?.id ?? "none"}
+      initialConnectStatus={connectStatus}
+      initialCatalog={catalog}
+      company={agent && executor ? { id: agent.id, name: agent.name, tools, granted: settings?.tools ?? [], executorId: executor.id } : null}
+      offers={offers}
+      composioEnabled={composio.enabled}
+    />
   )
 }

@@ -1,0 +1,64 @@
+import type { PendingReview } from "@/lib/company-commands/pending-reviews"
+import type { ProposalView } from "@/lib/memory-core/proposals"
+import type { ToolAction } from "@/lib/tools/actions-store"
+import type { ConnectedTool } from "@/lib/tools/connected"
+import type { ToolActionView } from "@/components/os/tool-action-card"
+import { TURN_ID, type ChatTurn } from "@/lib/chat/thread"
+
+/** A drafted tool action as its card shows it: every field from the app's store, never from model output. */
+export function actionView(a: ToolAction, assistantName: string, tools: ConnectedTool[]): ToolActionView {
+  return {
+    id: a.id,
+    summary: a.summary,
+    assistantName,
+    toolLabel: tools.find((t) => t.id === a.toolId)?.label ?? a.toolId,
+    toolName: a.name,
+    arguments: a.arguments,
+    status: a.status,
+    outside: a.outside,
+    result: a.result,
+  }
+}
+
+export type Elsewhere = { chatId: string; summary: string }
+export type Tray = { reviews: PendingReview[]; facts: ProposalView[]; actions: ToolAction[]; elsewhere: Elsewhere[]; count: number }
+
+/**
+ * What the "Waiting for your OK" tray above one chat holds. Only pending items
+ * count. A card already in this chat's loaded turns stays inline; one from
+ * another chat is a link row to that chat; everything else is a card here —
+ * facts with no chat, items of this chat older than the loaded turns (and
+ * legacy chats nobody can open), and every pending review. `count` covers all
+ * of it and equals the sidebar's count.
+ */
+export function trayFor(
+  all: { reviews: PendingReview[]; facts: ProposalView[]; actions: ToolAction[] },
+  chatId: string,
+  turns: ChatTurn[]
+): Tray {
+  const inline = new Set<string>()
+  for (const turn of turns) {
+    if (turn.role !== "assistant") continue
+    for (const card of turn.cards) {
+      if (card.kind === "action") inline.add(`action:${card.actionId}`)
+      else if (card.kind === "fact") inline.add(`fact:${card.proposal.id}`)
+    }
+  }
+  const tray: Tray = { reviews: all.reviews, facts: [], actions: [], elsewhere: [], count: 0 }
+  const place = <T,>(key: string, from: string | undefined, summary: string, item: T, list: T[]) => {
+    tray.count += 1
+    if (from === chatId && inline.has(key)) return
+    if (from && from !== chatId && TURN_ID.test(from)) tray.elsewhere.push({ chatId: from, summary })
+    else list.push(item)
+  }
+  for (const f of all.facts) {
+    if (f.status !== "pending") continue
+    place(`fact:${f.id}`, f.chatId, `Save to your company file: ${f.changes.map((c) => c.label).join(", ")}`, f, tray.facts)
+  }
+  for (const a of all.actions) {
+    if (a.status !== "pending") continue
+    place(`action:${a.id}`, a.chatId, a.summary, a, tray.actions)
+  }
+  tray.count += all.reviews.length
+  return tray
+}

@@ -94,7 +94,7 @@ export function FirstRunHero({
       companyName={companyName}
       running={running}
       pendingTitle={pendingTitle}
-      tasksHref={`/c/${companyId}/tasks`}
+      tasksHref={`/c/${companyId}/chat?waiting=1`}
       busy={busy}
       message={message}
       endedEmpty={endedEmpty}

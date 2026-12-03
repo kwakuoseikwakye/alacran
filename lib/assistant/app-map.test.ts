@@ -17,6 +17,15 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("never sends")
   })
 
+  // AC17/AC18: the Approvals page is gone; what waits is in the chat, and Company profile opens from the switcher.
+  it("names no Approvals page and says where waiting things are", () => {
+    const block = buildAppMapBlock()
+    expect(block).not.toContain("Approvals")
+    expect(block).toContain("A draft waits for your OK in the chat")
+    expect(block).toContain("Waiting for your OK")
+    expect(block).toContain("Company profile, opened from the company switcher")
+  })
+
   // One assistant: its chat is the front door, and there is no separate Ask page or bot list to send anyone to.
   it("describes the assistant's chat, names no bots and no Ask page", () => {
     const block = buildAppMapBlock()

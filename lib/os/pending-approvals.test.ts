@@ -7,6 +7,8 @@ vi.mock("@/lib/company-commands/pending-reviews", () => ({
 }))
 const countPendingProposals = vi.fn(async () => 0)
 vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
+const listToolActions = vi.fn(async (): Promise<Array<{ status: string }>> => [])
+vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: (...args: unknown[]) => listToolActions(...(args as [])) }))
 
 import { countWaitingApprovals } from "./pending-approvals"
 
@@ -37,6 +39,17 @@ describe("countWaitingApprovals", () => {
   it("is null, never 0, when the command reviews cannot be listed, so nobody is told nothing is waiting", async () => {
     listPendingReviews.mockRejectedValue(new Error("disk gone"))
     expect(await countWaitingApprovals(agent)).toBeNull()
+  })
+
+  it("adds the assistant's pending tool actions, and only pending ones", async () => {
+    listPendingReviews.mockResolvedValue([review("digest")])
+    listToolActions.mockResolvedValueOnce([{ status: "pending" }, { status: "done" }, { status: "discarded" }, { status: "pending" }])
+    expect(await countWaitingApprovals(agent)).toBe(3)
+  })
+
+  it("ignores another company's reviews even if the list returns them", async () => {
+    listPendingReviews.mockResolvedValue([review("digest"), { agentId: "other", commandId: "digest" }])
+    expect(await countWaitingApprovals(agent)).toBe(1)
   })
 
   it("asks about that one company only", async () => {

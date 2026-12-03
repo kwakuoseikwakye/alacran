@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CHAT_ITEM, NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
+import { CHAT_ITEM, NAV_GROUPS, activeItem, companyPageLinks, hrefFor, mobileNavItems, visibleGroups } from "./nav"
 
 const find = (slug: string) => {
   const item = NAV_GROUPS.flatMap((group) => group.items).find((candidate) => candidate.slug === slug)
@@ -14,8 +14,8 @@ describe("NAV_GROUPS", () => {
   it("is the company's pages, then the foot", () => {
     expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
     expect(NAV_GROUPS[0].label).toBe("Company")
-    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["What Alacrán knows", "Records", "Approvals", "Company profile"])
-    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "skills", "settings"])
+    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["brain", "records", "agents", "skills"])
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "settings"])
   })
 
   it("uses unique slugs", () => {
@@ -35,6 +35,11 @@ describe("NAV_GROUPS", () => {
     expect(all).not.toContain("dashboard")
     expect(all).not.toContain("chat")
     expect(all).not.toContain("ask")
+  })
+
+  // AC17: the Approvals page is gone; what waits shows in the chat.
+  it("has no Approvals item", () => {
+    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)).not.toContain("tasks")
   })
 })
 
@@ -57,7 +62,6 @@ describe("hrefFor", () => {
 
 describe("activeItem", () => {
   it("matches company, advanced, and system routes", () => {
-    expect(activeItem("/c/acme/tasks")?.slug).toBe("tasks")
     expect(activeItem("/c/acme/agents")?.slug).toBe("agents")
     expect(activeItem("/c/acme/brain")?.slug).toBe("brain")
     expect(activeItem("/c/acme/skills")?.slug).toBe("skills")
@@ -80,17 +84,32 @@ describe("activeItem", () => {
 
 describe("mobileNavItems", () => {
   // The shell adds Menu, which opens the whole sidebar (Terminal included in advanced mode).
-  it("is Chat, Approvals, Records in both modes", () => {
-    expect(mobileNavItems().map((item) => item.label)).toEqual(["Chat", "Approvals", "Records"])
+  it("is Chat and Connected tools in both modes", () => {
+    expect(mobileNavItems().map((item) => item.slug)).toEqual(["chat", "connectors"])
+  })
+})
+
+// AC18: the company's pages open from the switcher and the chat's name menu.
+describe("companyPageLinks", () => {
+  it("is What Alacrán knows, Records and Company profile in simple mode", () => {
+    expect(companyPageLinks("acme", false)).toEqual([
+      { label: "What Alacrán knows", href: "/c/acme/brain" },
+      { label: "Records", href: "/c/acme/records" },
+      { label: "Company profile", href: "/c/acme/agents" },
+    ])
+  })
+
+  it("adds Skills in advanced mode", () => {
+    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["What Alacrán knows", "Records", "Company profile", "Skills"])
   })
 })
 
 describe("visibleGroups", () => {
   it("keeps simple mode to plain-language destinations, never a technical page", () => {
-    expect(slugs(false)).toEqual(["brain", "records", "tasks", "agents", "connectors", "settings"])
+    expect(slugs(false)).toEqual(["brain", "records", "agents", "connectors", "settings"])
   })
 
-  it("advanced mode adds Terminal and Skills in the foot", () => {
-    expect(slugs(true)).toEqual(["brain", "records", "tasks", "agents", "connectors", "terminal", "skills", "settings"])
+  it("advanced mode adds Skills to the company's pages and Terminal to the foot", () => {
+    expect(slugs(true)).toEqual(["brain", "records", "agents", "skills", "connectors", "terminal", "settings"])
   })
 })

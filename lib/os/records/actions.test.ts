@@ -98,7 +98,7 @@ describe("records server actions", () => {
       if (!res.ok) return
       expect(res.id).toBe("lead_123")
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 
@@ -148,7 +148,7 @@ describe("records server actions", () => {
 
       expect(res.ok).toBe(true)
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 
@@ -198,7 +198,7 @@ describe("records server actions", () => {
       if (!res.ok) return
       expect(res.id).toBe("txn_456")
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 
@@ -248,7 +248,7 @@ describe("records server actions", () => {
 
       expect(res.ok).toBe(true)
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 
@@ -298,7 +298,7 @@ describe("records server actions", () => {
       if (!res.ok) return
       expect(res.id).toBe("content_789")
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 
@@ -348,7 +348,7 @@ describe("records server actions", () => {
 
       expect(res.ok).toBe(true)
       expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/records")
-      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/dashboard")
+      expect(mockRevalidate).toHaveBeenCalledWith("/c/acme-co/chat")
     })
   })
 

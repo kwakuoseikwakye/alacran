@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
+  chatStarters,
   buildThread,
   chatReducer,
   chatTips,
@@ -161,5 +162,18 @@ describe("isChatTurn: the routine tag (F4 fix 2)", () => {
     const t: Record<string, unknown> = { ...base, routine }
     expect(isChatTurn(t)).toBe(true)
     expect(t).not.toHaveProperty("routine")
+  })
+})
+
+// AC15: an empty chat's suggestions come only from data the page has, at most three.
+describe("chatStarters", () => {
+  it("puts the waiting question first when something waits, and keeps three", () => {
+    expect(chatStarters(2, ["a", "b", "c"])).toEqual(["What's waiting for my OK?", "a", "b"])
+  })
+  it("is the tips alone when nothing waits", () => {
+    expect(chatStarters(0, ["a"])).toEqual(["a"])
+  })
+  it("is nothing when there is nothing real to suggest", () => {
+    expect(chatStarters(0, [])).toEqual([])
   })
 })
