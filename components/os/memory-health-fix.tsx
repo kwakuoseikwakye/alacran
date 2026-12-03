@@ -4,10 +4,10 @@ import { useState, useTransition } from "react"
 import { runCompanyCommand } from "@/lib/company-commands/run-company-command"
 
 export function fixResultText(r: { started: boolean; message: string }): string {
-  return r.started ? "Started. It will show up in Approvals when it is ready." : r.message
+  return r.started ? "Started. It will wait for your OK in the chat when it is ready." : r.message
 }
 
-/** Starts the normal `refresh` review. Nothing changes until the owner approves it in Approvals. */
+/** Starts the normal `refresh` review. Nothing changes until the owner approves it in the chat. */
 export function MemoryHealthFix({ companyId, label }: { companyId: string; label: string }) {
   const [pending, start] = useTransition()
   const [note, setNote] = useState("")

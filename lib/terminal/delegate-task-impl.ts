@@ -94,7 +94,7 @@ export async function delegateTaskImpl(
   return {
     ok: true,
     message: session.label
-      ? `Sent to ${session.label}. Watch it in Terminal. When it saves its summary, that appears in Approvals, with a list of any other files it changed.`
-      : "Sent. Watch your agent in Terminal. When it saves its summary, that appears in Approvals, with a list of any other files it changed.",
+      ? `Sent to ${session.label}. Watch it in Terminal. When it saves its summary, that waits for your OK in the chat, with a list of any other files it changed.`
+      : "Sent. Watch your agent in Terminal. When it saves its summary, that waits for your OK in the chat, with a list of any other files it changed.",
   }
 }

@@ -223,6 +223,19 @@ describe("catalog when on", () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("toolkit_versions")).toBe("latest")
   })
+  // AC19: Connected tools renders on every refresh, so it reads the cache only.
+  it("cacheOnly never fetches on a cold cache (the slug stands in), and reads a warm one", async () => {
+    await onWith()
+    const { fetch } = fakeComposio({ "GET /tools": () => json(TOOLS) })
+    const cold = await composioConnectedTools({ fetch, settingsPath: file, cacheOnly: true })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(cold).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "gmail", readTools: [], inChat: "custom" }])
+    await composioConnectedTools({ fetch, settingsPath: file })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const warm = await composioConnectedTools({ fetch, settingsPath: file, cacheOnly: true })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(warm[0].label).toBe("Gmail")
+  })
   it("a failed tool list fails soft: the app shows, with nothing it can read", async () => {
     await onWith()
     const tools = await composioConnectedTools({ fetch: async () => { throw new Error("down") }, settingsPath: file })

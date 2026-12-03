@@ -99,18 +99,23 @@ export function connectKeysFor(entry: Integration): string[] {
   return [`${entry.slug.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`]
 }
 
+/** How the open company's assistant relates to a tool, said in words (never colour alone). */
+export type AssistantUse = "may-use" | "not-yet" | "runs-on" | "not-in-chat"
+
+export const ASSISTANT_USE_LABEL: Record<AssistantUse, string> = {
+  "may-use": "Your assistant may use it",
+  "not-yet": "Your assistant may not use it yet",
+  "runs-on": "Your assistant runs on it",
+  "not-in-chat": "Not used in chat",
+}
+
 /**
- * Catalog grouped by category, in canonical category order.
+ * A company tool (`mcp:`/`composio:` id) is used only when granted; the
+ * company's own AI is what the assistant runs on; nothing else reaches the chat.
  */
-export function integrationsByCategory(
-  entries: Integration[] = INTEGRATIONS
-): Map<IntegrationCategory, Integration[]> {
-  const out = new Map<IntegrationCategory, Integration[]>()
-  for (const cat of INTEGRATION_CATEGORIES) {
-    const tools = entries.filter((i) => i.category === cat)
-    if (tools.length) out.set(cat, tools)
-  }
-  return out
+export function assistantUse(id: string, granted: readonly string[], executorSlug: string | null): AssistantUse {
+  if (id.startsWith("mcp:") || id.startsWith("composio:")) return granted.includes(id) ? "may-use" : "not-yet"
+  return id === executorSlug ? "runs-on" : "not-in-chat"
 }
 
 /**

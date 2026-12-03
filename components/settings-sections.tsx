@@ -261,7 +261,7 @@ export function CompaniesSection({
         <Row key={c.id} title={c.name} description={`${c.folder} · ${KIND_LABEL[c.kind]}`}>
           <div className="flex items-start gap-2">
             <Button asChild variant="outline" size="sm">
-              <Link href={`/c/${encodeURIComponent(c.id)}/dashboard`}>Open</Link>
+              <Link href={`/c/${encodeURIComponent(c.id)}/chat`}>Open</Link>
             </Button>
             {c.removable && <RemoveCompanyButton id={c.id} name={c.name} label="Remove from Alacrán" />}
           </div>

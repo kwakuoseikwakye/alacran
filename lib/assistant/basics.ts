@@ -26,3 +26,9 @@ export const ASSISTANT_COLOR: string = DEPARTMENT_PALETTE[0].hex
 
 /** What the person called their assistant, else "Assistant". */
 export const assistantDisplayName = (persona: { assistantName?: string } | null | undefined) => persona?.assistantName?.trim() || "Assistant"
+
+/** Said where the company's AI can't use connected tools in chat (the executor does not enforce a tool scope). */
+export const TERMINAL_ONLY_NOTE = "This company’s AI can’t use connected tools in chat yet. Tools work from Terminal only."
+
+/** The chat's tools line, true only where the executor enforces the scope that makes it true. */
+export const TOOLS_IN_CHAT_RULE = "It reads freely and asks before it sends or changes anything."

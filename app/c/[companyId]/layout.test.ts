@@ -42,6 +42,8 @@ vi.mock("@/lib/company-commands/pending-reviews", () => ({
 
 const countPendingProposals = vi.fn(async () => 0)
 vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
+const listToolActions = vi.fn(async (): Promise<Array<{ status: string }>> => [])
+vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: () => listToolActions() }))
 
 const { default: CompanyLayout } = await import("./layout")
 
@@ -109,6 +111,12 @@ describe("CompanyLayout", () => {
 
   it("counts facts the chat suggested saving in the badge (AC10)", async () => {
     countPendingProposals.mockResolvedValueOnce(1)
+    const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
+    expect(findShellProps(element)?.pendingReviews).toBe(2)
+  })
+
+  it("counts the assistant's pending tool actions in the badge", async () => {
+    listToolActions.mockResolvedValueOnce([{ status: "pending" }, { status: "done" }])
     const element = await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) })
     expect(findShellProps(element)?.pendingReviews).toBe(2)
   })

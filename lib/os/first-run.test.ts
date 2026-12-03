@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import type { CompanyOntologyAnswers } from "@/lib/build-company-ontology"
 import {
   firstRunStage,
-  homeHeadline,
   attentionRowsShow,
   profileAnsweredFrom,
   runEndedEmpty,
@@ -47,26 +46,6 @@ describe("firstRunStage", () => {
 
   it("offers the first draft once the business is described and nothing is waiting", () => {
     expect(firstRunStage(base)).toBe("first-draft")
-  })
-})
-
-describe("homeHeadline", () => {
-  it("counts what needs attention, singular and plural, at any stage", () => {
-    expect(homeHeadline("done", 1)).toBe("One thing needs your attention.")
-    expect(homeHeadline("review", 3)).toBe("3 things need your attention.")
-  })
-
-  it("says something true and plain for each stage with nothing waiting", () => {
-    expect(homeHeadline("done", 0)).toBe("Everything is clear.")
-    expect(homeHeadline("describe", 0)).toBe("Let's set up your business.")
-    expect(homeHeadline("first-draft", 0)).toBe("Ready when you are.")
-    expect(homeHeadline("review", 0)).toBe("Alacrán is preparing your draft.")
-    expect(homeHeadline("connect-ai", 0)).toBe("One step left before Alacrán can work.")
-  })
-
-  it("never claims everything is clear before anything has happened", () => {
-    const stages: FirstRunStage[] = ["connect-ai", "describe", "review", "first-draft"]
-    for (const stage of stages) expect(homeHeadline(stage, 0)).not.toMatch(/clear|caught up/i)
   })
 })
 

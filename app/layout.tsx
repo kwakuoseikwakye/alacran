@@ -12,8 +12,7 @@ import { ChangelogModal } from "@/components/changelog-modal"
 import { THEME_INIT_SCRIPT } from "@/lib/theme"
 import { SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from "@/components/os/sidebar"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { countPendingProposals } from "@/lib/memory-core/proposals"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
 
@@ -70,8 +69,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // has to be here rather than on one page: a result left by a scheduled run
   // is the one thing the user didn't ask for and so isn't already looking at.
   const agents = await getEffectiveAgents()
-  const factsToSave = (await Promise.all(agents.map((a) => countPendingProposals(a.id)))).reduce<number>((sum, n) => sum + n, 0)
-  const pendingReviews = (await listPendingReviews(agents)).length + factsToSave
   // The active company for the rail on non-company routes (`/`, `/system/*`).
   // A `/c/[companyId]` route mounts its own <Shell> keyed off the URL instead —
   // see app/c/[companyId]/layout.tsx — and this instance steps aside there.
@@ -79,6 +76,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     (await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value,
     agents.map((a) => a.id)
   )
+  // The badge counts the active company only, the same number its own pages show.
+  const activeAgent = agents.find((a) => a.id === active)
+  const pendingReviews = activeAgent ? ((await countWaitingApprovals(activeAgent)) ?? 0) : 0
   const commands = buildCommands({
     companyId: active,
     companies: agents.map((a) => ({ id: a.id, name: a.name })),

@@ -8,14 +8,17 @@ import { setAssistantTool } from "@/lib/assistant/actions"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import { SWITCH_OFF_EDGE } from "./routines-panel"
 
-export const TERMINAL_ONLY_NOTE = "This company’s AI can’t use connected tools in chat yet. Tools work from Terminal only."
+import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
+
+// Lives in basics (client-safe, so a server component can import it); re-exported for this panel's callers.
+export { TERMINAL_ONLY_NOTE }
 
 /** What a tool's row says under its name. Pure, so it is testable without a DOM. */
 export function toolRowState(tool: ConnectedTool | undefined, canUseInChat: boolean): { note: string; stale: boolean } {
   if (!tool) return { note: "No longer connected. It is ignored in chat.", stale: true }
   if (!canUseInChat) return { note: TERMINAL_ONLY_NOTE, stale: false }
-  if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait in Approvals.", stale: false }
-  return { note: `Reads in chat: ${tool.readTools.length} tools · Anything that sends or changes waits in Approvals`, stale: false }
+  if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait for your OK in the chat.", stale: false }
+  return { note: `Reads in chat: ${tool.readTools.length} tools · Anything that sends or changes waits for your OK in the chat`, stale: false }
 }
 
 /** One toggle per connected tool, plus a Remove for a grant whose tool has gone. Each switch saves at once. */

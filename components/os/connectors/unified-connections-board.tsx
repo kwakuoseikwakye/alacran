@@ -1,42 +1,75 @@
 "use client"
 
 import React, { useState } from "react"
-import { RefreshCw, Sparkles, Key, Terminal, Layers } from "lucide-react"
+import Link from "next/link"
+import { RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/os/dashboard/page-header"
 import { SectionHead } from "@/components/os/terminal"
 import { ConnectHelp } from "@/components/connect-help"
-import { ConnectionCard } from "./connection-card"
+import { ConnectionCard, EXECUTOR_SLUGS, ToolRow, type RowUse } from "./connection-card"
 import { MachineSetupModal } from "./machine-setup-modal"
-import { IntegrationCategory } from "./integration-category"
 import { ApiKeys } from "./api-keys"
+import { AddByAddress, CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
 import { useAdvancedMode } from "@/components/advanced-only"
-import {
-  integrationsByCategory,
-  type CatalogEntry,
-  type ConnectionMechanism,
-} from "@/lib/os/connectors/integrations-catalog"
+import { assistantUse, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
 import { recheckAllConnectionsState } from "@/lib/connect/connect-actions"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
+import type { ConnectedTool } from "@/lib/tools/connected"
+import type { AiExecutorId } from "@/lib/ai-executors"
 
-const GRID = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+/** Shown instead of each row's "may your assistant use it" line when no company could be resolved. */
+export const NO_COMPANY_USE_LINE =
+  "Whether your assistant may use each tool is set per company. Pick a company in the switcher to see it here."
 
+export const CONNECTED_TOOLS_SENTENCE =
+  "Apps and accounts Alacrán can reach from this computer. Your assistant only uses the ones you switch on for it."
+
+/** The three that gate a first win, first. */
+const ESSENTIALS = ["claude-code", "google", "beeper"]
+const ROW_BUTTON =
+  "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 cursor-pointer"
+
+export type BoardCompany = {
+  id: string
+  name: string
+  tools: ConnectedTool[]
+  /** Tool ids the assistant may use (definitions/integrations/assistant.yaml). */
+  granted: string[]
+  executorId: AiExecutorId
+}
+
+const matches = (q: string, ...texts: Array<string | undefined>) => !q || texts.some((t) => t?.toLowerCase().includes(q))
+
+/**
+ * Connected tools: one searchable list. Connected first (the open company's
+ * own tools, then the machine's), then Ready to connect, then every other tool
+ * folded away, and Composio last. Only useState, so the interaction harness in
+ * connection-interactions.test.tsx can drive it.
+ */
 export function UnifiedConnectionsBoard({
   initialConnectStatus,
   initialCatalog,
+  company = null,
+  offers = [],
+  composioEnabled = false,
 }: {
   initialConnectStatus: ConnectStatus
   initialCatalog: CatalogEntry[]
-  initialViewMode?: string
+  company?: BoardCompany | null
+  offers?: Offer[]
+  composioEnabled?: boolean
 }) {
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>(initialConnectStatus)
   const [catalog, setCatalog] = useState<CatalogEntry[]>(initialCatalog)
-  const [mechanismFilter, setMechanismFilter] = useState<"all" | ConnectionMechanism>("all")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
-  // Cards move between Popular and Your tools after a check. Keep the dialog
-  // here so that regrouping cannot close it or discard its feedback.
+  const [query, setQuery] = useState("")
+  // Rows move between sections after a check. Keep the dialog here so that
+  // regrouping cannot close it or discard its feedback.
   const [activeMachineSlug, setActiveMachineSlug] = useState<string | null>(null)
+  const [openServer, setOpenServer] = useState<string | null>(null)
+  const servers = useCompanyServers(company?.id ?? null, company?.tools ?? [])
 
   async function handleRecheck() {
     setPending(true)
@@ -54,22 +87,29 @@ export function UnifiedConnectionsBoard({
   }
 
   const advanced = useAdvancedMode()
+  const q = query.trim().toLowerCase()
   const byId = new Map(catalog.map((c) => [c.slug, c]))
   const activeMachineTool = activeMachineSlug ? byId.get(activeMachineSlug) : undefined
-  // The three that gate a first win, first — they used to be indistinguishable
-  // from 60 others, grouped by how they connect rather than what they're for.
-  const essentialSlugs = ["claude-code", "google", "beeper"]
-  const essentials = essentialSlugs.flatMap((slug) => byId.get(slug) ?? [])
-  const yourTools = catalog.filter((c) => (c.connected || c.keySaved) && !essentialSlugs.includes(c.slug))
-  const popular = catalog.filter((c) => c.popular && !essentialSlugs.includes(c.slug) && !c.connected && !c.keySaved)
-  const categories = [...integrationsByCategory().entries()]
+  const executorSlug = company ? EXECUTOR_SLUGS[company.executorId] ?? null : null
+  const rowUse = (id: string): RowUse | undefined =>
+    company ? { kind: assistantUse(id, company.granted, executorSlug), switchOnHref: `/c/${company.id}/agents#tools` } : undefined
 
-  const mcpCount = catalog.filter((c) => c.mechanism === "mcp").length
-  const apiKeyCount = catalog.filter((c) => c.mechanism === "api-key").length
-  const cliCount = catalog.filter((c) => c.mechanism === "cli").length
+  const labelOf = (name: string) =>
+    company?.tools.find((t) => t.kind === "mcp" && t.name === name)?.label ?? offers.find((o) => o.name === name)?.label ?? name
+  const serverRows = servers.servers.filter((s) => matches(q, s.name, labelOf(s.name)))
+  const composioRows = (company?.tools ?? []).filter((t) => t.kind === "composio" && matches(q, t.name, t.label))
 
-  const filteredEntries =
-    mechanismFilter === "all" ? catalog : catalog.filter((c) => c.mechanism === mechanismFilter)
+  const serverNames = new Set(servers.servers.map((s) => s.name.toLowerCase()))
+  const essentialFirst = (a: CatalogEntry, b: CatalogEntry) =>
+    (ESSENTIALS.includes(a.slug) ? ESSENTIALS.indexOf(a.slug) : 99) - (ESSENTIALS.includes(b.slug) ? ESSENTIALS.indexOf(b.slug) : 99)
+  // A catalog MCP entry the company already added by name is not repeated.
+  const shown = catalog.filter((c) => matches(q, c.name, c.tagline) && !(c.mechanism === "mcp" && serverNames.has(c.slug.toLowerCase())))
+  const isOn = (c: CatalogEntry) => c.connected || c.keySaved
+  const connected = shown.filter(isOn).sort(essentialFirst)
+  const ready = shown.filter((c) => !isOn(c) && (ESSENTIALS.includes(c.slug) || c.popular)).sort(essentialFirst)
+  const placed = new Set([...connected, ...ready].map((c) => c.slug))
+  const more = shown.filter((c) => !placed.has(c.slug))
+  const nothing = q && connected.length + ready.length + more.length + serverRows.length + composioRows.length === 0
 
   const anyNotConnected =
     catalog.some((c) => c.popular && !c.connected) ||
@@ -78,13 +118,24 @@ export function UnifiedConnectionsBoard({
     !connectStatus.github.connected ||
     !connectStatus.beeper.connected
 
+  const card = (entry: CatalogEntry) => (
+    <ConnectionCard
+      key={entry.slug}
+      entry={entry}
+      connectStatus={connectStatus}
+      onRecheck={handleRecheck}
+      onOpenMachineSetup={setActiveMachineSlug}
+      use={rowUse(entry.slug)}
+    />
+  )
+
   return (
     <div className="dash-content space-y-6 pb-12">
       <PageHeader
-        title="Connections"
+        title="Connected tools"
+        subtext={CONNECTED_TOOLS_SENTENCE}
         right={
           <div className="flex items-center gap-2.5">
-            {/* Re-check button */}
             <Button
               type="button"
               variant="outline"
@@ -96,207 +147,101 @@ export function UnifiedConnectionsBoard({
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />
               {pending ? "Checking…" : "Re-check"}
             </Button>
-
-            {/* Connect Help Modal */}
             <ConnectHelp anyNotConnected={anyNotConnected} />
           </div>
         }
       />
 
+      <div className="space-y-3">
+        <input
+          type="search"
+          aria-label="Search tools"
+          placeholder="Search tools"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded-lg border border-os-border bg-transparent px-3 py-2 text-sm"
+        />
+        <details className="rounded-lg border border-os-border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium text-os-text">Add by address</summary>
+          <div className="pt-3">
+            <AddByAddress company={servers} companyName={company?.name ?? null} offers={offers} />
+          </div>
+        </details>
+      </div>
+
+      {company ? null : <p className="text-xs text-os-muted">{NO_COMPANY_USE_LINE}</p>}
+
       {error && (
-        <div className="rounded-lg border border-os-err/40 bg-os-err/10 px-4 py-2 text-xs text-os-err font-mono">
+        <div className="rounded-lg border border-os-err/40 bg-os-err/10 px-4 py-2 text-xs text-os-err">
           Failed to re-check connections. Please click Re-check to retry.
         </div>
       )}
-
-      {/* How a tool connects is an implementation detail: Advanced only. */}
-      {advanced && (
-      <div className="flex flex-wrap items-center gap-2 border-b border-os-border pb-3">
-        <button
-          type="button"
-          onClick={() => setMechanismFilter("all")}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs transition-colors cursor-pointer ${
-            mechanismFilter === "all"
-              ? "bg-os-text text-os-bg font-semibold"
-              : "border border-os-border bg-os-surface text-os-muted hover:border-os-border-strong hover:text-os-text"
-          }`}
-        >
-          <Layers className="h-3 w-3" />
-          <span>All ({catalog.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMechanismFilter("mcp")}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs transition-colors cursor-pointer ${
-            mechanismFilter === "mcp"
-              ? "border border-purple-500/50 bg-purple-500/20 text-purple-300 font-semibold"
-              : "border border-os-border bg-os-surface text-os-muted hover:border-purple-500/40 hover:text-purple-300"
-          }`}
-        >
-          <Sparkles className="h-3 w-3 text-purple-400" />
-          <span>MCP Servers ({mcpCount})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMechanismFilter("api-key")}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs transition-colors cursor-pointer ${
-            mechanismFilter === "api-key"
-              ? "border border-amber-500/50 bg-amber-500/20 text-amber-300 font-semibold"
-              : "border border-os-border bg-os-surface text-os-muted hover:border-amber-500/40 hover:text-amber-300"
-          }`}
-        >
-          <Key className="h-3 w-3 text-amber-400" />
-          <span>API Keys ({apiKeyCount})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMechanismFilter("cli")}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs transition-colors cursor-pointer ${
-            mechanismFilter === "cli"
-              ? "border border-cyan-500/50 bg-cyan-500/20 text-cyan-300 font-semibold"
-              : "border border-os-border bg-os-surface text-os-muted hover:border-cyan-500/40 hover:text-cyan-300"
-          }`}
-        >
-          <Terminal className="h-3 w-3 text-cyan-400" />
-          <span>CLI Bridges ({cliCount})</span>
-        </button>
-      </div>
+      {servers.message && (
+        <p role="status" className={servers.failed ? "text-destructive text-xs" : "text-os-muted text-xs"}>
+          {servers.message}
+        </p>
       )}
+      {nothing && <p className="text-sm text-os-muted">No tools match “{query.trim()}”.</p>}
 
-      {/* Mechanism Guidance Explainer */}
-      {!advanced ? null : mechanismFilter === "mcp" ? (
-        <div className="rounded-xl border border-purple-500/25 bg-purple-500/5 p-3.5 text-xs text-purple-300 font-mono flex items-start gap-2.5">
-          <Sparkles className="h-4 w-4 shrink-0 text-purple-400 mt-0.5" />
-          <div>
-            <span className="font-semibold text-purple-200">Model Context Protocol (MCP) Tools</span>: The pool
-            every company picks from. Adding one here makes it available everywhere; each company chooses which
-            of these its assistant may use in Company profile &rsaquo; Tools. No API keys pasted here.
-          </div>
-        </div>
-      ) : mechanismFilter === "api-key" ? (
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-xs text-amber-300 font-mono flex items-start gap-2.5">
-          <Key className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
-          <div>
-            <span className="font-semibold text-amber-200">Direct API Keys & Webhook Secrets</span>: The default
-            for every company, stored locally in <code>.env.local</code> (gitignored). A company with its own
-            account for one of these can set its own key instead, in Company Info &amp; Settings.
-          </div>
-        </div>
-      ) : mechanismFilter === "cli" ? (
-        <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3.5 text-xs text-cyan-300 font-mono flex items-start gap-2.5">
-          <Terminal className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
-          <div>
-            <span className="font-semibold text-cyan-200">Local Host CLI Binaries & Daemons</span>: Machine-level
-            tools like Google Workspace via <code>gog</code> (Gmail, Calendar, Drive, Docs, Sheets), GitHub via <code>gh</code>,
-            Beeper local chat bridge, and AI CLI agents.
-          </div>
-        </div>
-      ) : null}
-
-      {/* View: Specific Filter Selected */}
-      {mechanismFilter !== "all" ? (
-        <section className="mb-8">
-          <SectionHead label={`${mechanismFilter.toUpperCase()} Tools`} count={filteredEntries.length} />
-          <div className={GRID}>
-            {filteredEntries.map((entry) => (
-              <ConnectionCard
-                key={entry.slug}
-                entry={entry}
-                connectStatus={connectStatus}
-                onRecheck={handleRecheck}
-                onOpenMachineSetup={setActiveMachineSlug}
+      {connected.length + serverRows.length + composioRows.length > 0 && (
+        <section>
+          <SectionHead label="Connected" count={connected.length + serverRows.length + composioRows.length} />
+          <ul>
+            {serverRows.map((s) => (
+              <ToolRow
+                key={`mcp:${s.name}`}
+                slug={s.name}
+                name={labelOf(s.name)}
+                status={<span>Added to {company?.name ?? "this company"}</span>}
+                use={rowUse(`mcp:${s.name}`)}
+                action={
+                  <button type="button" aria-expanded={openServer === s.name} onClick={() => setOpenServer(openServer === s.name ? null : s.name)} className={ROW_BUTTON}>
+                    Manage
+                  </button>
+                }
+              >
+                {openServer === s.name ? <CompanyServerRow server={s} company={servers} /> : null}
+              </ToolRow>
+            ))}
+            {composioRows.map((t) => (
+              <ToolRow
+                key={t.id}
+                slug={t.name}
+                name={t.label}
+                status={<span>Through Composio</span>}
+                use={rowUse(t.id)}
+                action={<Link href="/system/settings#tools" className={ROW_BUTTON}>Manage</Link>}
               />
             ))}
-          </div>
+            {connected.map(card)}
+          </ul>
         </section>
-      ) : (
-        <>
-          <section className="mb-8">
-            <SectionHead label="Set up first" count={essentials.length} />
-            <p className="mb-3 -mt-1 text-xs text-os-dim">
-              Claude is the one Alacrán needs. Google and your chats are optional, and help it write your daily brief.
-            </p>
-            <div className={GRID}>
-              {essentials.map((entry) => (
-                <ConnectionCard
-                  key={entry.slug}
-                  entry={entry}
-                  connectStatus={connectStatus}
-                  onRecheck={handleRecheck}
-                  onOpenMachineSetup={setActiveMachineSlug}
-                />
-              ))}
-            </div>
-          </section>
+      )}
 
-          {yourTools.length > 0 && (
-            <section className="mb-8">
-              <SectionHead label="Your tools" count={yourTools.length} />
-              <div className={GRID}>
-                {yourTools.map((entry) => (
-                  <ConnectionCard
-                    key={entry.slug}
-                    entry={entry}
-                    connectStatus={connectStatus}
-                    onRecheck={handleRecheck}
-                    onOpenMachineSetup={setActiveMachineSlug}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+      {ready.length > 0 && (
+        <section>
+          <SectionHead label="Ready to connect" count={ready.length} />
+          <ul>{ready.map(card)}</ul>
+        </section>
+      )}
 
-          {/* Popular Integrations Spotlight */}
-          <section className="mb-8">
-            <SectionHead label="Popular" count={popular.length} />
-            <div className={GRID}>
-              {popular.map((entry) => (
-                <ConnectionCard
-                  key={entry.slug}
-                  entry={entry}
-                  connectStatus={connectStatus}
-                  onRecheck={handleRecheck}
-                  onOpenMachineSetup={setActiveMachineSlug}
-                />
-              ))}
-            </div>
-          </section>
+      {more.length > 0 && (
+        // Closed until asked for, and open while a search matches inside it.
+        <details open={q ? true : undefined} className="rounded-lg border border-os-border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium text-os-text">More tools ({more.length})</summary>
+          <ul>{more.map(card)}</ul>
+        </details>
+      )}
 
-          {/* Browse by category */}
-          <section className="mb-8">
-            <SectionHead label="All tools" count={categories.length} />
-            <div className="flex flex-col gap-2.5">
-              {categories.map(([category, tools], idx) => (
-                <IntegrationCategory
-                  key={category}
-                  label={category}
-                  count={tools.length}
-                  defaultOpen={advanced && idx === 0}
-                >
-                  <div className={GRID}>
-                    {tools.map((tool) => {
-                      const liveEntry =
-                        byId.get(tool.slug) ??
-                        ({ ...tool, connected: false, keySaved: false } as CatalogEntry)
-                      return (
-                        <ConnectionCard
-                          key={tool.slug}
-                          entry={liveEntry}
-                          connectStatus={connectStatus}
-                          onRecheck={handleRecheck}
-                          onOpenMachineSetup={setActiveMachineSlug}
-                        />
-                      )
-                    })}
-                  </div>
-                </IntegrationCategory>
-              ))}
-            </div>
-          </section>
-        </>
+      {matches(q, "Composio") && (
+        <ul>
+          <ToolRow
+            slug="composio"
+            name="Composio"
+            status={<span>{composioEnabled ? "On" : "Off"}</span>}
+            action={<Link href="/system/settings#tools" className={ROW_BUTTON}>{composioEnabled ? "Manage" : "Set up"}</Link>}
+          />
+        </ul>
       )}
 
       {activeMachineTool && (

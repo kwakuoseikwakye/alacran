@@ -15,7 +15,13 @@ import {
 import { ACCOUNT_ID, TOOLKIT_SLUG, readComposioSettingsImpl, updateComposioSettings, type ComposioAccount, type ComposioSettings } from "./settings-impl"
 
 /** Every seam this module has. Nothing here reaches the network except through `fetch`. */
-export type ComposioDeps = { fetch?: FetchFn; settingsPath?: string; now?: () => number }
+export type ComposioDeps = {
+  fetch?: FetchFn
+  settingsPath?: string
+  now?: () => number
+  /** Read the tool cache only and never go to the network: for pages that render on every refresh. */
+  cacheOnly?: boolean
+}
 
 const OFF: Fail = { ok: false, message: "Composio isn't set up. Turn it on in Preferences › Connected tools." }
 const CACHE_MS = 5 * 60_000
@@ -47,6 +53,8 @@ export async function toolkitTools(toolkit: string, key: string, deps: ComposioD
   const now = (deps.now ?? Date.now)()
   const hit = cache.get(toolkit)
   if (hit && hit.keyTag === keyTag(key) && now - hit.at < CACHE_MS) return { ok: true, name: hit.name, tools: hit.tools }
+  // A miss is not a failure the caller should show: the row falls back to the toolkit's slug.
+  if (deps.cacheOnly) return { ok: false, message: "" }
   const r = await listToolkitTools(fetchOf(deps), key, toolkit)
   if (!r.ok) return r
   cache.set(toolkit, { at: now, keyTag: keyTag(key), ...r.data })

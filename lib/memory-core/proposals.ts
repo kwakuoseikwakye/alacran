@@ -45,6 +45,8 @@ export type ProposalRecord = {
   /** The cited source is text someone outside the company sent. */
   outside: boolean
   origin: ProposalOrigin
+  /** The chat it was suggested in, so its card shows there; absent for a routine or a legacy record. */
+  chatId?: string
   createdAt: string
   status: ProposalStatus
   decidedAt?: string
@@ -62,6 +64,8 @@ export type ProposalView = {
   sourceName?: string
   /** Suggested during a routine's unattended run, not a chat the person had. Absent for chat. */
   fromRoutine?: true
+  /** The chat it was suggested in (shape-checked). */
+  chatId?: string
   createdAt: string
   decidedAt?: string
   committed?: boolean
@@ -122,6 +126,9 @@ const BUSY = refuse("busy", "Another save for this company is still finishing, s
 // ---------- the store ----------
 
 const STORE_FILE = "proposals.json"
+/** A chat id's shape (lib/chat/thread.ts's TURN_ID; the core imports nothing from the chat, and a test keeps the two equal). */
+export const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 type Store = { v: 1; proposals: ProposalRecord[] }
 
 function isRecord(r: unknown): r is ProposalRecord {
@@ -304,6 +311,8 @@ export type ProposeInput = {
   /** The app knows the answer drew on outside text. Only ever ADDS the label; the cited source cannot remove it. */
   outside?: boolean
   origin: ProposalOrigin
+  /** The chat this came from. Stored only when it is a real chat id's shape; anything else is dropped. */
+  chatId?: string
 }
 
 /** AC3/AC4: refused with one plain sentence and nothing stored, or stored owner-only with `was` read from disk. */
@@ -362,6 +371,7 @@ export async function proposeFactChange(
     ...(source ? { source } : {}),
     outside: input.outside === true || Boolean(source && OUTSIDE_TEXT_DIRS.some((p) => source.startsWith(p))),
     origin: input.origin,
+    ...(typeof input.chatId === "string" && CHAT_ID.test(input.chatId) ? { chatId: input.chatId } : {}),
     createdAt: d.now().toISOString(),
     status: "pending",
   }
@@ -398,6 +408,7 @@ function toView(r: ProposalRecord): ProposalView {
     outside: r.outside,
     ...(r.source ? { sourceName: sourceName(r.source) } : {}),
     ...(r.origin === "routine" ? { fromRoutine: true as const } : {}),
+    ...(typeof r.chatId === "string" && CHAT_ID.test(r.chatId) ? { chatId: r.chatId } : {}),
     createdAt: r.createdAt,
     ...(r.decidedAt ? { decidedAt: r.decidedAt } : {}),
     ...(r.committed !== undefined ? { committed: r.committed } : {}),
@@ -476,7 +487,7 @@ export async function keepProposal(
     if (!running) return refuse("busy", "Alacrán is working on this company right now, so press Keep again when it's done.")
     try {
       if ((await pendingClaimedPaths(runDir, ""))(COMPANY_FILE)) {
-        return refuse("busy", "Another change to your company file is waiting in Approvals, so approve or discard that first and then press Keep again.")
+        return refuse("busy", "Another change to your company file is waiting for your OK, so approve or discard that first and then press Keep again.")
       }
       const file = await containedFile(agent.rootPath)
       if ("ok" in file) return file

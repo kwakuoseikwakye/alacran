@@ -67,9 +67,4 @@ describe("recheckAiExecutors", () => {
     expect(execProbe).toHaveBeenCalledTimes(2)
     expect(mocks.getConnectStatusImpl).not.toHaveBeenCalled()
   })
-  it("is what the welcome screen calls", async () => {
-    const src = (await import("node:fs")).readFileSync("components/os/welcome/welcome-screens.tsx", "utf8")
-    expect(src).toContain("recheckAiExecutors()")
-    expect(src).not.toContain("recheckConnectStatus")
-  })
 })

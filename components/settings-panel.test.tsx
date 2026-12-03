@@ -116,7 +116,7 @@ describe("Preferences page", () => {
     expect(c).toContain("Acme Ltd")
     expect(c).toContain("~/.alacran/companies/acme · Company")
     expect(c).toContain("~/code/side · Your own folder")
-    expect(c).toContain('href="/c/acme/dashboard"')
+    expect(c).toContain('href="/c/acme/chat"')
     expect(c.match(/Remove from Alacrán/g)).toHaveLength(2)
     expect(c).not.toContain("bento-card")
     expect(readFileSync("components/settings-sections.tsx", "utf8")).not.toMatch(/agent-card/)

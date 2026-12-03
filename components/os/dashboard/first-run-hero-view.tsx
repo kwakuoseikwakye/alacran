@@ -61,7 +61,7 @@ export function heroCopy(p: Pick<FirstRunHeroViewProps, "stage" | "companyName" 
         : {
             eyebrow: "Working on it",
             title: "Alacrán is preparing your draft",
-            detail: "It will appear in Approvals when it's ready. Nothing is saved until you say yes.",
+            detail: "It will wait for your OK at the top of the chat when it's ready. Nothing is saved until you say yes.",
           }
   }
 }
@@ -116,7 +116,7 @@ export function FirstRunHeroView(props: FirstRunHeroViewProps) {
       )}
       {stage === "review" && (
         <Link href={tasksHref}>
-          {pendingTitle ? "Review" : "Open Approvals"}
+          {pendingTitle ? "Review" : "See what's waiting"}
           <ArrowRight aria-hidden />
         </Link>
       )}

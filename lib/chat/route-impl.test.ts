@@ -448,6 +448,13 @@ describe("answers: cards, quotes, outside text and sources", () => {
     expect((await listProposals("acme", {}, memory()))[0].fromRoutine).toBe(true)
   })
 
+  // AC16: a fact records the chat it was suggested in, so its card shows in that chat and not the tray.
+  it("a fact proposal records the chat it came from", async () => {
+    const { answer } = await answerWith(fact({}))
+    expect(answer.cards[0]).toMatchObject({ kind: "fact", proposal: { chatId: REF.chatId } })
+    expect((await listProposals("acme", {}, memory()))[0].chatId).toBe(REF.chatId)
+  })
+
   it("AC30: a proposal citing a message someone sent is marked as outside text", async () => {
     const { answer } = await answerWith(fact({ source: "notes/company/messages/2026-11-03.md", quote: undefined }))
     expect(answer.cards[0]).toMatchObject({ kind: "fact", proposal: { outside: true } })

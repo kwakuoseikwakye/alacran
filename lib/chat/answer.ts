@@ -352,7 +352,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   const cards: ChatCard[] = []
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
   // Drafted tool actions: kept only for a tool the assistant is granted AND that is connected right now (plan.grants);
-  // nothing runs here, the card just points at Approvals.
+  // nothing runs here; the card shows in this chat and waits for the person's OK.
   // Stored regardless of canSave and for routine turns too: nothing runs without an Approve click.
   for (const call of parsed.toolCalls) {
     if (!plan.grants.some((g) => g.id === call.tool)) {
@@ -370,7 +370,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     const quote = theirQuote(fact.quote, said)
     const proposed = await proposeFactChange(
       agent.id,
-      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: turn.routine ? "routine" : "chat" },
+      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: turn.routine ? "routine" : "chat", chatId: ref.chatId },
       memDeps
     )
     if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })

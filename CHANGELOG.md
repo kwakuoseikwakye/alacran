@@ -14886,3 +14886,168 @@ Open for the owner: whether grants in `assistant.yaml` should be honoured for
 **Not done here, on purpose.** `docs/website-copy.md` still says "bots"; it is
 not in this part's scope. Read-aloud follows Preferences (`lib/voice/read-aloud.ts`
 deleted).
+
+## v263 (2026-12-03): one assistant per company, part 2 of 5
+
+### What's new for you (feature, v1.0.0)
+The chat is now the whole screen, and everything waiting for your OK shows up in it.
+- Above the chat there is only your assistant's name and the AI it runs on. Click the name to open What Alacrán knows, Records or Company profile.
+- The suggestions in an empty chat now fill the message box instead of sending, so you can change the words first.
+- Anything your assistant drafts for you to approve stays in the chat where it was drafted. Anything else waiting for your OK sits in a folded tray at the top of the chat.
+- There is no separate Approvals page any more. Old links to it open the chat with that tray open.
+- A red count beside Chats in the sidebar tells you how many things are waiting for your OK.
+- Under the message box, a line shows which connected tools your assistant may use, with a link to switch more on.
+- A paperclip in the message box adds a document to what Alacrán knows about your company.
+- Connected tools is one list you can search: what is connected, what is ready to connect, and every other tool folded away underneath. Each row says whether your assistant may use it.
+- Connected tools now shows each tool's real logo wherever one is available, and opening it from a company tells you which tools that company's assistant may use.
+- On a phone, the bottom bar has three buttons with short names: Chat, Tools and Menu. A red dot on Chat means something is waiting for you.
+
+Part 2 of the five from the 2026-12-02 decision. This part makes the chat the
+front door: AC13–AC19 and the part-2 slice of AC32.
+
+**Nothing waiting has a page of its own.** `app/c/[companyId]/tasks/` is
+deleted. `next.config.ts` sends `/c/:companyId/tasks/:rest*` to
+`/c/:companyId/chat?waiting=1` (temporary, after the `/dashboard` rule), and
+`/c/<c>/chat` forwards `waiting=1` and nothing else to the newest chat. Every
+`/dashboard` link and `revalidatePath` now targets `/chat`, every `/tasks` push
+targets `/chat?waiting=1`, and `lib/os/active-company.ts` maps both when the
+company changes. Brain and Records pages stay; a test pins that their four
+`page.tsx` files exist and that no redirect rule matches them.
+
+**The count has one source.** `countWaitingApprovals(agent)` is that company's
+pending reviews plus its pending fact proposals plus its pending tool actions,
+and `null` when the review read fails. The root layout computes it for the
+active company only (the old loop over every company is gone); the company
+layout uses it for the same number. The sidebar puts it on the "Chats" label as
+a link to `chat?waiting=1` labelled "N waiting for your OK"; the phone strip
+puts it in the Chat icon's accessible name.
+
+**`trayFor` (`lib/os/waiting.ts`)** decides where each pending item shows,
+from the open chat's id and its loaded turns. A card already in those turns
+stays inline. An item from another chat whose id has the chat-id shape becomes
+a link row ("Open its chat"). Everything else is a card in the tray: facts with
+no chat (routines, legacy records), items of this chat older than the loaded
+turns, and every pending review. `count` covers all of it, inline cards
+included, so it equals the sidebar's number. Fact proposals now record the chat
+they came from (`chatId`, stored only when it matches `CHAT_ID`, a copy of
+`TURN_ID` kept in the memory core because the core imports nothing from the
+chat; a test keeps the two equal). The `chatId:` field sits in the
+`proposeFactChange` call in `lib/chat/answer.ts`, where the chat engine's Task
+7b will move it into `cardsFromAnswer`. A drafted action's card is built from
+the app's own store (`actionView`), never from the model's turn; with no store
+entry it is a plain line with no buttons. A settled save or action card stays
+as a one-line record.
+
+**The chat screen.** `ChatHeader` is an `h1` holding a menu button with the
+assistant's name; its content is `CompanyPagesMenu`, the same list the company
+switcher now shows above "All companies" (built from `companyPageLinks`, so
+Skills and Terminal stay advanced-only). The status headline (`homeHeadline`)
+and the glyph in the header are gone; the glyph moved to the centred empty
+state. The chip reads the AI's name only. Starters call `draft`, never `send`,
+and lead with "What's waiting for my OK?" when something waits. The paperclip
+reuses the brain-dump route through `ingestDocs` (extracted from
+`brain-dump.tsx` verbatim); it is a file picker only, and drag-and-drop stays
+on the Brain page. The tools line says `TOOLS_IN_CHAT_RULE` only where the
+company's AI enforces a tool scope and supports an MCP allowlist; elsewhere it
+says the existing `TERMINAL_ONLY_NOTE`. `botName` is `assistantName`
+throughout.
+
+**Connected tools.** `UnifiedConnectionsBoard` is one list: header, search
+(name, tagline, label, in the client), "Add by address" (the old CompanyTools
+preset quick-adds and form, moved; their state is `useCompanyServers`, shared
+with the rows), then Connected, Ready to connect, "More tools (N)" folded, and
+Composio last. Each row is `BrandLogo` at 28, the name, its status, an
+assistant-use line with an icon and words (`assistantUse` in
+`integrations-catalog.ts`), and one button. The raw-colour mechanism badges and
+pills, `initialViewMode` and the `?view=` parsing are gone; a stale `?view=` is
+ignored. `integration-category.tsx` and `integrationsByCategory` had no other
+consumer (`/usr/bin/grep`) and are deleted. The board still uses only
+`useState`/`useRef`, so the interaction harness drives it unchanged.
+`ConnectionCard` calls `ToolRow` as a plain function so its button stays in its
+own tree.
+
+**No network per render.** The page reads `listConnectedToolsCached`, which
+asks Composio with `cacheOnly`: on a cold cache it returns the slug as the label
+and makes no request. `toolkitTools` never caches a failure, so the live list
+would have turned an outage into a request every 15-second refresh.
+
+**Marks.** BrandLogo's hand-pasted `HANDMADE` SVGs are deleted (they broke the
+real-marks rule). Every `LETTERMARK` key and every catalog slug was then looked
+up in simple-icons 16.39.0 by slug and title (installed `--no-save` outside the
+repo, symlinked in for the one generator run, removed after; `package.json`,
+the lockfile and `node_modules` are as they were). The hits joined `SPEC` in
+`scripts/generate-brand-icons.mjs` and `lib/brand-icons.ts`/`landing/brands.js`
+were regenerated: **Stripe, Airtable, Jira, Sentry, Meta (Meta Ads), Obsidian
+(Notes Vault) and Miro**. Linear, Anthropic and Vercel were already real marks,
+so their lettermark entries were dead and are gone. **Still lettermarks, because
+the dataset has no entry:** Slack (withdrawn), OpenAI/Codex CLI (withdrawn),
+Outlook, OneDrive, Salesforce, Canva, Docusign, Lovable, freee, Attio, beehiiv,
+Plaid, ManyChat, GoHighLevel, Zernio, Arcads, WebinarJam, Trakyo, Ledger,
+Fanbasis, Pava, Postly, Adsmith, PayKit, FlexPay, DMflow, Skool, and gbrain
+(Alacrán's own). A test pins exactly which catalog tools letter, so a new mark
+must move one off the list on purpose. In the light theme a mark now fills with
+the vendor's own hex (`--logo-light`) instead of the lightened dark-ground
+`onDark`, which had made GitHub, Vercel and Notion read as disabled grey tiles.
+
+**Phone strip.** Chat, Connected tools ("Tools") and Menu, each an icon over a
+short visible word, with the full name as the tooltip (`title`) and the
+accessible name (sr-only; the visible word is `aria-hidden`). Chat's waiting
+dot is the red `--marker` "needs you" marker with a ring, not the neutral
+primary. Measured at a 390px window in both themes: 59.3 + 66.4 + 61.5 =
+187.2px of items plus 32px of padding = 219.2px against a 320px handset, items
+50px tall, no overflow. The note beside `.bottom-nav-item` carries the numbers
+and keeps v104's 11px-scrollbar caveat.
+
+**Review fixes (round 1).**
+- *Connected tools rows.* Key-based and managed tools (Slack Bot, G-Brain)
+  dropped their status to a second line under the icon. `ConnectFlow` now takes
+  a `row` render prop and lays its status, its button (or "Managed", same right
+  edge) and its key form into the same `ToolRow` as every other tool.
+- *Which company the tools page speaks for.* The company shell now writes the
+  active-company cookie whenever you are in a company (`rememberCompany`), so
+  arriving there by a link counts, not only a switcher pick; the root shell
+  re-reads it after a soft navigation, which stops the switcher saying "All
+  companies" over a page speaking for one only when the cookie was empty at
+  load (a known gap, carried to part 3). The page resolves through
+  `resolveToolsCompany`: the remembered company, else the only one. With
+  several and none remembered it says plainly that the use line is per company
+  and to pick one, rather than dropping the line silently.
+- *Tray.* A pending fact with no `chatId` (every record proposed before this
+  part) whose card is in the loaded turns stayed in the tray as well; it is now
+  inline only. The header counts what opening it lists ("· 2 here, 1 in this
+  chat") and, when every waiting card is already inline, is one plain line with
+  nothing to open. Open, the tray drops over the conversation instead of
+  pushing it down, so there is no second scroller and no sideways page shift.
+  `pending-approvals.test.ts` feeds the same fixtures to
+  `countWaitingApprovals` and `trayFor` and asserts the same number; the chat
+  engine's gate and permission cards must be counted in both (noted in both
+  files).
+- *Main landmark.* `#home-title` is a span around the assistant's name, so the
+  page's main landmark is named "Ama", not "Ama, company pages".
+- *Phone empty chat.* At ≤640px the sign-in card is its title and its button;
+  a new company's empty chat at 390×844 now shows the glyph, name, greeting and
+  all three starters with nothing to scroll.
+- *Tools line.* With no tools granted it now also carries "It reads freely and
+  asks before it sends or changes anything": AC14 makes that sentence part of
+  the line, and it describes the assistant, not a tool.
+- *Welcome screen.* A behavioural test runs `AgentsScreen`'s own effects and
+  pins that it calls `recheckAiExecutors` and never `recheckConnectStatus`
+  (the full re-check runs the gog Keychain probes), replacing the source-grep
+  test deleted earlier in this part.
+
+**Live pass** (production build, throwaway `ALACRAN_DATA_DIR`,
+`ALACRAN_DISABLE_BUILTINS=1`, port 3197, a disposable company under `/tmp`,
+1280 and 390, dark and light): `/c/<c>/tasks` lands on the chat with the tray
+open; the tray reads "Waiting for your OK · 3" with an inline card, a link to
+another chat and a chat-less fact; the sidebar link reads "3 waiting for your
+OK"; the name menu lists What Alacrán knows, Records and Company profile; a
+starter fills the box and sends nothing; Connected tools filters on search; no
+horizontal overflow; no console errors. No message was sent, so no AI answer
+ran.
+
+**Left open.** README's Approvals screenshot is removed rather than replaced,
+and the landing site's `approvals-1200.webp` and its copy still say Approvals;
+that is outside this part. A legacy action from a non-default bot folder links
+to a chat that is not listed, and opening it shows the card there. The layout
+test mocks the actions store instead of using a throwaway data dir, because
+`DATA_DIR` is fixed when the module loads.

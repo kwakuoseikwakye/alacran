@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation"
 import { Shell } from "@/components/os/shell"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { countPendingProposals } from "@/lib/memory-core/proposals"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { buildCommands } from "@/lib/os/palette-sources"
 import { TerminalPersist } from "@/components/terminal-persist"
 import { assistantDisplayName } from "@/lib/assistant/basics"
@@ -34,10 +33,8 @@ export default async function CompanyLayout({
   const agent = agents.find((a) => a.id === companyId)
   if (!agent) notFound()
 
-  // Facts the chat suggested saving (lib/memory-core): one file read.
-  const pendingReviews =
-    (await listPendingReviews(agents)).filter((p) => p.agentId === companyId).length +
-    (await countPendingProposals(companyId))
+  // Everything waiting for the owner's OK: reviews, facts and tool actions. File reads only.
+  const pendingReviews = (await countWaitingApprovals(agent)) ?? 0
 
   // The sidebar's chats: the assistant's newest eight — nine are asked for,
   // which is how "more" is known — so a render opens at most nine files for

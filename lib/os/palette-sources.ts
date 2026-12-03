@@ -27,7 +27,7 @@ export function buildCommands(input: {
     id: `company-${c.id}`,
     label: c.name,
     hint: "company",
-    href: `/c/${c.id}/dashboard`,
+    href: `/c/${c.id}/chat`,
     keywords: `switch open ${c.id}`,
   }))
 

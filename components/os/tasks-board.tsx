@@ -3,7 +3,6 @@
 import { ExecutorGapNote } from "@/components/executor-gap-note"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -500,20 +499,8 @@ function TaskCard({
   )
 }
 
-export function TasksBoard({
-  reviews,
-  companyId,
-  justSaved,
-  suppressEmpty,
-}: {
-  reviews: PendingReview[]
-  /** Only for the empty state's link to Ask; unknown company, no link. */
-  companyId?: string
-  /** The first approval just happened (see savedRecently): say it is saved. */
-  justSaved?: boolean
-  /** Something else on the page is waiting (the guide update), so "Nothing waiting on you." would be false. */
-  suppressEmpty?: boolean
-}) {
+/** The pending command reviews, in the chat's "Waiting for your OK" tray. With none left it says nothing (the tray hides). */
+export function TasksBoard({ reviews }: { reviews: PendingReview[] }) {
   const [done, setDone] = useState<Set<string>>(new Set())
   const [selectedKey, setSelectedKey] = useState<string | null>(reviews[0] ? `${reviews[0].agentId}:${reviews[0].commandId}` : null)
   const [resultsMap, setResultsMap] = useState<
@@ -577,33 +564,9 @@ export function TasksBoard({
   }
 
   if (visible.length === 0) {
-    return (
-      <div>
-        {batchFeedback && (
-          <div className="mb-4 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-400">
-            {batchFeedback}
-          </div>
-        )}
-        {justSaved && (
-          <p role="status" className="mb-2 text-sm font-medium">
-            Saved. Alacrán keeps it in your company&apos;s files.
-          </p>
-        )}
-        {!suppressEmpty && (
-          <>
-            <p className="brain-empty">Nothing waiting on you.</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              When Alacrán drafts something, like a summary, a decision, or an update to your company profile, it waits here until you say yes.
-            </p>
-            {companyId && (
-              <Link href={`/c/${companyId}/dashboard`} className="mt-3 inline-block text-sm underline">
-                Ask Alacrán to prepare something
-              </Link>
-            )}
-          </>
-        )}
-      </div>
-    )
+    return batchFeedback ? (
+      <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-400">{batchFeedback}</div>
+    ) : null
   }
 
   const governedCount = visible.length - safeReviews.length
@@ -612,7 +575,6 @@ export function TasksBoard({
   return (
     <div className="native-approvals">
       <aside className="native-approvals-list">
-        <div className="native-approvals-tabs"><button className="active">Waiting <span>{visible.length}</span></button><button>History</button></div>
         {visible.map((review) => (
           <button key={key(review)} type="button" onClick={() => setSelectedKey(key(review))} className={key(review) === key(selected) ? "active" : ""}>
             <span>{approvalTitle(review.commandId)}</span>

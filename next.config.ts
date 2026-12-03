@@ -27,6 +27,9 @@ const nextConfig: NextConfig = {
   // MATTERS — the first matching rule wins, so a bot's settings page must be
   // matched before `:chatId` would take "settings" as a chat id, and the
   // catch-all comes last. `?tab=` passes through harmlessly.
+  //
+  // The Approvals page (`/tasks`) is gone too: what waits for the owner's OK
+  // shows in the chat, so its address opens the chat with the tray open.
   async redirects() {
     return [
       {
@@ -36,6 +39,7 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       { source: "/c/:companyId/dashboard", destination: "/c/:companyId/chat", permanent: false },
+      { source: "/c/:companyId/tasks/:rest*", destination: "/c/:companyId/chat?waiting=1", permanent: false },
       { source: "/c/:companyId/bots/:bot/settings", destination: "/c/:companyId/chat", permanent: false },
       { source: "/c/:companyId/bots/:bot/:chatId", destination: "/c/:companyId/chat/:chatId", permanent: false },
       { source: "/c/:companyId/bots/:rest*", destination: "/c/:companyId/chat", permanent: false },

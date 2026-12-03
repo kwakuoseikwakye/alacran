@@ -16,15 +16,17 @@ vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), disca
 
 import { ChatAnswerText, ChatView, CompanyChat, afterRun, restoresDraft, type ChatViewProps } from "./company-chat"
 import { SourceChip } from "./source-chip"
+import { Composer } from "@/components/os/composer"
+import type { ToolActionView } from "@/components/os/tool-action-card"
 import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
 
-const on = () => ({ draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn() })
+const on = () => ({ draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn() })
 
 function view(over: Partial<ChatViewProps> = {}): ChatViewProps {
   return {
     companyId: "acme",
     companyName: "Acme",
-    botName: "Acme",
+    assistantName: "Acme",
     aiHref: "/c/acme/agents#ai",
     greeting: "Good morning.",
     canSave: true,
@@ -92,13 +94,26 @@ describe("answers (AC22)", () => {
   })
 })
 
-describe("tips (AC26)", () => {
-  it("are buttons that send their own text", () => {
+const tipButtons = (v: ChatViewProps) =>
+  findAll(ChatView(v), (el) => el.type === "button" && v.tips.includes((el.props as { children?: unknown }).children as string))
+
+describe("starters (AC15)", () => {
+  it("in an empty chat, each one fills the box and never sends", () => {
     const v = view()
-    const buttons = findAll(ChatView(v), (el) => el.type === "button" && typeof (el.props as { children?: unknown }).children === "string")
-    const tip = buttons.find((b) => (b.props as { children: string }).children === "Summarize my week")!
-    ;(tip.props as { onClick: () => void }).onClick()
-    expect(v.on.send).toHaveBeenCalledWith("Summarize my week")
+    const buttons = tipButtons(v)
+    expect(buttons).toHaveLength(2)
+    for (const b of buttons) (b.props as { onClick: () => void }).onClick()
+    expect(vi.mocked(v.on.draft).mock.calls).toEqual([["What do you know about us?"], ["Summarize my week"]])
+    expect(v.on.send).not.toHaveBeenCalled()
+  })
+
+  it("are gone once the chat has turns", () => {
+    expect(tipButtons(view({ thread: buildThread([user, withJob]) }))).toHaveLength(0)
+  })
+
+  it("the empty chat centres the assistant's glyph and name", () => {
+    const out = html(view({ assistantName: "Ama" }))
+    expect(out).toMatch(/<div class="home-chat-empty"><span class="home-chat-glyph"[^>]*>A<\/span><h2>Ama<\/h2>/)
   })
 
   it("the empty conversation greets and says what the chat is for", () => {
@@ -106,6 +121,51 @@ describe("tips (AC26)", () => {
     expect(out).toContain("Good morning.")
     expect(out).toContain("tell me something new")
     expect(out).toContain('placeholder="Message Acme…"')
+  })
+})
+
+describe("the message bar (AC13)", () => {
+  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { attach?: React.ReactElement }
+
+  it("has the paperclip where the company holds saved facts, and not elsewhere", () => {
+    const attach = composer(view()).attach!
+    expect(renderToStaticMarkup(attach)).toContain('aria-label="Add a document to what Alacrán knows"')
+    expect(composer(view({ canSave: false })).attach).toBeUndefined()
+  })
+
+  it("puts the person's turns in a bubble and the answers without one", () => {
+    const out = html(view({ thread: buildThread([user, withJob]) }))
+    expect(out).toContain('<div class="chat-user"><p>run the digest</p></div>')
+    expect(out).toMatch(/<div class="chat-answer" data-status="finished">/)
+  })
+
+  it("draws the tools line under the bar", () => {
+    const out = html(view({ toolsLine: React.createElement("p", { className: "chat-tools-line" }, "tools here") }))
+    expect(out.indexOf("chat-tools-line")).toBeGreaterThan(out.indexOf("<form"))
+  })
+})
+
+// AC16: a drafted action's card comes from the app's store; the turn only says where it goes.
+describe("tool action cards", () => {
+  const action: ToolActionView = { id: "act-1", summary: "Post the menu", assistantName: "Ama", toolLabel: "Figma", toolName: "post", arguments: {}, status: "pending" }
+  const withAction = (outside?: true): AssistantTurn => ({
+    ...withJob,
+    cards: [{ kind: "action", actionId: "act-1", summary: "Model text", ...(outside ? { outside } : {}) }],
+  })
+
+  it("with a store entry, renders the real card with Approve and Discard", () => {
+    const out = html(view({ thread: buildThread([user, withAction()]), actions: { "act-1": action } }))
+    expect(out).toContain(">Approve</button>")
+    expect(out).toContain(">Discard</button>")
+    expect(out).toContain("Post the menu")
+  })
+
+  it("with no store entry, is a plain line with no buttons, never built from the turn", () => {
+    const out = html(view({ thread: buildThread([user, withAction(true)]) }))
+    expect(out).toContain("Drafted for a connected tool: Model text")
+    expect(out).not.toContain("Approve")
+    expect(out).toContain("This may have come from a message someone sent, not from you.")
+    expect(out).not.toContain("Approvals")
   })
 })
 
@@ -183,12 +243,14 @@ describe("styles (AC40)", () => {
     expect(block).not.toContain("backdrop-filter")
     expect(block).toContain("prefers-reduced-motion: reduce")
     expect(block).toContain("max-width: 560px")
+    // The part-2 selectors live in the same block, so the same rules hold for them.
+    for (const sel of [".waiting-tray", ".chat-tools-line", ".save-card-settled", ".home-chat-name"]) expect(block, sel).toContain(sel)
   })
 })
 
-describe("a page per bot chat (C6)", () => {
-  it("speaks as the bot, by its own name", () => {
-    const out = html(view({ botName: "Ama" }))
+describe("the assistant's name (C6)", () => {
+  it("speaks as the assistant, by its own name", () => {
+    const out = html(view({ assistantName: "Ama" }))
     expect(out).toContain('placeholder="Message Ama…"')
     expect(out).toContain('aria-label="Chat with Ama"')
     expect(out).toContain("Ask Ama anything about Acme")
@@ -210,7 +272,7 @@ describe("a page per bot chat (C6)", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     const out = renderToStaticMarkup(
       React.createElement(CompanyChat, {
-        companyId: "acme", botName: "Assistant", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
+        companyId: "acme", assistantName: "Assistant", chatId: "new", companyName: "Acme", greeting: "Hi.", canSave: true,
         aiHref: null, executorId: "claude-code", nowIso: "2026-11-05T12:00:00Z", initialTurns: [], proposals: [], queued: [], tips: [],
         initialDraft: "We moved to Kumasi.",
       })

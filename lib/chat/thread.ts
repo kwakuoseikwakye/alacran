@@ -30,7 +30,7 @@ export type ChatCard =
   | { kind: "fact"; proposal: ProposalView }
   | { kind: "job"; proposal: ActionProposal; /** Decided by the app, never the model. */ outside?: true }
   | { kind: "note"; text: string }
-  /** A tool action the assistant drafted: it waits in Approvals and nothing has run. */
+  /** A tool action the assistant drafted: its card (from the app's store, never this turn) waits for the person's OK; nothing has run. */
   | { kind: "action"; actionId: string; summary: string; outside?: true }
 export type AssistantTurn = {
   v: 1
@@ -237,6 +237,15 @@ export function chatTips(memory: Pick<CompanyMemory, "facts" | "files">, opts: {
     ...(opts.canSave ? ["Tell me something new about your business"] : []),
     ...(recent ? ["Summarize my week"] : []),
   ]
+}
+
+/**
+ * An empty chat's suggestions: the waiting question first when something waits
+ * (answered locally, no AI), then the tips, at most three. Data the page
+ * already has; fewer real suggestions means fewer shown.
+ */
+export function chatStarters(waiting: number, tips: string[]): string[] {
+  return [...(waiting > 0 ? ["What's waiting for my OK?"] : []), ...tips].slice(0, 3)
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

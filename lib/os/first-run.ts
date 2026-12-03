@@ -36,22 +36,6 @@ export function firstRunStage(input: FirstRunInput): FirstRunStage {
   return "first-draft"
 }
 
-export function homeHeadline(stage: FirstRunStage, pendingCount: number): string {
-  if (pendingCount > 0) return `${pendingCount === 1 ? "One thing needs" : `${pendingCount} things need`} your attention.`
-  switch (stage) {
-    case "connect-ai":
-      return "One step left before Alacrán can work."
-    case "describe":
-      return "Let's set up your business."
-    case "review":
-      return "Alacrán is preparing your draft."
-    case "first-draft":
-      return "Ready when you are."
-    case "done":
-      return "Everything is clear."
-  }
-}
-
 /** The stages in which Home shows its plain "needs your attention" rows; otherwise the first-run hero leads. */
 export function attentionRowsShow(stage: FirstRunStage): boolean {
   return stage === "done" || stage === "connect-ai"
