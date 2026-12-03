@@ -117,6 +117,19 @@ describe("moveEntryImpl", () => {
     await expect(stat(path.join(outside, "a.md"))).rejects.toThrow()
   })
 
+  // Part 3 note (b): a folder that isn't there yet is named as missing, not as outside the company.
+  it("says a destination folder that doesn't exist yet is missing, and keeps the outside message for an escape", async () => {
+    const { moveEntryImpl } = await load()
+    await writeFile(path.join(root, "a.md"), "x")
+    expect(await moveEntryImpl(path.join(root, "a.md"), "nope/a.md", execFn)).toEqual({ ok: false, message: "That folder doesn't exist yet. Create it first." })
+    await symlink(outside, path.join(root, "escape"), "dir")
+    expect(await moveEntryImpl(path.join(root, "a.md"), "escape/a.md", execFn)).toEqual({ ok: false, message: "That destination folder isn't inside this company." })
+    // Security review, round 1: a missing folder behind the link gets the same sentence as an existing one, so
+    // the answer never says whether a folder outside the company exists.
+    expect(await moveEntryImpl(path.join(root, "a.md"), "escape/nope/a.md", execFn)).toEqual({ ok: false, message: "That destination folder isn't inside this company." })
+    expect(await readdir(root)).toEqual(["a.md", "escape"])
+  })
+
   it("refuses to overwrite an existing destination", async () => {
     const { moveEntryImpl } = await load()
     await writeFile(path.join(root, "a.md"), "a")
@@ -350,6 +363,21 @@ describe("inside a company's skills", () => {
     for (const dir of [".agents/skills/copywriting", "skills-src/copywriting"]) {
       expect((await createEntryImpl(path.join(root, dir), "x.md", "file", realExec)).message).toBe(APP_MANAGED_MESSAGE)
     }
+  })
+
+  // Part 3 note (d): a folder that HOLDS the real skills folder (reached through a link) is every skill at once.
+  it("refuses moving or deleting a folder that holds the real skills folder behind a link", async () => {
+    const { rename } = await import("node:fs/promises")
+    await mkdir(path.join(root, "vault"))
+    await rename(path.join(root, ".agents/skills"), path.join(root, "vault/skills"))
+    await symlink("../vault/skills", path.join(root, ".agents/skills"), "dir")
+    git("add", "-A"); git("commit", "-qm", "skills live in the vault")
+    const { moveEntryImpl, deleteEntryImpl } = await load()
+    await refused(moveEntryImpl(path.join(root, "vault"), "archive", realExec))
+    await refused(deleteEntryImpl(path.join(root, "vault"), realExec, trash, "S"))
+    expect(await exists("vault/skills/mine/SKILL.md")).toBe(true)
+    // A sibling folder that holds no skills is still the person's to move.
+    expect(await moveEntryImpl(path.join(root, "notes"), "notes-old", realExec)).toMatchObject({ ok: true })
   })
 
   it("says a move to the same place is already there, rather than blaming the person", async () => {

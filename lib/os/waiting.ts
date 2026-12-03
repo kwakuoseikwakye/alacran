@@ -4,9 +4,26 @@ import type { ToolAction } from "@/lib/tools/actions-store"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import type { ToolActionView } from "@/components/os/tool-action-card"
 import { TURN_ID, type ChatTurn } from "@/lib/chat/thread"
+import { SKILL_DRAFT_TOOL } from "@/lib/chat/skill-draft"
+
+/** A drafted skill's files as its card shows them, in full: SKILL.md first, then the rest by path. */
+function draftFiles(a: ToolAction): { path: string; text: string }[] {
+  const files = a.arguments.files
+  if (!files || typeof files !== "object") return []
+  const entries = Object.entries(files as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string")
+  const rank = (rel: string) => (rel === "SKILL.md" ? 0 : 1)
+  return entries
+    .sort(([x], [y]) => rank(x) - rank(y) || (x < y ? -1 : x > y ? 1 : 0))
+    .map(([rel, text]) => ({ path: `${a.name}/${rel}`, text }))
+}
 
 /** A drafted tool action as its card shows it: every field from the app's store, never from model output. */
 export function actionView(a: ToolAction, assistantName: string, tools: ConnectedTool[]): ToolActionView {
+  if (a.toolId === SKILL_DRAFT_TOOL) {
+    // A settled card is one line: its files would only weigh down every render of the chat.
+    const settled = a.status === "done" || a.status === "failed" || a.status === "discarded"
+    return { id: a.id, summary: a.summary, assistantName, toolLabel: "your skills", toolName: a.name, arguments: {}, status: a.status, outside: a.outside, result: a.result, files: settled ? [] : draftFiles(a) }
+  }
   return {
     id: a.id,
     summary: a.summary,
@@ -18,6 +35,16 @@ export function actionView(a: ToolAction, assistantName: string, tools: Connecte
     outside: a.outside,
     result: a.result,
   }
+}
+
+/**
+ * The action cards one chat page can show: the tray's own cards and the ones inline in the loaded turns. Nothing
+ * else is sent to the browser, so another chat's drafts and the decided history never ship their full text.
+ */
+export function actionViews(stored: ToolAction[], tray: Tray, turns: ChatTurn[], assistantName: string, tools: ConnectedTool[]): Record<string, ToolActionView> {
+  const shown = new Set(tray.actions.map((a) => a.id))
+  for (const turn of turns) if (turn.role === "assistant") for (const card of turn.cards) if (card.kind === "action") shown.add(card.actionId)
+  return Object.fromEntries(stored.filter((a) => shown.has(a.id)).map((a) => [a.id, actionView(a, assistantName, tools)]))
 }
 
 export type Elsewhere = { chatId: string; summary: string }

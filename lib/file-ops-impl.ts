@@ -2,6 +2,7 @@ import { isDirectory } from "./path-exists"
 import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { resolveWithinAgentRoot } from "./path-guard"
+import { contained } from "./os/departments/safety"
 import { commitFile, type ExecFileFn } from "./git-commit-file"
 import { dataPath } from "./data-dir"
 import { defaultExecFile } from "./default-exec-file"
@@ -171,7 +172,13 @@ export async function moveEntryImpl(
   }
   const parentGuard = await resolveWithinAgentRoot(path.dirname(target))
   if (!parentGuard || parentGuard.agentRootPath !== guard.agentRootPath) {
-    return { ok: false, message: "That destination folder isn't inside this company." }
+    // A folder that isn't there yet is the person's typo or plan, not an escape: say so plainly. Only when its
+    // nearest existing folder really is inside the company, or the sentence would say whether a folder outside exists.
+    const missing =
+      !parentGuard &&
+      (await contained(guard.agentRootPath, path.dirname(target))) &&
+      (await stat(path.dirname(target)).then(() => false, (err: NodeJS.ErrnoException) => err.code === "ENOENT"))
+    return { ok: false, message: missing ? "That folder doesn't exist yet. Create it first." : "That destination folder isn't inside this company." }
   }
   const destination = path.join(parentGuard.realPath, path.basename(target))
   if (destination === guard.realPath) return { ok: false, message: "That's already where it is." }

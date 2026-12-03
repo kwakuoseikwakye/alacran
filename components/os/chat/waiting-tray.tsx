@@ -4,6 +4,7 @@ import type { ToolActionView } from "@/components/os/tool-action-card"
 import { ToolActionCard } from "@/components/os/tool-action-card"
 import { SaveCard } from "@/components/os/chat/save-card"
 import { TasksBoard } from "@/components/os/tasks-board"
+import { TrayFit } from "@/components/os/chat/tray-fit"
 
 /**
  * "Waiting for your OK", pinned above the conversation: facts with no chat,
@@ -52,6 +53,7 @@ export function WaitingTray({
           </ul>
         ) : null}
       </div>
+      <TrayFit />
     </details>
   )
 }

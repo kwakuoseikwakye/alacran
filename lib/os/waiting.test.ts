@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { actionView, trayFor } from "./waiting"
+import { actionView, actionViews, trayFor } from "./waiting"
 import type { ChatTurn } from "@/lib/chat/thread"
 import type { ProposalView } from "@/lib/memory-core/proposals"
 import type { ToolAction } from "@/lib/tools/actions-store"
@@ -84,5 +84,42 @@ describe("actionView", () => {
     const view = actionView(action("a1", HERE), "Ama", [{ id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [], inChat: "custom" }])
     expect(view).toMatchObject({ id: "a1", assistantName: "Ama", toolLabel: "Figma", toolName: "post", status: "pending" })
     expect(actionView(action("a2", HERE), "Ama", []).toolLabel).toBe("mcp:figma")
+  })
+})
+
+// AC27: a drafted skill's card shows every file in full, SKILL.md first, from the store.
+describe("actionView of a drafted skill", () => {
+  it("returns the files in full, SKILL.md first then by path, and names where it goes", () => {
+    const a: ToolAction = {
+      id: "s1", chatId: "c", toolId: "alacran:skill", name: "invoices", summary: "New skill: invoices", createdAt: "", status: "pending", outside: true,
+      arguments: { description: "When.", files: { "z.md": "zed\n", "refs/a.md": "ay\n", "SKILL.md": "---\nname: invoices\n---\n\n# Full text\n" } },
+    }
+    const view = actionView(a, "Ama", [])
+    expect(view.files).toEqual([
+      { path: "invoices/SKILL.md", text: "---\nname: invoices\n---\n\n# Full text\n" },
+      { path: "invoices/refs/a.md", text: "ay\n" },
+      { path: "invoices/z.md", text: "zed\n" },
+    ])
+    expect(view).toMatchObject({ toolLabel: "your skills", toolName: "invoices", outside: true, summary: "New skill: invoices" })
+  })
+})
+
+// Code review, round 1: only the cards this page shows are sent, and a decided draft carries no file text.
+describe("actionViews", () => {
+  const skill = (id: string, chatId: string, status: ToolAction["status"] = "pending"): ToolAction => ({
+    ...action(id, chatId, status), toolId: "alacran:skill", name: id, arguments: { description: "When.", files: { "SKILL.md": "x".repeat(1000) } },
+  })
+  it("builds the tray's cards and this chat's inline cards, and nothing from other chats or the decided history", () => {
+    const stored = [skill("tray", HERE), skill("inline", HERE), skill("there", THERE), skill("old", HERE, "done"), skill("inlineDone", HERE, "done")]
+    const turns = [answer([{ kind: "action", actionId: "inline", summary: "x" }, { kind: "action", actionId: "inlineDone", summary: "x" }])]
+    const views = actionViews(stored, trayFor({ ...none, actions: stored }, HERE, turns), turns, "Ama", [])
+    expect(Object.keys(views).sort()).toEqual(["inline", "inlineDone", "tray"])
+    expect(views.tray.files).toHaveLength(1)
+    expect(views.inline.files).toHaveLength(1)
+    expect(views.inlineDone.files).toEqual([])
+  })
+
+  it("keeps a running draft's files: its card still shows them", () => {
+    expect(actionView(skill("r", HERE, "running"), "Ama", []).files).toHaveLength(1)
   })
 })

@@ -17,7 +17,12 @@ export type UserTurn = {
   at: string
   /** Sent by a routine (lib/routines/run.ts), not typed: the chat is titled by the routine's name. */
   routine?: { id: string; name: string }
+  /** "Make a skill from this chat": the app asked for a draft. Stored, so Try again and send-later ask again. */
+  request?: "skill"
 }
+
+/** What the "Make a skill from this chat" button sends, as the person's message. */
+export const MAKE_SKILL_MESSAGE = "Make a skill from this chat."
 export type AnswerStatus = "finished" | "stopped" | "failed"
 export type SourceChip = { path: string; name: string; date?: string }
 export type ChatFailure = ClassifiedFailure & {
@@ -46,6 +51,8 @@ export type AssistantTurn = {
   at: string
   /** Answered from the company's own records, with no AI. */
   local?: boolean
+  /** Decided by the app: this answer may have read text written outside the company (a tool's output, an outside folder). */
+  tainted?: true
   usage?: unknown
 }
 export type ChatTurn = UserTurn | AssistantTurn
@@ -66,6 +73,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     // A malformed routine tag is dropped, never trusted: it decides a fact's origin and a chat's title.
     const r = t.routine as unknown as { id?: unknown; name?: unknown } | undefined
     if (r !== undefined && (!r || typeof r !== "object" || typeof r.id !== "string" || typeof r.name !== "string")) delete t.routine
+    // Only the one request the app knows; anything else is dropped, never acted on.
+    if (t.request !== undefined && t.request !== "skill") delete t.request
     return true
   }
   return (
