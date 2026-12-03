@@ -14807,6 +14807,8 @@ Each company now has one assistant instead of a list of bots.
 - The tools it may use and its routines are set on the company profile, under Tools and Routines.
 - It always stops and asks before anything involving money, a promise, deleting something, publishing, or giving someone access, even in a brand-new empty company.
 - Old addresses for bots and Home open the assistant's chat instead.
+- The first-run check for which AI is on your computer now finishes quickly instead of waiting on a slow GitHub check.
+- Routine switches say "Paused" or "On this computer", and last runs read "yesterday" instead of a raw date.
 
 The first of five parts from the 2026-12-02 decision (one assistant plus a
 skills library, in place of bots). This part removes bots and gives each
@@ -14873,6 +14875,13 @@ carries one is kept and sent.
 `addLibrarySkillImpl` (lock, dirty check, `copyLibrarySkill`, sync, scoped
 commit, refuses a same-named skill). Part 1 gives it no UI; part 3 wires it, so
 Preferences no longer promises switching a skill on per bot.
+
+**Review rework.** The containment guard on the settings file (a symlinked
+`assistant.yaml` or `definitions/` never supplies grants or routines) is pinned by
+tests, the persona reader shares it, and a settings write refuses a linked
+`definitions/` or `integrations/`. The welcome screen probes only the AI agents.
+Open for the owner: whether grants in `assistant.yaml` should be honoured for
+`external` folders, which show no Tools section to see or revoke them.
 
 **Not done here, on purpose.** `docs/website-copy.md` still says "bots"; it is
 not in this part's scope. Read-aloud follows Preferences (`lib/voice/read-aloud.ts`
