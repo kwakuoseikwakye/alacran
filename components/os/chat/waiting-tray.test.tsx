@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { TrayFit } from "@/components/os/chat/tray-fit"
+import { TrayFit, trayRoom } from "@/components/os/chat/tray-fit"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
@@ -59,11 +59,19 @@ describe("the open tray's height (styles)", () => {
     const { readFileSync } = await import("node:fs")
     const path = await import("node:path")
     const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
-    const rules = [...css.matchAll(/\.waiting-tray\[open\] > \.waiting-tray-body \{[^}]*max-height: calc\(100dvh - var\(--tray-top, 128px\) - (\d+)px\)/g)].map((m) => Number(m[1]))
+    const rules = [...css.matchAll(/\.waiting-tray\[open\] > \.waiting-tray-body \{[^}]*max-height: var\(--tray-room, calc\(100dvh - var\(--tray-top, 128px\) - (\d+)px\)\)/g)].map((m) => Number(m[1]))
     expect(rules).toEqual([16, 88])
     expect(css).not.toMatch(/waiting-tray-body[^}]*70vh/)
     const phoneAt = css.indexOf("var(--tray-top, 128px) - 88px")
     expect(css.slice(css.lastIndexOf("@media", phoneAt), phoneAt)).toContain("max-width: 640px")
+  })
+
+  // Design review, round 1: the open tray stops 12px above the message box, unless that leaves it a sliver.
+  it("leaves room for the message box when there is enough of it, and none on a short window", () => {
+    expect(trayRoom(325, 660)).toBe(323)
+    expect(trayRoom(325, 537)).toBe(200)
+    expect(trayRoom(325, 536)).toBeNull()
+    expect(trayRoom(325, null)).toBeNull()
   })
 
   it("carries the measurer inside the tray", () => {

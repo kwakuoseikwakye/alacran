@@ -169,5 +169,7 @@ describe("the first-run card on a phone (styles)", () => {
     expect(block).toContain("@media (max-width: 640px)")
     for (const sel of [".first-run-hero > .home-first-welcome-icon", ".first-run-hero .loop-strip", ".first-run-hero > div:first-of-type > p", "span:not([role])"]) expect(block, sel).toContain(sel)
     expect(block).toMatch(/span:not\(\[role\]\) \{ display: none; \}/)
+    // ...except "Add company memory"'s one reassurance, after the hide rule and as specific, so it wins.
+    expect(block.indexOf("span.add-memory-keep { display: block; }")).toBeGreaterThan(block.indexOf("span:not([role]) { display: none; }"))
   })
 })

@@ -108,8 +108,18 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
     outcome = { ok: false, message: "Something went wrong before it could finish." }
   }
   const text = outcome.ok ? outcome.result : outcome.message
-  await transitionToolAction(companyId, id, ["running"], { status: outcome.ok ? "done" : "failed", result: text }, deps.store).catch(() => {})
+  await settle(companyId, id, { status: outcome.ok ? "done" : "failed", result: text }, deps)
   return outcome.ok ? { ok: true, message: text ? `Done. ${text}` : "Done." } : { ok: false, message: `Didn't finish. ${text}` }
+}
+
+/**
+ * The final done/failed record. The work has already happened, so a store busy past its own ~3 seconds of waiting
+ * must not leave the action "running", which reads as "Didn't finish. Check the app yourself" ten minutes later:
+ * one more try. Never throws.
+ * ponytail: two tries, not a queue; a store busy for ~6 seconds still leaves the stale-running message.
+ */
+async function settle(companyId: string, id: string, patch: { status: "done" | "failed"; result: string }, deps: ApproveDeps): Promise<void> {
+  for (let i = 0; i < 2; i++) if (await transitionToolAction(companyId, id, ["running"], patch, deps.store).catch(() => null)) return
 }
 
 /** The claim runs under the company lock after every check, so a refusal before it leaves the draft pending. */
@@ -125,7 +135,7 @@ async function approveSkillDraft(companyId: string, action: ToolAction, deps: Ap
   const result = await installDraftedSkillImpl(companyId, action.name, action.arguments, claim, write)
   if (!result.ok && !result.claimed) return { ok: false, message: result.message }
   const message = result.ok ? `Added the skill ${action.name}.${result.message ? ` ${result.message}` : ""}` : result.message
-  await transitionToolAction(companyId, action.id, ["running"], { status: result.ok ? "done" : "failed", result: message }, deps.store).catch(() => {})
+  await settle(companyId, action.id, { status: result.ok ? "done" : "failed", result: message }, deps)
   return { ok: result.ok, message }
 }
 

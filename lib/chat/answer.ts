@@ -334,9 +334,16 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     return fail(run.error.code === "ENOENT" ? chatFailure("not-installed", label, { detail: run.error.message }) : chatFailure("other", label, { detail: run.error.message }))
   }
   const shown = visibleAnswerText(run.text)
+  // Provenance is the app's call. Claude Code is denied the outside folders in argv; anything else with
+  // file access could have read them unfenced, so its cards are all outside when the company holds any.
+  // The model's own `source` can only add the label (proposeFactChange), never remove it.
+  // A tool that ran brings in text written outside the company, so its cards are marked too. The same answer
+  // for a stopped turn: what it read before Stop is in the history a later skill draft is written from.
+  const mayHaveReadOutside =
+    run.usedMcp || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   if (run.end === "stopped") {
     // The person pressed Stop: their words so far are kept, and it is not a failure.
-    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...(run.usedMcp ? { tainted: true as const } : {}) })
+    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...(mayHaveReadOutside ? { tainted: true as const } : {}) })
   }
   if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
@@ -350,12 +357,6 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
   }
 
-  // Provenance is the app's call. Claude Code is denied the outside folders in argv; anything else with
-  // file access could have read them unfenced, so its cards are all outside when the company holds any.
-  // The model's own `source` can only add the label (proposeFactChange), never remove it.
-  // A tool that ran brings in text written outside the company, so its cards are marked too.
-  const mayHaveReadOutside =
-    (run.end === "exited" && run.usedMcp) || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   const cards: ChatCard[] = []
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
   // Drafted tool actions: kept only for a tool the assistant is granted AND that is connected right now (plan.grants);

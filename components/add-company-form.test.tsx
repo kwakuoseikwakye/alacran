@@ -382,3 +382,16 @@ describe("AddCompanyForm: how to start", () => {
     expect(screen.getByText(/starter template/i)).toBeDefined()
   })
 })
+
+// Design review, round 1: both confirm dialogs give the primary button's 2px layer room (no stray scrollbar rail,
+// the same consumer fix file-actions uses), and the sheet body pads 16px on both sides.
+describe("dialog spacing (source)", () => {
+  it("passes ROOM_FOR_BUTTON to both confirms and drops the 4px right padding", async () => {
+    const { readFileSync } = await import("node:fs")
+    const path = await import("node:path")
+    const src = readFileSync(path.join(process.cwd(), "components/add-company-form.tsx"), "utf-8")
+    expect(src.match(/<AlertDialogContent className=\{ROOM_FOR_BUTTON\}>/g)).toHaveLength(2)
+    expect(src).not.toMatch(/<AlertDialogContent>/)
+    expect(src).not.toMatch(/overflow-y-auto pr-1/)
+  })
+})

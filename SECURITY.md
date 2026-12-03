@@ -37,7 +37,10 @@ Within that model, the things that count as vulnerabilities are:
   land outside a registered company's directory. Both
   `lib/path-guard.ts` (containment, via resolved real paths) and
   `lib/resolve-known-skill.ts` (membership) must be defeated for this to be
-  benign; defeating either one alone is a finding.
+  benign; defeating either one alone is a finding. That includes a link
+  inside the company folder: Add company memory, and using an existing folder
+  as a company, refuse before writing anything when a file they would add sits
+  behind a link that leads out of the folder, a dangling one included.
 - **Argument injection.** Every Server Action parameter is a public,
   attacker-controllable HTTP input. Anything that reaches an argv token,
   a shell, or a git ref without shape validation is a finding — a real one of
@@ -116,7 +119,7 @@ to revoke the app's credentials.
   then, and Not now writes nothing. Alacrán writes the skill's frontmatter
   itself (the AI's is dropped), accepts Markdown files only, at most 6 files
   and 32,000 bytes, and refuses a draft holding credential-looking text or
-  control, bidi or zero-width characters. All of it is checked again when you
+  invisible or control characters. All of it is checked again when you
   approve, under the company's lock, and the card warns when the chat held
   text from outside the company.
 

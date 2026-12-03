@@ -124,6 +124,9 @@ describe("moveEntryImpl", () => {
     expect(await moveEntryImpl(path.join(root, "a.md"), "nope/a.md", execFn)).toEqual({ ok: false, message: "That folder doesn't exist yet. Create it first." })
     await symlink(outside, path.join(root, "escape"), "dir")
     expect(await moveEntryImpl(path.join(root, "a.md"), "escape/a.md", execFn)).toEqual({ ok: false, message: "That destination folder isn't inside this company." })
+    // Security review, round 1: a missing folder behind the link gets the same sentence as an existing one, so
+    // the answer never says whether a folder outside the company exists.
+    expect(await moveEntryImpl(path.join(root, "a.md"), "escape/nope/a.md", execFn)).toEqual({ ok: false, message: "That destination folder isn't inside this company." })
     expect(await readdir(root)).toEqual(["a.md", "escape"])
   })
 

@@ -15196,7 +15196,7 @@ Turn a conversation into a skill, and choose how a new company starts.
 - Make a skill from this chat, under the message box, asks your assistant to write what you worked out together as a skill. You see every file it would add, in full, before anything is saved. Approve adds it to your company and gives it to every AI the company uses; Not now leaves your company as it was.
 - If the chat included text from someone outside your company, such as a message or an email, the draft says so, so you can check it carefully first.
 - A new company starts with company memory by default: folders for its facts, decisions and notes, plus starter skills. In Advanced mode you can choose Start empty instead, which makes a private folder with its own history and nothing else.
-- A company that started empty offers Add company memory in its chat. It only adds what's missing and never changes a file you already have.
+- A company with no company memory yet offers Add company memory in its chat. It only adds what's missing and never changes a file you already have.
 - Your assistant still asks before anything risky, even in a company that started empty.
 
 Part 4 of the five from the 2026-12-02 decision: AC27, AC30, AC31, the part-4
@@ -15215,7 +15215,8 @@ is never answered from the records. The block is validated when it arrives —
 Markdown only, a top-level `SKILL.md`, at most 6 files and 32,000 UTF-8 bytes,
 paths at most one folder deep, no nested `SKILL.md` in any case, no
 case-insensitive duplicate names (macOS folders are case-insensitive), no
-control, bidi or zero-width characters, no credential-looking text — and the
+invisible or control characters (by Unicode category, see the review round
+below), no credential-looking text — and the
 model's own frontmatter is dropped. `composeSkillDraft` picks a free slug
 (`-2`, `-3`… past the company's skills and every pack's names), writes the
 frontmatter itself through the same `skillFrontmatter` New skill uses (its
@@ -15241,8 +15242,9 @@ parity test now includes them.
 
 **"Outside" for a skill is the whole chat, not one run.** A draft is marked
 outside when this run may have read outside text (`mayHaveReadOutside`) or any
-earlier turn in the chat did. For that, a finished or stopped answer after an
-`mcp__` tool use is now saved with `tainted: true`, and `chatHadOutsideText`
+earlier turn in the chat did. For that, a finished or stopped answer that may
+have read outside text (the same `mayHaveReadOutside` rule either way) is now
+saved with `tainted: true`, and `chatHadOutsideText`
 also counts any card the app already marked outside. Turns saved before this
 change carry no flag (only their cards do); a failed turn after an MCP read is
 not flagged; text the person pastes in themselves can't be detected.
@@ -15281,7 +15283,8 @@ the rules removed for "before"):
   on a phone (128 stands in until it has measured). After: the body ends at 882
   of 898 and the last buttons at 851; at 390 it ends at 756 and the buttons at
   726. Three full skill drafts still need the tray's own scroll; ordinary cards
-  fit.
+  fit. (Superseded in review round 1, below: the body now stops above the
+  message box.)
 
 **Part 3's notes.** (b) A move into a folder that doesn't exist yet now says
 "That folder doesn't exist yet. Create it first." instead of blaming
@@ -15302,5 +15305,68 @@ refused with "already has a skill called…" and the card offers no rename. A
 draft is written from the prompt's recent-turns window, so a long chat is
 drafted from its recent part. A discarded draft's text stays in app data (the
 store keeps 50 decided entries, mode 0600), never in the company. `TrayFit`
-re-measures on open and resize only, so a card above changing height while the
-tray is open keeps the old figure until the next toggle.
+re-measures on open and resize only, so a card above (or the message box)
+changing height while the tray is open keeps the old figure until the next
+toggle.
+
+**Review, round 1.** Code and security review asked for changes; design
+approved with notes. Every finding is fixed:
+
+- **Invisible text in drafts.** The hidden-character check listed BMP ranges
+  with no `u` flag, so Unicode tag characters (U+E0000–E007F, invisible copies
+  of ASCII letters), U+2060–2064, the soft hyphen, U+061C, U+2028/2029, U+0085,
+  variation selectors and the Hangul fillers all got through, in the files and
+  in the description. It now refuses by Unicode category (`Cc`, `Cf`, `Co`,
+  `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`), letting tab, LF and CR
+  back in, at draft time and on Approve (`storedSkillDraft` shares it). One
+  test per class. Emoji written with a variation selector (⚠️) are refused
+  too, so the drafting prompt now asks for no emoji. No other part-3 or part-4
+  text path reused the narrow check; `memory-core/proposals.ts`'s `CONTROL`
+  (facts, older than this slice) has its own, also narrower, list and is left
+  for its own slice.
+- **"Add company memory" followed links out of the company.** A linked
+  `notes`, a `.claude` linked to a home folder's own (which wrote the user's
+  global Claude Code settings) and a dangling `HANDOFF.md` all wrote outside.
+  `addStarterFiles`, shared with adopt, now checks every path the template
+  could write (each file under each manifest entry, the commands' landing
+  places in `.agents/skills`, `HANDOFF.md`) with `contained` before writing
+  any, and refuses with a sentence naming the path. The security reviewer's
+  three probes now write nothing; a link that stays inside the company still
+  works. `add-company-pack.ts` copies with the same `copyNew` and the same
+  exposure; it predates this slice and is left for its own.
+- **A move's "doesn't exist yet" told whether a folder outside existed.** It
+  is said only when the nearest existing folder resolves inside the company;
+  `link/missing/a.md` through an outside link now gets the outside sentence.
+- **A stopped turn** is marked `tainted` by the same `mayHaveReadOutside` rule
+  as a finished one (a stopped Kiro turn in a company holding messages used to
+  go unmarked).
+- **The chat page sent every stored action's full text.** It now builds views
+  only for the tray's cards and the cards inline in the loaded turns
+  (`actionViews`), and a settled draft carries no files. Another chat's drafts
+  and the 50 decided ones no longer reach the browser.
+- **"<Company> started empty"** was untrue for an existing folder registered
+  as is. The card now says the company "has no company memory yet".
+- **The final done/failed write** is retried once when the store lock is busy
+  past its own ~3 seconds, so an installed, committed skill is not left
+  "running" (which reads as "Didn't finish" ten minutes later). Both the skill
+  and the MCP paths use it.
+- **Design notes.** Tooltips on "Make a skill from this chat", Approve, Not now
+  and "Add company memory"; the skill button's hit area is 34 tall (8px
+  padding); added-line text is one step darker in the light theme; the phone
+  "Add company memory" card keeps "Nothing you already have is changed." The
+  Add-a-company form's 4px right padding (a `pr-1` after `px-4`, and the same
+  on the onboarding variant) and the empty scrollbar rail in both confirm
+  dialogs (the primary button's 2px layer overflowing the dialog's scroll
+  body, fixed with the `ROOM_FOR_BUTTON` className `file-actions.tsx` already
+  uses) both predate part 4; both are consumer-className fixes.
+- **The open tray stops above the message box.** `TrayFit` also sets
+  `--tray-room`, the space from the tray's line down to the message box less
+  12, when that is at least 200; on a shorter window the old rule stands. With
+  the first-run card above it and four drafts open, measured live: at 1280x800
+  the body ends at 648 against the message box's text field at 671 (it used to
+  end at 784, over it), and the last card's buttons reach 554–586 once the tray
+  is scrolled; at 1280x898 it ends at 746 (field at 769, buttons 652–684); at
+  390x844 at 578 (field at 601, buttons 485–517), above the bottom strip. A cap
+  at 60% of the height was tried on paper first and dropped: with the first-run
+  card above, the tray starts at 325, so 60% (480) is never the binding limit
+  and the box stays covered.

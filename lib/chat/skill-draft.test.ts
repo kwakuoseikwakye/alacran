@@ -44,6 +44,19 @@ describe("parseSkillDraft", () => {
       files({ "SKILL.md": "hid​den" }),
       files({ "SKILL.md": "---\nname: x\n---\n  \n" }),
       block({ ...good, description: "When​ due." }),
+      // One per class the card could not show (code and security review, round 1). Tag characters are astral.
+      ...[
+        "\u{E0041}\u{E006C}\u{E0077}", // tag characters: invisible ASCII ("Alw")
+        "\u2060", "\u2062", // word joiner, invisible operator
+        "\u00ad", // soft hyphen
+        "\u061c", // Arabic letter mark (bidi)
+        "\u2028", "\u2029", // line and paragraph separators
+        "\u0085", // C1 control
+        "\ufe0f", "\u{E0100}", // variation selectors
+        "\u115f", "\u1160", "\u3164", "\uffa0", // Hangul fillers
+        "\ue000", // private use
+        "\ud800", // lone surrogate
+      ].flatMap((c) => [files({ "SKILL.md": `a${c}b` }), files({ "SKILL.md": "x", "refs/a.md": `a${c}b` }), block({ ...good, description: `When${c} due.` })]),
     ]
     for (const b of bad) expect(parseSkillDraft(b), b).toBeNull()
   })
@@ -51,6 +64,11 @@ describe("parseSkillDraft", () => {
   it("keeps tabs, newlines and carriage returns, and six files exactly", () => {
     const six = Object.fromEntries(["SKILL.md", "1.md", "2.md", "3.md", "4.md", "refs/5.md"].map((k) => [k, "a\tb\r\nc\n"]))
     expect(parseSkillDraft(block({ ...good, files: six }))).not.toBeNull()
+  })
+
+  it("keeps ordinary visible text in any script", () => {
+    const text = "# Café — 日本語, عربى, 한국어 ✓ ✔ “quoted”\n"
+    expect(parseSkillDraft(block({ ...good, description: "When the café's bill is due.", files: { "SKILL.md": text } }))).not.toBeNull()
   })
 })
 
@@ -66,6 +84,8 @@ describe("storedSkillDraft", () => {
     expect(storedSkillDraft("invoices", { description: "When a bill is due.", files: { ...files, "SKILL.md": "---\nname: invoices\nallowed-tools: Bash\n---\n" } })).toBeNull()
     expect(storedSkillDraft("other", { description: "When a bill is due.", files })).toBeNull()
     expect(storedSkillDraft("invoices", { description: "When a bill is due.", files: { ...files, "k.md": `key sk-ant-${"a".repeat(40)}` } })).toBeNull()
+    // The same invisible-character rule on Approve: a stored record edited after the draft was shown.
+    expect(storedSkillDraft("invoices", { description: "When a bill is due.", files: { ...files, "refs/terms.md": "Net 30.\u{E0041}\n" } })).toBeNull()
   })
 })
 

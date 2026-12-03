@@ -149,7 +149,7 @@ function skillDraftSection(them: string): string {
 - ${them} asked you to turn this conversation into a skill: instructions every AI this company uses will follow when it fits.
 - Write it only from what ${them} asked for and agreed to in this conversation. ${SKILL_OUTSIDE_RULE}
 - Never put a password, a key or anything secret in it. Never write a step that sends, pays, publishes, deletes or changes access without asking ${them} first.
-- Reply with one or two sentences about what the skill does, then exactly one block. Markdown files only, at most ${MAX_DRAFT_FILES}, SKILL.md first, no frontmatter (the app writes the name and description):
+- Reply with one or two sentences about what the skill does, then exactly one block. Markdown files only, at most ${MAX_DRAFT_FILES}, SKILL.md first, no frontmatter (the app writes the name and description), no emoji (the app refuses a draft holding a character the card cannot show):
 <skill_draft>
 {"name": "<a short name>", "description": "<one sentence: when it gets used>", "files": {"SKILL.md": "<the instructions, in Markdown>"}}
 </skill_draft>

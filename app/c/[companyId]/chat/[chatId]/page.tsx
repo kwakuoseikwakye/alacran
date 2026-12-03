@@ -26,7 +26,7 @@ import { approvalTitle } from "@/lib/os/approval-title"
 import { listToolActions } from "@/lib/tools/actions-store"
 import { listConnectedToolsCached } from "@/lib/tools/connected"
 import { readAssistantSettings } from "@/lib/assistant/settings"
-import { actionView, trayFor } from "@/lib/os/waiting"
+import { actionViews, trayFor } from "@/lib/os/waiting"
 import { ChatHeader } from "@/components/os/chat/chat-header"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
@@ -121,8 +121,8 @@ export default async function ChatPage({
   const skillsOpen = skills === "1"
   const panel = skillsOpen ? await readSkillsPanel(agent) : null
   const tray = trayFor({ reviews, facts: proposals, actions: storedActions }, chatId, turns)
-  // Every action as its card, from the store; a turn's action card shows only from here.
-  const actions = Object.fromEntries(storedActions.map((a) => [a.id, actionView(a, name, tools)]))
+  // Each action card this page shows, from the store; a turn's action card shows only from here.
+  const actions = actionViews(storedActions, tray, turns, name, tools)
   const companyPath = `/c/${encodeURIComponent(agent.id)}`
   const now = new Date()
   const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null

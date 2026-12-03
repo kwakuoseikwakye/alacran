@@ -29,6 +29,7 @@ import { COMPANY_STARTER_PACKS, DEFAULT_COMPANY_STARTER_PACK_ID, getCompanyStart
 import { COMPANIES_SUBPATH } from "@/lib/branding"
 import type { RegisteredCompany } from "@/lib/companies-registry"
 import { slugifyCompanyName } from "@/lib/welcome/steps"
+import { ROOM_FOR_BUTTON } from "@/components/file-actions"
 
 /** The top-level names adoption can add, straight from the manifest so the
  *  confirmation can't claim something the copy doesn't do. */
@@ -700,7 +701,7 @@ export function AddCompanyForm({
   const confirmDialog = (
     <>
       <AlertDialog open={confirmAdoptOpen} onOpenChange={setConfirmAdoptOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className={ROOM_FOR_BUTTON}>
           <AlertDialogHeader>
             <AlertDialogTitle>Use this folder as &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -716,7 +717,7 @@ export function AddCompanyForm({
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={confirmCreateOpen} onOpenChange={setConfirmCreateOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className={ROOM_FOR_BUTTON}>
           <AlertDialogHeader>
             <AlertDialogTitle>Create &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -755,7 +756,7 @@ export function AddCompanyForm({
       )
     }
     return (
-      <div className="a-rise w-full space-y-3 rounded-lg border border-border bg-card p-4 max-h-[85vh] overflow-y-auto pr-1 pb-4">
+      <div className="a-rise w-full space-y-3 rounded-lg border border-border bg-card p-4 max-h-[85vh] overflow-y-auto pb-4">
         <h2 className="text-sm font-medium">Add a company</h2>
         {formBody}
         {confirmDialog}
@@ -778,7 +779,8 @@ export function AddCompanyForm({
           <SheetHeader>
             <SheetTitle>Add a company</SheetTitle>
           </SheetHeader>
-          <div className="flex-1 max-h-[85vh] overflow-y-auto pr-1 pb-4 px-4 space-y-3">
+          {/* px-4 both sides: a `pr-1` after it left the inputs 4px from the right edge against 16px on the left. */}
+          <div className="flex-1 max-h-[85vh] overflow-y-auto pb-4 px-4 space-y-3">
             {formBody}
           </div>
         </SheetContent>

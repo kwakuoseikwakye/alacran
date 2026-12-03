@@ -78,8 +78,12 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
         {action.result ? <p>{action.result}</p> : null}
         {pending ? (
           <div className="save-card-actions">
-            <button type="button" className="save-card-keep" disabled={busy} onClick={() => decide(approveToolAction)}>Approve</button>
-            <button type="button" disabled={busy} onClick={() => decide(discardToolAction)}>Not now</button>
+            <button type="button" className="save-card-keep" disabled={busy} onClick={() => decide(approveToolAction)} title="Writes these files into your company and saves them">
+              Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => decide(discardToolAction)} title="Throws this draft away. Nothing is written">
+              Not now
+            </button>
           </div>
         ) : null}
         {message ? <p role="status">{message}</p> : null}

@@ -502,7 +502,13 @@ export function ChatView(v: ChatViewProps) {
         }
       />
       {!empty && v.canSave && v.on.makeSkill ? (
-        <button type="button" className="chat-make-skill" onClick={v.on.makeSkill} disabled={Boolean(v.live)}>
+        <button
+          type="button"
+          className="chat-make-skill"
+          onClick={v.on.makeSkill}
+          disabled={Boolean(v.live)}
+          title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
+        >
           Make a skill from this chat
         </button>
       ) : null}

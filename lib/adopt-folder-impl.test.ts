@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink, lstat } from "node:fs/promises"
 import { tmpdir, homedir } from "node:os"
 import path from "node:path"
 import { adoptFolderImpl } from "./adopt-folder-impl"
@@ -134,6 +134,64 @@ describe("addCompanyMemoryImpl", () => {
     expect(await addCompanyMemoryImpl("sam", TEMPLATE, { agents: agents("external"), execFn: fakeGit })).toMatchObject({ ok: false, message: expect.stringMatching(/^Alacrán doesn't manage this folder/) })
     expect(calls).toEqual([])
     expect(await readdir(folder)).not.toContain("AGENTS.md")
+  })
+})
+
+// Security review, round 1: "Add company memory" (and adopt, which shares addStarterFiles) followed links out of the
+// company. Each case must write nothing outside it, add nothing inside it, and return a sentence.
+describe("a link that points outside the company", () => {
+  const agents = async () => [{ id: "sam", rootPath: folder, kind: "command-set" }]
+  const outside = () => path.join(path.dirname(folder), "elsewhere")
+  const inside = async () => (await readdir(folder)).sort()
+
+  it("refuses a linked notes folder", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    await mkdir(outside())
+    await symlink(outside(), path.join(folder, "notes"), "dir")
+    const before = await inside()
+    const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/^Couldn't add company memory: Adding "notes\/README\.md" would follow a link out of this folder, so nothing was added\./) })
+    expect(await readdir(outside())).toEqual([])
+    expect(await inside()).toEqual(before)
+    expect(calls).toEqual([])
+  })
+
+  it("refuses a .claude linked to a home folder's own .claude (it would write the global settings)", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    const home = path.join(path.dirname(folder), "home")
+    await mkdir(path.join(home, ".claude"), { recursive: true })
+    await rm(path.join(folder, ".claude"), { recursive: true })
+    await symlink("../home/.claude", path.join(folder, ".claude"), "dir")
+    const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/Adding "\.claude\/settings\.json" would follow a link/) })
+    expect(await readdir(path.join(home, ".claude"))).toEqual([])
+    expect(await readdir(folder)).not.toContain("AGENTS.md")
+  })
+
+  it("refuses a dangling HANDOFF.md, and adopt refuses the same way without registering", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    await mkdir(outside())
+    await symlink(path.join(outside(), "planted-handoff.md"), path.join(folder, "HANDOFF.md"))
+    const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/Adding "HANDOFF\.md" would follow a link/) })
+    expect(await readdir(outside())).toEqual([])
+    expect((await lstat(path.join(folder, "HANDOFF.md"))).isSymbolicLink()).toBe(true)
+    expect(await readdir(folder)).not.toContain("AGENTS.md")
+
+    const adopted = await adoptFolderImpl("Sam", folder, TEMPLATE, registry, fakeGit)
+    expect(adopted).toMatchObject({ ok: false, message: expect.stringMatching(/^Failed to set up this folder: Adding "HANDOFF\.md"/) })
+    expect(await readdir(outside())).toEqual([])
+    expect(calls).toEqual([])
+    await expect(readFile(registry, "utf-8")).rejects.toThrow()
+  })
+
+  it("still accepts a link that stays inside the company", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    await mkdir(path.join(folder, ".git"))
+    await mkdir(path.join(folder, "my-notes"))
+    await symlink("my-notes", path.join(folder, "notes"), "dir")
+    expect(await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })).toMatchObject({ ok: true })
+    expect(await readdir(path.join(folder, "my-notes"))).not.toEqual([])
   })
 })
 

@@ -367,6 +367,22 @@ describe("approve: a skill drafted in chat", () => {
     expect(await statusOf(a.id)).toBe("pending")
   })
 
+  // Code review, round 1: the skill is installed and committed, so a busy store at the end must not strand it "running".
+  it("records done even when the store is busy for the whole first try at the end", async () => {
+    const a = await addDraft()
+    const lock = path.join(deps.store!.dir!, ".acme.lock")
+    let sleeps = 0
+    const r = await approveToolActionImpl("acme", a.id, {
+      ...deps,
+      // Something else holds the store from the commit until the first final write has given up (30 waits).
+      store: { ...deps.store, sleep: async () => void (++sleeps === 30 && rmSync(lock)) },
+      write: { ...write, exec: async (cmd, args) => { if (args.includes("commit")) writeFileSync(lock, String(process.pid)); return write.exec(cmd, args) } },
+    })
+    expect(r).toEqual({ ok: true, message: "Added the skill invoices." })
+    expect(sleeps).toBe(30)
+    expect(await statusOf(a.id)).toBe("done")
+  })
+
   it("Not now writes nothing and says so", async () => {
     const before = listing()
     const a = await addDraft()

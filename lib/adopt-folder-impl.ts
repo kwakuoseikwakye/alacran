@@ -1,6 +1,6 @@
 import { isDirectory } from "./path-exists"
 import { defaultExecFile } from "./default-exec-file"
-import { writeFile, mkdir, cp } from "node:fs/promises"
+import { writeFile, mkdir, cp, readdir } from "node:fs/promises"
 import path from "node:path"
 import { registerCompanyImpl, type RegisteredCompany } from "./companies-registry"
 import { TEMPLATE_MANIFEST, FRESH_HANDOFF_CONTENT } from "./company-template-manifest"
@@ -9,7 +9,8 @@ import { copyNew } from "./copy-new"
 import { addCommandsAsSharedSkills } from "./portable-skills"
 import { commitFile, gitCommit, type ExecFileFn } from "./git-commit-file"
 import { getEffectiveAgents } from "./get-effective-agents"
-import { withFileLock } from "./os/departments/safety"
+import { contained, withFileLock } from "./os/departments/safety"
+import { CANONICAL_SKILLS_DIR } from "./skills/sync-agent-skills"
 import { lockKey } from "./os/departments/mutations"
 
 /**
@@ -71,6 +72,10 @@ export async function adoptFolderImpl(
  * Shared with "Add company memory", which must not re-register.
  */
 export async function addStarterFiles(rootPath: string, templateSourcePath: string, execFn: ExecFileFn): Promise<string[]> {
+  const outside = await firstWriteOutside(rootPath, templateSourcePath)
+  if (outside) {
+    throw new Error(`Adding "${outside}" would follow a link out of this folder, so nothing was added. Replace the link with a real file or folder, or remove it, and try again.`)
+  }
   const added: string[] = []
   for (const relativePath of TEMPLATE_MANIFEST) {
     const source = path.join(templateSourcePath, relativePath)
@@ -122,6 +127,31 @@ export async function addStarterFiles(rootPath: string, templateSourcePath: stri
     await gitCommit(rootPath, ["commit", "-m", "Initial commit — folder adopted by Alacrán"], execFn)
   }
   return added
+}
+
+/**
+ * The first place the starter files would be written that does not really resolve inside the company, or null.
+ * A linked folder (`notes`, `.claude`) or a dangling link (`HANDOFF.md`) would otherwise carry the copy out of
+ * the company: into a user's global `~/.claude/settings.json`, say. Checked on every file the template could
+ * write, before any of them is, because `copyNew` and `writeFile` both follow links. `contained` follows each
+ * existing ancestor and refuses a dangling link.
+ * ponytail: check then write, not atomic; a link swapped in between is a local attacker racing the user's own click.
+ */
+async function firstWriteOutside(rootPath: string, templateSourcePath: string): Promise<string | null> {
+  const writes = ["HANDOFF.md", CANONICAL_SKILLS_DIR]
+  for (const rel of TEMPLATE_MANIFEST) {
+    const source = path.join(templateSourcePath, rel)
+    if (!(await pathExists(source))) continue
+    if (rel === ".claude/commands") {
+      // These land in the shared skills folder (addCommandsAsSharedSkills), not here.
+      for (const f of (await readdir(source)).filter((f) => f.endsWith(".md"))) writes.push(`${CANONICAL_SKILLS_DIR}/${f.slice(0, -3)}/SKILL.md`)
+      continue
+    }
+    writes.push(rel)
+    if (await isDirectory(source)) writes.push(...(await readdir(source, { recursive: true })).map((c) => path.join(rel, c)))
+  }
+  for (const rel of writes) if (!(await contained(rootPath, path.join(rootPath, rel)))) return rel
+  return null
 }
 
 type MemoryCompany = { id: string; rootPath: string; kind: string }

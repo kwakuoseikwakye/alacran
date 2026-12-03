@@ -111,8 +111,9 @@ no address bar.
   one of 7 starter packs (General, Software engineering, Sales, Marketing,
   Customer support, HR & People, Leadership). With **Advanced mode** on you can
   choose **Start empty** instead: a private git folder with nothing else in it.
-  A company that started empty offers **Add company memory** in its chat, which
-  adds only what's missing and never changes a file you already have.
+  A company with no company memory yet (one that started empty, or an existing
+  folder added as it is) offers **Add company memory** in its chat, which adds
+  only what's missing and never changes a file you already have.
 - **Guided setup.** A plain-language wizard asks about the business domain,
   the stakeholders, how value flows, and where the bottleneck is, then
   writes a structured ontology file for you. On the last step, click "Let

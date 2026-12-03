@@ -346,6 +346,7 @@ describe("Make a skill from this chat", () => {
     expect(handlers.makeSkill).toHaveBeenCalledTimes(1)
     expect(handlers.send).not.toHaveBeenCalled()
     expect(handlers.draft).not.toHaveBeenCalled()
+    expect((found[0].props as { title?: string }).title).toBe("Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it.")
   })
 
   it("is absent in an empty chat, where nothing can be saved, and with no handler", () => {
