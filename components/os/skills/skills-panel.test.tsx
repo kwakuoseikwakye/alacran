@@ -8,7 +8,17 @@ vi.mock("next/link", () => ({
   default: ({ href, children, scroll: _scroll, ...rest }: { href: string; children: React.ReactNode; scroll?: boolean }) =>
     React.createElement("a", { href, ...rest }, children),
 }))
-vi.mock("@/lib/assistant/actions", () => ({ createSkill: vi.fn(), copySkill: vi.fn(), addPackSkill: vi.fn(), addLibrarySkill: vi.fn() }))
+const previewGithubSkill = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/assistant/actions", () => ({
+  createSkill: vi.fn(),
+  copySkill: vi.fn(),
+  addPackSkill: vi.fn(),
+  addLibrarySkill: vi.fn(),
+  previewGithubSkill,
+  installGithubSkill: vi.fn(),
+}))
+const mode = vi.hoisted(() => ({ advanced: false }))
+vi.mock("@/components/advanced-only", () => ({ useAdvancedMode: () => mode.advanced }))
 vi.mock("@/lib/file-ops", () => ({ createEntry: vi.fn(), moveEntry: vi.fn(), deleteEntry: vi.fn() }))
 vi.mock("@/lib/save-skill-content", () => ({ saveSkillContent: vi.fn() }))
 vi.mock("@/lib/get-activity-detail", () => ({ getActivityDetail: vi.fn(async () => ({ ok: true, content: "x" })) }))
@@ -20,6 +30,7 @@ import nodePath from "node:path"
 import { SkillsPanel } from "./skills-panel"
 import { DONE } from "@/components/file-actions"
 import { SkillFileView } from "./skill-file-view"
+import { GithubPreviewList } from "./github-import"
 import type { PanelSkill } from "@/lib/os/skills/types"
 
 const ROOT = "/co"
@@ -115,6 +126,65 @@ describe("SkillsPanel", () => {
     expect(render({ skills: [], needsMove: true })).toContain("Let any AI run these commands")
     expect(render({ skills: [], needsMove: false })).not.toContain("Let any AI run these commands")
     expect(render({ skills: [], needsMove: false })).toContain("No skills yet.")
+  })
+})
+
+// AC29: GitHub import only in Advanced, every file listed before Install, nothing fetched unless asked.
+describe("From GitHub", () => {
+  it("is absent in simple mode", () => {
+    mode.advanced = false
+    expect(render()).not.toContain("From GitHub")
+  })
+
+  it("in Advanced, offers an address and Show files, with no Install and no fetch from rendering", () => {
+    mode.advanced = true
+    try {
+      const html = render()
+      expect(html).toContain("From GitHub")
+      expect(html).toMatch(/<input[^>]*type="url"/)
+      expect(html).toContain("Show files")
+      expect(html).not.toContain(">Install<")
+      expect(previewGithubSkill).not.toHaveBeenCalled()
+    } finally {
+      mode.advanced = false
+    }
+  })
+
+  it("lists every file with its badges before Install", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(GithubPreviewList, {
+        preview: {
+          address: "https://github.com/acme/skills/tree/main/skills/pdf",
+          commit: "0123456789abcdef0123456789abcdef01234567",
+          name: "pdf",
+          description: "Reads PDFs.",
+          settings: ["allowed-tools", "hooks"],
+          files: [
+            { path: "SKILL.md", bytes: 40, executable: false, script: false, binary: false, text: "---\nname: pdf\n---\n" },
+            { path: "scripts/run.sh", bytes: 8, executable: false, script: true, binary: false, text: "echo hi\n" },
+            { path: "bin/tool", bytes: 6, executable: true, script: false, binary: true },
+          ],
+        },
+        pending: false,
+        onInstall: () => {},
+        onCancel: () => {},
+      })
+    )
+    const row = (p: string) => {
+      const at = html.indexOf(`>${p}</span>`)
+      return html.slice(at, html.indexOf("</li>", at))
+    }
+    expect(html).toContain("Installs as pdf")
+    expect(html).toContain("github.com/acme/skills, commit 0123456")
+    expect(html).toContain("2 files are code, can run, or aren&#x27;t text.")
+    expect(html).toContain("Its SKILL.md also sets: allowed-tools, hooks.")
+    expect(row("scripts/run.sh")).toContain(">Script<")
+    expect(row("bin/tool")).toContain(">Can run<")
+    expect(row("bin/tool")).toContain(">Not text<")
+    expect(row("bin/tool")).not.toContain("<pre>")
+    expect(row("SKILL.md")).toContain("<pre>")
+    expect(row("SKILL.md")).not.toContain("skills-panel-badge")
+    expect(html.indexOf(">Install<")).toBeGreaterThan(html.indexOf(">bin/tool<"))
   })
 })
 

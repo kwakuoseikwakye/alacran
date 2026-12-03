@@ -3,7 +3,19 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { addLibrarySkillImpl, addPackSkillImpl, copySkillImpl, createSkillImpl, realAssistantDeps, withSkillName, type AssistantWriteDeps } from "./mutations"
+import {
+  addLibrarySkillImpl,
+  addPackSkillImpl,
+  copySkillImpl,
+  createSkillImpl,
+  installGithubSkillImpl,
+  previewGithubSkillImpl,
+  realAssistantDeps,
+  withSkillName,
+  type AssistantWriteDeps,
+} from "./mutations"
+import { createHash } from "node:crypto"
+import type { GithubFetch } from "@/lib/import/github"
 import { isAppManagedSkillPath } from "@/lib/vendored-skills"
 import { readCompanySkills } from "./skills"
 import { ASSISTANT_SKILLS_MAX } from "./basics"
@@ -316,5 +328,128 @@ describe("addPackSkillImpl", () => {
     expect(r.commits()).toBe(before)
     expect(r.read(".agents/skills/hr-onboarding/SKILL.md")).toContain("Mine.")
     expect(r.exists(".agents/skills/linked")).toBe(false)
+  })
+})
+
+// ---- GitHub import (AC29), against a small in-memory GitHub: nothing here reaches the network ----
+const GH_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+const GH_FILES: { path: string; data: Buffer; mode: string }[] = [
+  { path: "SKILL.md", data: Buffer.from("---\nname: pdf\ndescription: Reads PDFs.\n---\nUse scripts/tool.\n"), mode: "100644" },
+  { path: "references/a.md", data: Buffer.from("# A\n"), mode: "100644" },
+  { path: "scripts/tool", data: Buffer.from("#!/bin/sh\necho hi\n"), mode: "100755" },
+]
+const PDF = "https://github.com/acme/skills/tree/main/skills/pdf"
+const gitBlob = (d: Buffer) => createHash("sha1").update(`blob ${d.length}\0`).update(d).digest("hex")
+
+function fakeGithub(o: { fail?: boolean } = {}) {
+  const calls: string[] = []
+  const tree = [
+    { path: "skills", mode: "040000", type: "tree", sha: "f".repeat(40) },
+    { path: "skills/pdf", mode: "040000", type: "tree", sha: "f".repeat(40) },
+    { path: "skills/pdf/references", mode: "040000", type: "tree", sha: "f".repeat(40) },
+    { path: "skills/pdf/scripts", mode: "040000", type: "tree", sha: "f".repeat(40) },
+    ...GH_FILES.map((f) => ({ path: `skills/pdf/${f.path}`, mode: f.mode, type: "blob", sha: gitBlob(f.data), size: f.data.length })),
+  ]
+  const fetch: GithubFetch = async (url) => {
+    calls.push(url)
+    if (o.fail) throw new TypeError("fetch failed")
+    if (url.endsWith("/commits/main")) return new Response(GH_COMMIT)
+    if (url.endsWith(`/git/trees/${GH_COMMIT}?recursive=1`)) return Response.json({ tree, truncated: false })
+    const f = GH_FILES.find((x) => url === `https://raw.githubusercontent.com/acme/skills/${GH_COMMIT}/skills/pdf/${x.path}`)
+    return f ? new Response(new Uint8Array(f.data)) : new Response("", { status: 404 })
+  }
+  return { fetch, calls }
+}
+
+/** Every file outside .git with its hash, plus git's own view: equal before and after means nothing was written. */
+function snapshot(r: ReturnType<typeof makeRepo>) {
+  const files = (fs.readdirSync(r.dir, { recursive: true }) as string[])
+    .filter((p) => !p.split(path.sep).includes(".git"))
+    .sort()
+    .map((p) => {
+      const abs = path.join(r.dir, p)
+      return fs.statSync(abs).isFile() ? `${p} ${createHash("sha256").update(fs.readFileSync(abs)).digest("hex")}` : p
+    })
+  return { files, status: r.git("status", "--porcelain"), commits: r.commits() }
+}
+
+describe("previewGithubSkillImpl", () => {
+  it("lists every file and writes nothing anywhere", async () => {
+    const r = makeRepo()
+    const gh = fakeGithub()
+    let renamed = 0
+    const deps: AssistantWriteDeps = { ...r.deps, fetch: gh.fetch, rename: async () => { renamed++ } }
+    const before = snapshot(r)
+    const res = await previewGithubSkillImpl("acme", PDF, deps)
+    expect(res).toMatchObject({ ok: true, address: PDF, commit: GH_COMMIT, name: "pdf", description: "Reads PDFs.", settings: [] })
+    if (!res.ok) return
+    expect(res.files.map((f) => f.path).sort()).toEqual(GH_FILES.map((f) => f.path).sort())
+    expect(res.files.find((f) => f.path === "scripts/tool")).toMatchObject({ executable: true, script: true })
+    expect("tree" in res).toBe(false)
+    expect(snapshot(r)).toEqual(before)
+    expect(renamed).toBe(0)
+  })
+
+  it.each([
+    ["an external company", "external", PDF, null],
+    ["a name the company already has", "command-set", PDF, "taken"],
+    ["a name a pack ships", "command-set", "https://github.com/acme/skills/tree/main/skills/copywriting", null],
+    ["a gitlab address", "command-set", "https://gitlab.com/acme/skills", null],
+  ] as const)("refuses %s with a sentence and never fetches", async (_name, kind, address, taken) => {
+    const r = makeRepo(kind)
+    if (taken) r.put(".agents/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: Mine.\n---\n")
+    const gh = fakeGithub()
+    const res = await previewGithubSkillImpl("acme", address, { ...r.deps, fetch: gh.fetch })
+    expect(res).toEqual({ ok: false, message: expect.stringMatching(/^[A-Z].*\.$/) })
+    expect(gh.calls).toEqual([])
+  })
+})
+
+describe("installGithubSkillImpl", () => {
+  it("installs exactly the listed bytes and modes, with the mirrors, in one commit", async () => {
+    const r = makeRepo()
+    const gh = fakeGithub()
+    const before = r.commits()
+    expect(await installGithubSkillImpl("acme", PDF, GH_COMMIT, { ...r.deps, fetch: gh.fetch })).toEqual({ ok: true })
+    expect(gh.calls.some((u) => u.includes("/commits/"))).toBe(false)
+    for (const f of GH_FILES) expect(fs.readFileSync(path.join(r.dir, ".agents/skills/pdf", f.path)).equals(f.data)).toBe(true)
+    expect(fs.statSync(path.join(r.dir, ".agents/skills/pdf/scripts/tool")).mode & 0o111).not.toBe(0)
+    expect(fs.statSync(path.join(r.dir, ".agents/skills/pdf/references/a.md")).mode & 0o111).toBe(0)
+    const staged = r.git("ls-files", "-s", ".agents/skills/pdf").trim().split("\n").sort()
+    expect(staged).toEqual(GH_FILES.map((f) => `${f.mode} ${gitBlob(f.data)} 0\t.agents/skills/pdf/${f.path}`).sort())
+    for (const p of [".claude/skills/pdf/SKILL.md", ".kiro/skills/pdf/SKILL.md", ".agents/mirror.json"]) expect(r.exists(p)).toBe(true)
+    expect(r.commits()).toBe(before + 1)
+    expect(r.git("log", "-1", "--format=%s").trim()).toBe(`Add skill pdf from github.com/acme/skills at ${GH_COMMIT.slice(0, 7)}`)
+    expect(r.lastFiles()).toContain(".agents/mirror.json")
+    expect(r.git("status", "--porcelain")).toBe("")
+  })
+
+  it.each([["not-hex"], ["A".repeat(40)], ["a".repeat(39)]])("refuses the commit %j with no fetch", async (sha) => {
+    const r = makeRepo()
+    const gh = fakeGithub()
+    expect(await installGithubSkillImpl("acme", PDF, sha, { ...r.deps, fetch: gh.fetch })).toEqual({ ok: false, message: "Look at the files again before installing." })
+    expect(gh.calls).toEqual([])
+  })
+
+  it("a failed read leaves nothing and no commit", async () => {
+    const r = makeRepo()
+    const before = r.commits()
+    expect(await installGithubSkillImpl("acme", PDF, GH_COMMIT, { ...r.deps, fetch: fakeGithub({ fail: true }).fetch })).toMatchObject({ ok: false })
+    expect(r.exists(".agents/skills/pdf")).toBe(false)
+    expect(r.commits()).toBe(before)
+  })
+
+  it("refuses a name taken after the preview and leaves that skill exactly as it was", async () => {
+    const r = makeRepo()
+    const gh = fakeGithub()
+    expect(await previewGithubSkillImpl("acme", PDF, { ...r.deps, fetch: gh.fetch })).toMatchObject({ ok: true })
+    const mine = "---\nname: pdf\ndescription: Mine.\n---\nMy way.\n"
+    r.put(".agents/skills/pdf/SKILL.md", mine)
+    r.git("add", "."); r.git("commit", "-qm", "mine")
+    const before = r.commits()
+    expect(await installGithubSkillImpl("acme", PDF, GH_COMMIT, { ...r.deps, fetch: gh.fetch })).toEqual({ ok: false, message: expect.stringContaining("already has a skill called pdf") })
+    expect(r.read(".agents/skills/pdf/SKILL.md")).toBe(mine)
+    expect(r.exists(".agents/skills/pdf/scripts")).toBe(false)
+    expect(r.commits()).toBe(before)
   })
 })

@@ -165,7 +165,14 @@ no address bar.
   **Make a skill from this chat**, under the message box, asks your assistant to
   write up what you worked out together as a skill: you see every file in full,
   nothing is written until you press Approve, and the draft says so if the chat
-  held text from outside your company.
+  held text from outside your company. In **Advanced mode**, **Add a skill**
+  also takes the address of one skill's folder on github.com: nothing is read
+  from GitHub until you press **Show files**, every file is then listed with
+  anything that is code, can run or isn't text marked and any setting that
+  lets an AI do more named, and nothing is added until you press **Install**.
+  A skill that hides text, holds something that looks like a key, links
+  outside itself, or shares a name with one you have is refused, with the
+  reason.
 - **Connect your tools.** Detect-and-guide setup for Claude Code, Google
   (Gmail and Calendar, more than one account if you need it), GitHub, and
   Notion. Alacrán never
@@ -395,7 +402,17 @@ and never overwrites a skill of the same name. **Make a skill from this chat**
 drafts one from the conversation. The draft waits in the chat with every file
 shown in full and is kept only in Alacrán's own data until you press Approve;
 Alacrán, not the AI, writes the skill's name and description, and Not now
-leaves the company exactly as it was.
+leaves the company exactly as it was. In **Advanced mode** a skill can also come
+from a public repository on github.com, and only there: paste the address of
+one skill's folder and press **Show files**, which is the first moment anything
+is read from GitHub. You see every file it would add, with code, files that can
+run and files that aren't text marked, and the names of any settings in its
+`SKILL.md` that let an AI do more (such as `allowed-tools` or `hooks`). Nothing
+is written until **Install**, which reads exactly the same commit again and
+checks every file against what was listed. Scripts are flagged, not removed:
+the skill is installed as published. A skill that hides text, looks like it
+holds a password or key, contains a link or another repository, holds a skill
+inside itself, or shares a name with one you have is refused, with the reason.
 
 ## How it works
 
@@ -580,6 +597,16 @@ list of what actually leaves your machine:
      your account; the key stays on this computer.
 
    Typing instead sends no audio at all.
+5. **A skill you choose to import from GitHub** (Advanced mode). When you
+   press Show files, Alacrán reads that public repository from api.github.com
+   and raw.githubusercontent.com: the commit, the file list and the files.
+   Install reads them again. It sends no account, key or anything about you;
+   GitHub sees the repository you asked for and your IP address, as with the
+   version check.
+6. **Connected tools you switch on.** A tool you connect (an MCP server, or
+   Composio with your own key) is reached by your AI, or by Alacrán reading
+   on its behalf, under your own account. Composio passes those apps' data
+   through Composio; see [SECURITY.md](SECURITY.md).
 
 That's the whole list. The source is right here, so verify it yourself
 rather than taking our word for it.
@@ -613,6 +640,11 @@ plainly:
   is refused while another routine is running. The sidebar only lists the
   newest 8 chats, and a routine that finishes while its chat is open stays
   marked unread until you open the chat again.
+- **GitHub import reads public repositories only, one skill folder at a time.**
+  A branch whose name contains `/` needs the address of a commit instead, very
+  large repositories are refused, and GitHub allows about 60 reads an hour
+  without an account (each import uses up to four, shared with the version
+  check).
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.

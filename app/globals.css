@@ -2827,6 +2827,11 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .skills-panel-name { font-weight: 600; overflow-wrap: anywhere; }
 .skills-panel-desc { color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .skills-panel-badge { width: fit-content; margin-top: 2px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; }
+.skills-panel-form .skills-panel-import-form { flex-direction: row; align-items: center; }
+.skills-panel-import { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.skills-panel-import-files { display: flex; flex-direction: column; gap: 6px; }
+.skills-panel-import-files li { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.skills-panel-import-files pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
 .skills-panel-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
 .skills-panel-tree { display: flex; flex-direction: column; gap: 2px; }
 .skills-panel-tree .skills-panel-tree { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }

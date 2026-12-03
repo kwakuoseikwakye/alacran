@@ -38,9 +38,10 @@ Within that model, the things that count as vulnerabilities are:
   `lib/path-guard.ts` (containment, via resolved real paths) and
   `lib/resolve-known-skill.ts` (membership) must be defeated for this to be
   benign; defeating either one alone is a finding. That includes a link
-  inside the company folder: Add company memory, and using an existing folder
-  as a company, refuse before writing anything when a file they would add sits
-  behind a link that leads out of the folder, a dangling one included.
+  inside the company folder: Add company memory, using an existing folder as a
+  company, and adding a starter pack refuse before writing anything when a
+  file they would add (or the folder's `.git`) sits behind a link that leads
+  out of the folder, a dangling one included.
 - **Argument injection.** Every Server Action parameter is a public,
   attacker-controllable HTTP input. Anything that reaches an argv token,
   a shell, or a git ref without shape validation is a finding — a real one of
@@ -57,10 +58,15 @@ Within that model, the things that count as vulnerabilities are:
 - **A skill landing without Approve.** A skill drafted in chat reaching a
   company without Approve, or with content other than what the card showed,
   is a finding.
-- **Anything that transmits user data off the machine** beyond the three
+- **A GitHub import doing more than it says.** Requesting any host but
+  `api.github.com` and `raw.githubusercontent.com`, following a redirect,
+  sending a credential or anything identifying, fetching anything before Show
+  files, writing anything before Install, or installing anything other than
+  the listed commit's files are each a finding.
+- **Anything that transmits user data off the machine** beyond the four
   documented cases (prompts to the configured AI CLI, an anonymous version
-  check, an explicit Back up to your own private repo) and the one opt-in
-  voice case below.
+  check, an explicit Back up to your own private repo, and a GitHub import you
+  start) and the opt-in cases below (voice, Composio).
 
 Explicitly **not** vulnerabilities:
 
@@ -127,11 +133,50 @@ A company whose assistant runs on Codex can read any file you can read on this
 Mac, including Alacrán's saved keys. Use Claude Code or Kiro for companies whose
 chats contain messages from outside.
 
+## Importing a skill from GitHub
+
+In Advanced mode, Add a skill can read one skill folder from a public
+repository on github.com. It is the app's only fetcher of third-party content
+(`lib/import/github.ts`).
+
+- **Nothing is fetched until you press Show files**, and only then; the panel
+  never reads GitHub on its own. Show files writes nothing anywhere and takes
+  no lock.
+- **Two hosts, as constants:** `https://api.github.com` and
+  `https://raw.githubusercontent.com`. Only a `https://github.com/` address is
+  accepted, and the URL that is requested is built from those constants plus
+  the address's checked and encoded parts, never from the pasted text.
+- **Anonymous.** Each request is a GET with only an `Accept` header: no
+  account, token (not `GITHUB_TOKEN`, not gh's), cookie or custom User-Agent.
+  GitHub sees the repository asked for and your IP address.
+- **No redirects.** A redirect is refused ("That repository has moved")
+  without reading where it points. One 60-second timeout covers the whole
+  read, and every body is read with a size cap.
+- **Pinned and verified.** Show files resolves the address to one commit.
+  Install reads exactly that commit again and checks every file against its
+  listed size and git blob SHA, so what is installed is byte for byte what
+  was listed.
+- **Refused:** links, submodules, a `SKILL.md` inside the skill, two names
+  that differ only by capital letters, more than 200 files or folders or 2 MB,
+  a truncated or oversized listing, file names or text with hidden characters
+  (`lib/hidden-text.ts`), and anything that looks like a password or key.
+  Refusals made from the listing happen before any file is read.
+- **Flagged, not stripped.** Scripts, executable files and files that aren't
+  text are marked in the list, and settings in its `SKILL.md` that can let an
+  AI do more (`allowed-tools`, `hooks`) are named. They are installed as
+  published.
+- **Install** runs under the company's lock, refuses a name the company or a
+  pack already has, writes through the same path every skill copy uses, and
+  makes one commit naming the repository and commit. It cannot stop visible
+  but malicious instructions, which is why it is Advanced-only and the panel
+  says to add only a skill you have read and trust.
+
 ## What Alacrán never does
 
 It never proxies a request to a model provider and never holds an OAuth
 credential. The only secrets it stores are the optional ElevenLabs key and the optional
 Composio key above, each in a 0600 file on your computer.
 Every other external service is reached through a CLI **you** installed and
-authenticated yourself. If you find code doing otherwise, that itself is the
+authenticated yourself. The two exceptions are anonymous reads of public
+GitHub data: the version check, and a skill import you start. If you find code doing otherwise, that itself is the
 bug — report it.

@@ -10,6 +10,8 @@ import { FileActions } from "@/components/file-actions"
 import { PortableSkillsButton } from "@/components/portable-skills-button"
 import { ImportButton } from "@/components/os/import/import-button"
 import { SkillFileView, type OpenSkillItem } from "@/components/os/skills/skill-file-view"
+import { GithubImport } from "@/components/os/skills/github-import"
+import { useAdvancedMode } from "@/components/advanced-only"
 import { addLibrarySkill, addPackSkill, copySkill, createSkill } from "@/lib/assistant/actions"
 import { DEPARTMENT_ORDER } from "@/lib/company-starter-packs"
 import { groupSkills, loadOverrides, nextOverrides, saveOverrides, type DepartmentOverrides } from "@/lib/skills/department-overrides"
@@ -290,6 +292,8 @@ function AddSkill({
   onDone: (r: Result) => void
 }) {
   const [pending, setPending] = useState<string | null>(null)
+  // Advanced only: a skill from the internet is the one source this panel can't vouch for.
+  const advanced = useAdvancedMode()
   async function add(key: string, call: () => Promise<Result>) {
     setPending(key)
     const r = await call()
@@ -321,6 +325,7 @@ function AddSkill({
         <ul className="skills-panel-sources">{sources.library.map((s) => row(`library/${s.name}`, s.name, s.description, () => addLibrarySkill(companyId, s.name)))}</ul>
         <ImportButton />
       </section>
+      {advanced ? <GithubImport companyId={companyId} onStart={onStart} onDone={onDone} /> : null}
     </details>
   )
 }

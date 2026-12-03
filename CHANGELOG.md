@@ -15395,3 +15395,180 @@ that is not fixed here:
 - **A company holding a link to an existing outside file it would never write**
   (say `AGENTS.md` linked from a parent folder) is still refused by Add company
   memory. That is the safe direction.
+
+## v266 (2026-12-03): one assistant per company, part 5 of 5
+
+### What's new for you (feature, v1.0.0)
+Bring in a skill from GitHub in Advanced mode, and see every file before it is added.
+- In Advanced mode, Add a skill in Skills also takes the address of a skill's folder on github.com. Nothing is read from GitHub until you press Show files.
+- You then see every file the skill would add. Anything that is code, can run on your computer, or isn't text is marked, and anything in its instructions that changes what your AI may do is named. Nothing is added to your company until you press Install.
+- Only public repositories on github.com work. Alacrán sends no account, key or anything about you; GitHub sees which repository you asked for and your internet address.
+- A skill that hides text, holds something that looks like a password or key, links outside itself, or shares a name with a skill you have is refused, with the reason.
+- Facts your assistant suggests now refuse invisible characters that could hide words, while languages that need joining marks, and emoji, still work.
+- Adding a starter pack to a company now refuses a shortcut that leads outside the company instead of following it.
+
+Part 5 of the five from the 2026-12-02 decision, and the last: AC29, AC33, the
+part-5 slice of AC32, and three gaps carried from part 4's review.
+
+**GitHub import is a fourth source in Add a skill, Advanced only.** It is the
+app's only fetcher of third-party content, `lib/import/github.ts`, and it is two
+steps the person triggers, each one server action:
+
+- **Show files** (`previewGithubSkillImpl`) takes no lock and writes nothing. It
+  refuses an unknown or external company, an address that isn't a skill folder
+  on github.com, and a name the company already holds or a pack ships, all
+  before any request. Only then does it read GitHub. The fetched bytes are not
+  returned to the page; nothing is held between the steps.
+- **Install** (`installGithubSkillImpl`) refuses a commit that isn't 40 hex,
+  re-checks the company, address and name, reads the same commit again outside
+  the lock, then under the company lock checks the name again, refuses unsafe
+  or dirty paths and installs through `installSkillTree`, with one scoped commit
+  ("Add skill <name> from github.com/<owner>/<repo> at <short sha>").
+
+The panel reads GitHub only in its submit handler, never in an effect, so
+rendering fetches nothing. Advanced is a UI gate, the same as every Advanced
+feature: the server cannot read a localStorage preference.
+
+**Addresses.** Only `https:` with hostname exactly `github.com`, no userinfo or
+port, at most 500 characters. Three shapes: a repository root, `tree/<ref>/<dir>`
+and `blob/<ref>/<dir>/SKILL.md`. Every decoded segment is refused if it is `.`
+or `..`, holds a separator, a control character or hidden text. The owner, repo
+and ref have fixed patterns; a ref is one segment, so a branch with `/` needs a
+commit address.
+
+**Network.** Exactly two host constants, `https://api.github.com` and
+`https://raw.githubusercontent.com`. Every URL is built from them plus validated,
+encoded segments; the pasted text is never sent. Every request is a GET with
+only `Accept` (no Authorization, Cookie or custom User-Agent; `GITHUB_TOKEN`
+and gh's token are never read), `redirect: "manual"`, and one
+`AbortSignal.timeout(60_000)` for the whole read. A 3xx (or status 0) is
+refused without reading `Location`. Bodies are read through a capped stream
+reader that also checks `content-length`: 256 KB for metadata, 8 MB for the
+listing, and each file at its listed size. 404 and 451, rate limits (429, or
+403 with no remaining reads), any other 403, other errors, a timeout and an
+unreachable network each have their own sentence. Up to three API calls (the
+default branch only when no ref was given, the ref's commit as a bare SHA, the
+recursive listing at that commit), then one raw read per file.
+
+**Integrity.** Each file must equal its listed size and git blob SHA
+(`sha1("blob <n>\0" + data)`), so the bytes are provably the listed ones, and
+Install re-reads the pinned commit, which is immutable. From the listing alone,
+before any file is read: `.git` and `.DS_Store` skipped; submodules, links and
+any other non-file mode refused; more than 200 folders, 200 files or 2 MB
+refused; bad path segments refused; two paths equal after NFC and lowercasing
+refused (macOS would land one over the other); a missing top-level `SKILL.md`
+refused, naming up to five skill folders below it so a pasted collection gets
+"paste one of these"; a nested `skill.md` in any case refused. On each file:
+credential-looking text refused, and a file without a NUL byte is read as UTF-8
+and refused if, after a leading BOM, it hides text. Scripts (a list of
+extensions, `Makefile`, `justfile`, or a `#!` first line), executables (mode
+100755) and binaries are flagged, never stripped: the installed bytes and modes
+equal the listing. `SKILL.md` frontmatter keys beyond name, description,
+license, metadata and version are named, which is how `allowed-tools` and
+`hooks` surface.
+
+**One hidden-text rule for imports and facts (`lib/hidden-text.ts`).** It
+refuses `Cc`, `Cf`, `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`, except
+tab, LF, CR, ZWNJ, ZWJ, LRM, RLM, ALM, VS15 and VS16. That refuses tag
+characters, bidi embeddings, overrides and isolates, zero-width spaces and word
+joiners, a mid-text BOM, the soft hyphen, VS1 to VS14 and VS17 to VS256, Hangul
+fillers, the other controls and the line and paragraph separators, and lets
+through Persian, Indic scripts, emoji sequences, mixed-direction text and the
+difference between the two warning signs. Private-use characters render and are
+left alone. Part 4's category rule would have refused ⚠️ and Persian, common in
+real skills, which would make an import useless.
+
+**Drafts keep part 4's stricter rule.** That trade-off is on the owner's list;
+adopting the new rule for drafts is a one-line swap in `skill-draft.ts`.
+
+**Gaps carried from part 4, all folded in.**
+
+- (a) Fact proposals: `checkValue` is now `CONTROL.test(v) || hidesText(v)`. It
+  runs on propose and on Keep, so a pending proposal stored before this change
+  is re-checked; Discard still works. Soft hyphens, Mongolian vowel separators
+  and flags built from tag characters (such as England's) are now refused in
+  facts and imports.
+- (b) `addCompanyPackImpl` checks every path it could write with `contained`,
+  inside the lock and before any write: `.agents/skills` and each pack skill
+  under it, `.agents/vendored` and the stamp, and either `.claude/commands` and
+  each command (not portable) or each command's shared skill (portable). The
+  commands folder is checked only when it would be written. A link out of the
+  company, a dangling one included, gets one sentence and nothing is added.
+- (c) `firstWriteOutside` (adopt and Add company memory) now checks `.git`: a
+  linked or dangling `.git` is refused before `git init` or a commit can act
+  through it, while a worktree's `.git` file is still inside.
+
+**Rejected.** A tarball from codeload (a tar parser and an untrusted archive);
+the contents or blob API per file (each counts against the 60-an-hour limit);
+the person's `gh` or `GITHUB_TOKEN` (it sends their identity); holding fetched
+bytes between the steps (per-route server modules, or a write before Install);
+importing into the machine-wide library first; following redirects that stay on
+the allowed hosts; part 4's strict rule for imports; switching drafts now;
+refusing or stripping scripts; a server-side Advanced check; listing paths only;
+parallel fetches; and walking the tree one level at a time.
+
+**Left open.** Public repositories only, one skill folder at a time; a branch
+with `/` needs a commit address; a truncated or over-8 MB listing is refused
+(the per-level walk is the upgrade); Git LFS files arrive as their pointer text;
+about 60 API reads an hour per address, shared with the version check, and an
+import uses up to four. The checks cannot stop visible but malicious
+instructions, which is why it is Advanced only and the panel says to add only
+what you have read. Whether chat runs' `--restricted` ignores a skill's
+`allowed-tools` was not checked; that predates this slice and applies to every
+skill. Mirror conflicts stay silent, as in every sync caller.
+
+**Live pass**, run against a throwaway dev server on port 3517 with
+`ALACRAN_DATA_DIR` and `CLAUDE_CONFIG_DIR` in throwaway folders,
+`ALACRAN_DISABLE_BUILTINS=1`, and a disposable company created in the app under
+`/tmp` (all three deleted afterwards). No chat message was sent, no AI ran, and
+the imported script was never executed.
+
+1. Simple mode: Add a skill showed no "From GitHub". Advanced: it showed, with
+   the address field and Show files, and no Install.
+2. No outside connection from the server process before Show files, including
+   three seconds after typing the address (`lsof` on the server's PID).
+3. `https://gitlab.com/a/b`, `http://github.com/anthropics/skills` and
+   `https://raw.githubusercontent.com/anthropics/skills/main/README.md` were
+   each refused with "Only addresses on https://github.com/ can be read." and
+   still no outside connection.
+4. The real read, `https://github.com/anthropics/skills/tree/main/skills/webapp-testing`
+   (it had not moved), took 2.4 seconds and listed commit
+   `6e83444ffacecd38b93d1be8381967de84a427f6` with six files: `LICENSE.txt`,
+   `SKILL.md`, `examples/console_logging.py` (Script),
+   `examples/element_discovery.py` (Script),
+   `examples/static_html_automation.py` (Script) and `scripts/with_server.py`
+   (Script, Can run), with "4 files are code, can run, or aren't text". Its
+   `SKILL.md` sets no extra settings, so that line did not show. Connections to
+   GitHub's API and raw hosts appeared only now.
+5. The unauthenticated `curl` of the tree at that commit listed exactly these
+   files, with `with_server.py` the only 100755.
+6. Before Install the company was clean, had one commit, and had no
+   `webapp-testing`.
+7. Install made one commit, "Add skill webapp-testing from
+   github.com/anthropics/skills at 6e83444": the six files, both mirrors and
+   `.agents/mirror.json`, status clean. `git ls-files -s` for the skill matched
+   the curl listing exactly, mode and blob SHA for every file:
+
+   ```
+   100644 4f881c52d1f72f4cfb720e339e2d35c3058d01a9 LICENSE.txt
+   100644 4726215301db64a0cc4d41fc3219c61f37a30f4a SKILL.md
+   100644 9329b5e232ed53d944bfe95e750070117d31b9ab examples/console_logging.py
+   100644 917ba72f52421a1b324f93ae8e38af72010a87b9 examples/element_discovery.py
+   100644 90bbedcc08cdb345c74fb938ebad02c0baf56603 examples/static_html_automation.py
+   100755 431f2eba16b268b7f3e2ae4daae9db41c0289b6d scripts/with_server.py
+   ```
+
+   The `.claude` and `.kiro` copies of `with_server.py` are 100755 with the
+   same blob.
+8. Show files again on the same address: "This company already has a skill
+   called webapp-testing, so nothing was changed." (refused before any request;
+   the open sockets at that moment were the earlier reads' keep-alive ones).
+9. `https://github.com/anthropics/this-repo-does-not-exist-alacran-live-check`:
+   "There's no public skill at that address on GitHub."
+10. The preview was screenshotted at 1280 and 390, dark and light.
+
+The design's four unverified assumptions all held: the `vnd.github.sha` accept
+type returns a bare SHA, raw files are served by commit SHA, Node's default
+User-Agent is accepted, and Node's `fetch` with `redirect: "manual"` hands back
+the 3xx itself (checked separately: `http://github.com/` came back as a plain
+301 response, which is what the moved sentence keys on).
