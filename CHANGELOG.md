@@ -15370,3 +15370,28 @@ approved with notes. Every finding is fixed:
   at 60% of the height was tried on paper first and dropped: with the first-run
   card above, the tray starts at 325, so 60% (480) is never the binding limit
   and the box stays covered.
+
+**Review, round 2.** Code, security and design approved. What round 2 found
+that is not fixed here:
+
+- **The hidden-character rule is broader than emoji.** Besides emoji written
+  with a variation selector or joiner, it also refuses Persian text that uses
+  the zero-width non-joiner, the zero-width joiner in Indic scripts and
+  Malayalam, and the left-to-right and right-to-left direction marks in
+  mixed-direction text. A skill in one of those languages is refused on every
+  try, and the note gives no reason. Not changed in this slice; the review's
+  suggestion is to allow the two joiners only between letters, or to name the
+  reason in the note.
+- **`addStarterFiles` does not check `.git`.** Every other path it could write
+  is checked; a linked or dangling `.git` on the adopt path is not, so `git
+  init` can create its files where the link points. It is not reachable from
+  Add company memory, whose company must already have a `.git` that resolves.
+  One token and one test would close it; `AGENTS.md` now says what it checks.
+- **Also left open, older than this slice.** `add-company-pack.ts`'s `copyNew`
+  follows a linked `.claude/commands` or `.agents/skills` out of the company.
+  `memory-core/proposals.ts`'s `CONTROL` lets invisible tag characters into
+  `company.yaml` through a fact proposal; it needs a shared hidden-character
+  rule with its own decision on ZWJ, ZWNJ and VS16.
+- **A company holding a link to an existing outside file it would never write**
+  (say `AGENTS.md` linked from a parent folder) is still refused by Add company
+  memory. That is the safe direction.

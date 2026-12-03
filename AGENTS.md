@@ -251,9 +251,11 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   create.** Run it on the parent and validate the name separately. Refuse a name
   containing a separator; never `basename` it.
 - **Adding starter files to a folder that already exists follows its links.**
-  `addStarterFiles` (adopt and Add company memory) checks every path it could
-  write with `contained` before writing any, and refuses with a sentence when
-  one resolves outside the company, a dangling link included.
+  `addStarterFiles` (adopt and Add company memory) checks the files and folders
+  it copies in (every manifest entry, `.agents/skills`, `HANDOFF.md`) with
+  `contained` before writing any, and refuses with a sentence when one resolves
+  outside the company, a dangling link included. It does not check `.git`: a
+  linked or dangling `.git` on the adopt path is not caught.
 - **A stamp is a claim about what is installed: write it last, and never over a
   partial result.**
 - **A refusal placed before the thing that records progress turns one
