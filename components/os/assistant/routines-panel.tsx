@@ -24,8 +24,24 @@ const OUTCOME_TEXT: Record<RoutineLastRun["outcome"], string> = {
   missed: "missed (Alacrán wasn’t open in time)",
   skipped: "skipped",
 }
-/** What the routine's row says about its last run, or null when it has never run on this computer. */
-export const lastRunText = (run: RoutineLastRun | undefined): string | null => (run ? `Last run ${run.date}: ${OUTCOME_TEXT[run.outcome]}.` : null)
+const STAMP = /^\d{4}-\d{2}-\d{2}$/
+const utcDay = (stamp: string) => Date.UTC(+stamp.slice(0, 4), +stamp.slice(5, 7) - 1, +stamp.slice(8, 10))
+/** A run's local date stamp as a person says it: "today", "yesterday", else "2 Dec" (with the year when it isn't this one). */
+export function runDateText(date: string, today?: string): string {
+  if (!STAMP.test(date)) return date
+  if (today && STAMP.test(today)) {
+    const days = (utcDay(today) - utcDay(date)) / 86_400_000
+    if (days === 0) return "today"
+    if (days === 1) return "yesterday"
+  }
+  const year = today?.slice(0, 4) === date.slice(0, 4) ? {} : { year: "numeric" as const }
+  // UTC on both sides of the stamp, so server and client render the same words.
+  return new Date(utcDay(date)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", ...year })
+}
+/** What the routine's row says about its last run, or null when it has never run on this computer. `today`: local date stamp. */
+export const lastRunText = (run: RoutineLastRun | undefined, today?: string): string | null => (run ? `Last run ${runDateText(run.date, today)}, ${OUTCOME_TEXT[run.outcome]}.` : null)
+/** The off switch's track needs an edge of its own: the primitive's off fill disappears on a card. */
+export const SWITCH_OFF_EDGE = "data-[state=unchecked]:border-os-dim"
 const chatHref = (companyId: string, chatId: string) => `/c/${encodeURIComponent(companyId)}/chat/${chatId}`
 
 type Draft = { id?: string; name: string; prompt: string; time: string; days: number[] }
@@ -97,7 +113,7 @@ function RoutineForm({ initial, companyId, onDone }: { initial: Draft; companyId
 
 type RowError = string | { message: string; chatId: string } | null
 
-export function RoutineRow({ routine, on, startsTomorrow = false, lastRun, companyId }: { routine: Routine; on: boolean; startsTomorrow?: boolean; lastRun?: RoutineLastRun; companyId: string }) {
+export function RoutineRow({ routine, on, startsTomorrow = false, lastRun, today, companyId }: { routine: Routine; on: boolean; startsTomorrow?: boolean; lastRun?: RoutineLastRun; today?: string; companyId: string }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -112,7 +128,7 @@ export function RoutineRow({ routine, on, startsTomorrow = false, lastRun, compa
       else router.refresh()
     })
   if (editing) return <RoutineForm initial={routine} companyId={companyId} onDone={() => setEditing(false)} />
-  const last = lastRunText(lastRun)
+  const last = lastRunText(lastRun, today)
   return (
     <li className="grid gap-2 rounded-md border border-os-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -121,8 +137,8 @@ export function RoutineRow({ routine, on, startsTomorrow = false, lastRun, compa
           <p className="text-sm text-muted-foreground">{routine.time} · {daysLabel(routine.days)}</p>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <Switch checked={on} disabled={pending} onCheckedChange={(next) => act(() => setRoutineOn(companyId, routine.id, next))} aria-label={`On this computer: ${routine.name}`} />
-          On this computer
+          <Switch checked={on} disabled={pending} className={SWITCH_OFF_EDGE} onCheckedChange={(next) => act(() => setRoutineOn(companyId, routine.id, next))} aria-label={`On this computer: ${routine.name}`} />
+          {on ? "On this computer" : "Paused"}
         </label>
       </div>
       {on && startsTomorrow ? <p className="text-sm text-muted-foreground">Starts tomorrow — use Run now to run it today.</p> : null}
@@ -156,7 +172,7 @@ export function RoutineRow({ routine, on, startsTomorrow = false, lastRun, compa
 }
 
 /** The assistant's routines. `editable` is false for a folder the app only opens: the list is then plain text. */
-export function RoutinesPanel({ companyId, routines, onIds, tomorrowIds = [], lastRuns = {}, skipped = 0, editable }: { companyId: string; routines: Routine[]; onIds: string[]; tomorrowIds?: string[]; lastRuns?: Record<string, RoutineLastRun>; skipped?: number; editable: boolean }) {
+export function RoutinesPanel({ companyId, routines, onIds, tomorrowIds = [], lastRuns = {}, today, skipped = 0, editable }: { companyId: string; routines: Routine[]; onIds: string[]; tomorrowIds?: string[]; lastRuns?: Record<string, RoutineLastRun>; today?: string; skipped?: number; editable: boolean }) {
   const [adding, setAdding] = useState(false)
   return (
     <div className="grid gap-4 text-sm">
@@ -165,7 +181,7 @@ export function RoutinesPanel({ companyId, routines, onIds, tomorrowIds = [], la
       {routines.length === 0 ? <p>No routines yet.</p> : null}
       {editable ? (
         <ul className="grid gap-2">
-          {routines.map((r) => <RoutineRow key={r.id} routine={r} on={onIds.includes(r.id)} startsTomorrow={tomorrowIds.includes(r.id)} lastRun={lastRuns[r.id]} companyId={companyId} />)}
+          {routines.map((r) => <RoutineRow key={r.id} routine={r} on={onIds.includes(r.id)} startsTomorrow={tomorrowIds.includes(r.id)} lastRun={lastRuns[r.id]} today={today} companyId={companyId} />)}
         </ul>
       ) : (
         <ul className="grid gap-1">{routines.map((r) => <li key={r.id}>{r.name} · {r.time} · {daysLabel(r.days)}</li>)}</ul>

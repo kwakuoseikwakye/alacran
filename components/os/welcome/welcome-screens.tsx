@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
 import { seedSimpleModeForFreshInstall } from "@/lib/advanced-mode"
 import { createCompanyFromTemplate } from "@/lib/create-company-from-template"
-import { recheckConnectStatus } from "@/lib/connect/connect-actions"
+import { recheckAiExecutors } from "@/lib/connect/connect-actions"
 import { readinessOf } from "@/lib/executor-readiness"
 import { scanThisMacAction } from "@/lib/import/actions"
 import type { ScanResult } from "@/lib/import/scan"
@@ -75,7 +75,7 @@ export function AgentsScreen() {
     setFailed(false)
     try {
       // recheck, not the memoized read: this fires when someone comes back from installing.
-      setTools((await recheckConnectStatus()).aiExecutors)
+      setTools(await recheckAiExecutors())
     } catch {
       setFailed(true)
     } finally {

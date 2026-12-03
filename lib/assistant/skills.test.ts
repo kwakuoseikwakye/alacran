@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { addLibrarySkillImpl, realAssistantDeps, type AssistantWriteDeps } from "./mutations"
-import { readCompanySkills, readEnabledSkills } from "./skills"
+import { readCompanySkills } from "./skills"
 import { ASSISTANT_SKILLS_MAX } from "./basics"
 import { syncAgentSkills } from "@/lib/skills/sync-agent-skills"
 
@@ -108,27 +108,6 @@ describe("addLibrarySkillImpl", () => {
     expect(r.lastFiles()).toEqual([".agents/mirror.json", ".agents/skills/invoices/SKILL.md", ".kiro/skills/invoices/SKILL.md"])
     expect(r.exists(".claude/skills/invoices/SKILL.md")).toBe(true)
     expect(r.git("status", "--porcelain")).toBe("")
-  })
-})
-
-describe("readEnabledSkills", () => {
-  it("reads name, one-line description and path; a missing or unsafe name is skipped", async () => {
-    const r = makeRepo()
-    r.put(".agents/skills/invoices/SKILL.md", "---\nname: invoices\ndescription: \"Writes\tinvoices.\"\n---\nbody\n")
-    r.put(".claude/commands/digest.md", `---\ndescription: ${"d".repeat(500)}\n---\n`)
-    const got = await readEnabledSkills(r.dir, ["invoices", "ghost", "../x", "digest", "invoices"])
-    expect(got).toEqual([
-      { name: "invoices", description: "Writes invoices.", path: ".agents/skills/invoices/SKILL.md" },
-      { name: "digest", description: "d".repeat(199) + "…", path: ".claude/commands/digest.md" },
-    ])
-  })
-  it("never reads a SKILL.md that links outside the company", async () => {
-    const r = makeRepo()
-    const outside = tmp("assistant-skill-out-")
-    fs.writeFileSync(path.join(outside, "SKILL.md"), "---\ndescription: SECRET\n---\n")
-    fs.mkdirSync(path.join(r.dir, ".agents/skills/leak"), { recursive: true })
-    fs.symlinkSync(path.join(outside, "SKILL.md"), path.join(r.dir, ".agents/skills/leak/SKILL.md"))
-    expect(await readEnabledSkills(r.dir, ["leak"])).toEqual([])
   })
 })
 

@@ -46,25 +46,6 @@ async function describe(file: string): Promise<string> {
 }
 
 /**
- * Named skills as the chat prompt names them. Plain bounded file reads, no git: a name with no file
- * in the company is skipped silently, and at most ASSISTANT_SKILLS_MAX are read.
- */
-export async function readEnabledSkills(root: string, names: string[]): Promise<EnabledSkill[]> {
-  const out: EnabledSkill[] = []
-  for (const name of new Set(names)) {
-    if (out.length >= ASSISTANT_SKILLS_MAX) break
-    try {
-      const rel = await companySkillFile(root, name)
-      if (!rel) continue
-      out.push({ name, description: await describe(path.join(root, ...rel.split("/"))), path: rel })
-    } catch {
-      // An unreadable skill is left out, never a failed answer.
-    }
-  }
-  return out
-}
-
-/**
  * Every skill the company holds in its shared folder (`.agents/skills/<name>/SKILL.md`), alphabetical, as the chat
  * prompt names them. No switch per skill: the assistant knows them all. The mirrors and `.claude/commands` are
  * the agents' own copies or older shapes, never a second list. Never throws.

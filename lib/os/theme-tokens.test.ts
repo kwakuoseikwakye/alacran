@@ -94,3 +94,25 @@ describe("design tokens in globals.css", () => {
     expect(css).toContain("--color-os-err: var(--err)")
   })
 })
+
+// Company profile, Tools and Routines: their helper text tells a person what to do, so it must pass AA (4.5:1),
+// and the two cards sit on the same surface as their sibling cards.
+describe("company profile Tools and Routines", () => {
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  }
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  const page = fs.readFileSync(path.join(process.cwd(), "app/c/[companyId]/agents/page.tsx"), "utf-8")
+
+  it("helper text is the readable tier at body size, on the sibling cards' surface, in both themes", () => {
+    const rule = block(".company-info-editor > section.company-info-assistant > p")
+    expect(rule).toContain("color:var(--text-2)")
+    expect(rule).toContain("font-size:14px")
+    for (const t of [DARK, LIGHT]) expect(ratio(t["--text-2"], t["--surface"])).toBeGreaterThanOrEqual(4.5)
+    // No tinted surface of their own: the accent-mixed .company-info-ai background is for "Your AI" only.
+    expect(page).toMatch(/<section id="tools" className="company-info-assistant">/)
+    expect(page).toMatch(/<section id="routines" className="company-info-assistant">/)
+    expect(css).not.toMatch(/section\.company-info-assistant\s*\{[^}]*background/)
+  })
+})

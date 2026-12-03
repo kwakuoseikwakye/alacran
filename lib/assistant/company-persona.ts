@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises"
+import { readFile, realpath as fsRealpath } from "node:fs/promises"
 import path from "node:path"
 import { parse } from "yaml"
 import { normalizePersona, type AssistantPersona } from "./persona"
@@ -19,13 +19,28 @@ const defaultReadFile: ReadFileFn = (filePath) => readFile(filePath, "utf-8")
  */
 export const COMPANY_PERSONA_RELATIVE_PATH = "definitions/integrations/assistant.yaml"
 
+export type AssistantFileDeps = { readFile?: ReadFileFn; realpath?: (p: string) => Promise<string> }
+
+/**
+ * The assistant file's text, for both readers (persona here, grants and routines in settings.ts). Throws when it is
+ * absent or unreadable, and when it resolves outside the company: a symlinked file or folder must never put another
+ * folder's grants, routines or names in a prompt.
+ */
+export async function readAssistantFile(agentRootPath: string, deps: AssistantFileDeps = {}): Promise<string> {
+  const realpath = deps.realpath ?? fsRealpath
+  const rootReal = await realpath(agentRootPath)
+  const file = await realpath(path.join(agentRootPath, ...COMPANY_PERSONA_RELATIVE_PATH.split("/")))
+  if (!file.startsWith(rootReal + path.sep)) throw new Error(`${COMPANY_PERSONA_RELATIVE_PATH} leads outside the company`)
+  return (deps.readFile ?? defaultReadFile)(file)
+}
+
 export async function readCompanyPersona(
   agentRootPath: string,
-  readFileFn: ReadFileFn = defaultReadFile
+  readFileFn: ReadFileFn = defaultReadFile,
+  realpath?: (p: string) => Promise<string>
 ): Promise<AssistantPersona | null> {
   try {
-    const raw = await readFileFn(path.join(agentRootPath, COMPANY_PERSONA_RELATIVE_PATH))
-    return normalizePersona(parse(raw))
+    return normalizePersona(parse(await readAssistantFile(agentRootPath, { readFile: readFileFn, realpath })))
   } catch {
     return null
   }

@@ -126,6 +126,17 @@ describe("setAssistantToolImpl", () => {
     expect(fs.readdirSync(outside)).toEqual(["target.yaml"])
   })
 
+  it("refuses a definitions/ or integrations/ that is a link, even one staying inside the company", async () => {
+    for (const linked of ["definitions", "definitions/integrations"]) {
+      const r = makeRepo()
+      r.put("elsewhere/keep.txt", "x"); r.commit()
+      fs.mkdirSync(path.dirname(path.join(r.dir, linked)), { recursive: true })
+      fs.symlinkSync(path.join(r.dir, "elsewhere"), path.join(r.dir, linked))
+      expect(await setAssistantToolImpl("acme", "mcp:figma", true, r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("isn't a plain folder") })
+      expect(fs.readdirSync(path.join(r.dir, "elsewhere"))).toEqual(["keep.txt"])
+    }
+  })
+
   it("a hand-edited grant outside the id format can be removed, but not added", async () => {
     const r = makeRepo()
     r.put(FILE, "tools: [figma, \"mcp:a.b\"]\n"); r.commit()

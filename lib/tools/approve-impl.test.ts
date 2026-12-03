@@ -187,6 +187,27 @@ describe("approve", () => {
     expect(spawns).toHaveLength(0)
     expect((await listToolActions("acme", deps.store))[0].status).toBe("pending")
   })
+  // The real settings reader: a grant that only exists behind a link out of the company is no grant.
+  it("returns GONE when the only grant sits in an assistant.yaml symlinked outside the company", async () => {
+    const { mkdir, writeFile, symlink, realpath } = await import("node:fs/promises")
+    const root = await realpath(await mkdtemp(path.join(dir, "co-")))
+    const outside = path.join(dir, "outside.yaml")
+    await writeFile(outside, 'tools: ["mcp:figma"]\n')
+    await mkdir(path.join(root, "definitions", "integrations"), { recursive: true })
+    const file = path.join(root, "definitions", "integrations", "assistant.yaml")
+    const { readSettings: _ignored, ...real } = deps
+    const withRoot = { ...real, agents: async () => [{ ...agent, rootPath: root }] }
+    await symlink(outside, file)
+    const a = await add()
+    expect(await approveToolActionImpl("acme", a.id, withRoot)).toEqual({ ok: false, message: GONE })
+    expect(spawns).toHaveLength(0)
+    // Control: the same grant inside the company runs.
+    const { rm } = await import("node:fs/promises")
+    await rm(file)
+    await writeFile(file, 'tools: ["mcp:figma"]\n')
+    expect((await approveToolActionImpl("acme", a.id, withRoot)).ok).toBe(true)
+    expect(spawns).toHaveLength(1)
+  })
   // AC9: an action stored before there was one assistant (with a botSlug) is the assistant's, under the same checks.
   it("an action stored with a botSlug shows, approves once with its stored arguments, and discards like any other", async () => {
     const file = path.join(dir, "store", "acme.json")

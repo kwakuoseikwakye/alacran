@@ -127,7 +127,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
 
         {settings ? (
           <>
-            <section id="tools" className="company-info-ai">
+            <section id="tools" className="company-info-assistant">
               <h3>What your assistant may use</h3>
               <p>Connected tools the assistant may read with in chat. Anything that sends or changes something waits for your OK.</p>
               <ToolsPanel
@@ -138,7 +138,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
                 editable
               />
             </section>
-            <section id="routines" className="company-info-ai">
+            <section id="routines" className="company-info-assistant">
               <h3>Routines</h3>
               <p>Messages the assistant sends itself on a schedule. Each runs as a new chat.</p>
               <RoutinesPanel
@@ -147,6 +147,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
                 onIds={onIds}
                 tomorrowIds={tomorrowIds}
                 lastRuns={lastRuns}
+                today={today}
                 skipped={settings.routinesSkipped}
                 editable
               />

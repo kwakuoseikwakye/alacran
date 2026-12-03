@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { setAssistantTool } from "@/lib/assistant/actions"
 import type { ConnectedTool } from "@/lib/tools/connected"
+import { SWITCH_OFF_EDGE } from "./routines-panel"
 
 export const TERMINAL_ONLY_NOTE = "This company’s AI can’t use connected tools in chat yet. Tools work from Terminal only."
 
@@ -45,7 +46,7 @@ export function ToolsPanel({ companyId, tools, granted, canUseInChat, editable }
               {state.stale ? (
                 <Button type="button" variant="outline" disabled={pending || !editable} onClick={() => set(id, false)}>Remove</Button>
               ) : (
-                <Switch checked={granted.includes(id)} disabled={pending || !editable} aria-label={`Let the assistant use ${tool?.label ?? id}`} onCheckedChange={(on) => set(id, on)} />
+                <Switch checked={granted.includes(id)} className={SWITCH_OFF_EDGE} disabled={pending || !editable} aria-label={`Let the assistant use ${tool?.label ?? id}`} onCheckedChange={(on) => set(id, on)} />
               )}
             </li>
           )

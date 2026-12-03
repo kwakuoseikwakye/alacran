@@ -19,6 +19,9 @@ describe("ToolsPanel", () => {
     expect(html).toContain("No longer connected")
     expect(html).toContain("Remove")
   })
+  it("an off switch has a visible edge", () => {
+    expect(render(true, [])).toContain("data-[state=unchecked]:border-os-dim")
+  })
   it("custom tool wording", () => {
     expect(toolRowState({ ...figma, readTools: [], inChat: "custom" }, true).note).toContain("Custom tool")
     expect(toolRowState({ ...figma, readTools: [], inChat: "custom" }, false).note).toBe(TERMINAL_ONLY_NOTE)

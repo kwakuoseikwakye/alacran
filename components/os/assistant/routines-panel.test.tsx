@@ -6,14 +6,14 @@ globalThis.React = React
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }))
 vi.mock("@/lib/assistant/actions", () => ({ saveRoutine: vi.fn(), deleteRoutine: vi.fn(), setRoutineOn: vi.fn(), runRoutine: vi.fn() }))
 
-import { RoutinesPanel, daysLabel, lastRunText, submitRoutine } from "./routines-panel"
+import { RoutinesPanel, daysLabel, lastRunText, runDateText, submitRoutine } from "./routines-panel"
 
 const R = [
   { id: "morning", name: "Morning brief", prompt: "Summarise", time: "07:30", days: [1, 2, 3, 4, 5] },
   { id: "eve", name: "Evening", prompt: "Wrap", time: "18:00", days: [0, 1, 2, 3, 4, 5, 6] },
 ]
 const render = (editable: boolean, skipped = 0) =>
-  renderToStaticMarkup(<RoutinesPanel companyId="acme" routines={R} onIds={["morning"]} lastRuns={{ morning: { date: "2026-12-03", outcome: "done", chatId: "c1" } }} skipped={skipped} editable={editable} />)
+  renderToStaticMarkup(<RoutinesPanel companyId="acme" routines={R} onIds={["morning"]} lastRuns={{ morning: { date: "2026-12-02", outcome: "done", chatId: "c1" } }} today="2026-12-03" skipped={skipped} editable={editable} />)
 
 describe("Routines tab", () => {
   it("lists name, time and days with a per-computer switch, and the actions", () => {
@@ -38,18 +38,34 @@ describe("Routines tab", () => {
     expect(html).toContain("Morning brief")
     for (const label of ["Run now", "Edit", "Delete", "Add routine", 'role="switch"']) expect(html).not.toContain(label)
   })
+  // Design review: a person's date, never a raw ISO stamp.
+  it("says a run's date as a person would", () => {
+    expect(runDateText("2026-12-03", "2026-12-03")).toBe("today")
+    expect(runDateText("2026-12-02", "2026-12-03")).toBe("yesterday")
+    expect(runDateText("2026-11-30", "2026-12-01")).toBe("yesterday")
+    expect(runDateText("2026-11-28", "2026-12-03")).toBe("28 Nov")
+    expect(runDateText("2025-12-31", "2026-01-05")).toBe("31 Dec 2025")
+    expect(runDateText("not-a-date", "2026-12-03")).toBe("not-a-date")
+    expect(lastRunText({ date: "2026-11-28", outcome: "missed" }, "2026-12-03")).not.toMatch(/\d{4}-\d{2}/)
+  })
+  // Design review: an off switch has a visible track and its label says the result, not the place.
+  it("labels each switch with its state, and gives the off track a visible edge", () => {
+    const html = render(true)
+    expect(html).toContain("Paused")
+    expect(html.match(/data-\[state=unchecked\]:border-os-dim/g)).toHaveLength(2)
+  })
   it("daysLabel", () => expect(daysLabel([0, 6])).toBe("Sun, Sat"))
   // AC10: a routine's outcome is visible in its row, with a way into the chat it ran as.
   it("shows the last run's outcome with a link to its chat", () => {
     const html = render(true)
-    expect(html).toContain("Last run 2026-12-03: done.")
+    expect(html).toContain("Last run yesterday, done.")
     expect(html).toContain('href="/c/acme/chat/c1"')
     expect(html).toContain("Open the chat")
   })
   it("lastRunText has words for every outcome, and nothing for a routine that never ran", () => {
     expect(lastRunText(undefined)).toBeNull()
     for (const outcome of ["claimed", "done", "failed", "missed", "skipped"] as const) {
-      expect(lastRunText({ date: "2026-12-03", outcome })).toMatch(/^Last run 2026-12-03: \S/)
+      expect(lastRunText({ date: "2026-12-03", outcome }, "2026-12-03")).toMatch(/^Last run today, \S/)
     }
     expect(lastRunText({ date: "2026-12-03", outcome: "failed" })).toContain("didn’t finish")
   })

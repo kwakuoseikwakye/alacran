@@ -86,6 +86,11 @@ async function openSettings(root: string, deps: AssistantWriteDeps): Promise<{ d
   const unsafe = await refuseUnsafe(root, [ASSISTANT_SETTINGS_FILE], deps)
   if (unsafe) return unsafe
   const file = path.join(root, ...ASSISTANT_SETTINGS_FILE.split("/"))
+  // Nor through a linked folder: git won't commit beyond a symlink, so the write would land and never be saved.
+  for (const dir of [path.dirname(path.dirname(file)), path.dirname(file)]) {
+    const d = await fs.lstat(dir).catch(() => null)
+    if (d && !d.isDirectory()) return fail(`${path.relative(root, dir)} isn't a plain folder, so nothing was changed.`)
+  }
   const st = await fs.lstat(file).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "ENOENT") return null
     throw err

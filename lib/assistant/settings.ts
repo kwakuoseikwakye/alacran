@@ -1,7 +1,5 @@
-import { promises as fs } from "node:fs"
-import path from "node:path"
 import { parse } from "yaml"
-import { COMPANY_PERSONA_RELATIVE_PATH } from "./company-persona"
+import { COMPANY_PERSONA_RELATIVE_PATH, readAssistantFile, type AssistantFileDeps } from "./company-persona"
 import { parseRoutines, type Routine } from "./routine-def"
 
 /**
@@ -19,24 +17,16 @@ export type AssistantSettings = {
   routinesSkipped?: number
 }
 
-export type SettingsDeps = {
-  readFile?: (p: string) => Promise<string>
-  realpath?: (p: string) => Promise<string>
-}
+export type SettingsDeps = AssistantFileDeps
 
 const EMPTY: AssistantSettings = { tools: [], routines: [] }
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [])
 
 /** Never throws: absent, unreadable, or a file that leads outside the company all read as nothing set. */
 export async function readAssistantSettings(rootPath: string, deps: SettingsDeps = {}): Promise<AssistantSettings> {
-  const readFile = deps.readFile ?? ((p) => fs.readFile(p, "utf8"))
-  const realpath = deps.realpath ?? fs.realpath
   try {
-    const rootReal = await realpath(rootPath)
-    const file = await realpath(path.join(rootPath, ...ASSISTANT_SETTINGS_FILE.split("/")))
-    // A symlinked settings file must never put another folder's grants in a prompt.
-    if (!file.startsWith(rootReal + path.sep)) return { ...EMPTY }
-    const raw = parse(await readFile(file))
+    // readAssistantFile refuses a file that leads outside the company (settings.test.ts pins it).
+    const raw = parse(await readAssistantFile(rootPath, deps))
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...EMPTY }
     const { routines, skipped } = parseRoutines(raw.routines)
     return { tools: strings(raw.tools), routines, ...(skipped ? { routinesSkipped: skipped } : {}) }
