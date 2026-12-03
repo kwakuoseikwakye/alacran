@@ -75,7 +75,7 @@ describe("forMode", () => {
     const ids = forMode(all, false).map((c) => c.id)
     expect(ids).not.toContain("nav-doctor")
     expect(ids).not.toContain("nav-files")
-    expect(ids).not.toContain("nav-skills")
+    expect(ids).toContain("nav-skills")
     expect(ids).toContain("nav-records")
   })
 

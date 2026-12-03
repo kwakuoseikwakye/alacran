@@ -2779,6 +2779,68 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-tools-line ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
 .chat-tools-line li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
 .chat-tools-line a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+/* One assistant, part 3: the company's skills open beside the chat (?skills=1).
+   The page keeps one shape either way — the chat column first, the panel after
+   it — so opening Skills never remounts the chat. No glass: a plain surface
+   with a border, its own scroller, and the chat beside it stays live. */
+.chat-split { display: flex; height: 100%; min-height: 0; }
+.chat-split > main { flex: 1 1 auto; min-width: 0; }
+.chat-split:has(> .skills-panel) > main { margin-inline: 24px; }
+.skills-panel {
+  flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
+  border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
+}
+.skills-panel-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.skills-panel-top h2 { font-size: 15px; font-weight: 600; }
+.skills-panel-top h2:focus-visible, .skills-panel summary:focus-visible, .skills-panel button:focus-visible, .skills-panel-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skills-panel-close { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; border-radius: var(--r-control); color: var(--text-2); font-size: 13px; }
+.skills-panel-close:hover { background: var(--surface-2); color: var(--text); }
+.skills-panel-intro, .skills-panel-note, .skills-panel-empty, .skill-file-view-note { color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.skills-panel-message { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface-2); font-size: 13px; }
+.skills-panel-tools { display: flex; flex-direction: column; gap: 8px; }
+.skills-panel-form { border: 1px solid var(--border); border-radius: var(--r-control); }
+.skills-panel-form > summary { min-height: 36px; display: flex; align-items: center; padding: 0 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.skills-panel-form > form, .skills-panel-form > p, .skills-panel-form > section { padding: 0 12px 12px; }
+.skills-panel-form form { display: flex; flex-direction: column; gap: 8px; }
+.skills-panel-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.skills-panel-form h4 { margin: 4px 0 6px; font-size: 13px; font-weight: 600; }
+.skills-panel-sources { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.skills-panel-sources li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.skills-panel-sources li .skills-panel-desc { grid-column: 1; }
+.skills-panel-sources li button { grid-column: 2; grid-row: 1 / span 2; }
+.skills-panel-group { display: flex; flex-direction: column; gap: 6px; }
+.skills-panel-group > h3 { color: var(--text-2); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.skills-panel-skill { border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg); }
+.skills-panel-skill > summary { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; cursor: pointer; }
+.skills-panel-name { font-weight: 600; overflow-wrap: anywhere; }
+.skills-panel-desc { color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.skills-panel-badge { width: fit-content; margin-top: 2px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; }
+.skills-panel-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+.skills-panel-tree { display: flex; flex-direction: column; gap: 2px; }
+.skills-panel-tree .skills-panel-tree { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
+.skills-panel-tree button, .skills-panel-tree summary {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 0 6px;
+  border-radius: 6px; color: var(--text-2); font-size: 13px; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.skills-panel-tree button:hover, .skills-panel-tree summary:hover { background: var(--surface-2); color: var(--text); }
+.skills-panel-tree .skills-panel-open-folder { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.skills-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.skills-panel-copy { display: flex; flex-wrap: wrap; gap: 6px; }
+.skills-panel-copy > input { flex: 1 1 140px; }
+.skills-panel-group-select { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+.skills-panel-group-select select { min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text); }
+.skill-file-view { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.skill-file-view-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.skill-file-view-top h3 { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.skill-file-view-text, .skill-file-view pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+.skill-file-view-list { display: flex; flex-direction: column; gap: 4px; }
+.skill-file-view-list li { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+/* A phone has no room beside the chat: the list is the whole screen, with Close back to the chat. */
+@media (max-width: 640px) {
+  .chat-split:has(> .skills-panel) > main { margin-inline: auto; }
+  .skills-panel { position: fixed; inset: 0; z-index: 40; height: auto; padding-bottom: 96px; border-left: 0; }
+}
 .brand-logo path { fill: var(--logo-dark); }
 :root[data-theme="light"] .brand-logo path { fill: var(--logo-light); }
 /* "Waiting for your OK": pinned above the conversation, folded to one line. */

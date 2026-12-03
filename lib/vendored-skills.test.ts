@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { parseVendoredTag, getVendoredSkillsUpdate, isAppManagedSkillPath } from "./vendored-skills"
+import { parseVendoredTag, getVendoredSkillsUpdate, isAppManagedSkillPath, listPackSkills, shipsSkill, VENDORED_SKILL_PACKS } from "./vendored-skills"
 
 describe("parseVendoredTag", () => {
   it("reads the Tag line the sync script writes", () => {
@@ -195,5 +195,22 @@ describe("isAppManagedSkillPath with the skills in the shared layout", () => {
     await mkdir(path.join(company, ".agents", "skills", "copywriting"), { recursive: true })
     await writeFile(shared("copywriting"), "x", "utf-8")
     expect(await getVendoredSkillsUpdate(company, packsRoot)).toBeNull()
+  })
+})
+
+// AC25/AC26: a company skill may never take a name a pack ships, or a pack update would replace it.
+describe("shipsSkill", () => {
+  const REAL_PACKS = path.resolve(__dirname, "../templates/packs")
+
+  it("is true for a real pack skill and false for a copy's name", async () => {
+    expect(await shipsSkill(REAL_PACKS, "copywriting")).toBe(true)
+    expect(await shipsSkill(REAL_PACKS, "hr-onboarding")).toBe(true)
+    expect(await shipsSkill(REAL_PACKS, "my-copywriting")).toBe(false)
+  })
+
+  it("lists every vendored pack's skills", async () => {
+    const packs = await listPackSkills(REAL_PACKS)
+    expect(packs.map((p) => p.pack)).toEqual(VENDORED_SKILL_PACKS.map((p) => p.packDirName))
+    for (const p of packs) expect(p.skills.length).toBeGreaterThan(0)
   })
 })

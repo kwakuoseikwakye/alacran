@@ -16,8 +16,9 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
 
 /**
  * `advancedOnly` hides an item in simple mode. What stays in simple mode is
- * what a business owner has a word for. Terminal and Skills assume terminal
- * literacy, so only advanced mode lists them.
+ * what a business owner has a word for. Terminal assumes terminal literacy, so
+ * only advanced mode lists it. Skills is in both modes: it opens the skills list
+ * beside the chat (`/c/<c>/skills` redirects to `chat?skills=1`).
  *
  * The sidebar renders the assistant's chats from data and then only the foot;
  * there is no Home item, because Home is the chat. The company's own pages are
@@ -32,7 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
       { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
-      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
+      { slug: "skills", label: "Skills", icon: "Sparkles", scope: "company" },
     ],
   },
   // Pinned to the sidebar's foot.
@@ -92,7 +93,7 @@ export function mobileNavItems(): NavItem[] {
   return [CHAT_ITEM, ALL_ITEMS.find((item) => item.slug === "connectors")!]
 }
 
-/** The company's own pages, for the switcher and the chat's name menu. Skills only in advanced mode. */
+/** The company's own pages, for the switcher and the chat's name menu, in both modes. */
 export function companyPageLinks(companyId: string, advanced: boolean): Array<{ label: string; href: string }> {
   const company = visibleGroups(advanced).find((g) => g.id === "company")?.items ?? []
   return company.map((item) => ({ label: item.label, href: hrefFor(item, companyId) }))

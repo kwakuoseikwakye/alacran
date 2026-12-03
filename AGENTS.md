@@ -21,9 +21,10 @@ specific promises about what leaves a user's machine.
   file holds only the standing conventions and rules.
 - The audience is non-technical founders and business owners. A new
   user-facing feature defaults to hidden in the simple mode and opts in to
-  Advanced, never the reverse. The assistant's chats (Home) are a stated
-  exception and ship in both modes: they are the simple front door, and they replace screens
-  a person had to be taught to use, so hiding them would hide the gentler path.
+  Advanced, never the reverse. The assistant's chats (Home) and the company's
+  skills list beside them (`?skills=1`) are a stated exception and ship in both
+  modes: they are the simple front door, and they replace screens a person had
+  to be taught to use, so hiding them would hide the gentler path.
 - **Nothing waiting for the owner's OK has a page of its own.** A card shows in
   the chat it was drafted in; a "Waiting for your OK" tray at the top of the
   chat holds the rest (`lib/os/waiting.ts`'s `trayFor`); `/c/<c>/tasks`
@@ -122,8 +123,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Dual-gate write security.** `lib/path-guard.ts` (containment: the resolved
   real path must be inside a known agent's root) and
   `lib/resolve-known-skill.ts` (membership: the path must correspond to an
-  actual known skill or command file), used together on every read and write
-  path. Treat every Server Action parameter as attacker-controlled.
+  actual known skill or command file; a write may also be any file inside one
+  of the company's own skills in `.agents/skills`, and an app-shipped skill is
+  never writable), used together on every read and write path. Treat every
+  Server Action parameter as attacker-controlled.
 - **Design tokens.** CSS custom properties in `app/globals.css` (a dark base
   `:root` and one `:root[data-theme="light"]` override). Every `components/ui/*`
   primitive consumes them through Tailwind utilities. **Never edit
@@ -235,6 +238,12 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Put the guard at the shared chokepoint, but only on the writing path.**
   `resolveKnownSkillPath` gates reads and writes both, so the read-only rule
   lives in a `resolveWritableSkillPath` wrapper.
+- **Writes under `.agents/skills` stay inside one owned skill, one level deep.**
+  Enforced in `lib/file-ops-impl.ts` and `resolveWritableSkillPath` on real
+  paths, so no screen can get round it: nothing outside an existing skill,
+  nothing in an app-shipped one, no `SKILL.md` below a skill's top level, no
+  skill folder moved. Each permitted write regenerates and commits the
+  `.claude/skills` / `.kiro/skills` copies and `.agents/mirror.json` with it.
 - **A realpath guard returns null for a path that does not exist, which is every
   create.** Run it on the parent and validate the name separately. Refuse a name
   containing a separator; never `basename` it.

@@ -205,8 +205,10 @@ export function CompanyChat(props: CompanyChatProps) {
     const next = afterRun({ unmounted: unmountedRef.current, isNew, fromDraftLink: props.initialDraft !== undefined })
     if (next === "replace") {
       const target = `/c/${encodeURIComponent(companyId)}/chat/${chatId()}`
+      // The bare path: movedToOwnAddress compares it with location.pathname, which never carries a query.
       replacingRef.current = isNew ? target : null
-      router.replace(target)
+      // An open Skills list stays open on the chat's own address.
+      router.replace(`${target}${keptQuery(typeof window === "undefined" ? "" : (window.location?.search ?? ""))}`)
     } else if (next === "refresh") router.refresh()
   }
 
@@ -397,6 +399,11 @@ export function CompanyChat(props: CompanyChatProps) {
 export function afterRun(r: { unmounted: boolean; isNew: boolean; fromDraftLink: boolean }): "none" | "replace" | "refresh" {
   if (r.unmounted) return "none"
   return r.isNew || r.fromDraftLink ? "replace" : "refresh"
+}
+
+/** The part of the address a chat keeps when it moves to its own: the open Skills list, nothing else. */
+export function keptQuery(search: string): string {
+  return new URLSearchParams(search).get("skills") === "1" ? "?skills=1" : ""
 }
 
 /** The unmount came from a new chat's own move to `target` (not from leaving), so its reading goes on. */

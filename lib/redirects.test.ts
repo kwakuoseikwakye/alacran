@@ -63,6 +63,19 @@ describe("the old Approvals page", () => {
   })
 })
 
+// AC20: the Skills page is gone; any of its addresses opens the skills list beside the chat.
+describe("the old Skills page", () => {
+  it.each(["/c/acme/skills", "/c/acme/skills/x", "/c/acme/skills/x/SKILL.md"])("%s lands on the chat's skills list", async (from) => {
+    expect(await land(from)).toBe("/c/acme/chat?skills=1")
+    expect((await match(from))?.permanent).toBe(false)
+  })
+
+  it("has no page or API route of its own any more", () => {
+    expect(fs.existsSync(path.join(ROOT, "app/c/[companyId]/skills"))).toBe(false)
+    expect(fs.existsSync(path.join(ROOT, "app/api/skills"))).toBe(false)
+  })
+})
+
 // AC18: Brain and Records are kept pages, so their addresses never 404.
 describe("kept pages", () => {
   it.each(["app/brain/page.tsx", "app/c/[companyId]/brain/page.tsx", "app/c/[companyId]/records/page.tsx", "app/c/[companyId]/records/[slug]/page.tsx"])(

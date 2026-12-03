@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 import { pathExists } from "./path-exists"
+import { readCompanySkills, type EnabledSkill } from "./assistant/skills"
 
 // Skills vendored from a third party (scripts/sync-vendored-skills.sh) are the
 // one part of a scaffolded company the app OWNS: they are stamped with their
@@ -243,7 +244,7 @@ export async function getVendoredSkillsUpdate(
 export async function isAppManagedSkillPath(
   rootPath: string,
   filePath: string,
-  packsRoot: string = path.join(process.cwd(), "templates", "packs")
+  packsRoot: string = DEFAULT_PACKS_ROOT
 ): Promise<boolean> {
   // The editable source is the shared folder; the legacy `.claude/skills` is still claimed for companies
   // that have not been moved (and for the generated copies, which are protected twice over).
@@ -266,4 +267,34 @@ export async function isAppManagedSkillPath(
     }
   }
   return false
+}
+
+/** Where the app's own packs live. */
+export const DEFAULT_PACKS_ROOT = path.join(process.cwd(), "templates", "packs")
+
+export type PackSkills = { pack: string; skills: EnabledSkill[] }
+
+const packSkillsCache = new Map<string, Promise<PackSkills[]>>()
+
+/**
+ * Every skill each vendored pack ships, read by the same function as a company's own list. Memoized:
+ * templates/ cannot change while the app is running, and the Skills list reads it on every render.
+ */
+export function listPackSkills(packsRoot: string = DEFAULT_PACKS_ROOT): Promise<PackSkills[]> {
+  let hit = packSkillsCache.get(packsRoot)
+  if (!hit) {
+    hit = Promise.all(
+      VENDORED_SKILL_PACKS.map(async ({ packDirName }) => ({ pack: packDirName, skills: await readCompanySkills(path.join(packsRoot, packDirName), Infinity) }))
+    )
+    packSkillsCache.set(packsRoot, hit)
+  }
+  return hit
+}
+
+/**
+ * Whether any vendored pack ships a skill of this name. A company skill may never take one: a stamped pack
+ * update replaces the pack's skills by name, so a user's own skill under that name would be overwritten.
+ */
+export async function shipsSkill(packsRoot: string, name: string): Promise<boolean> {
+  return (await listPackSkills(packsRoot)).some((p) => p.skills.some((s) => s.name === name))
 }

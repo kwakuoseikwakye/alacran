@@ -15051,3 +15051,108 @@ that is outside this part. A legacy action from a non-default bot folder links
 to a chat that is not listed, and opening it shows the card there. The layout
 test mocks the actions store instead of using a throwaway data dir, because
 `DATA_DIR` is fixed when the module loads.
+
+## v264 (2026-12-03): one assistant per company, part 3 of 5
+
+### What's new for you (feature, v1.0.0)
+Your company's skills now open beside the chat, and you can change them there.
+- Choose Skills under the message box, or in the company menu, to see what your assistant knows how to do. The chat stays open next to it, and anything you were typing is still there.
+- Open a skill to see its files and folders. In your own skills you can open, edit, rename, move or delete any file. Each change is saved to your company's history and given to every AI the company uses.
+- New skill makes a skill from a name and one short sentence saying when it gets used.
+- Skills that come with Alacrán stay as they are, because Alacrán keeps them up to date. Make my own copy gives you one under a new name that you can change.
+- Add a skill brings one in from Alacrán's packs or from your library on this computer. It never replaces a skill you already have.
+- Grouping your skills changes only how this computer shows them. Nothing in your company changes.
+- Skills is in the company menu whether or not Advanced mode is on.
+
+Part 3 of the five from the 2026-12-02 decision: AC20–AC26, AC28 and the
+part-3 slice of AC32.
+
+**The rules live at the shared file functions.** `createEntryImpl`,
+`moveEntryImpl` and `deleteEntryImpl` now apply a skill rule set whenever a
+REAL path is inside `<root>/.agents/skills`, or is `.agents` or
+`.agents/skills` itself (`skillSegments` in `lib/resolve-known-skill.ts`).
+Keying on real paths means a folder elsewhere that links into a skill is caught
+as well. A write must land inside an existing skill (a folder holding a
+`SKILL.md`). Nothing may be written into an app-managed skill
+(`APP_MANAGED_MESSAGE`, shared with `saveSkillContentImpl`). Nothing below a
+skill's top level may be called `SKILL.md` in any case, a skill folder never
+moves, a moved folder may not hold a `SKILL.md`, and the top-level `SKILL.md`
+is removed only with its skill. A move must stay inside the same skill, checked
+on the destination parent's real path. Every refusal is a sentence. After a
+permitted change, `syncAgentSkills` runs and the change, the regenerated
+`.claude/skills`/`.kiro/skills` copies and `.agents/mirror.json` are committed
+together through `committablePaths`. Paths outside the skills folder are
+untouched: the same single-path commit as before. The old Files page goes
+through the same functions, so it lost the ability to remove an app-managed
+skill, to create loose folders in `.agents/skills` and to rename a skill folder
+— all three are sentences now. `resolveWritableSkillPath` was widened through
+`resolveSkillPlace`, which accepts any existing file inside an existing skill.
+`resolveKnownSkillPath` is unchanged, so reads behave as before.
+`saveSkillContentImpl` refuses a file whose content holds a NUL byte. The bare
+`return impl(...)` actions in `lib/file-ops.ts` and `lib/save-skill-content.ts`
+now catch and return a sentence.
+
+**One list reader.** `readSkillsCatalog` stopped scanning anything itself. It
+calls `readCompanySkills(root, Infinity)` — the function that names skills in
+the chat prompt, which gained a `max` argument defaulting to the prompt's cap.
+The list and the prompt therefore cannot disagree. The `.claude/skills`,
+`.claude/commands`, pack and `~/.claude/skills` scans, `parseSkillFrontmatter`,
+`inferSkillCategory` and `CATEGORY_ORDER` are deleted. Each skill carries its
+department (`departmentsByPath`) and `isEditable`
+(`!isAppManagedSkillPath`). The memory map shares the catalog, so an old-layout
+company's map loses its command nodes; the panel offers the existing move
+button when its list is empty. `readCompanySkills` now decodes a JSON-style
+double-quoted description, which is how New skill writes one.
+
+**A stable tree.** The chat page always returns
+`<div class="chat-split"><main>…</main>{panel}</div>`. `<main>` and its
+`CompanyChat` keep the same position and key whether `?skills=1` is set or
+not, so opening Skills never remounts the chat. The panel's data
+(`readSkillsPanel`) is read only while it is open. Files come from
+`listSkillFiles`, which is recursive, skips links and caps each skill at 500
+entries. A new chat moving to its own address keeps `?skills=1` through a pure
+`keptQuery`. Grouping writes only `localStorage[DEPARTMENTS_KEY]`.
+`loadOverrides`, `saveOverrides` and `groupSkills` moved into
+`lib/skills/department-overrides.ts`, shared with the old workspace.
+
+**New skill, Make my own copy, Add a skill.** `installSkillTree` was extracted
+from `copyLibrarySkill`. `createSkillImpl`, `copySkillImpl` and
+`addPackSkillImpl` use it under the company lock, behind `refuseUnsafe`, with
+one scoped commit. A new or copied name is refused when the company holds it in
+any agent's folder or `.claude/commands`, or when a vendored pack ships it
+(`shipsSkill`), since a stamped pack update replaces pack skills by name. A
+description is one line of at most 160 characters, written as
+`JSON.stringify`, which cannot break the frontmatter. Pack and same-company
+sources go through `readUntrusted` with its credential check off. That is a new
+option: five software-engineering pack skills show `password: …` in example
+code and the check refused them. Neither source brings anything in from outside
+the app or the company. Links, size caps and `O_NOFOLLOW` still apply, and a
+test reads every bundled pack skill through it.
+
+**The empty-pathspec fix.** `commitFile(root, [])` used to run
+`git commit -m msg --` with no pathspec, which commits whatever was already
+staged. `committablePaths` can return `[]` (a repo that ignores `.agents/`), so
+`commitFile` now runs nothing when it is given no paths. Callers that could
+pass an empty list and so behave differently: `assistant/mutations.ts`'s
+`commit` (library, pack, new and copied skills),
+`add-company-pack.ts` and `update-company-skills-impl.ts` (both through
+`committablePaths`), and the new skill branch of `file-ops-impl.ts`. Each now
+commits nothing where it used to sweep up someone's staged work.
+
+**Deleted:** `app/c/[companyId]/skills/`, `app/api/skills/[slug]/` (its only
+caller was the skill modal, and its PUT wrote a generated mirror directly with
+no commit, sync or app-managed check) and the skills canvas, card and modal
+with their tests. `/c/<c>/skills/*` redirects to `/c/<c>/chat?skills=1`, the
+legacy `/skills` goes there too, and `/c/<c>/chat` forwards `skills=1`. Skills
+is no longer advanced-only in the nav, so the name menu, the company switcher
+and the palette list it in both modes — an exception to the hidden-by-default
+rule, recorded in `AGENTS.md` beside the chat's.
+
+**Carry-overs.** `rememberedCompany` returns null for a malformed cookie
+instead of throwing. The root shell re-reads the cookie on every page, and a
+pure `activeCompanyId` prefers it once it has been read, so the first render
+still matches the server's. `welcome-screens.test.tsx` says why it reaches into
+React's internals and what that costs. **Deferred to part 4:** the phone
+first-run card height and the tray's inner scroll with four cards. Both need a
+live measurement of the first-run and tray states that part 4's creation paths
+exercise.

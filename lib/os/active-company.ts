@@ -39,7 +39,8 @@ const MACHINE_SCOPED: Record<string, string> = {
 const COMPANY_SCOPED: Record<string, string> = {
   "/files": "files",
   "/activity": "activity",
-  "/skills": "skills",
+  // The Skills page is the list beside the chat now.
+  "/skills": "chat?skills=1",
   // Removed in 1.0: land on the assistant's chat; the old Approvals page opens it with the tray.
   "/assistant": "chat",
   "/network": "chat",

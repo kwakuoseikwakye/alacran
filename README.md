@@ -149,10 +149,15 @@ no address bar.
   unless you turn it on, one schedule at a time, and it's refused outright on
   any job that reads text written by people outside your company — today
   that's `refresh`, `check-messages` and `check-inbox`, which always wait for you. Turn on **Advanced mode** in Settings to see the control.
-- **Edit and version skills.** Browse every skill and slash command across
-  all your companies, edit them right in the app, and get real git history
-  with per-commit diffs and one-click revert. Every write is its own
-  single-file-scoped commit in that company's own repo.
+- **Your company's skills, beside the chat.** Choose **Skills** under the
+  message box (or in the company menu, in both modes) to see every skill in
+  the company's `.agents/skills`. Open one to read, edit, rename, move or
+  delete its files; each change is a commit in that company's own repo,
+  scoped to what it touched, with every AI's copy brought up to date. Make a
+  **New skill** from a name and one sentence, take **Make my own copy** of a
+  skill Alacrán ships (those stay read-only, because Alacrán keeps them up to
+  date), or **Add a skill** from Alacrán's packs or your library — never over
+  one you already have. Regrouping skills changes only this computer's view.
 - **Connect your tools.** Detect-and-guide setup for Claude Code, Google
   (Gmail and Calendar, more than one account if you need it), GitHub, and
   Notion. Alacrán never
@@ -338,10 +343,10 @@ once-a-day version check you can turn off.
 4. **Not sure what's next? Click Get Started.** Your AI reads what's
    actually been set up for this company and tells you, in plain language,
    what it can help with.
-5. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
-   agent runs headlessly, scoped to a single output directory. When it's
-   done, you get a diff, and nothing is written to git until you approve
-   it.
+5. **Look at your skills.** Choose **Skills** under the message box. Your
+   company's skills open beside the chat, which stays where it was; open one
+   to read or change its files. Every change you save is a commit in your
+   company's own history.
 
 A longer, step-by-step walkthrough (including what to do when macOS blocks
 the first launch) lives in
@@ -360,8 +365,8 @@ A new install opens a short first run, two screens, and then your first chat:
 3. **Chat.** The company's assistant opens by asking what you sell and who to.
    Nothing is saved until you press **Keep**.
 
-**Bringing in skills and tools from this Mac** (offered on screen 1 and on the
-Skills page). Alacrán looks in the places other AI apps
+**Bringing in skills and tools from this Mac** (offered on screen 1 and under
+**Add a skill** in Skills). Alacrán looks in the places other AI apps
 keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
 places they keep tool connections, and shows you what it found. You choose.
 
@@ -376,7 +381,9 @@ places they keep tool connections, and shows you what it found. You choose.
 
 **Skills.** Your assistant knows every skill in the company's `.agents/skills`
 folder, where every AI finds it; there is no switch per skill. Skills you bring
-in from this Mac go into Alacrán's own library first.
+in from this Mac go into Alacrán's own library first. **Add a skill** in Skills
+copies one from the library, or from one of Alacrán's packs, into the company,
+and never overwrites a skill of the same name.
 
 ## How it works
 
@@ -452,8 +459,9 @@ else:
 - **Two independent gates on every write path:** containment
   (`lib/path-guard.ts`, the resolved real path has to be inside a known
   company's root) and membership (`lib/resolve-known-skill.ts`, it has to
-  correspond to an actual known skill file). Both, always, on every read
-  and every write.
+  correspond to an actual known skill file — or, for a write, be any file
+  inside one of the company's own skills in `.agents/skills`). Both, always,
+  on every read and every write. Skills Alacrán ships stay read-only.
 - **Spawned agents are scoped, not trusted.** Each command's session gets
   `--allowedTools Read,Grep,Glob,Edit(<one directory>)`, plus
   narrowly-pattern-matched `Bash(...)` access only where a command

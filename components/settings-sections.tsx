@@ -184,7 +184,8 @@ export function SkillsLibrarySection({ skills }: { skills: LibrarySkill[] }) {
   return (
     <Section id="skills" title="Skills library">
       <p className="text-sm text-muted-foreground">
-        Skills you brought in from other AI apps on this computer, kept in Alacrán&apos;s library.
+        Skills you brought in from other AI apps on this computer, kept in Alacrán&apos;s library. To give one
+        to a company, open Skills beside its chat and choose Add a skill.
       </p>
       {skills.length === 0 && <p className="text-sm text-muted-foreground">Your library is empty.</p>}
       {skills.map((s) => (

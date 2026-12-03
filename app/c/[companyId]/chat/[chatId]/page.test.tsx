@@ -31,6 +31,8 @@ vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null })
 vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: vi.fn(async () => []) }))
 vi.mock("@/lib/tools/connected", () => ({ listConnectedToolsCached: vi.fn(async () => []) }))
 vi.mock("@/lib/assistant/settings", () => ({ readAssistantSettings: vi.fn(async () => ({ tools: [], routines: [] })) }))
+vi.mock("@/lib/os/skills/panel", () => ({ readSkillsPanel: vi.fn(async () => ({ skills: [], packs: [], library: [], needsMove: false })) }))
+vi.mock("@/components/os/skills/skills-panel", () => ({ SkillsPanel: () => null }))
 vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
 
 import ChatPage from "./page"
@@ -58,6 +60,8 @@ import { ChatHeader } from "@/components/os/chat/chat-header"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
+import { readSkillsPanel } from "@/lib/os/skills/panel"
+import { SkillsPanel } from "@/components/os/skills/skills-panel"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 
@@ -71,6 +75,7 @@ type Scene = {
   chatId?: string
   draft?: string | string[]
   waiting?: string
+  skills?: string
 }
 
 const ANSWERS = { domain: "We cater events in Accra.", stakeholders: [], valueFlow: { input: "", transform: "", output: "" }, bottleneck: "" }
@@ -87,7 +92,11 @@ async function render(scene: Scene = {}) {
   vi.mocked(readFirstRun).mockResolvedValue(s.firstRun)
   return ChatPage({
     params: Promise.resolve({ companyId: "acme", chatId: s.chatId }),
-    searchParams: Promise.resolve({ ...(s.draft === undefined ? {} : { draft: s.draft }), ...(s.waiting === undefined ? {} : { waiting: s.waiting }) }),
+    searchParams: Promise.resolve({
+      ...(s.draft === undefined ? {} : { draft: s.draft }),
+      ...(s.waiting === undefined ? {} : { waiting: s.waiting }),
+      ...(s.skills === undefined ? {} : { skills: s.skills }),
+    }),
   })
 }
 
@@ -355,5 +364,44 @@ describe("what waits, in the chat", () => {
     expect(text(await render({ firstRun: { firstSavedAt: recent } }))).toContain("Saved. Alacrán keeps it in your company")
     expect(text(await render({ firstRun: { firstSavedAt: recent }, pending: ["digest"] }))).not.toContain("Saved. Alacrán keeps it")
     expect(text(await render({ firstRun: { firstSavedAt: longAgo } }))).not.toContain("Saved. Alacrán keeps it")
+  })
+})
+
+// AC20/AC21: Skills opens beside the chat without remounting it, and is read only while open.
+describe("the skills list beside the chat", () => {
+  const shape = (tree: unknown) => {
+    const root = tree as React.ReactElement<{ className: string; children: unknown[] }>
+    const [first, second] = root.props.children as React.ReactElement[]
+    const chats = ofType(first, CompanyChat)
+    return { root, first, second, chatKey: chats.length === 1 ? chats[0].key : null }
+  }
+
+  it("keeps the chat first, at the same position and key, open or closed", async () => {
+    const closed = shape(await render())
+    const open = shape(await render({ skills: "1" }))
+    for (const s of [closed, open]) {
+      expect(s.root.type).toBe("div")
+      expect(s.root.props.className).toBe("chat-split")
+      expect(s.first.type).toBe("main")
+      expect(s.chatKey).toBe(`acme/${CHAT}`)
+    }
+    expect(closed.second).toBeNull()
+    expect(open.second.type).toBe(SkillsPanel)
+    expect(open.second.props).toMatchObject({ companyId: "acme", closeHref: `/c/acme/chat/${CHAT}`, canWrite: true })
+  })
+
+  it("reads the list only when it is open", async () => {
+    await render()
+    await render({ skills: "yes" })
+    expect(readSkillsPanel).not.toHaveBeenCalled()
+    await render({ skills: "1" })
+    expect(readSkillsPanel).toHaveBeenCalledTimes(1)
+  })
+
+  it("the tools line links to it from this chat, and an external folder's list is read-only", async () => {
+    const line = chatProps(await render()).toolsLine as React.ReactElement<{ skillsHref: string }>
+    expect(line.props.skillsHref).toBe(`/c/acme/chat/${CHAT}?skills=1`)
+    const ext = shape(await render({ kind: "external", skills: "1" }))
+    expect(ext.second.props).toMatchObject({ canWrite: false })
   })
 })
