@@ -3,7 +3,8 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { scanThisMac } from "@/lib/import/scan"
-import { importMcpImpl, importSkillsImpl, listLibrary, removeLibrarySkillImpl } from "./library"
+import { importMcpImpl, importSkillsImpl, listLibrary, readUntrusted, removeLibrarySkillImpl } from "./library"
+import { listPackSkills } from "@/lib/vendored-skills"
 
 let root: string
 let home: string
@@ -282,5 +283,37 @@ describe("removeLibrarySkillImpl", () => {
     await writeFile(path.join(libraryDir, "loose"), "x")
     expect((await removeLibrarySkillImpl("loose", { libraryDir })).ok).toBe(false)
     expect(await removeLibrarySkillImpl("ghost", { libraryDir })).toEqual({ ok: false, message: "That skill isn't in your library." })
+  })
+})
+
+// AC28: "Add from a pack" reads a pack skill as untrusted (links and size; no credential check, since a
+// bundled pack brings nothing in from this Mac). Every skill bundled today must pass, or that skill could
+// never be added; the real templates, not a fixture, because a fixture can't catch drift.
+describe("every bundled pack skill passes the untrusted read", () => {
+  it("reads each one", async () => {
+    const packsRoot = path.resolve(__dirname, "../../templates/packs")
+    const packs = await listPackSkills(packsRoot)
+    let n = 0
+    for (const p of packs) {
+      for (const s of p.skills) {
+        const tree = await readUntrusted(path.join(packsRoot, p.pack, ".agents/skills", s.name), { checkCredentials: false })
+        expect(tree.has("SKILL.md")).toBe(true)
+        n++
+      }
+    }
+    expect(n).toBeGreaterThan(20)
+  })
+
+  it("still refuses a link with the credential check off, and still checks credentials by default", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "untrusted-"))
+    try {
+      await writeFile(path.join(dir, "SKILL.md"), "password: hunter2hunter2\n")
+      await expect(readUntrusted(dir)).rejects.toThrow()
+      expect((await readUntrusted(dir, { checkCredentials: false })).has("SKILL.md")).toBe(true)
+      await symlink("/etc/hosts", path.join(dir, "hosts"))
+      await expect(readUntrusted(dir, { checkCredentials: false })).rejects.toThrow()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

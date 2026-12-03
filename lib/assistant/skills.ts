@@ -38,19 +38,33 @@ async function head(file: string): Promise<string> {
   }
 }
 
+/** A double-quoted YAML scalar's escapes (`\"`, as New skill writes them) are JSON's; anything else just loses its quotes. */
+function unquote(raw: string): string {
+  if (raw.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed === "string") return parsed
+    } catch {
+      // Not JSON-shaped: fall through.
+    }
+  }
+  return raw.slice(1, -1)
+}
+
 /** A SKILL.md's frontmatter description, one line, quotes taken off. */
 async function describe(file: string): Promise<string> {
   const raw = parseFrontmatter(await head(file)).description ?? ""
-  const unquoted = /^(["']).*\1$/.test(raw) ? raw.slice(1, -1) : raw
+  const unquoted = /^(["']).*\1$/.test(raw) ? unquote(raw) : raw
   return oneLine(unquoted, DESCRIPTION_MAX)
 }
 
 /**
  * Every skill the company holds in its shared folder (`.agents/skills/<name>/SKILL.md`), alphabetical, as the chat
  * prompt names them. No switch per skill: the assistant knows them all. The mirrors and `.claude/commands` are
- * the agents' own copies or older shapes, never a second list. Never throws.
+ * the agents' own copies or older shapes, never a second list. Never throws. `max` is the prompt's cap;
+ * the Skills list passes Infinity, so the list and the prompt are read by one function and cannot disagree.
  */
-export async function readCompanySkills(root: string): Promise<EnabledSkill[]> {
+export async function readCompanySkills(root: string, max: number = ASSISTANT_SKILLS_MAX): Promise<EnabledSkill[]> {
   const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
   const names = (await fs.readdir(dir, { withFileTypes: true }).catch(() => []))
     .filter((d) => d.isDirectory() && isSkillName(d.name))
@@ -58,7 +72,7 @@ export async function readCompanySkills(root: string): Promise<EnabledSkill[]> {
     .sort()
   const out: EnabledSkill[] = []
   for (const name of names) {
-    if (out.length >= ASSISTANT_SKILLS_MAX) break
+    if (out.length >= max) break
     const rel = `${CANONICAL_SKILLS_DIR}/${name}/SKILL.md`
     const abs = path.join(root, ...rel.split("/"))
     try {

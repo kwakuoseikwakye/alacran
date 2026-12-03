@@ -9,7 +9,7 @@ import { CommandPalette } from "@/components/os/command-palette"
 import { Sidebar, waitingLabel } from "@/components/os/sidebar"
 import { mobileNavItems, hrefFor, activeItem, type SidebarAssistant } from "@/lib/os/nav"
 import { setAssistantNav } from "@/components/os/assistant-nav-store"
-import { rememberCompany, rememberedCompany } from "@/components/os/company-switcher"
+import { activeCompanyId, rememberCompany, rememberedCompany } from "@/components/os/company-switcher"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
 
 /** The strip's visible words; the full name stays the accessible name and the tooltip. */
@@ -67,12 +67,14 @@ export function Shell({
   }, [rootFallback, companyId])
 
   // The root layout read the cookie once, at load. Leaving a company by a link (Chat, then
-  // Connected tools) does not re-run it, so the root shell re-reads the cookie on each page.
-  const [cookieCompany, setCookieCompany] = useState<string | null>(null)
+  // Connected tools) does not re-run it, so the root shell re-reads the cookie on each page —
+  // even when the server had an id, which may be the company you have since left.
+  // Undefined until read, so the first render is the server's.
+  const [cookieCompany, setCookieCompany] = useState<string | null | undefined>(undefined)
   useEffect(() => {
-    if (rootFallback && !companyId) setCookieCompany(rememberedCompany(companies.map((c) => c.id)))
-  }, [rootFallback, companyId, companies, pathname])
-  const activeId = companyId ?? cookieCompany
+    if (rootFallback) setCookieCompany(rememberedCompany(companies.map((c) => c.id)))
+  }, [rootFallback, companies, pathname])
+  const activeId = activeCompanyId(rootFallback, companyId, cookieCompany)
 
   const closeDrawer = useCallback(() => {
     setDrawerOpen(false)

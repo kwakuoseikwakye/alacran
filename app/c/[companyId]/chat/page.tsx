@@ -6,20 +6,25 @@ export const dynamic = "force-dynamic"
 
 /**
  * The assistant opens on its newest chat, or a new one when it has none. Home,
- * the old bot addresses and the old Approvals page land here; `?waiting=1`
- * (that literal only) is carried on, so the chat opens with its tray open.
+ * the old bot addresses, the old Approvals page and the old Skills page land
+ * here; `?waiting=1` and `?skills=1` (those literals only) are carried on, so
+ * the chat opens with its tray, or its skills list, open.
  */
 export default async function AssistantPage({
   params,
   searchParams,
 }: {
   params: Promise<{ companyId: string }>
-  searchParams: Promise<{ waiting?: string | string[] }>
+  searchParams: Promise<{ waiting?: string | string[]; skills?: string | string[] }>
 }) {
   const { companyId } = await params
   const agent = (await getEffectiveAgents()).find((candidate) => candidate.id === companyId)
   if (!agent) notFound()
   const [newest] = await listChats(agent.id, {}, 1)
-  const { waiting } = await searchParams
-  redirect(`/c/${encodeURIComponent(agent.id)}/chat/${newest?.chatId ?? "new"}${waiting === "1" ? "?waiting=1" : ""}`)
+  const { waiting, skills } = await searchParams
+  const kept = new URLSearchParams()
+  if (waiting === "1") kept.set("waiting", "1")
+  if (skills === "1") kept.set("skills", "1")
+  const query = kept.toString()
+  redirect(`/c/${encodeURIComponent(agent.id)}/chat/${newest?.chatId ?? "new"}${query ? `?${query}` : ""}`)
 }

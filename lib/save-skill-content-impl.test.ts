@@ -245,6 +245,22 @@ describe("saveSkillContentImpl on an app-managed skill", () => {
     expect(await readFile(file, "utf-8")).toBe("edited\n")
   })
 
+  // AC23(c)/AC26: the shared copy every agent reads is guarded the same way, with the same sentence.
+  it("refuses an app-managed skill in the shared folder with the shared sentence", async () => {
+    await mockCompany()
+    await scaffold("copywriting")
+    const file = path.join(root, ".agents", "skills", "copywriting", "SKILL.md")
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, "---\nname: copywriting\ndescription: d\n---\nbody\n")
+    const { saveSkillContentImpl } = await import("./save-skill-content-impl")
+    const { APP_MANAGED_MESSAGE } = await import("./resolve-known-skill")
+
+    const result = await saveSkillContentImpl(file, "edited\n", async () => ({ stdout: "", stderr: "" }))
+
+    expect(result).toEqual({ saved: false, message: APP_MANAGED_MESSAGE })
+    expect(await readFile(file, "utf-8")).toContain("body")
+  })
+
   it("still lets history be READ for an app-managed skill", async () => {
     await mockCompany()
     const file = await scaffold("copywriting")

@@ -29,6 +29,13 @@ describe("commitFile", () => {
     ])
   })
 
+  // With no pathspec, `git commit --` commits whatever was already staged: an empty list must run nothing.
+  it("runs nothing at all when given no paths", async () => {
+    const calls: string[][] = []
+    await commitFile("/repo", [], "msg", async (_c, args) => (calls.push(args), { stdout: "", stderr: "" }))
+    expect(calls).toEqual([])
+  })
+
   it("propagates an error thrown by the injected exec function", async () => {
     const fakeExec: ExecFileFn = async () => {
       throw new Error("nothing to commit")

@@ -17,8 +17,24 @@ export function rememberCompany(id: string, doc: { cookie: string } = document) 
 /** The remembered company, if it is still one of `known` (the cookie is a hint, never a promise). */
 export function rememberedCompany(known: string[], doc: { cookie: string } = document): string | null {
   const raw = doc.cookie.split("; ").find((c) => c.startsWith("alacran-active-company="))?.slice("alacran-active-company=".length)
-  const id = raw ? decodeURIComponent(raw) : null
+  let id: string | null = null
+  try {
+    id = raw ? decodeURIComponent(raw) : null
+  } catch {
+    // A malformed cookie (half an escape) is no company, never a crashed shell.
+    return null
+  }
   return id && known.includes(id) ? id : null
+}
+
+/**
+ * The company the shell speaks for. The root fallback starts from the id the server read off the cookie at
+ * load (so the first render matches the server's), then prefers the cookie as re-read on each page, since a
+ * company opened by a link since then has changed it. A company-scoped shell always uses its own id.
+ * `cookie` is undefined until it has been read.
+ */
+export function activeCompanyId(rootFallback: boolean, companyId: string | null, cookie: string | null | undefined): string | null {
+  return rootFallback && cookie !== undefined ? cookie : companyId
 }
 
 /**

@@ -34,6 +34,8 @@ import { readFirstRun } from "@/lib/os/first-run-state"
 import { firstRunStage, profileAnsweredFrom, savedRecently, type FirstRunStage } from "@/lib/os/first-run"
 import { openingLineFor } from "@/lib/welcome/steps"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { readSkillsPanel } from "@/lib/os/skills/panel"
+import { SkillsPanel } from "@/components/os/skills/skills-panel"
 
 export const dynamic = "force-dynamic"
 
@@ -48,13 +50,19 @@ type Params = { companyId: string; chatId: string }
  * Everything waiting for the owner's OK shows here: a card where it was
  * drafted, and the rest in the "Waiting for your OK" tray above the
  * conversation (open with `?waiting=1`, where the old Approvals page lands).
+ *
+ * `?skills=1` opens the company's skills beside the chat. The page's shape is
+ * the same either way — `<main>` and the chat in it stay first, at the same
+ * key — so opening or closing Skills never remounts the chat: a typed draft,
+ * a live answer and the scroll position all survive. The list is read only
+ * while it is open.
  */
 export default async function ChatPage({
   params,
   searchParams,
 }: {
   params: Promise<Params>
-  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[] }>
+  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[]; skills?: string | string[] }>
 }) {
   const { companyId, chatId } = await params
   const isNew = chatId === "new"
@@ -104,7 +112,9 @@ export default async function ChatPage({
   const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/agents#ai` : null
   // The readiness dot is only known for the company's default AI.
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
-  const { draft, waiting } = await searchParams
+  const { draft, waiting, skills } = await searchParams
+  const skillsOpen = skills === "1"
+  const panel = skillsOpen ? await readSkillsPanel(agent) : null
   const tray = trayFor({ reviews, facts: proposals, actions: storedActions }, chatId, turns)
   // Every action as its card, from the store; a turn's action card shows only from here.
   const actions = Object.fromEntries(storedActions.map((a) => [a.id, actionView(a, name, tools)]))
@@ -115,70 +125,85 @@ export default async function ChatPage({
   // Ruling 8: the assistant opens an empty chat by asking what the company file is missing.
   const openingLine = openingLineFor({ commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })
 
+  const chatPath = `${companyPath}/chat/${chatId}`
+
   return (
-    <main className="native-home home-chat-page" aria-labelledby="home-title">
-      <ChatHeader name={name} companyId={agent.id}>
-        {aiHref ? (
-          <Link className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
-            {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
-            {executor.label}
-          </Link>
-        ) : (
-          <span className="ai-chip-btn">{executor.label}</span>
+    <div className="chat-split">
+      <main className="native-home home-chat-page" aria-labelledby="home-title">
+        <ChatHeader name={name} companyId={agent.id}>
+          {aiHref ? (
+            <Link className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
+              {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
+              {executor.label}
+            </Link>
+          ) : (
+            <span className="ai-chip-btn">{executor.label}</span>
+          )}
+        </ChatHeader>
+
+        {migration && <MigrationNotice lines={noticeLines(migration)} />}
+        {!ai.connected && <AiSetupCard status={ai} />}
+        {heroStage && (
+          <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
         )}
-      </ChatHeader>
 
-      {migration && <MigrationNotice lines={noticeLines(migration)} />}
-      {!ai.connected && <AiSetupCard status={ai} />}
-      {heroStage && (
-        <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
-      )}
+        <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
+        {waiting !== undefined && tray.count === 0 ? (
+          <p className="home-chat-notice" role="status">
+            Nothing is waiting for your OK.
+          </p>
+        ) : null}
+        {guided && justSaved && tray.count === 0 ? (
+          <p className="home-chat-notice" role="status">
+            Saved. Alacrán keeps it in your company&apos;s files.
+          </p>
+        ) : null}
 
-      <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
-      {waiting !== undefined && tray.count === 0 ? (
-        <p className="home-chat-notice" role="status">
-          Nothing is waiting for your OK.
-        </p>
+        {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} chatId={chatId} />}
+        <CompanyChat
+          key={`${agent.id}/${chatId}`}
+          companyId={agent.id}
+          assistantName={name}
+          chatId={chatId}
+          companyName={agent.name}
+          greeting={greetingFor(now.getHours())}
+          canSave={guided}
+          aiHref={aiHref}
+          executorId={executor.id}
+          nowIso={now.toISOString()}
+          initialTurns={turns}
+          proposals={proposals}
+          queued={queued}
+          tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
+          actions={actions}
+          toolsLine={
+            <ToolsLine
+              tools={tools}
+              granted={settings?.tools ?? []}
+              canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
+              toolsHref={guided ? `${companyPath}/agents#tools` : null}
+              skillsHref={`${chatPath}?skills=1`}
+            />
+          }
+          openingLine={openingLine}
+          dictationLocale={persona?.spokenLanguage}
+          readAloud={voice?.readAloud ?? false}
+          speaker={voice?.speaker ?? "system"}
+          voiceURI={voice?.persona?.voiceURI || undefined}
+          replyLanguage={persona?.replyLanguage}
+          initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
+        />
+      </main>
+      {panel ? (
+        <SkillsPanel
+          companyId={agent.id}
+          companyRoot={agent.rootPath}
+          companyName={agent.name}
+          closeHref={chatPath}
+          canWrite={guided}
+          {...panel}
+        />
       ) : null}
-      {guided && justSaved && tray.count === 0 ? (
-        <p className="home-chat-notice" role="status">
-          Saved. Alacrán keeps it in your company&apos;s files.
-        </p>
-      ) : null}
-
-      {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} chatId={chatId} />}
-      <CompanyChat
-        key={`${agent.id}/${chatId}`}
-        companyId={agent.id}
-        assistantName={name}
-        chatId={chatId}
-        companyName={agent.name}
-        greeting={greetingFor(now.getHours())}
-        canSave={guided}
-        aiHref={aiHref}
-        executorId={executor.id}
-        nowIso={now.toISOString()}
-        initialTurns={turns}
-        proposals={proposals}
-        queued={queued}
-        tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
-        actions={actions}
-        toolsLine={
-          <ToolsLine
-            tools={tools}
-            granted={settings?.tools ?? []}
-            canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
-            toolsHref={guided ? `${companyPath}/agents#tools` : null}
-          />
-        }
-        openingLine={openingLine}
-        dictationLocale={persona?.spokenLanguage}
-        readAloud={voice?.readAloud ?? false}
-        speaker={voice?.speaker ?? "system"}
-        voiceURI={voice?.persona?.voiceURI || undefined}
-        replyLanguage={persona?.replyLanguage}
-        initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
-      />
-    </main>
+    </div>
   )
 }

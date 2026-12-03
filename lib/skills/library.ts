@@ -146,13 +146,18 @@ export async function importSkillsImpl(
  * are opened O_NOFOLLOW and re-checked by fstat, and the size caps and credential check run again.
  * ponytail: path-based — a parent swapped for a link mid-walk is caught by the realpath checks, not
  * prevented; an openat-style walk would close that, and Node has none.
+ *
+ * `checkCredentials: false` is for a source that cannot carry a secret in from outside: Alacrán's own
+ * bundled packs and the company's own skills (a copy within the repo). Their docs legitimately show
+ * `password: …` in examples, which the check would refuse. Every other rule still applies.
  */
-export async function readUntrusted(src: string): Promise<Tree> {
+export async function readUntrusted(src: string, opts: { checkCredentials?: boolean } = {}): Promise<Tree> {
+  const checkCredentials = opts.checkCredentials !== false
   const top = await lstat(src)
   if (top.isSymbolicLink()) throw new Refusal(BLOCK.link)
   if (top.isFile()) {
     // A Codex prompt: one markdown file becomes SKILL.md.
-    const { data, mode } = await readFileNoFollow(src)
+    const { data, mode } = await readFileNoFollow(src, checkCredentials)
     return new Map([["SKILL.md", { data: Buffer.from(commandToSkillMarkdown(path.basename(src, ".md"), data.toString("utf-8"))), mode }]])
   }
   if (!top.isDirectory()) throw new Refusal(NOT_FOUND)
@@ -177,7 +182,7 @@ export async function readUntrusted(src: string): Promise<Tree> {
         await walk(r)
       } else if (s.isFile()) {
         if (tree.size + 1 > MAX_SKILL_FILES) throw new Refusal(BLOCK.big)
-        const file = await readFileNoFollow(p)
+        const file = await readFileNoFollow(p, checkCredentials)
         bytes += file.data.length
         if (bytes > MAX_SKILL_BYTES) throw new Refusal(BLOCK.big)
         tree.set(r, file)
@@ -190,7 +195,7 @@ export async function readUntrusted(src: string): Promise<Tree> {
   return tree
 }
 
-async function readFileNoFollow(p: string): Promise<{ data: Buffer; mode: number }> {
+async function readFileNoFollow(p: string, checkCredentials: boolean): Promise<{ data: Buffer; mode: number }> {
   let fh
   try {
     // O_NONBLOCK: a file swapped for a FIFO must not hang the import on open.
@@ -206,7 +211,7 @@ async function readFileNoFollow(p: string): Promise<{ data: Buffer; mode: number
     const data = await fh.readFile()
     if (data.length > MAX_SKILL_BYTES) throw new Refusal(BLOCK.big)
     // latin1 maps every byte to one char, so a key inside a binary file is still seen (as the scan does).
-    if (looksLikeCredential(data.toString("latin1"))) throw new Refusal(BLOCK.secret)
+    if (checkCredentials && looksLikeCredential(data.toString("latin1"))) throw new Refusal(BLOCK.secret)
     // Permission bits only, exactly the source's: no setuid/sticky, and never more exec than it had.
     return { data, mode: st.mode & 0o777 }
   } finally {

@@ -69,8 +69,8 @@ describe("legacyRedirect", () => {
     expect(legacyRedirect("/analytics", null)).toBe("/")
   })
 
-  it("redirects /skills to active company scoped path", () => {
-    expect(legacyRedirect("/skills", "acme")).toBe("/c/acme/skills")
+  it("redirects /skills to the skills list beside the active company's chat", () => {
+    expect(legacyRedirect("/skills", "acme")).toBe("/c/acme/chat?skills=1")
     expect(legacyRedirect("/skills", null)).toBe("/")
   })
 

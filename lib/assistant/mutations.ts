@@ -11,15 +11,17 @@ import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, wr
 import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { companySkillFile, isSkillName } from "./skills"
+import { DEFAULT_PACKS_ROOT, packSkillsSource, shipsSkill, VENDORED_SKILL_PACKS } from "@/lib/vendored-skills"
 import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
 import { forgetRoutineOn, refreshRoutineOn } from "./routines"
 import { ASSISTANT_SETTINGS_FILE, readAssistantSettings } from "./settings"
-import { isSlug } from "./basics"
+import { isSlug, oneLine } from "./basics"
 
 type Company = { id: string; rootPath: string; kind: string }
 /** `libraryDir`: Alacrán's own skills library, where a skill the company lacks is copied from. */
 /** `dataDir`: app data, where a deleted routine's on-this-computer switch is dropped. */
-export type AssistantWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string; now?: () => Date }
+/** `packsRoot`: Alacrán's own packs (templates/packs), where "Add from a pack" copies from. */
+export type AssistantWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string; now?: () => Date; packsRoot?: string }
 export const realAssistantDeps: AssistantWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
 
 type Fail = { ok: false; message: string }
@@ -229,13 +231,15 @@ async function libraryTree(name: string, deps: AssistantWriteDeps): Promise<Tree
 }
 
 /**
- * Copies a library skill into `.agents/skills/<name>`, then generates the other agents' copies. Returns every
+ * Writes a skill's files into `.agents/skills/<name>`, then generates the other agents' copies. Returns every
  * path to commit: the skill, and everything the sync wrote or removed (all app-generated copies plus the manifest).
  * Committing only this skill's copies would leave HEAD's manifest describing copies HEAD doesn't hold, which a
- * fresh clone then reads as hand-edited forever.
+ * fresh clone then reads as hand-edited forever. Never overwrites: a folder already there is an error.
  */
-export async function copyLibrarySkill(root: string, name: string, deps: AssistantWriteDeps): Promise<string[]> {
-  const tree = await libraryTree(name, deps)
+export async function installSkillTree(root: string, name: string, tree: Tree, deps: AssistantWriteDeps): Promise<string[]> {
+  // One level deep, whatever the source: a SKILL.md anywhere but the top would be a skill inside a skill.
+  const nested = [...tree.keys()].find((rel) => rel !== "SKILL.md" && /^skill\.md$/i.test(path.posix.basename(rel)))
+  if (nested) throw new Error(`a skill can't hold another skill, and this one has ${nested}`)
   const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
   const dest = path.join(dir, name)
   await fs.mkdir(dir, { recursive: true })
@@ -255,6 +259,11 @@ export async function copyLibrarySkill(root: string, name: string, deps: Assista
   return committablePaths(root, [`${CANONICAL_SKILLS_DIR}/${name}`, ...report.written, ...report.removed], deps.exec)
 }
 
+/** Copies a library skill into the company (see installSkillTree). */
+export async function copyLibrarySkill(root: string, name: string, deps: AssistantWriteDeps): Promise<string[]> {
+  return installSkillTree(root, name, await libraryTree(name, deps), deps)
+}
+
 /**
  * Brings one skill from Alacrán's library into the company, once. A company skill of the same name is never
  * overwritten: that is refused with a sentence. One pathspec-scoped commit of exactly what was written.
@@ -262,7 +271,13 @@ export async function copyLibrarySkill(root: string, name: string, deps: Assista
 export async function addLibrarySkillImpl(companyId: string, skillName: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
   return locked(companyId, deps, "bring the skill into this company", async (root) => {
     if (!isSkillName(skillName)) return fail("That isn't a skill.")
-    if (await companySkillFile(root, skillName)) return fail(`This company already has a skill called ${skillName}, so nothing was changed.`)
+    // The same names New skill and Make my own copy refuse: one a pack ships would be replaced by a later update.
+    // A library skill's name can't be changed here, so that case gets its own sentence.
+    if (await shipsSkill(packsRootOf(deps), skillName)) {
+      return fail(`Alacrán ships its own skill called ${skillName}, and a later update would replace this one, so nothing was changed. You can add Alacrán's from its pack instead.`)
+    }
+    const taken = await nameProblem(root, skillName, deps)
+    if (taken) return taken
     if (!(await fs.lstat(path.join(deps.libraryDir ?? LIBRARY_DIR(), skillName)).then((s) => s.isDirectory(), () => false))) {
       return fail("That skill isn't in Alacrán's library any more.")
     }
@@ -275,5 +290,138 @@ export async function addLibrarySkillImpl(companyId: string, skillName: string, 
       return fail(`Couldn't bring that skill into this company: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `Add skill ${skillName} from the library`, deps)) }
+  })
+}
+
+const packsRootOf = (deps: AssistantWriteDeps) => deps.packsRoot ?? DEFAULT_PACKS_ROOT
+
+/** A name the company may give a new skill: not one it holds in any agent's folder, and not one a pack ships. */
+async function nameProblem(root: string, name: string, deps: AssistantWriteDeps): Promise<Fail | null> {
+  if (await companySkillFile(root, name)) return fail(`This company already has a skill called ${name}, so nothing was changed.`)
+  if (await fs.lstat(path.join(root, ...CANONICAL_SKILLS_DIR.split("/"), name)).then(() => true, () => false)) {
+    return fail(`Something called ${name} is already in this company's skills folder, so nothing was changed.`)
+  }
+  if (await shipsSkill(packsRootOf(deps), name)) {
+    return fail(`Alacrán ships a skill called ${name}, and a later update could replace yours. Choose another name.`)
+  }
+  return null
+}
+
+/** One line, at most this long: "when it gets used", as one short sentence. */
+export const SKILL_DESCRIPTION_MAX = 160
+
+/** The SKILL.md a new skill starts with. JSON-quoted description: valid YAML that nothing typed can break out of. */
+export function newSkillMarkdown(slug: string, title: string, description: string): string {
+  return `---\nname: ${slug}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${title}\n\nWrite here, in plain words, what your assistant should do when this skill is used.\n`
+}
+
+const md = (text: string): Tree => new Map([["SKILL.md", { data: Buffer.from(text, "utf8"), mode: 0o644 }]])
+const skillMdPath = (root: string, name: string) => path.join(root, ...CANONICAL_SKILLS_DIR.split("/"), name, "SKILL.md")
+
+/**
+ * "New skill": `.agents/skills/<slug>/SKILL.md` with frontmatter, plus each agent's copy, in one commit. A name
+ * the company already holds, or one a pack ships, is refused and nothing is written.
+ */
+export async function createSkillImpl(companyId: string, name: string, description: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true; path: string } & Committed) | Fail> {
+  return locked(companyId, deps, "make the skill", async (root) => {
+    if (typeof name !== "string" || typeof description !== "string") return fail("Give the skill a name and say when it gets used.")
+    const slug = slugify(name)
+    if (!slug || !isSkillName(slug)) return fail("Give the skill a name with at least one letter or number in it.")
+    const when = oneLine(description, Infinity)
+    if (!when) return fail("Say in one sentence when the skill gets used.")
+    if (when.length > SKILL_DESCRIPTION_MAX) return fail(`Keep "when it gets used" to one short sentence (${SKILL_DESCRIPTION_MAX} characters at most).`)
+    const taken = await nameProblem(root, slug, deps)
+    if (taken) return taken
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(slug), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    let touched: string[]
+    try {
+      touched = await installSkillTree(root, slug, md(newSkillMarkdown(slug, oneLine(name, 100), when)), deps)
+    } catch (err) {
+      return fail(`Couldn't make the skill: ${errText(err)}`)
+    }
+    return { ok: true as const, path: skillMdPath(root, slug), ...(await commit(root, touched, `Add skill ${slug}`, deps)) }
+  })
+}
+
+/** The SKILL.md with its frontmatter `name:` set to `slug` (inserted when absent; a frontmatter block added when there is none). */
+export function withSkillName(text: string, slug: string): string {
+  const open = text.match(/^---\r?\n/)
+  // The body and its closing newline are optional together: `---\n---\n` is an empty frontmatter, not none.
+  const fm = open ? text.match(/^---\r?\n(?:([\s\S]*?)\r?\n)?---(\r?\n|$)/) : null
+  if (!open || !fm) return `---\nname: ${slug}\n---\n${text}`
+  const body = fm[1] ?? ""
+  const next = /^name:.*$/m.test(body) ? body.replace(/^name:.*$/m, `name: ${slug}`) : `name: ${slug}\n${body}`
+  return text.slice(0, open[0].length) + next + text.slice(open[0].length + body.length)
+}
+
+/**
+ * Reads a pack's or the company's own skill folder as untrusted input (no links, size caps), turning a
+ * refusal into a sentence. No credential check: neither source brings anything in from outside the app or
+ * the company, and bundled docs show example passwords the check would refuse.
+ */
+async function untrustedTree(src: string): Promise<Tree | Fail> {
+  try {
+    return await readUntrusted(src, { checkCredentials: false })
+  } catch (err) {
+    return fail(`That skill can't be copied: ${errText(err)}.`)
+  }
+}
+
+/**
+ * "Make my own copy": copies one of the company's skills (usually an app-shipped one) to a new name the user
+ * owns. The original is only ever read. The copy's name is never one a pack ships, so a later pack update
+ * cannot replace it, and it is editable.
+ */
+export async function copySkillImpl(companyId: string, skillName: string, newName: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true; path: string } & Committed) | Fail> {
+  return locked(companyId, deps, "copy the skill", async (root) => {
+    if (!isSkillName(skillName)) return fail("That isn't a skill.")
+    const slug = typeof newName === "string" ? slugify(newName) : ""
+    if (!slug || !isSkillName(slug)) return fail("Give the copy a name with at least one letter or number in it.")
+    const src = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"), skillName)
+    // A folder with no SKILL.md isn't a skill (the list never shows one), so it gets the same sentence.
+    const isSkill = await fs.lstat(src).then((st) => st.isDirectory(), () => false) && (await fs.lstat(path.join(src, "SKILL.md")).then((st) => st.isFile(), () => false))
+    if (!(await contained(root, src)) || !isSkill) return fail("That skill isn't in this company any more.")
+    const taken = await nameProblem(root, slug, deps)
+    if (taken) return taken
+    const tree = await untrustedTree(src)
+    if ("ok" in tree) return tree
+    const skillMd = tree.get("SKILL.md")
+    if (!skillMd) return fail("That skill isn't in this company any more.")
+    tree.set("SKILL.md", { ...skillMd, data: Buffer.from(withSkillName(skillMd.data.toString("utf8"), slug), "utf8") })
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(slug), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    let touched: string[]
+    try {
+      touched = await installSkillTree(root, slug, tree, deps)
+    } catch (err) {
+      return fail(`Couldn't copy the skill: ${errText(err)}`)
+    }
+    return { ok: true as const, path: skillMdPath(root, slug), ...(await commit(root, touched, `Copy skill ${skillName} as ${slug}`, deps)) }
+  })
+}
+
+/**
+ * "Add from Alacrán's packs": one skill from one vendored pack, read as untrusted, into `.agents/skills`, never
+ * over a same-named skill. One commit of exactly what was written.
+ */
+export async function addPackSkillImpl(companyId: string, pack: string, skill: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
+  return locked(companyId, deps, "add the skill", async (root) => {
+    if (!VENDORED_SKILL_PACKS.some((p) => p.packDirName === pack)) return fail("That isn't one of Alacrán's packs.")
+    if (!isSkillName(skill)) return fail("That isn't a skill.")
+    if (await companySkillFile(root, skill)) return fail(`This company already has a skill called ${skill}, so nothing was changed.`)
+    const src = path.join((await packSkillsSource(packsRootOf(deps), pack)).dir, skill)
+    if (!(await fs.lstat(src).then((st) => st.isDirectory() || st.isSymbolicLink(), () => false))) return fail(`That pack has no skill called ${skill}.`)
+    const tree = await untrustedTree(src)
+    if ("ok" in tree) return tree
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(skill), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    let touched: string[]
+    try {
+      touched = await installSkillTree(root, skill, tree, deps)
+    } catch (err) {
+      return fail(`Couldn't add the skill: ${errText(err)}`)
+    }
+    return { ok: true as const, ...(await commit(root, touched, `Add skill ${skill} from Alacrán's ${pack} pack`, deps)) }
   })
 }

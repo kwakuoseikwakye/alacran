@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { resolveWritableSkillPath } from "./resolve-known-skill"
+import { APP_MANAGED_MESSAGE, resolveWritableSkillPath } from "./resolve-known-skill"
 import { commitFile } from "./git-commit-file"
 import { CANONICAL_SKILLS_DIR, syncAgentSkills } from "./skills/sync-agent-skills"
 import type { ExecFileFn } from "./git-commit-file"
@@ -21,7 +21,7 @@ export async function saveSkillContentImpl(
         resolved.reason === "outside-root"
           ? "Refusing to write a path outside configured agent directories"
           : resolved.reason === "app-managed"
-            ? "This skill is kept up to date by Alacrán, so it can't be edited here. Copy it to a new name to make it yours."
+            ? APP_MANAGED_MESSAGE
             : "Refusing to write a path that is not a known skill/command file",
     }
   }
@@ -31,6 +31,11 @@ export async function saveSkillContentImpl(
     currentContent = await readFile(resolved.realPath, "utf-8")
   } catch (err) {
     return { saved: false, message: err instanceof Error ? err.message : String(err) }
+  }
+
+  // A binary file read as text and written back would be corrupted, so it is never saved from here.
+  if (currentContent.includes("\0")) {
+    return { saved: false, message: "This file isn't text, so it can't be edited here." }
   }
 
   if (currentContent === newContent) {
