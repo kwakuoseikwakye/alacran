@@ -15640,8 +15640,9 @@ AI, and the imported script was never run.
   pasted address could hold the server's event loop, and with it the terminal
   and routines, for minutes. Real frontmatter is a few hundred bytes.
 - **A NUL byte no longer switches every check off.** A file is "Not text" only
-  when it isn't valid UTF-8 (`TextDecoder` with `fatal`), which is also when
-  Claude Code's own text check rejects it. Valid UTF-8 holding a NUL is text,
+  when it isn't valid UTF-8 (`TextDecoder` with `fatal`). (This round claimed
+  Claude Code's own text check then stops the read; it doesn't, see round 3.)
+  Valid UTF-8 holding a NUL is text,
   and `hidesText` refuses the NUL. A `SKILL.md` that isn't text is refused
   outright. Before this, one NUL in a `SKILL.md` hid its `allowed-tools` and
   `hooks` from the preview, and one NUL after byte 8000 of a guide hid tag
@@ -15701,3 +15702,31 @@ webapp-testing", and a missing repository "There's no public skill at that
 address on GitHub." No browser console errors, no chat, no AI, and the imported
 script was never run. The reviewers' runnable probes (50) all pass against this
 code.
+
+**Review round 3.**
+
+- **The GitHub result stays above a phone's bottom strip.** At 390x844 a
+  refusal after Show files landed behind the 72px strip, because
+  `scrollIntoView({ block: "nearest" })` stops at the full-screen panel's edge
+  and ignores its 96px bottom padding. The status line now has
+  `scroll-margin-bottom: 96px`, inside the phone-only rule, so a desktop
+  scrolls no further than before. A CSS-text test pins it to the phone block.
+- **A file that isn't UTF-8 is refused unless Claude Code won't read it as
+  text.** Round 2 called such a file "Not text" and skipped the hidden-text
+  check on it, assuming Claude Code's own text check stops the read. It
+  doesn't: Claude Code 2.1.335's Read refuses only extensions on its binary
+  list and shows every other file with `toString("utf8")`, so only the bad
+  bytes become U+FFFD and tag characters beside one invalid byte (`FF`, an
+  overlong `C0 AF`, a surrogate half `ED A0 80`, after a BOM, in an
+  extensionless `notes`, in a `guide.txt` with a late NUL) reached the model
+  unchecked. Now a non-UTF-8 file is "Not text" only under an extension from a
+  small app list that is a subset of Claude Code's binary list, matched the
+  way it matches (the last `.`, case-insensitive): png, jpg, jpeg, gif, webp,
+  ico, bmp, pdf, ttf, otf, woff, woff2, zip, gz, so, dylib, bin. Any other is
+  refused with "<path> isn't UTF-8 text, so save it as UTF-8", and a
+  `SKILL.md` that isn't UTF-8 gets the same sentence. A Latin-1 doc is
+  therefore refused rather than read for hidden text: fail-closed, and the
+  sentence says what to do. Every file in `webapp-testing` is valid UTF-8.
+- The catch-all "couldn't reach GitHub" log line now carries the error's
+  message too, so a programming error in the importer can be diagnosed; the
+  person's sentence is unchanged.

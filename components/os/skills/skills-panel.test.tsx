@@ -288,4 +288,9 @@ describe("chat column beside the skills panel", () => {
   it("reserves the panel's scrollbar space, so the list and a file end at the same right edge", () => {
     expect(rule(".skills-panel")).toContain("scrollbar-gutter: stable")
   })
+  it("keeps the GitHub result above the phone's bottom strip, and only on a phone", () => {
+    const mobile = css.slice(css.indexOf("@media (max-width: 640px) {\n  .chat-split:has(> .skills-panel)"))
+    expect(mobile.slice(0, mobile.indexOf("\n}"))).toContain(".skills-panel-import-status { scroll-margin-bottom: 96px; }")
+    expect(css.match(/scroll-margin-bottom/g)).toHaveLength(1)
+  })
 })

@@ -172,12 +172,16 @@ repository on github.com. It is the app's only fetcher of third-party content
   hyphens, so no space, look-alike letter or trailing dot can make a second
   `pdf`), paths with any invisible character, text with hidden characters
   (`lib/hidden-text.ts`; a NUL byte in UTF-8 text is one of them), UTF-16 and
-  UTF-32 text (which can't be checked as text), a `SKILL.md` that isn't text
-  or whose settings block can't be read or is over 8 KB, and anything that
+  UTF-32 text (which can't be checked as text), any file that isn't valid
+  UTF-8 unless its extension is one Claude Code won't read as text (images,
+  PDFs, fonts, `.zip`, `.gz`, `.so`, `.dylib`, `.bin`: Claude Code's Read
+  shows every other file as text, with only the bad bytes replaced, so hidden
+  characters beside one bad byte would reach it), a `SKILL.md` whose
+  settings block can't be read or is over 8 KB, and anything that
   looks like a password or key. Refusals made from the listing happen before any file is
   read.
 - **Flagged, not stripped.** Scripts, executable files and files that aren't
-  text (not valid UTF-8, which an AI's own text check also rejects) are marked
+  text (not valid UTF-8, under one of those extensions) are marked
   in the list, and settings in its `SKILL.md` that can let an
   AI do more (`allowed-tools`, `hooks`) are named. The settings block is cut
   with Claude Code's own fence and read as YAML with merge keys, so a quoted

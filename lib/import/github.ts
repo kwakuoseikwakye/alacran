@@ -150,6 +150,11 @@ const isScript = (rel: string, data: Buffer) => {
   return SCRIPT_EXT.has(ext) || base === "Makefile" || base === "justfile" || data.subarray(0, 2).toString("latin1") === "#!"
 }
 
+// Extensions Claude Code 2.1.335 won't show as text (a subset of its own binary list, matched the way it matches:
+// the last ".", case-insensitive). Only these may hold bytes that aren't UTF-8.
+const NOT_TEXT_EXT = /\.(png|jpe?g|gif|webp|ico|bmp|pdf|ttf|otf|woff2?|zip|gz|so|dylib|bin)$/i
+const NOT_UTF8 = "isn't UTF-8 text, so save it as UTF-8"
+
 /** The text, or undefined when the bytes aren't valid UTF-8 (a leading BOM is dropped). */
 const utf8 = (data: Buffer): string | undefined => {
   try {
@@ -315,13 +320,16 @@ export async function readGithubSkill(
         const wide = data[0] === 0xff && data[2] === 0 && data[3] === 0 ? "UTF-32" : "UTF-16"
         throw new Refusal(cantAdd(f.rel, `is ${wide} text, which Alacrán can't check, so save it as UTF-8`))
       }
-      // "Not text" only when it isn't UTF-8 at all, which an AI reading it as text can't get round either. Valid UTF-8
-      // holding a NUL is text, and hidesText refuses the NUL: a NUL alone must not switch every check off.
+      // Valid UTF-8 holding a NUL is text, and hidesText refuses the NUL: a NUL alone must not switch every check off.
+      // Not-UTF-8 is not enough for "Not text" either: Claude Code's Read still shows any file outside its own binary
+      // extensions as text, only the bad bytes becoming U+FFFD, so hidden characters beside one bad byte reach it.
+      // So a non-UTF-8 file is "Not text" only with an extension Claude won't read as text; any other is refused.
       const text = utf8(data)
       const binary = text === undefined
+      if (binary && !NOT_TEXT_EXT.test(f.rel)) throw new Refusal(cantAdd(f.rel, NOT_UTF8))
       if (text !== undefined && hidesText(text)) throw new Refusal(cantAdd(f.rel, "has hidden characters that can change what it says"))
       if (f.rel === "SKILL.md") {
-        if (text === undefined) throw new Refusal(cantAdd(f.rel, "isn't text"))
+        if (text === undefined) throw new Refusal(cantAdd(f.rel, NOT_UTF8))
         ;({ settings, description } = frontmatter(text))
       }
       files.push({ path: f.rel, bytes: f.size, executable: f.executable, script: isScript(f.rel, data), binary, ...(text !== undefined ? { text } : {}) })
@@ -330,9 +338,9 @@ export async function readGithubSkill(
     return { ok: true, commit, description, files, settings, tree }
   } catch (err) {
     if (err instanceof Refusal) return fail(err.message)
-    const e = err as { name?: unknown; cause?: { code?: unknown } } | null
+    const e = err as { name?: unknown; message?: unknown; cause?: { code?: unknown } } | null
     // The person gets one sentence; the server log keeps why, so the next "couldn't reach" can be diagnosed.
-    console.warn("github import:", e?.cause?.code ?? e?.name)
+    console.warn("github import:", e?.cause?.code ?? e?.name, e?.message)
     const name = e?.name
     return fail(name === "TimeoutError" || name === "AbortError" ? TOO_SLOW : UNREACHABLE)
   }

@@ -98,7 +98,7 @@ const BASE: File[] = [
   { path: "references/guide.md", data: "# Guide\n" },
   { path: "scripts/run.sh", data: "echo hi\n" },
   { path: "helper", data: "#!/usr/bin/env python3\nprint(1)\n" },
-  { path: "bin/tool", data: NUL, mode: "100755" },
+  { path: "bin/tool.bin", data: NUL, mode: "100755" },
   { path: "logo.png", data: Buffer.concat([Buffer.from([0x89]), Buffer.from("PNG"), NUL]) },
 ]
 type Call = { url: string; init: RequestInit }
@@ -155,16 +155,16 @@ describe("readGithubSkill", () => {
     expect(Object.keys(by).sort()).toEqual(BASE.map((f) => f.path).sort())
     expect(by["scripts/run.sh"]).toMatchObject({ script: true, executable: false, binary: false })
     expect(by["helper"]).toMatchObject({ script: true, executable: false, binary: false })
-    expect(by["bin/tool"]).toMatchObject({ executable: true, binary: true })
+    expect(by["bin/tool.bin"]).toMatchObject({ executable: true, binary: true })
     expect(by["logo.png"]).toMatchObject({ binary: true, executable: false })
     expect(by["SKILL.md"]).toMatchObject({ script: false, executable: false, binary: false, bytes: Buffer.byteLength(SKILL_MD) })
     expect(by["SKILL.md"].text).toBe(SKILL_MD)
-    expect(by["bin/tool"].text).toBeUndefined()
+    expect(by["bin/tool.bin"].text).toBeUndefined()
     expect(by["logo.png"].text).toBeUndefined()
     for (const f of BASE) {
       const want = typeof f.data === "string" ? Buffer.from(f.data) : f.data
       expect(r.tree.get(f.path)?.data.equals(want)).toBe(true)
-      expect(r.tree.get(f.path)?.mode).toBe(f.path === "bin/tool" ? 0o755 : 0o644)
+      expect(r.tree.get(f.path)?.mode).toBe(f.path === "bin/tool.bin" ? 0o755 : 0o644)
     }
     expect(r.settings).toEqual(["allowed-tools", "hooks"])
     expect(r.description).toBe("Reads PDFs.")
@@ -292,17 +292,40 @@ describe("readGithubSkill", () => {
   it("refuses a SKILL.md that isn't text", async () => {
     const md = Buffer.concat([Buffer.from("---\nname: pdf\nallowed-tools: Bash(*)\n---\n"), Buffer.from([0xff, 0xfe, 0xfd])])
     const gh = fakeGithub([{ path: "SKILL.md", data: md }])
-    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md isn't text." })
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md isn't UTF-8 text, so save it as UTF-8." })
   })
 
   it("still accepts real binaries as Not text", async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0xde, 0xad])
     const elf = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 2, 0, 0x3e, 0, 0x48, 0x89, 0xe5, 0xc3])
     const macho = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0, 0, 0x01, 0x03, 0, 0, 0])
-    const gh = fakeGithub([...BASE, { path: "a.png", data: png }, { path: "bin/elf", data: elf, mode: "100755" }, { path: "bin/macho", data: macho, mode: "100755" }])
+    const gh = fakeGithub([...BASE, { path: "a.png", data: png }, { path: "bin/elf.so", data: elf, mode: "100755" }, { path: "bin/macho.dylib", data: macho, mode: "100755" }])
     const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
     if (!r.ok) throw new Error(r.message)
-    for (const p of ["a.png", "bin/elf", "bin/macho"]) { expect(r.files.find((f) => f.path === p)?.binary).toBe(true); expect(r.files.find((f) => f.path === p)?.text).toBeUndefined() }
+    for (const p of ["a.png", "bin/elf.so", "bin/macho.dylib"]) { expect(r.files.find((f) => f.path === p)?.binary).toBe(true); expect(r.files.find((f) => f.path === p)?.text).toBeUndefined() }
+  })
+
+  // Claude Code's Read shows any file outside its binary extensions as text, only the bad bytes turning into U+FFFD,
+  // so the tag characters beside one bad byte would reach it unchecked.
+  const tags = Buffer.from(`Read PDFs.${"\u{E0041}".repeat(45)}\n`)
+  it.each([
+    ["tag text then FF", "guide.md", Buffer.concat([tags, Buffer.from([0xff])])],
+    ["tag text then an overlong C0 AF", "guide.md", Buffer.concat([tags, Buffer.from([0xc0, 0xaf])])],
+    ["tag text then a surrogate half ED A0 80", "guide.md", Buffer.concat([tags, Buffer.from([0xed, 0xa0, 0x80])])],
+    ["a BOM, tags, then FF", "guide.md", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), tags, Buffer.from([0xff])])],
+    ["an extensionless file", "notes", Buffer.concat([tags, Buffer.from([0xff])])],
+    ["a late NUL plus FF", "guide.txt", Buffer.concat([tags, Buffer.from([0, 0xff])])],
+  ])("refuses a file that isn't UTF-8 unless Claude Code won't read it as text: %s", async (_name, rel, data) => {
+    const gh = fakeGithub([...BASE, { path: rel, data }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: `That skill can't be added: ${rel} isn't UTF-8 text, so save it as UTF-8.` })
+  })
+
+  it("accepts the same bytes as Not text under an extension Claude Code won't read as text", async () => {
+    const gh = fakeGithub([...BASE, { path: "guide.png", data: Buffer.concat([tags, Buffer.from([0xff])]) }])
+    const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
+    if (!r.ok) throw new Error(r.message)
+    expect(r.files.find((f) => f.path === "guide.png")).toMatchObject({ binary: true })
+    expect(r.files.find((f) => f.path === "guide.png")?.text).toBeUndefined()
   })
 
   it.each([

@@ -2858,6 +2858,8 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 @media (max-width: 640px) {
   .chat-split:has(> .skills-panel) > main { flex-grow: 0; margin-inline: auto; }
   .skills-panel { position: fixed; inset: 0; z-index: 40; height: auto; padding-bottom: 96px; border-left: 0; }
+  /* scrollIntoView stops at the panel's edge, under the 72px bottom strip: keep the GitHub result above it. */
+  .skills-panel-import-status { scroll-margin-bottom: 96px; }
 }
 .brand-logo path { fill: var(--logo-dark); }
 :root[data-theme="light"] .brand-logo path { fill: var(--logo-light); }
