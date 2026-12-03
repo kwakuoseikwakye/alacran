@@ -161,12 +161,14 @@ export type ParsedChatAnswer = {
   facts: FactProposalBlock[]
   /** Repo-relative paths the answer says it used, one per line in a <sources> block. */
   sources: string[]
+  /** The first <skill_draft> block's raw body. The app decides whether a draft is wanted; the model never does. */
+  skillDraft?: string
 }
 
-const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources"]
+const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources", "skill_draft"]
 const BLOCK = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi")
-const ANY_BLOCK = /<(action_proposal|fact_proposal|sources)>[\s\S]*?<\/\1>/gi
-const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources)>/i
+const ANY_BLOCK = /<(action_proposal|fact_proposal|sources|skill_draft)>[\s\S]*?<\/\1>/gi
+const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources|skill_draft)>/i
 const MAX_FACTS = 3
 
 /**
@@ -210,7 +212,10 @@ function factBlock(body: string): FactProposalBlock | null {
 }
 
 /** Splits a finished chat answer into what the person reads and what the app acts on. Malformed blocks are dropped. */
-export function parseChatAnswer(raw: string): ParsedChatAnswer {
+export function parseChatAnswer(full: string): ParsedChatAnswer {
+  // A skill's files are its own text: nothing inside a <skill_draft> is ever read as a card or a source.
+  const skillDraft = BLOCK("skill_draft").exec(full)?.[1]
+  const raw = full.replace(BLOCK("skill_draft"), "")
   const toolBlocks = [...raw.matchAll(BLOCK("action_proposal"))].flatMap((m) => {
     try {
       const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null
@@ -234,5 +239,14 @@ export function parseChatAnswer(raw: string): ParsedChatAnswer {
       )
     ),
   ]
-  return { text: visibleAnswerText(raw), action, toolCalls, droppedToolCalls: validCalls.length - toolCalls.length, malformedToolCalls, facts, sources }
+  return {
+    text: visibleAnswerText(full),
+    action,
+    toolCalls,
+    droppedToolCalls: validCalls.length - toolCalls.length,
+    malformedToolCalls,
+    facts,
+    sources,
+    ...(skillDraft !== undefined ? { skillDraft } : {}),
+  }
 }

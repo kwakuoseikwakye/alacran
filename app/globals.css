@@ -455,6 +455,12 @@ h3 {
   .ai-setup-card > .home-first-welcome-icon, .ai-setup-card > div > p, .ai-setup-card > div > span { display: none; }
   .ai-setup-card h2 { margin-top: 0; }
   .home-chat-log .home-chat-empty { gap: 6px; padding: 0 8px; }
+  /* The first-run card folds the same way: its title, its button and "I know how this works". A status line
+     (a failed start, a run that left nothing) has a role and stays. */
+  .first-run-hero { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px; }
+  .first-run-hero > .home-first-welcome-icon, .first-run-hero .loop-strip,
+  .first-run-hero > div:first-of-type > p, .first-run-hero > div:first-of-type > span:not([role]) { display: none; }
+  .first-run-hero h2 { margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2852,15 +2858,22 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .waiting-tray-line { cursor: default; }
 /* Open, the tray drops OVER the conversation instead of pushing it down: no
    second scroller beside the chat's, and no page scrollbar appearing (which
-   shifted the whole page sideways). It scrolls itself only past 70% of the
-   window, which a handful of cards never reaches. */
+   shifted the whole page sideways). Its body ends 16px above the window's
+   bottom edge, so the last card's buttons are always on screen; past that it
+   scrolls itself. A few full cards do reach that: a drafted skill shows every
+   file in full. --tray-top is where the tray's one line ends, which moves with
+   the cards above it, so TrayFit measures it; 128px stands in until it has. */
 .waiting-tray[open] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .waiting-tray[open] > .waiting-tray-body {
   position: absolute; top: 100%; left: -3px; right: -1px;
-  max-height: 70vh; overflow-y: auto;
+  max-height: calc(100dvh - var(--tray-top, 128px) - 16px); overflow-y: auto;
   border: 1px solid var(--border); border-left: 3px solid var(--marker); border-top: 0;
   border-radius: 0 0 12px 12px; background: var(--surface);
   box-shadow: 0 16px 32px -12px rgb(0 0 0 / .35);
+}
+/* A phone's bottom strip (72px, z-index 60) sits over the page: the body stops 16px above it. */
+@media (max-width: 640px) {
+  .waiting-tray[open] > .waiting-tray-body { max-height: calc(100dvh - var(--tray-top, 128px) - 88px); }
 }
 .waiting-tray > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .waiting-tray-body { display: grid; gap: 12px; padding: 2px 14px 14px; }
@@ -2928,6 +2941,14 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-settled > p:first-child { color: var(--text-2); font-size: 13px; }
 .save-card-settled details > summary { width: fit-content; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .save-card-settled details p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+/* A drafted skill's files, each in full under its path. */
+.skill-draft-file { display: grid; gap: 4px; min-width: 0; }
+.skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.skill-draft-file pre { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow-x: auto; }
+/* "Make a skill from this chat": a quiet text button under the message bar, like the Skills link. */
+.chat-make-skill { align-self: flex-start; padding: 0 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.chat-make-skill:disabled { color: var(--text-2); cursor: default; }
+.chat-make-skill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .home-glance { margin-top: 44px; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }

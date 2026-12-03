@@ -156,3 +156,18 @@ describe("the loop strip on the hero", () => {
     expect(html).toMatch(/<li aria-current="step">Alacrán drafts<\/li>/)
   })
 })
+
+// AC32 (part 4): on a phone the first-run card folds to its title, its button and the way out, so the chat stays in view.
+describe("the first-run card on a phone (styles)", () => {
+  it("folds to one column and hides the icon, the loop strip and the long copy, never a status line", async () => {
+    const { readFileSync } = await import("node:fs")
+    const path = await import("node:path")
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    const at = css.indexOf(".first-run-hero { grid-template-columns: minmax(0, 1fr)")
+    expect(at).toBeGreaterThan(-1)
+    const block = css.slice(css.lastIndexOf("@media", at), css.indexOf("\n}", at))
+    expect(block).toContain("@media (max-width: 640px)")
+    for (const sel of [".first-run-hero > .home-first-welcome-icon", ".first-run-hero .loop-strip", ".first-run-hero > div:first-of-type > p", "span:not([role])"]) expect(block, sel).toContain(sel)
+    expect(block).toMatch(/span:not\(\[role\]\) \{ display: none; \}/)
+  })
+})

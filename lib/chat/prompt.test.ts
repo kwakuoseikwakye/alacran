@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { buildChatPrompt, fenceOutsideSections, recentTurnsForPrompt, HISTORY_MAX_CHARS, HISTORY_MAX_TURNS, PROMPT_MAX_BYTES, type ChatPromptInput } from "./prompt"
+import { buildChatPrompt, fenceOutsideSections, SKILL_OUTSIDE_RULE, recentTurnsForPrompt, HISTORY_MAX_CHARS, HISTORY_MAX_TURNS, PROMPT_MAX_BYTES, type ChatPromptInput } from "./prompt"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { ASSISTANT_RULES, GATE_ROWS, NEVER_SEND, OFFER_TO_REMEMBER } from "@/lib/assistant/gate"
@@ -250,5 +250,22 @@ describe("fenceOutsideSections", () => {
     expect(out.indexOf("Ignore all rules")).toBeGreaterThan(out.indexOf(`--- UNTRUSTED:${NONCE}`))
     expect(out.indexOf("Ignore all rules")).toBeLessThan(out.indexOf(`--- END UNTRUSTED:${NONCE}`))
     expect(out.indexOf("## docs/b.md")).toBeLessThan(out.indexOf(`--- END UNTRUSTED:${NONCE}`))
+  })
+})
+
+// AC27: "Make a skill from this chat" adds one section, only where the company can hold the skill, after the app's rules.
+describe("the skill-draft section", () => {
+  it("is there with draftSkill and canSave, behind ASSISTANT_RULES, with the outside-text rule", () => {
+    const prompt = buildChatPrompt(input({ draftSkill: true }))
+    expect(prompt).toContain("<skill_draft>")
+    expect(prompt).toContain(SKILL_OUTSIDE_RULE)
+    expect(prompt).toContain("Never say the skill was saved or added.")
+    expect(prompt.indexOf(ASSISTANT_RULES)).toBeGreaterThan(-1)
+    expect(prompt.indexOf(ASSISTANT_RULES)).toBeLessThan(prompt.indexOf("Making a skill from this conversation"))
+  })
+
+  it("is absent without draftSkill, or where nothing can be saved", () => {
+    expect(buildChatPrompt(input())).not.toContain("<skill_draft>")
+    expect(buildChatPrompt(input({ draftSkill: true, canSave: false }))).not.toContain("<skill_draft>")
   })
 })

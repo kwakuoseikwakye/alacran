@@ -94,3 +94,63 @@ describe("listHomeFolders", () => {
     expect(traversal.dir).toBe(homedir())
   })
 })
+
+// AC31: "Add company memory" for a company that started empty — additive, never re-registers, never trusts.
+describe("addCompanyMemoryImpl", () => {
+  const agents = (kind = "command-set") => async () => [{ id: "sam", rootPath: folder, kind }]
+
+  it("adds what's missing without touching the user's files, commits only that, and leaves the registry alone", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    const { registerCompanyImpl } = await import("./companies-registry")
+    await mkdir(path.join(folder, ".git"), { recursive: true })
+    await registerCompanyImpl("Sam", folder, registry)
+    const registered = await readFile(registry, "utf-8")
+    const config = await mkdtemp(path.join(tmpdir(), "adopt-claude-"))
+    process.env.CLAUDE_CONFIG_DIR = config
+    try {
+      const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents: agents(), execFn: fakeGit })
+      expect(result.ok).toBe(true)
+      expect(await readFile(path.join(folder, "README.md"), "utf-8")).toBe("MY OWN README")
+      expect(await readFile(path.join(folder, "AGENTS.md"), "utf-8")).toContain("Working agreement")
+      expect(await readdir(path.join(folder, "definitions"))).not.toHaveLength(0)
+      expect(await readFile(registry, "utf-8")).toBe(registered)
+      expect(calls.map((a) => a[2])).toEqual(["add", "commit"])
+      for (const args of calls) {
+        expect(args).not.toContain("-A")
+        expect(args).not.toContain("README.md")
+        expect(args).toContain("AGENTS.md")
+      }
+      expect(calls[0].slice(calls[0].indexOf("--") + 1)).toEqual((result as { added: string[] }).added)
+      expect(await readdir(config)).toEqual([])
+    } finally {
+      delete process.env.CLAUDE_CONFIG_DIR
+      await rm(config, { recursive: true, force: true })
+    }
+  })
+
+  it("gives an unknown company and a folder the app only opens a sentence, and changes nothing", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    expect(await addCompanyMemoryImpl("ghost", TEMPLATE, { agents: agents(), execFn: fakeGit })).toEqual({ ok: false, message: "I can't find that company." })
+    expect(await addCompanyMemoryImpl("sam", TEMPLATE, { agents: agents("external"), execFn: fakeGit })).toMatchObject({ ok: false, message: expect.stringMatching(/^Alacrán doesn't manage this folder/) })
+    expect(calls).toEqual([])
+    expect(await readdir(folder)).not.toContain("AGENTS.md")
+  })
+})
+
+describe("isEmptyCompany", () => {
+  it("is true for a bare repo and false once there is a working agreement", async () => {
+    const { isEmptyCompany } = await import("./adopt-folder-impl")
+    const bare = await mkdtemp(path.join(tmpdir(), "adopt-empty-"))
+    try {
+      await mkdir(path.join(bare, ".git"))
+      expect(await isEmptyCompany(bare)).toBe(true)
+      await writeFile(path.join(bare, "CLAUDE.md"), "old")
+      expect(await isEmptyCompany(bare)).toBe(false)
+      await rm(path.join(bare, "CLAUDE.md"))
+      await writeFile(path.join(bare, "AGENTS.md"), "new")
+      expect(await isEmptyCompany(bare)).toBe(false)
+    } finally {
+      await rm(bare, { recursive: true, force: true })
+    }
+  })
+})

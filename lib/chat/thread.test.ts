@@ -177,3 +177,18 @@ describe("chatStarters", () => {
     expect(chatStarters(0, [])).toEqual([])
   })
 })
+
+// AC27: the one request the app knows is kept; anything else is dropped, never acted on.
+describe("isChatTurn: the skill request", () => {
+  const base = { v: 1, id: "u", role: "user", text: "Make a skill from this chat.", at: "2026-12-03T07:00:00Z" }
+  it("keeps request: skill and drops any other", () => {
+    const kept: Record<string, unknown> = { ...base, request: "skill" }
+    expect(isChatTurn(kept)).toBe(true)
+    expect(kept.request).toBe("skill")
+    for (const request of ["x", 1, null, { skill: true }]) {
+      const t: Record<string, unknown> = { ...base, request }
+      expect(isChatTurn(t)).toBe(true)
+      expect(t).not.toHaveProperty("request")
+    }
+  })
+})

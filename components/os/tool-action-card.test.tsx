@@ -70,3 +70,34 @@ describe("ToolActionCard (AC16)", () => {
     expect(out).not.toContain("<dl")
   })
 })
+
+// AC27: a drafted skill's card shows every file in full, as added lines, before anything is in the company.
+describe("ToolActionCard: a drafted skill", () => {
+  const files = [
+    { path: "invoices/SKILL.md", text: "---\nname: invoices\ndescription: \"When a bill is due.\"\n---\n\n# Invoices\n\nDraft it; never send it.\n" },
+    { path: "invoices/refs/terms.md", text: "Net 30.\n" },
+  ]
+  const skill = (over: Partial<ToolActionView> = {}) => view({ summary: "New skill: invoices", toolLabel: "your skills", toolName: "invoices", arguments: {}, files, ...over })
+
+  it("renders every path and every file's full text, with Approve and Not now and no exact-data fold", () => {
+    const out = html(skill())
+    for (const f of files) {
+      expect(out).toContain(f.path)
+      expect(out).toContain(f.text.replace(/"/g, "&quot;"))
+    }
+    expect(out).toContain("Ama drafted this skill from your chat. Every AI your company uses would follow it. Nothing is in your company until you approve it.")
+    expect(out).toMatch(/<button[^>]*>Approve<\/button>/)
+    expect(out).toMatch(/<button[^>]*>Not now<\/button>/)
+    expect(out).not.toContain("Show exact data")
+    expect(out).not.toContain("Discard")
+    expect(out).not.toContain("Drafted after reading text from outside the company")
+  })
+
+  it("says so when the chat held outside text, and Not now is the same discard", async () => {
+    expect(html(skill({ outside: true }))).toContain("Drafted after reading text from outside the company. Check it carefully before approving.")
+    const notNow = buttons(ToolActionCard({ companyId: "acme", action: skill() })).find((b) => b.props.children === "Not now")!
+    await notNow.props.onClick!()
+    expect(discardToolAction).toHaveBeenCalledWith("acme", "act-1")
+    expect(approveToolAction).not.toHaveBeenCalled()
+  })
+})

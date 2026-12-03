@@ -51,6 +51,9 @@ Within that model, the things that count as vulnerabilities are:
   commits into a specific company's own repository. Anything that causes a
   commit in a different repository, or sweeps unrelated files into one, is a
   finding.
+- **A skill landing without Approve.** A skill drafted in chat reaching a
+  company without Approve, or with content other than what the card showed,
+  is a finding.
 - **Anything that transmits user data off the machine** beyond the three
   documented cases (prompts to the configured AI CLI, an anonymous version
   check, an explicit Back up to your own private repo) and the one opt-in
@@ -108,6 +111,14 @@ to revoke the app's credentials.
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
+- **Skills drafted in chat** are held in Alacrán's own data as a pending
+  action until you press Approve; nothing is written to the company before
+  then, and Not now writes nothing. Alacrán writes the skill's frontmatter
+  itself (the AI's is dropped), accepts Markdown files only, at most 6 files
+  and 32,000 bytes, and refuses a draft holding credential-looking text or
+  control, bidi or zero-width characters. All of it is checked again when you
+  approve, under the company's lock, and the card warns when the chat held
+  text from outside the company.
 
 A company whose assistant runs on Codex can read any file you can read on this
 Mac, including Alacrán's saved keys. Use Claude Code or Kiro for companies whose

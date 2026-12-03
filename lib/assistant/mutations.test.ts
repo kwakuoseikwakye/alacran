@@ -288,3 +288,41 @@ describe("routines", () => {
     expect(r.read(FILE)).toContain("id: d")
   })
 })
+
+// AC27: a chat-drafted skill is made ready without writing anything; the app picks the name and writes the frontmatter.
+describe("composeSkillDraft", () => {
+  const PACKS = path.resolve(__dirname, "../../templates/packs")
+  const draft = (title: string, files: Record<string, string> = { "SKILL.md": "# Do it\n" }) => ({ title, description: "When it fits.", files })
+
+  it("takes the free name, then -2 when the company already holds one, writing nothing", async () => {
+    const { composeSkillDraft } = await import("./mutations")
+    const r = makeRepo()
+    const first = await composeSkillDraft(r.dir, draft("Weekly Invoices"), { packsRoot: PACKS })
+    expect(first).toMatchObject({ ok: true, slug: "weekly-invoices" })
+    expect((first as { files: Record<string, string> }).files["SKILL.md"]).toBe('---\nname: weekly-invoices\ndescription: "When it fits."\n---\n\n# Do it\n')
+    expect(r.exists(".agents/skills/weekly-invoices")).toBe(false)
+    r.put(".agents/skills/weekly-invoices/SKILL.md", "mine")
+    expect(await composeSkillDraft(r.dir, draft("Weekly Invoices"), { packsRoot: PACKS })).toMatchObject({ ok: true, slug: "weekly-invoices-2" })
+  })
+
+  it("never takes a name a pack ships", async () => {
+    const { composeSkillDraft } = await import("./mutations")
+    const r = makeRepo()
+    expect(await composeSkillDraft(r.dir, draft("Copywriting"), { packsRoot: PACKS })).toMatchObject({ ok: true, slug: "copywriting-2" })
+  })
+
+  it("refuses credential-looking text, and a draft whose frontmatter pushes it past the size cap", async () => {
+    const { composeSkillDraft } = await import("./mutations")
+    const { MAX_DRAFT_BYTES } = await import("@/lib/chat/skill-draft")
+    const r = makeRepo()
+    expect(await composeSkillDraft(r.dir, draft("Keys", { "SKILL.md": `use sk-ant-${"a".repeat(40)}` }), { packsRoot: PACKS })).toMatchObject({ ok: false, message: expect.stringMatching(/password or a key/) })
+    expect(await composeSkillDraft(r.dir, draft("Big", { "SKILL.md": "x".repeat(MAX_DRAFT_BYTES) }), { packsRoot: PACKS })).toMatchObject({ ok: false })
+  })
+
+  it("newSkillMarkdown with no body is exactly what New skill has always written", async () => {
+    const { newSkillMarkdown } = await import("./mutations")
+    expect(newSkillMarkdown("invoices", "Invoices", 'When a bill is due: "send it".')).toBe(
+      '---\nname: invoices\ndescription: "When a bill is due: \\"send it\\"."\n---\n\n# Invoices\n\nWrite here, in plain words, what your assistant should do when this skill is used.\n'
+    )
+  })
+})

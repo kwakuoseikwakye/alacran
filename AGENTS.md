@@ -24,7 +24,10 @@ specific promises about what leaves a user's machine.
   Advanced, never the reverse. The assistant's chats (Home) and the company's
   skills list beside them (`?skills=1`) are a stated exception and ship in both
   modes: they are the simple front door, and they replace screens a person had
-  to be taught to use, so hiding them would hide the gentler path.
+  to be taught to use, so hiding them would hide the gentler path. "Make a
+  skill from this chat" ships with the chat. "Start empty" is Advanced-only.
+  "Add company memory" shows whenever a company has neither `AGENTS.md` nor
+  `CLAUDE.md`, in both modes, because it is state, not a feature.
 - **Nothing waiting for the owner's OK has a page of its own.** A card shows in
   the chat it was drafted in; a "Waiting for your OK" tray at the top of the
   chat holds the rest (`lib/os/waiting.ts`'s `trayFor`); `/c/<c>/tasks`
@@ -264,6 +267,14 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   tools are writes, and key files are denied on every chat run.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
+- **A skill drafted in chat is a pending `alacran:skill` tool action** in app
+  data, never a file in the company until Approve. The app writes its
+  frontmatter, and Approve re-validates the stored record and installs it
+  through `installSkillTree` under the company lock, claiming the action before
+  the write.
+- **Claude Code workspace trust is written only for a company scaffolded from
+  the bundled template** — never for register, adopt, Start empty or Add
+  company memory, where the files (or their absence) are not the app's.
 
 ## Safety rule for live and manual tests
 

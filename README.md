@@ -107,9 +107,12 @@ no address bar.
   Antigravity can't answer in the chat yet. If your AI's allowance runs out,
   the chat can send your message for you when it resets.
 - **Create a company.** One folder holding everything an AI should know
-  about a business, scaffolded from one of 7 starter packs (General,
-  Software engineering, Sales, Marketing, Customer support, HR & People,
-  Leadership).
+  about a business. By default it starts with company memory, scaffolded from
+  one of 7 starter packs (General, Software engineering, Sales, Marketing,
+  Customer support, HR & People, Leadership). With **Advanced mode** on you can
+  choose **Start empty** instead: a private git folder with nothing else in it.
+  A company that started empty offers **Add company memory** in its chat, which
+  adds only what's missing and never changes a file you already have.
 - **Guided setup.** A plain-language wizard asks about the business domain,
   the stakeholders, how value flows, and where the bottleneck is, then
   writes a structured ontology file for you. On the last step, click "Let
@@ -158,6 +161,10 @@ no address bar.
   skill Alacrán ships (those stay read-only, because Alacrán keeps them up to
   date), or **Add a skill** from Alacrán's packs or your library — never over
   one you already have. Regrouping skills changes only this computer's view.
+  **Make a skill from this chat**, under the message box, asks your assistant to
+  write up what you worked out together as a skill: you see every file in full,
+  nothing is written until you press Approve, and the draft says so if the chat
+  held text from outside your company.
 - **Connect your tools.** Detect-and-guide setup for Claude Code, Google
   (Gmail and Calendar, more than one account if you need it), GitHub, and
   Notion. Alacrán never
@@ -383,7 +390,11 @@ places they keep tool connections, and shows you what it found. You choose.
 folder, where every AI finds it; there is no switch per skill. Skills you bring
 in from this Mac go into Alacrán's own library first. **Add a skill** in Skills
 copies one from the library, or from one of Alacrán's packs, into the company,
-and never overwrites a skill of the same name.
+and never overwrites a skill of the same name. **Make a skill from this chat**
+drafts one from the conversation. The draft waits in the chat with every file
+shown in full and is kept only in Alacrán's own data until you press Approve;
+Alacrán, not the AI, writes the skill's name and description, and Not now
+leaves the company exactly as it was.
 
 ## How it works
 

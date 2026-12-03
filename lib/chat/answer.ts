@@ -30,6 +30,8 @@ import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
+import { composeSkillDraft } from "@/lib/assistant/mutations"
+import { chatHadOutsideText, parseSkillDraft, SKILL_DRAFT_TOOL } from "./skill-draft"
 import { buildChatPrompt } from "./prompt"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
@@ -164,7 +166,7 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
  * however it ends — finished, stopped or failed — before the lock is released.
  */
 export async function startChatAnswer(
-  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown },
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown },
   deps: ChatDeps = {},
   onEvent: (event: ChatEvent) => void = () => {},
   signal?: AbortSignal
@@ -198,7 +200,9 @@ export async function startChatAnswer(
     const earlier = await readRecentTurns(ref, {}, convo)
     const existing = earlier.find((t): t is UserTurn => t.role === "user" && t.id === input.turnId)
     // Try again: the same message, never a second copy of it.
-    turn = existing ?? { v: 1, id: input.turnId, role: "user", text, at: d.now().toISOString() }
+    // A request is the app's, kept only where the company can hold what it makes (command-set).
+    const request = input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text, at: d.now().toISOString(), ...request }
     if (!existing) await appendTurn(ref, turn, convo)
     history = earlier.filter((t) => t.id !== turn.id && !(t.role === "assistant" && t.replyTo === turn.id))
   } catch {
@@ -252,8 +256,8 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
       }, text)
     )
 
-  // Status questions have exact answers on disk: no AI, no tokens.
-  const local = await d.answerLocally(turn.text, agent).catch(() => null)
+  // Status questions have exact answers on disk: no AI, no tokens. A request always goes to the AI.
+  const local = turn.request ? null : await d.answerLocally(turn.text, agent).catch(() => null)
   if (local) return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), local: true })
 
   if (!executor.chatArgs || !canChat(executor)) return fail(chatFailure("unsupported", label))
@@ -299,6 +303,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     history,
     message: turn.text,
     canSave,
+    draftSkill: turn.request === "skill",
     nonce: d.newNonce(),
     readFrom,
     skills,
@@ -331,13 +336,15 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   const shown = visibleAnswerText(run.text)
   if (run.end === "stopped") {
     // The person pressed Stop: their words so far are kept, and it is not a failure.
-    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...(run.usedMcp ? { tainted: true as const } : {}) })
   }
   if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
   const parsed = parseChatAnswer(run.text)
   // An answer that is only a Save card, with no prose, is still an answer.
-  const empty = !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.droppedToolCalls === 0 && parsed.malformedToolCalls === 0
+  const asked = turn.request === "skill"
+  const empty =
+    !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.droppedToolCalls === 0 && parsed.malformedToolCalls === 0 && !(asked && parsed.skillDraft)
   if (run.code !== 0 || run.isError || empty) {
     const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
@@ -376,6 +383,8 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })
     else if (proposed.code !== "unchanged") cards.push({ kind: "note", text: proposed.message })
   }
+  // Only when the app asked: a <skill_draft> anywhere else is stripped from the text and ignored.
+  if (asked && canSave) cards.push(await keepSkillDraft(d, agent, ref.chatId, parsed.skillDraft, mayHaveReadOutside || chatHadOutsideText(history)))
   const sources = parsed.sources.length > 0 ? await resolveSourceChips(agent.rootPath, parsed.sources, d.execFile).catch(() => []) : []
   return save({
     v: 1,
@@ -389,12 +398,35 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     executorId: executor.id,
     at: d.now().toISOString(),
     ...(run.usage.length > 0 ? { usage: run.usage } : {}),
+    ...(mayHaveReadOutside ? { tainted: true as const } : {}),
   })
   } finally {
     // Every exit (refused, failed, aborted, spawn error, thrown) removes the file and ends the relay pass.
     await cleanupConfig()
     plan.revoke()
   }
+}
+
+const NOT_DRAFTED = "A skill couldn't be drafted from this chat. Try again, or use New skill in Skills."
+
+/**
+ * The drafted skill, kept as a pending action in app data (never in the company) under an id the model can't
+ * produce, or a note saying why not. The app writes the frontmatter and picks the folder name.
+ */
+async function keepSkillDraft(d: Deps, agent: Agent, chatId: string, body: string | undefined, outside: boolean): Promise<ChatCard> {
+  const draft = body === undefined ? null : parseSkillDraft(body)
+  if (!draft) return { kind: "note", text: NOT_DRAFTED }
+  const composed = await composeSkillDraft(agent.rootPath, draft).catch(() => null)
+  if (!composed) return { kind: "note", text: NOT_DRAFTED }
+  if (!composed.ok) return { kind: "note", text: composed.message }
+  const summary = `New skill: ${composed.slug}`
+  const saved = await addToolAction(
+    agent.id,
+    { chatId, toolId: SKILL_DRAFT_TOOL, name: composed.slug, arguments: { description: draft.description, files: composed.files }, summary, ...(outside ? { outside: true } : {}) },
+    d.actions
+  ).catch(() => null)
+  if (!saved) return { kind: "note", text: "The drafted skill couldn't be saved. Ask again in a moment." }
+  return { kind: "action", actionId: saved.id, summary, ...(outside ? { outside: true as const } : {}) }
 }
 
 /** Spawns one answer and settles exactly once, however it ends. The `error` listener is attached before anything can fire. */

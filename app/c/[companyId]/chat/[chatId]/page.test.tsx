@@ -33,6 +33,7 @@ vi.mock("@/lib/tools/connected", () => ({ listConnectedToolsCached: vi.fn(async 
 vi.mock("@/lib/assistant/settings", () => ({ readAssistantSettings: vi.fn(async () => ({ tools: [], routines: [] })) }))
 vi.mock("@/lib/os/skills/panel", () => ({ readSkillsPanel: vi.fn(async () => ({ skills: [], packs: [], library: [], needsMove: false })) }))
 vi.mock("@/components/os/skills/skills-panel", () => ({ SkillsPanel: () => null }))
+vi.mock("@/lib/adopt-folder-impl", () => ({ isEmptyCompany: vi.fn(async () => false) }))
 vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
 
 import ChatPage from "./page"
@@ -62,6 +63,8 @@ import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
+import { isEmptyCompany } from "@/lib/adopt-folder-impl"
+import { AddMemoryCard } from "@/components/os/dashboard/add-memory-card"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 
@@ -403,5 +406,22 @@ describe("the skills list beside the chat", () => {
     expect(line.props.skillsHref).toBe(`/c/acme/chat/${CHAT}?skills=1`)
     const ext = shape(await render({ kind: "external", skills: "1" }))
     expect(ext.second.props).toMatchObject({ canWrite: false })
+  })
+})
+
+// AC31: a company that started empty is offered its memory instead of the first-run hero, in both modes.
+describe("a company that started empty", () => {
+  it("shows Add company memory in place of the hero, and only for a company the app manages", async () => {
+    vi.mocked(isEmptyCompany).mockResolvedValue(true)
+    const tree = await render({ chatId: "new" })
+    expect(ofType(tree, AddMemoryCard)).toHaveLength(1)
+    expect(ofType(tree, AddMemoryCard)[0].props).toMatchObject({ companyId: "acme", companyName: "Acme" })
+    expect(ofType(tree, FirstRunHero)).toHaveLength(0)
+    expect(isEmptyCompany).toHaveBeenCalledWith("/fake/acme")
+    expect(ofType(await render({ chatId: "new", kind: "external" }), AddMemoryCard)).toHaveLength(0)
+    vi.mocked(isEmptyCompany).mockResolvedValue(false)
+    const later = await render({ chatId: "new" })
+    expect(ofType(later, AddMemoryCard)).toHaveLength(0)
+    expect(ofType(later, FirstRunHero)).toHaveLength(1)
   })
 })

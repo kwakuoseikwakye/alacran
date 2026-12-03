@@ -15188,3 +15188,119 @@ closes. The thin bar seen under the file dialogs' buttons is attributed to the p
 button's invisible liquid layer reaching 2px past its edge inside the dialog's
 scrolling body; the dialogs give it that room from their own className. QA could
 not reproduce the bar in headless Chromium, so the fix is measured, not seen.
+
+## v265 (2026-12-03): one assistant per company, part 4 of 5
+
+### What's new for you (feature, v1.0.0)
+Turn a conversation into a skill, and choose how a new company starts.
+- Make a skill from this chat, under the message box, asks your assistant to write what you worked out together as a skill. You see every file it would add, in full, before anything is saved. Approve adds it to your company and gives it to every AI the company uses; Not now leaves your company as it was.
+- If the chat included text from someone outside your company, such as a message or an email, the draft says so, so you can check it carefully first.
+- A new company starts with company memory by default: folders for its facts, decisions and notes, plus starter skills. In Advanced mode you can choose Start empty instead, which makes a private folder with its own history and nothing else.
+- A company that started empty offers Add company memory in its chat. It only adds what's missing and never changes a file you already have.
+- Your assistant still asks before anything risky, even in a company that started empty.
+
+Part 4 of the five from the 2026-12-02 decision: AC27, AC30, AC31, the part-4
+slice of AC32, the two layout fixes deferred from part 3, and part 3's notes
+(b) and (d). AC29 and AC33 (GitHub import) are part 5.
+
+**A chat-drafted skill is a pending tool action the model cannot produce.**
+"Make a skill from this chat" sends a user turn carrying `request: "skill"`
+(kept by `isChatTurn` only with that exact value, and only stored for a
+`command-set` company). Only that turn gets the "Making a skill from this
+conversation" prompt section, after `ASSISTANT_RULES`, and only that turn's
+answer is read for a `<skill_draft>` block (`lib/chat/skill-draft.ts`). The
+same block in an ordinary answer is stripped from the text and ignored, and
+nothing inside a draft becomes a fact, action or source card. A request turn
+is never answered from the records. The block is validated when it arrives —
+Markdown only, a top-level `SKILL.md`, at most 6 files and 32,000 UTF-8 bytes,
+paths at most one folder deep, no nested `SKILL.md` in any case, no
+case-insensitive duplicate names (macOS folders are case-insensitive), no
+control, bidi or zero-width characters, no credential-looking text — and the
+model's own frontmatter is dropped. `composeSkillDraft` picks a free slug
+(`-2`, `-3`… past the company's skills and every pack's names), writes the
+frontmatter itself through the same `skillFrontmatter` New skill uses (its
+output with no body is byte-identical to before), re-validates the result and
+returns it without writing. The draft is then stored as a pending
+`alacran:skill` action in app data. Nothing touches the company until Approve.
+The tool id is the store's own and no prompt section offers it, so a
+`tool_call` in an answer cannot name it.
+
+**Approve re-checks everything, under the company lock.**
+`installDraftedSkillImpl` re-validates the stored record (`storedSkillDraft`:
+the name, the files, the frontmatter exactly as the app wrote it, credentials),
+checks the name is still free, refuses unsafe paths, then claims the action
+(pending → running) and only then writes through `installSkillTree` and
+commits the canonical files, the `.claude/skills`/`.kiro/skills` copies and
+`.agents/mirror.json` pathspec-scoped ("Add skill <name>, drafted in chat"). A
+refusal before the claim leaves the draft pending; a second Approve says
+"Already done" and makes no second commit. Not now is the existing discard and
+writes nothing. The card (`actionView` → `files`) shows every file in full, as
+added lines, `SKILL.md` first, with no "Show exact data" fold. A skill draft is
+one more pending action to `trayFor` and `countWaitingApprovals`, and the
+parity test now includes them.
+
+**"Outside" for a skill is the whole chat, not one run.** A draft is marked
+outside when this run may have read outside text (`mayHaveReadOutside`) or any
+earlier turn in the chat did. For that, a finished or stopped answer after an
+`mcp__` tool use is now saved with `tainted: true`, and `chatHadOutsideText`
+also counts any card the app already marked outside. Turns saved before this
+change carry no flag (only their cards do); a failed turn after an MCP read is
+not flagged; text the person pastes in themselves can't be detected.
+
+**Three ways to start a company.** "Start with company memory" is the default
+and unchanged. "Start empty" (`createEmptyCompanyImpl`) makes the folder, runs
+`git init`, makes one empty commit (through `gitCommit`, so a machine with no
+git identity still works) and registers it as made by the app. It is
+Advanced-only, per the standing rule for new features. "Add company memory"
+(`addCompanyMemoryImpl`) runs the adopt flow's additive copy — extracted as
+`addStarterFiles`, so `adoptFolderImpl`'s tests pass unchanged — under the
+company lock, never overwriting a file and never re-registering. The chat shows
+it in place of the first-run card whenever a company has neither `AGENTS.md`
+nor `CLAUDE.md`, in both modes, because that is state, not a feature. **Neither
+new path writes Claude Code workspace trust** (v101's boundary: trust only for
+a scaffold from the bundled template). The cost is one trust prompt in a
+terminal; chat is unaffected. The gate rows are in the app's own prompt, so a
+chat in an empty company is gated too, and a route test pins every row.
+
+**The two layout fixes, measured live** (headless Chromium, both themes, with
+the rules removed for "before"):
+
+- Phone first-run card. At 390x844 in the describe stage it was 267.5 tall and
+  pushed the starters down; folded to its title, its button and "I know how
+  this works" it is 123 tall, and all three starters show with the waiting tray
+  open above them. Status lines keep their role and stay visible.
+- Tray cap. The open tray was capped at 70% of the window, which ignores where
+  the tray starts. With the first-run card above it, its line ends 325 down at
+  1280x898, so the body ran to 953 (55 past the window) and the last card's
+  buttons ended at 923, off screen. At 390x844 it ran to 873, under the
+  bottom strip that starts at 772. The design asked for a fixed offset from a
+  measurement; the measurement showed the line moves with whatever is above it
+  (the first-run card, the AI setup card), so no fixed number is right. A small
+  client measurer (`TrayFit`) sets `--tray-top` to where the line ends, on open
+  and on resize, and the body stops 16 above the window, or 16 above the strip
+  on a phone (128 stands in until it has measured). After: the body ends at 882
+  of 898 and the last buttons at 851; at 390 it ends at 756 and the buttons at
+  726. Three full skill drafts still need the tray's own scroll; ordinary cards
+  fit.
+
+**Part 3's notes.** (b) A move into a folder that doesn't exist yet now says
+"That folder doesn't exist yet. Create it first." instead of blaming
+containment; a real escape keeps the old sentence. (d) A folder that holds the
+real `.agents` or skills folder (reached through a link, say `vault/skills`)
+counts as the skills folder, so moving or deleting it is refused like moving or
+deleting every skill. (a) and (c) are left, for the reasons in part 3.
+
+**Rejected.** Detecting "empty" by `AGENTS.md` alone (a pre-v86 company with
+only `CLAUDE.md` would be offered a second, conflicting agreement); letting the
+model write frontmatter (it could add `allowed-tools`); writing the draft into
+the company and asking for a revert (Not now must write nothing); and a fixed
+tray offset, for the reason above.
+
+**Left open.** Mirror conflicts stay silent here as in every other sync caller.
+Two drafts made back to back can pick the same free slug; the second Approve is
+refused with "already has a skill called…" and the card offers no rename. A
+draft is written from the prompt's recent-turns window, so a long chat is
+drafted from its recent part. A discarded draft's text stays in app data (the
+store keeps 50 decided entries, mode 0600), never in the company. `TrayFit`
+re-measures on open and resize only, so a card above changing height while the
+tray is open keeps the old figure until the next toggle.

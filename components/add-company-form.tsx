@@ -23,7 +23,7 @@ import { listHomeFolders, type FolderListing } from "@/lib/list-home-folders"
 import { chooseFolder, desktopFolderPicker, type DesktopFolderPicker } from "@/lib/desktop-folder-picker"
 import { TEMPLATE_MANIFEST } from "@/lib/company-template-manifest"
 import { getCompanyPathStatus } from "@/lib/get-company-path-status"
-import { createCompanyFromTemplate } from "@/lib/create-company-from-template"
+import { createCompanyFromTemplate, createEmptyCompany } from "@/lib/create-company-from-template"
 import { restoreCompany } from "@/lib/github/github-actions"
 import { COMPANY_STARTER_PACKS, DEFAULT_COMPANY_STARTER_PACK_ID, getCompanyStarterPack } from "@/lib/company-starter-packs"
 import { COMPANIES_SUBPATH } from "@/lib/branding"
@@ -130,6 +130,9 @@ export function AddCompanyForm({
   const [confirmAdoptOpen, setConfirmAdoptOpen] = useState(false)
   const [nativePicker, setNativePicker] = useState<DesktopFolderPicker | null>(null)
   const [picking, setPicking] = useState(false)
+  // How a new company starts: company memory (the starter) unless Advanced picks "Start empty".
+  const [start, setStart] = useState<"memory" | "empty">("memory")
+  const advanced = useAdvancedMode()
   useEffect(() => setNativePicker(desktopFolderPicker()), [])
 
   const suggestedPath = homeDir
@@ -241,13 +244,16 @@ export function AddCompanyForm({
     setConfirmCreateOpen(false)
     setPending(true)
     setMessage(null)
-    const result = await createCompanyFromTemplate(name, rootPath, packId)
+    // "Start empty" exists only where the choice was shown (Advanced, not first-run setup).
+    const empty = start === "empty" && advanced && !guided
+    const result = empty ? await createEmptyCompany(name, rootPath) : await createCompanyFromTemplate(name, rootPath, packId)
     setPending(false)
     if (result.ok) {
       setName("")
       setRootPath("")
       setPathTouched(false)
       setPackId(DEFAULT_COMPANY_STARTER_PACK_ID)
+      setStart("memory")
       // In setup the next page takes a moment to open; collapsing the form
       // left the screen looking as if nothing had happened.
       setMessage(guided ? "Created. Opening your company…" : `Created "${result.company.name}"`)
@@ -263,8 +269,6 @@ export function AddCompanyForm({
     setOpen(false)
     onCancel?.()
   }
-
-  const advanced = useAdvancedMode()
 
   // 3-tab Segment Control
   const tabControl = (
@@ -566,7 +570,27 @@ export function AddCompanyForm({
         </div>
       )}
 
-      {!external && !guided && (
+      {advanced && !external && !guided && (
+        <fieldset className="space-y-2">
+          <legend className="text-xs text-muted-foreground font-medium">How to start</legend>
+          {(
+            [
+              ["memory", "Start with company memory (recommended)", "Folders for its facts, decisions and notes, plus starter skills."],
+              ["empty", "Start empty", "A private folder with its own history and nothing else. You can add company memory later."],
+            ] as const
+          ).map(([value, label, detail]) => (
+            <label key={value} className="flex cursor-pointer gap-2.5 rounded-md border border-border p-2.5 text-xs bg-card/30 hover:bg-card/60 transition-colors">
+              <input type="radio" name="company-start" value={value} checked={start === value} onChange={() => setStart(value)} className="mt-0.5 shrink-0" />
+              <span>
+                <span className="block font-medium text-foreground">{label}</span>
+                <span className="mt-0.5 block text-muted-foreground">{detail}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {!external && !guided && (start === "memory" || !advanced) && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs text-muted-foreground font-medium">Starter template</label>
@@ -696,8 +720,16 @@ export function AddCompanyForm({
           <AlertDialogHeader>
             <AlertDialogTitle>Create &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
-              It starts from the <strong>{getCompanyStarterPack(packId).label}</strong> starter and is saved in{" "}
-              <code>{rootPath}</code>.
+              {start === "empty" && advanced && !guided ? (
+                <>
+                  It starts empty, with its own history and nothing else, and is saved in <code>{rootPath}</code>.
+                </>
+              ) : (
+                <>
+                  It starts from the <strong>{getCompanyStarterPack(packId).label}</strong> starter and is saved in{" "}
+                  <code>{rootPath}</code>.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

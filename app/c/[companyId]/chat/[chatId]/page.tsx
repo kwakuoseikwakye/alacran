@@ -8,6 +8,8 @@ import { checkRunLockStatus } from "@/lib/company-commands/run-lock"
 import { getCompanyOntologyImpl } from "@/lib/get-company-ontology-impl"
 import { AiSetupCard } from "@/components/os/dashboard/ai-setup-card"
 import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
+import { AddMemoryCard } from "@/components/os/dashboard/add-memory-card"
+import { isEmptyCompany } from "@/lib/adopt-folder-impl"
 import { CompanyChat } from "@/components/os/chat/company-chat"
 import { ClearUnread } from "@/components/os/chat/clear-unread"
 import { MAX_TURN_TEXT, readRecentTurns } from "@/lib/chat/conversation"
@@ -97,8 +99,11 @@ export default async function ChatPage({
   let justSaved = false
   let running = false
   let profileAnswered = true
+  // A company that started empty is offered its memory instead of the hero, whose steps assume the starter.
+  let empty = false
   if (guided) {
-    const [firstRun, run, ontology] = await Promise.all([readFirstRun(dataDir), checkRunLockStatus(dataDir), getCompanyOntologyImpl(agent.id)])
+    const [firstRun, run, ontology, startedEmpty] = await Promise.all([readFirstRun(dataDir), checkRunLockStatus(dataDir), getCompanyOntologyImpl(agent.id), isEmptyCompany(agent.rootPath)])
+    empty = startedEmpty
     running = run.running
     pendingTitle = reviews[0] ? approvalTitle(reviews[0].commandId) : undefined
     profileAnswered = profileAnsweredFrom(ontology)
@@ -121,7 +126,7 @@ export default async function ChatPage({
   const companyPath = `/c/${encodeURIComponent(agent.id)}`
   const now = new Date()
   const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null
-  const heroShowing = heroStage !== null
+  const heroShowing = heroStage !== null || empty
   // Ruling 8: the assistant opens an empty chat by asking what the company file is missing.
   const openingLine = openingLineFor({ commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })
 
@@ -143,9 +148,11 @@ export default async function ChatPage({
 
         {migration && <MigrationNotice lines={noticeLines(migration)} />}
         {!ai.connected && <AiSetupCard status={ai} />}
-        {heroStage && (
+        {empty ? (
+          <AddMemoryCard companyId={agent.id} companyName={agent.name} />
+        ) : heroStage ? (
           <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
-        )}
+        ) : null}
 
         <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
         {waiting !== undefined && tray.count === 0 ? (

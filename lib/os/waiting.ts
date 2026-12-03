@@ -4,9 +4,24 @@ import type { ToolAction } from "@/lib/tools/actions-store"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import type { ToolActionView } from "@/components/os/tool-action-card"
 import { TURN_ID, type ChatTurn } from "@/lib/chat/thread"
+import { SKILL_DRAFT_TOOL } from "@/lib/chat/skill-draft"
+
+/** A drafted skill's files as its card shows them, in full: SKILL.md first, then the rest by path. */
+function draftFiles(a: ToolAction): { path: string; text: string }[] {
+  const files = a.arguments.files
+  if (!files || typeof files !== "object") return []
+  const entries = Object.entries(files as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string")
+  const rank = (rel: string) => (rel === "SKILL.md" ? 0 : 1)
+  return entries
+    .sort(([x], [y]) => rank(x) - rank(y) || (x < y ? -1 : x > y ? 1 : 0))
+    .map(([rel, text]) => ({ path: `${a.name}/${rel}`, text }))
+}
 
 /** A drafted tool action as its card shows it: every field from the app's store, never from model output. */
 export function actionView(a: ToolAction, assistantName: string, tools: ConnectedTool[]): ToolActionView {
+  if (a.toolId === SKILL_DRAFT_TOOL) {
+    return { id: a.id, summary: a.summary, assistantName, toolLabel: "your skills", toolName: a.name, arguments: {}, status: a.status, outside: a.outside, result: a.result, files: draftFiles(a) }
+  }
   return {
     id: a.id,
     summary: a.summary,

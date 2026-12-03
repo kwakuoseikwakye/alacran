@@ -86,3 +86,20 @@ describe("actionView", () => {
     expect(actionView(action("a2", HERE), "Ama", []).toolLabel).toBe("mcp:figma")
   })
 })
+
+// AC27: a drafted skill's card shows every file in full, SKILL.md first, from the store.
+describe("actionView of a drafted skill", () => {
+  it("returns the files in full, SKILL.md first then by path, and names where it goes", () => {
+    const a: ToolAction = {
+      id: "s1", chatId: "c", toolId: "alacran:skill", name: "invoices", summary: "New skill: invoices", createdAt: "", status: "pending", outside: true,
+      arguments: { description: "When.", files: { "z.md": "zed\n", "refs/a.md": "ay\n", "SKILL.md": "---\nname: invoices\n---\n\n# Full text\n" } },
+    }
+    const view = actionView(a, "Ama", [])
+    expect(view.files).toEqual([
+      { path: "invoices/SKILL.md", text: "---\nname: invoices\n---\n\n# Full text\n" },
+      { path: "invoices/refs/a.md", text: "ay\n" },
+      { path: "invoices/z.md", text: "zed\n" },
+    ])
+    expect(view).toMatchObject({ toolLabel: "your skills", toolName: "invoices", outside: true, summary: "New skill: invoices" })
+  })
+})

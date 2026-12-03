@@ -375,3 +375,29 @@ it("still scaffolds on a machine with no git identity configured", async () => {
   expect(commit).toBeDefined()
   expect(commit).toContain("user.email=alacran@localhost")
 })
+
+// AC30: "Start empty" is a folder with its own history and nothing else, and no workspace trust (v101).
+describe("createEmptyCompanyImpl", () => {
+  it("makes a folder whose only entry is .git, with one empty commit, registered as made by the app, and writes no trust", async () => {
+    const { createEmptyCompanyImpl, EMPTY_COMPANY_COMMIT_MESSAGE } = await import("./create-company-from-template-impl")
+    const target = path.join(targetParentDir, "nested", "empty-co")
+    const result = await createEmptyCompanyImpl("Empty Co", target, registryPath, fakeExecFn)
+    expect(result.ok).toBe(true)
+    expect(await readdir(target)).toEqual([".git"])
+    expect(execCalls).toEqual([
+      { command: "git", args: ["-C", target, "init"] },
+      { command: "git", args: ["-C", target, "commit", "--allow-empty", "-m", EMPTY_COMPANY_COMMIT_MESSAGE] },
+    ])
+    expect(JSON.parse(await readFile(registryPath, "utf-8"))).toEqual([expect.objectContaining({ name: "Empty Co", rootPath: target, createdByApp: true })])
+    await expect(stat(path.join(claudeConfigDir, ".claude.json"))).rejects.toThrow()
+  })
+
+  it("refuses a path that exists, and a parent that is a file, touching nothing", async () => {
+    const { createEmptyCompanyImpl } = await import("./create-company-from-template-impl")
+    expect(await createEmptyCompanyImpl("X", targetParentDir, registryPath, fakeExecFn)).toEqual({ ok: false, message: "This path already exists" })
+    await writeFile(path.join(targetParentDir, "a-file"), "x")
+    expect(await createEmptyCompanyImpl("X", path.join(targetParentDir, "a-file", "co"), registryPath, fakeExecFn)).toEqual({ ok: false, message: "That location isn't a folder" })
+    expect(execCalls).toEqual([])
+    await expect(stat(registryPath)).rejects.toThrow()
+  })
+})

@@ -171,7 +171,9 @@ export async function moveEntryImpl(
   }
   const parentGuard = await resolveWithinAgentRoot(path.dirname(target))
   if (!parentGuard || parentGuard.agentRootPath !== guard.agentRootPath) {
-    return { ok: false, message: "That destination folder isn't inside this company." }
+    // A folder that isn't there yet is the person's typo or plan, not an escape: say so plainly.
+    const missing = !parentGuard && (await stat(path.dirname(target)).then(() => false, (err: NodeJS.ErrnoException) => err.code === "ENOENT"))
+    return { ok: false, message: missing ? "That folder doesn't exist yet. Create it first." : "That destination folder isn't inside this company." }
   }
   const destination = path.join(parentGuard.realPath, path.basename(target))
   if (destination === guard.realPath) return { ok: false, message: "That's already where it is." }

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import React from "react"
 globalThis.React = React
 
@@ -8,8 +8,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
+const mode = vi.hoisted(() => ({ advanced: false }))
 vi.mock("@/components/advanced-only", () => ({
-  useAdvancedMode: () => false,
+  useAdvancedMode: () => mode.advanced,
 }))
 
 vi.mock("@/components/ui/sheet", () => ({
@@ -346,5 +347,38 @@ describe("AddCompanyForm", () => {
     // "Restore company" button should be enabled because rootPath was auto-derived from suggestedPath
     const restoreBtn = screen.getByText(/^restore company$/i)
     expect(restoreBtn.props.disabled).toBe(false)
+  })
+})
+
+
+// AC30: how a new company starts. Company memory is the default; "Start empty" is Advanced-only.
+describe("AddCompanyForm: how to start", () => {
+  const radios = () => findInTree(currentTree, (el) => el.type === "input" && (el.props as { name?: string }).name === "company-start")
+  afterEach(() => {
+    mode.advanced = false
+  })
+
+  it("in Advanced, offers company memory (checked) and Start empty (unchecked), with the starters", () => {
+    mode.advanced = true
+    render(<AddCompanyForm onSuccess={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText("Start with company memory (recommended)")).toBeDefined()
+    expect(screen.getByText("Start empty")).toBeDefined()
+    expect(radios().map((r) => [(r.props as { value: string }).value, (r.props as { checked: boolean }).checked])).toEqual([["memory", true], ["empty", false]])
+    expect(screen.getByText(/starter template/i)).toBeDefined()
+  })
+
+  it("choosing Start empty hides the starters", () => {
+    mode.advanced = true
+    render(<AddCompanyForm onSuccess={vi.fn()} onCancel={vi.fn()} />)
+    ;(radios()[1].props as { onChange: () => void }).onChange()
+    expect(screen.getAllByText(/starter template/i)).toHaveLength(0)
+    expect((radios()[1].props as { checked: boolean }).checked).toBe(true)
+  })
+
+  it("in simple mode, shows neither option and keeps the starters", () => {
+    render(<AddCompanyForm onSuccess={vi.fn()} onCancel={vi.fn()} />)
+    expect(radios()).toHaveLength(0)
+    expect(screen.getAllByText("Start empty")).toHaveLength(0)
+    expect(screen.getByText(/starter template/i)).toBeDefined()
   })
 })

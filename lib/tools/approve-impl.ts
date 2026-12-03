@@ -12,6 +12,8 @@ import { type ActionStoreDeps, type ToolAction, listToolActions, transitionToolA
 import { executeComposioForApproval } from "@/lib/composio/catalog"
 import { type ActionSpawnFn, defaultActionSpawn, runMcpAction, toolActionArgs } from "./execute-mcp"
 import { writeActionGuard } from "./action-guard"
+import { installDraftedSkillImpl, realAssistantDeps, type AssistantWriteDeps } from "@/lib/assistant/mutations"
+import { SKILL_DRAFT_TOOL } from "@/lib/chat/skill-draft"
 
 export type ComposioExecute = (toolkitSlug: string, name: string, args: Record<string, unknown>) => Promise<{ ok: true; result: string } | { ok: false; message: string }>
 
@@ -29,6 +31,8 @@ export type ApproveDeps = {
   newNonce?: () => string
   /** Default: the user's own Composio, with the account chosen for that app. */
   executeComposio?: ComposioExecute
+  /** Where a skill drafted in chat is written on Approve. Default: the real company, found by `agents` when given. */
+  write?: AssistantWriteDeps
 }
 
 export type ApproveResult = { ok: boolean; message: string }
@@ -56,6 +60,8 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
   const action = await find(companyId, id, deps)
   if (!action) return NOT_FOUND
   if (action.status !== "pending") return { ok: false, message: SETTLED[action.status] }
+  // A skill drafted in chat is the app's own action: no tool grant and no connection is involved.
+  if (action.toolId === SKILL_DRAFT_TOOL) return approveSkillDraft(companyId, action, deps)
 
   const agent = (await (deps.agents ?? getEffectiveAgents)()).find((a) => a.id === companyId)
   if (!agent) return { ok: false, message: "I can't find that company." }
@@ -104,6 +110,23 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
   const text = outcome.ok ? outcome.result : outcome.message
   await transitionToolAction(companyId, id, ["running"], { status: outcome.ok ? "done" : "failed", result: text }, deps.store).catch(() => {})
   return outcome.ok ? { ok: true, message: text ? `Done. ${text}` : "Done." } : { ok: false, message: `Didn't finish. ${text}` }
+}
+
+/** The claim runs under the company lock after every check, so a refusal before it leaves the draft pending. */
+async function approveSkillDraft(companyId: string, action: ToolAction, deps: ApproveDeps): Promise<ApproveResult> {
+  const now = deps.store?.now ?? (() => new Date())
+  const claim = async (): Promise<string | null> => {
+    const taken = await transitionToolAction(companyId, action.id, ["pending"], { status: "running", startedAt: now().toISOString() }, deps.store)
+    if (!taken) return BUSY.message
+    if (!taken.changed) return taken.found ? SETTLED[taken.found.status] : NOT_FOUND.message
+    return null
+  }
+  const write = deps.write ?? { ...realAssistantDeps, ...(deps.agents ? { agents: deps.agents } : {}) }
+  const result = await installDraftedSkillImpl(companyId, action.name, action.arguments, claim, write)
+  if (!result.ok && !result.claimed) return { ok: false, message: result.message }
+  const message = result.ok ? `Added the skill ${action.name}.${result.message ? ` ${result.message}` : ""}` : result.message
+  await transitionToolAction(companyId, action.id, ["running"], { status: result.ok ? "done" : "failed", result: message }, deps.store).catch(() => {})
+  return { ok: result.ok, message }
 }
 
 export async function discardToolActionImpl(companyId: string, id: string, deps: ApproveDeps = {}): Promise<ApproveResult> {

@@ -331,3 +331,31 @@ describe("the opening line (Ruling 8)", () => {
     expect(out).not.toContain("Hi! opening")
   })
 })
+
+// AC27: "Make a skill from this chat" sits under the message bar once there is a conversation to make it from.
+describe("Make a skill from this chat", () => {
+  const thread = buildThread([user])
+  const withHandler = () => ({ ...on(), makeSkill: vi.fn() })
+  const button = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === "button" && (el.props as { children?: unknown }).children === "Make a skill from this chat")
+
+  it("shows for a conversation in a company that can hold it, and asks for the draft on click", () => {
+    const handlers = withHandler()
+    const found = button(view({ thread, on: handlers }))
+    expect(found).toHaveLength(1)
+    ;(found[0].props as { onClick: () => void }).onClick()
+    expect(handlers.makeSkill).toHaveBeenCalledTimes(1)
+    expect(handlers.send).not.toHaveBeenCalled()
+    expect(handlers.draft).not.toHaveBeenCalled()
+  })
+
+  it("is absent in an empty chat, where nothing can be saved, and with no handler", () => {
+    expect(button(view({ on: withHandler() }))).toHaveLength(0)
+    expect(button(view({ thread, canSave: false, on: withHandler() }))).toHaveLength(0)
+    expect(button(view({ thread }))).toHaveLength(0)
+  })
+
+  it("is disabled while an answer is being written", () => {
+    expect((button(view({ thread, on: withHandler(), live: { turnId: "u1", text: "" } }))[0].props as { disabled: boolean }).disabled).toBe(true)
+    expect((button(view({ thread, on: withHandler() }))[0].props as { disabled: boolean }).disabled).toBe(false)
+  })
+})
