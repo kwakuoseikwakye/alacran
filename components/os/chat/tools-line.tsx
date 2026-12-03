@@ -5,7 +5,8 @@ import { TERMINAL_ONLY_NOTE, TOOLS_IN_CHAT_RULE } from "@/lib/assistant/basics"
 
 /**
  * The line under the message bar: the tools the assistant may use (granted AND
- * connected right now), and one sentence on how it uses them. That sentence is
+ * connected right now), and one sentence on how it uses them — with no tools too,
+ * since it describes the assistant, not a tool (AC14). That sentence is
  * true only where the executor enforces the tool scope; anywhere else the
  * honest note is that tools work from Terminal only. Pure.
  */
@@ -26,7 +27,8 @@ export function ToolsLine({
   if (chips.length === 0) {
     return (
       <p className="chat-tools-line">
-        No tools switched on for your assistant.{toolsHref ? <> <Link href={toolsHref}>Switch one on</Link></> : null}
+        No tools switched on for your assistant. {TOOLS_IN_CHAT_RULE}
+        {toolsHref ? <> <Link href={toolsHref}>Switch one on</Link></> : null}
       </p>
     )
   }

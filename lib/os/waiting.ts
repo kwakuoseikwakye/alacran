@@ -29,7 +29,12 @@ export type Tray = { reviews: PendingReview[]; facts: ProposalView[]; actions: T
  * another chat is a link row to that chat; everything else is a card here —
  * facts with no chat, items of this chat older than the loaded turns (and
  * legacy chats nobody can open), and every pending review. `count` covers all
- * of it and equals the sidebar's count.
+ * of it and equals the sidebar's count (`countWaitingApprovals`).
+ *
+ * Note for the chat engine's card tasks: a new kind of card that stays pending
+ * (gate or permission cards) must be counted here AND in
+ * `countWaitingApprovals`, or the badge and the tray disagree.
+ * `pending-approvals.test.ts` feeds both the same fixtures and fails when they do.
  */
 export function trayFor(
   all: { reviews: PendingReview[]; facts: ProposalView[]; actions: ToolAction[] },
@@ -47,7 +52,8 @@ export function trayFor(
   const tray: Tray = { reviews: all.reviews, facts: [], actions: [], elsewhere: [], count: 0 }
   const place = <T,>(key: string, from: string | undefined, summary: string, item: T, list: T[]) => {
     tray.count += 1
-    if (from === chatId && inline.has(key)) return
+    // A fact proposed before facts recorded their chat has no `from`; if its card is in these turns it is inline too.
+    if (inline.has(key) && (from === undefined || from === chatId)) return
     if (from && from !== chatId && TURN_ID.test(from)) tray.elsewhere.push({ chatId: from, summary })
     else list.push(item)
   }

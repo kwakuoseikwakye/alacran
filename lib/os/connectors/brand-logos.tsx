@@ -20,6 +20,8 @@ const BRAND_KEY_MAP: Record<string, string> = {
   "vercel": "vercel",
 }
 
+// Only vendors the Simple Icons dataset does not carry. Before adding one, look it up
+// (scripts/generate-brand-icons.mjs) — a hit belongs in that script's SPEC instead.
 const LETTERMARK: Record<string, string> = {
   salesforce: "#00A1E0",
   ledger: "#4A6CF7",
@@ -44,15 +46,8 @@ const LETTERMARK: Record<string, string> = {
   flexpay: "#A855F7",
   dmflow: "#0084FF",
   skool: "#E4573D",
-  linear: "#5E6AD2",
-  jira: "#0052CC",
-  airtable: "#FCB400",
-  anthropic: "#D97706",
-  sentry: "#362D59",
-  vercel: "#000000",
-  // Their marks aren't in the Simple Icons set this app ships (real marks only), so they get a lettermark.
+  // Checked against simple-icons 16.39.0 by slug and title: no mark (Slack's was withdrawn). Real marks only, so a lettermark.
   slack: "#E01E5A",
-  stripe: "#635BFF",
   gbrain: "#3df08c",
 }
 
@@ -73,16 +68,20 @@ export function BrandLogo({
   if (brandIcon) {
     return (
       <span
-        className="grid shrink-0 place-items-center"
+        className="brand-logo grid shrink-0 place-items-center"
         style={{
           width: size,
           height: size,
           borderRadius: radius,
           background: `color-mix(in srgb, ${brandIcon.hex} 16%, transparent)`,
+          // The light theme paints the vendor's own hex: the lightened onDark fill of a black
+          // mark (GitHub, Notion, Vercel) reads as a disabled grey tile on a white ground.
+          ["--logo-dark" as string]: brandIcon.onDark,
+          ["--logo-light" as string]: brandIcon.hex,
         }}
       >
         <svg width={glyph} height={glyph} viewBox="0 0 24 24" aria-hidden="true">
-          <path d={brandIcon.path} fill={brandIcon.onDark} fillRule={brandIcon.fillRule} />
+          <path d={brandIcon.path} fillRule={brandIcon.fillRule} />
         </svg>
       </span>
     )

@@ -19,6 +19,8 @@ vi.mock("@/lib/assistant/actions", () => ({ listAssistantChats: async () => ({ o
 vi.mock("@/components/os/command-palette", () => ({ CommandPalette: () => null }))
 
 import { Shell } from "./shell"
+import { rememberCompany, rememberedCompany } from "./company-switcher"
+import { ACTIVE_COMPANY_COOKIE } from "@/lib/os/active-company"
 
 const render = (pendingReviews = 0) =>
   renderToStaticMarkup(React.createElement(Shell, { companyId: "acme", pendingReviews, commands: [], companies: [{ id: "acme", name: "Acme" }] }))
@@ -30,12 +32,16 @@ describe("Shell's phone strip", () => {
     route.pathname = "/c/acme/chat/new"
   })
 
-  // AC18: icons only; each label is still the link's accessible name.
-  it("is Chat, Connected tools and Menu, icons only", () => {
+  // AC18 + design review: each item carries a short visible word and a tooltip; the full label
+  // is still the link's accessible name, and the visible word is hidden from it.
+  it("is Chat, Connected tools and Menu, each with a visible word and a tooltip", () => {
     const html = strip(render())
     const names = [...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1])
     expect(names).toEqual(["Chat", "Connected tools", "Menu"])
-    expect(html).not.toMatch(/<span>(Chat|Connected tools|Menu)<\/span>/)
+    const words = [...html.matchAll(/<span class="bottom-nav-label" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => m[1])
+    expect(words).toEqual(["Chat", "Tools", "Menu"])
+    const titles = [...html.matchAll(/title="([^"]*)"/g)].map((m) => m[1])
+    expect(titles).toEqual(["Chat", "Connected tools", "Menu"])
     expect(html).toContain('href="/system/connectors"')
     expect(html).not.toContain("Approvals")
     expect(html).not.toContain("Records")
@@ -54,11 +60,26 @@ describe("Shell's phone strip", () => {
     expect(html).not.toContain("app-drawer-backdrop")
   })
 
-  it("puts the waiting dot on Chat, and the count in its name", () => {
+  it("puts the red needs-you marker on Chat, and the count in its name and tooltip", () => {
     const html = strip(render(2))
-    expect(html).toMatch(/href="\/c\/acme\/chat"[^>]*>.*rounded-full bg-primary.*Chat, 2 waiting for your OK<\/span><\/a>/)
-    expect(strip(render(0))).not.toContain("rounded-full bg-primary")
+    expect(html).toMatch(/href="\/c\/acme\/chat"[^>]*title="Chat, 2 waiting for your OK"[^>]*>.*bottom-nav-marker.*Chat, 2 waiting for your OK<\/span><\/a>/)
+    expect(html).not.toContain("bg-primary")
+    expect(strip(render(0))).not.toContain("bottom-nav-marker")
   })
+})
+
+// AC19, design review: the company shell remembers the company you are in, so Connected tools
+// opened from the sidebar speaks for it. The name must be the one the server reads.
+it("remembers the open company in the cookie the server reads", () => {
+  const doc = { cookie: "" }
+  rememberCompany("acme", doc)
+  expect(doc.cookie).toBe(`${ACTIVE_COMPANY_COOKIE}=acme; path=/; max-age=31536000; SameSite=Lax`)
+})
+
+it("reads back only a company that still exists", () => {
+  expect(rememberedCompany(["acme"], { cookie: "x=1; alacran-active-company=acme" })).toBe("acme")
+  expect(rememberedCompany(["north"], { cookie: "alacran-active-company=acme" })).toBeNull()
+  expect(rememberedCompany(["acme"], { cookie: "" })).toBeNull()
 })
 
 describe("the first run", () => {

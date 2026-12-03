@@ -9,6 +9,18 @@ import { resolveTopbarBreadcrumbs } from "@/components/os/topbar"
 import { CompanyPagesMenu } from "@/components/os/company-pages-menu"
 import { useAdvancedMode } from "@/components/advanced-only"
 
+/** The cookie lib/os/active-company.ts reads (ACTIVE_COMPANY_COOKIE; that module is server-only). */
+export function rememberCompany(id: string, doc: { cookie: string } = document) {
+  doc.cookie = `alacran-active-company=${encodeURIComponent(id)}; path=/; max-age=31536000; SameSite=Lax`
+}
+
+/** The remembered company, if it is still one of `known` (the cookie is a hint, never a promise). */
+export function rememberedCompany(known: string[], doc: { cookie: string } = document): string | null {
+  const raw = doc.cookie.split("; ").find((c) => c.startsWith("alacran-active-company="))?.slice("alacran-active-company=".length)
+  const id = raw ? decodeURIComponent(raw) : null
+  return id && known.includes(id) ? id : null
+}
+
 /**
  * The company you are in, and the way to another one — the top of the
  * sidebar. Switching keeps you on the same page of the next company, and the
@@ -33,7 +45,7 @@ export function CompanySwitcher({
   const shown = companies.filter((company) => company.name.toLowerCase().includes(filter.toLowerCase()))
 
   function choose(id: string) {
-    document.cookie = `alacran-active-company=${id}; path=/; max-age=31536000; SameSite=Lax`
+    rememberCompany(id)
     router.push(targetPathForCompany(id))
   }
 

@@ -11,6 +11,11 @@ const listToolActions = vi.fn(async (): Promise<Array<{ status: string }>> => []
 vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: (...args: unknown[]) => listToolActions(...(args as [])) }))
 
 import { countWaitingApprovals } from "./pending-approvals"
+import { trayFor } from "./waiting"
+import type { PendingReview } from "@/lib/company-commands/pending-reviews"
+import type { ProposalView } from "@/lib/memory-core/proposals"
+import type { ToolAction } from "@/lib/tools/actions-store"
+import type { ChatTurn } from "@/lib/chat/thread"
 
 const agent = { id: "acme", name: "Acme", rootPath: "/companies/acme", kind: "command-set" as const }
 const review = (commandId: string) => ({ agentId: "acme", commandId })
@@ -56,5 +61,31 @@ describe("countWaitingApprovals", () => {
     listPendingReviews.mockResolvedValue([])
     await countWaitingApprovals(agent)
     expect(listPendingReviews).toHaveBeenCalledWith([agent])
+  })
+
+  // The sidebar badge and the chat's tray are two sums over the same things. Fed the same
+  // fixtures (settled items, inline cards, another chat's card, a fact with no chat), they must
+  // agree. A new pending card kind added to one and not the other fails here.
+  it("equals the tray's count for the same fixtures", async () => {
+    const HERE = "aaaaaaaa-1111-4222-8333-444444444444"
+    const THERE = "bbbbbbbb-1111-4222-8333-444444444444"
+    const reviews = [review("digest"), review("retro")] as unknown as PendingReview[]
+    const f = (id: string, status: ProposalView["status"], chatId?: string): ProposalView => ({
+      id, status, changes: [{ field: "f", label: "Price", was: "", wasText: "", now: "x" }], because: "", outside: false, createdAt: "", ...(chatId ? { chatId } : {}),
+    })
+    const facts = [f("p1", "pending"), f("p2", "pending", HERE), f("p3", "kept", HERE)]
+    const a = (id: string, chatId: string, status: ToolAction["status"]): ToolAction => ({ id, chatId, toolId: "mcp:figma", name: "post", arguments: {}, summary: id, createdAt: "", status })
+    const actions = [a("a1", HERE, "pending"), a("a2", THERE, "pending"), a("a3", HERE, "done")]
+    const turns: ChatTurn[] = [{
+      v: 1, id: "t", role: "assistant", replyTo: "u", status: "finished", text: "", sources: [], executorId: "claude-code", at: "",
+      cards: [{ kind: "action", actionId: "a1", summary: "x" }, { kind: "fact", proposal: facts[1] }],
+    }]
+
+    listPendingReviews.mockResolvedValue(reviews)
+    countPendingProposals.mockResolvedValueOnce(facts.filter((x) => x.status === "pending").length)
+    listToolActions.mockResolvedValueOnce(actions)
+    const badge = await countWaitingApprovals(agent)
+    expect(badge).toBe(trayFor({ reviews, facts, actions }, HERE, turns).count)
+    expect(badge).toBe(6)
   })
 })

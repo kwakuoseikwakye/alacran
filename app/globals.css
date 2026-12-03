@@ -447,6 +447,15 @@ h3 {
   .home-first-welcome > a { grid-column: 1 / -1; justify-content: center; }
   .home-first-welcome > .home-first-dismiss { grid-column: 2 / -1; justify-self: start; }
 }
+/* On a phone the sign-in card is its title and its button: the rest is the
+   explanation a desktop has room for. Without this the empty chat below it
+   was a ~220px box and its greeting and starters scrolled inside it. */
+@media (max-width: 640px) {
+  .ai-setup-card { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px; }
+  .ai-setup-card > .home-first-welcome-icon, .ai-setup-card > div > p, .ai-setup-card > div > span { display: none; }
+  .ai-setup-card h2 { margin-top: 0; }
+  .home-chat-log .home-chat-empty { gap: 6px; padding: 0 8px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .a-rise,
@@ -730,41 +739,32 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .bottom-nav-item svg { display: block; }
 .bottom-nav-item.active { color: var(--primary); }
 
-/* The phone strip is ICONS ONLY at every width (one assistant, part 2): Chat,
-   Connected tools and Menu. Each label is still its link's accessible name,
-   hidden visually only (the clip-path recipe below, never `display: none`),
-   and the shell marks it `sr-only` as well.
+/* The phone strip is Chat, Connected tools ("Tools") and Menu, each an icon
+   over a short visible word, with the full name as the link's accessible name
+   (an sr-only span) and its tooltip. The visible word is aria-hidden so the
+   name is not read twice.
 
-   Measured as the total the strip requires (the item boxes plus its own 32px
-   of horizontal padding): 3 x 44 + 32 = 164px, against a 320px narrowest
-   handset. Re-measured in the live pass at 390px on a production build with
-   fonts loaded; see CHANGELOG v263 for the figure.
+   Measured in a live pass at a 390px window (next dev, Inter loaded, both
+   themes), as the width the strip requires: item boxes 59.3 (Chat) + 66.4
+   (Tools) + 61.5 (Menu) = 187.2px plus its own 32px of horizontal padding =
+   219.2px, against a 320px narrowest handset: ~100px of slack, so the 11px
+   scrollbar caveat below cannot bite. Each item is 50px tall (the strip 71px),
+   over the 44px touch minimum. The words are 10px uppercase tracked
+   micro-labels, the one place under the 12px floor.
 
    History worth keeping, because it will mislead the next measurement: this
    app styles `::-webkit-scrollbar` at 11px, so the LAYOUT viewport a media
    query sees is ~11px narrower than the window (a 561px window evaluates
-   `(max-width: 560px)` as true). The labelled strip of earlier releases needed
-   up to 541px with Inter loaded, which is why labels used to be clipped below
-   560px only; with three icons there is no labelled band left to fit, so the
-   clip is unconditional and no breakpoint has to be re-derived after a type
-   change. */
-.bottom-nav-item {
-  gap: 0;
-  /* 44px minimum touch target (the icon is 22px). */
-  padding: 11px;
-}
-/* Hide only the text label. The first span wraps the icon; the old broad
-   selector clipped both and left the entire phone navigation invisible. */
-.bottom-nav-item > span:last-child {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+   `(max-width: 560px)` as true). The five-item labelled strip of earlier
+   releases needed up to 541px with Inter loaded, which is why its labels were
+   clipped below 560px; three items fit with no breakpoint at all, so nothing
+   has to be re-derived after a type change unless a fourth item arrives. */
+.bottom-nav-label { line-height: 1.2; white-space: nowrap; }
+/* The "needs you" marker: brand red, never the neutral primary. */
+.bottom-nav-marker {
+  position: absolute; top: -3px; right: -4px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--marker); box-shadow: 0 0 0 2px var(--card);
 }
 
 /* Dashboard header strip */
@@ -2759,6 +2759,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat-name:hover, .home-chat-name[data-state="open"] { background: var(--surface-2); }
 .home-chat-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .home-chat-name svg { width: 14px; height: 14px; flex: none; color: var(--text-2); }
+.home-chat-name #home-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .home-chat-glyph { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 24px; font-weight: 650; }
 .home-chat-top .ai-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; }
 .home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 280px; }
@@ -2778,11 +2779,26 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-tools-line ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
 .chat-tools-line li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
 .chat-tools-line a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.brand-logo path { fill: var(--logo-dark); }
+:root[data-theme="light"] .brand-logo path { fill: var(--logo-light); }
 /* "Waiting for your OK": pinned above the conversation, folded to one line. */
-.waiting-tray { border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }
-.waiting-tray > summary { display: flex; align-items: center; min-height: 40px; padding: 0 14px; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.waiting-tray { position: relative; z-index: 5; border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }
+.waiting-tray > summary, .waiting-tray-line { display: flex; align-items: center; min-height: 40px; padding: 0 14px; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.waiting-tray-line { cursor: default; }
+/* Open, the tray drops OVER the conversation instead of pushing it down: no
+   second scroller beside the chat's, and no page scrollbar appearing (which
+   shifted the whole page sideways). It scrolls itself only past 70% of the
+   window, which a handful of cards never reaches. */
+.waiting-tray[open] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.waiting-tray[open] > .waiting-tray-body {
+  position: absolute; top: 100%; left: -3px; right: -1px;
+  max-height: 70vh; overflow-y: auto;
+  border: 1px solid var(--border); border-left: 3px solid var(--marker); border-top: 0;
+  border-radius: 0 0 12px 12px; background: var(--surface);
+  box-shadow: 0 16px 32px -12px rgb(0 0 0 / .35);
+}
 .waiting-tray > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.waiting-tray-body { display: grid; gap: 12px; max-height: 50vh; overflow-y: auto; padding: 2px 14px 14px; }
+.waiting-tray-body { display: grid; gap: 12px; padding: 2px 14px 14px; }
 .waiting-tray-elsewhere { display: grid; gap: 6px; list-style: none; color: var(--text-2); font-size: 13px; }
 .waiting-tray-elsewhere a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .home-chat-turns { display: grid; gap: 18px; list-style: none; }

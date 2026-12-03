@@ -25,6 +25,13 @@ describe("trayFor", () => {
     expect(t.count).toBe(1)
   })
 
+  it("keeps a fact with no chat id inline when its card is in the loaded turns, never in the tray too", () => {
+    const f = fact("p1")
+    const t = trayFor({ ...none, facts: [f] }, HERE, [answer([{ kind: "fact", proposal: f }])])
+    expect(t.facts).toEqual([])
+    expect(t.count).toBe(1)
+  })
+
   it("links an action from another chat", () => {
     const t = trayFor({ ...none, actions: [action("a1", THERE)] }, HERE, [])
     expect(t.elsewhere).toEqual([{ chatId: THERE, summary: "do a1" }])

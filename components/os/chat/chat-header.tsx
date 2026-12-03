@@ -15,11 +15,12 @@ export function ChatHeader({ name, companyId, children }: { name: string; compan
   const advanced = useAdvancedMode()
   return (
     <header className="home-chat-top">
-      <h1 id="home-title">
+      <h1>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button type="button" className="home-chat-name">
-              {name}
+              {/* The page's main landmark is named by this span alone: the name, not ", company pages". */}
+              <span id="home-title">{name}</span>
               <ChevronDown aria-hidden />
               <span className="sr-only">, company pages</span>
             </button>

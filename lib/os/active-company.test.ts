@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { resolveActiveCompany, legacyRedirect, ACTIVE_COMPANY_COOKIE, getActiveCompanyRoot } from "./active-company"
+import { resolveActiveCompany, resolveToolsCompany, legacyRedirect, ACTIVE_COMPANY_COOKIE, getActiveCompanyRoot } from "./active-company"
 
 describe("resolveActiveCompany", () => {
   it("returns the cookie's company when it still exists on disk", () => {
@@ -16,6 +16,26 @@ describe("resolveActiveCompany", () => {
 
   it("returns null when no companies exist", () => {
     expect(resolveActiveCompany("acme", [])).toBeNull()
+  })
+})
+
+// AC19, design review: Connected tools opened from the sidebar (no switcher pick) still
+// knows which company's assistant it is speaking for.
+describe("resolveToolsCompany", () => {
+  const a = { id: "acme", kind: "command-set" }
+  const b = { id: "north", kind: "command-set" }
+  const ext = { id: "ext", kind: "external" }
+  it("is the company you were last in", () => {
+    expect(resolveToolsCompany("north", [a, b])).toBe(b)
+  })
+  it("is the only company when nothing was remembered", () => {
+    expect(resolveToolsCompany(undefined, [a, ext])).toBe(a)
+    expect(resolveToolsCompany("gone", [a])).toBe(a)
+  })
+  it("is null when several companies exist and none was remembered, or the remembered one has no assistant", () => {
+    expect(resolveToolsCompany(undefined, [a, b])).toBeNull()
+    expect(resolveToolsCompany("ext", [a, b, ext])).toBeNull()
+    expect(resolveToolsCompany(undefined, [ext])).toBeNull()
   })
 })
 

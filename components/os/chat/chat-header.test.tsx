@@ -12,9 +12,10 @@ const render = () =>
 
 // AC13: a small header — the name (a menu of the company's pages) and the AI chip.
 describe("ChatHeader", () => {
-  it("is h1#home-title holding a menu trigger with the name as its text", () => {
+  it("is an h1 holding a menu trigger; #home-title (the main landmark's name) is the name alone", () => {
     const html = render()
-    expect(html).toMatch(/<h1 id="home-title"><button[^>]*aria-haspopup="menu"[^>]*>Ama<svg/)
+    expect(html).toMatch(/<h1><button[^>]*aria-haspopup="menu"[^>]*><span id="home-title">Ama<\/span><svg/)
+    expect(html.match(/id="home-title"/g)).toHaveLength(1)
   })
 
   it("puts its children in the right slot", () => {

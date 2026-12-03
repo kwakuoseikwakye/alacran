@@ -113,11 +113,14 @@ export function ConnectionCard({
   const isMcpTool = entry.mechanism === "mcp"
 
   if (!isMcpTool && !isMachineTool) {
-    // An API-key tool: ConnectFlow owns its status, its button and its key form.
-    return ToolRow({
-      slug: entry.slug, name: entry.name, title: entry.tagline, status: null, use,
-      children: <ConnectFlow slug={entry.slug} connected={entry.connected} keySaved={entry.keySaved} keys={connectKeysFor(entry)} guidance={guidance} />,
-    })
+    // An API-key tool: ConnectFlow owns its status, its button and its key form, and lays them
+    // into the same row as every other tool (status under the name, button on the right edge).
+    return (
+      <ConnectFlow
+        slug={entry.slug} connected={entry.connected} keySaved={entry.keySaved} keys={connectKeysFor(entry)} guidance={guidance}
+        row={({ status, action, form }) => ToolRow({ slug: entry.slug, name: entry.name, title: entry.tagline, status, use, action, children: form })}
+      />
+    )
   }
 
   const action = isMcpTool ? (

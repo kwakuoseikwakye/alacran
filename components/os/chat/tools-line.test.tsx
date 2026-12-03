@@ -29,11 +29,11 @@ describe("ToolsLine", () => {
     expect(html).toContain("No tools switched on for your assistant.")
   })
 
-  it("says so with no grants, and links to where tools are switched on", () => {
+  it("says so with no grants, keeps the one sentence, and links to where tools are switched on", () => {
     const html = render({ granted: [] })
     expect(html).toContain("No tools switched on for your assistant.")
+    expect(html).toContain(TOOLS_IN_CHAT_RULE)
     expect(html).toContain('href="/c/acme/agents#tools"')
-    expect(html).not.toContain(TOOLS_IN_CHAT_RULE)
   })
 
   it("offers no link where nothing may be edited", () => {

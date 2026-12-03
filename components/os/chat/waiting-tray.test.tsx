@@ -24,13 +24,23 @@ describe("WaitingTray", () => {
   })
 
   it("is a <details> whose one line is the count", () => {
-    const html = render({ ...empty, count: 3, elsewhere: [{ chatId: OTHER, summary: "Post the menu" }] })
+    const html = render({ ...empty, count: 1, elsewhere: [{ chatId: OTHER, summary: "Post the menu" }] })
     expect(html).toMatch(/^<details class="waiting-tray">/)
-    expect(html).toContain("<summary>Waiting for your OK · 3</summary>")
+    expect(html).toContain("<summary>Waiting for your OK · 1</summary>")
+  })
+
+  // Design review: the header said 3 while the open tray listed 2 (the third was inline).
+  it("counts what it lists, and names the cards already in this chat", () => {
+    const html = render({ ...empty, count: 3, elsewhere: [{ chatId: OTHER, summary: "a" }, { chatId: OTHER, summary: "b" }] })
+    expect(html).toContain("<summary>Waiting for your OK · 2 here, 1 in this chat</summary>")
+  })
+
+  it("is one plain line, with nothing to open, when every waiting card is already in this chat", () => {
+    expect(render({ ...empty, count: 2 })).toBe('<p class="waiting-tray waiting-tray-line">Waiting for your OK · 2 in this chat</p>')
   })
 
   it("is open only when asked (?waiting=1)", () => {
-    const tray = { ...empty, count: 1 }
+    const tray = { ...empty, count: 1, elsewhere: [{ chatId: OTHER, summary: "x" }] }
     expect(render(tray)).not.toContain(" open")
     expect(render(tray, true)).toMatch(/<details class="waiting-tray" open="">/)
   })

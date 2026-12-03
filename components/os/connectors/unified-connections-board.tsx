@@ -18,6 +18,10 @@ import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import type { AiExecutorId } from "@/lib/ai-executors"
 
+/** Shown instead of each row's "may your assistant use it" line when no company could be resolved. */
+export const NO_COMPANY_USE_LINE =
+  "Whether your assistant may use each tool is set per company. Pick a company in the switcher to see it here."
+
 export const CONNECTED_TOOLS_SENTENCE =
   "Apps and accounts Alacrán can reach from this computer. Your assistant only uses the ones you switch on for it."
 
@@ -164,6 +168,8 @@ export function UnifiedConnectionsBoard({
           </div>
         </details>
       </div>
+
+      {company ? null : <p className="text-xs text-os-muted">{NO_COMPANY_USE_LINE}</p>}
 
       {error && (
         <div className="rounded-lg border border-os-err/40 bg-os-err/10 px-4 py-2 text-xs text-os-err">

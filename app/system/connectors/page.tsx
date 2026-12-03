@@ -7,7 +7,7 @@ import {
 import { readMcpPool } from "@/lib/mcp-pool"
 import { cookies } from "next/headers"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
+import { ACTIVE_COMPANY_COOKIE, resolveToolsCompany } from "@/lib/os/active-company"
 import { listConnectedToolsCached } from "@/lib/tools/connected"
 import { readAssistantSettings } from "@/lib/assistant/settings"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
@@ -27,12 +27,7 @@ export default async function ConnectionsPage() {
   ])
 
   const agents = await getEffectiveAgents()
-  const activeId = resolveActiveCompany(
-    (await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value,
-    agents.map((a) => a.id)
-  )
-  const found = agents.find((a) => a.id === activeId)
-  const agent = found?.kind === "command-set" ? found : undefined
+  const agent = resolveToolsCompany((await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value, agents) ?? undefined
   // The cached list: Composio tool names come from the cache only, so this page
   // never makes a network call per render (it re-renders every 15 seconds).
   const [tools, settings, executor] = agent

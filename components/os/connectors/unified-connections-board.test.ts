@@ -1,11 +1,12 @@
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, it, expect, vi } from "vitest"
-import { UnifiedConnectionsBoard, CONNECTED_TOOLS_SENTENCE, type BoardCompany } from "./unified-connections-board"
+import { UnifiedConnectionsBoard, CONNECTED_TOOLS_SENTENCE, NO_COMPANY_USE_LINE, type BoardCompany } from "./unified-connections-board"
+import { ConnectionCard } from "./connection-card"
 import { BrandLogo } from "@/lib/os/connectors/brand-logos"
 import { BRAND_ICONS } from "@/lib/brand-icons"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
-import type { CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
+import { INTEGRATIONS, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
 globalThis.React = React
 
 vi.mock("next/navigation", () => ({
@@ -205,9 +206,11 @@ describe("UnifiedConnectionsBoard", () => {
     expect(html.match(/>Figma</g)).toHaveLength(1)
   })
 
-  it("with no open company, says nothing about the assistant", () => {
+  it("with no company to speak for, says so plainly instead of guessing per row", () => {
     advancedMode = false
     const html = render()
+    expect(html).toContain(NO_COMPANY_USE_LINE)
+    expect(render(acme())).not.toContain(NO_COMPANY_USE_LINE)
     expect(html).not.toContain("Your assistant may")
     expect(html).not.toContain("Your assistant runs on it")
     expect(html).not.toContain("Not used in chat")
@@ -228,5 +231,37 @@ describe("UnifiedConnectionsBoard", () => {
   it("draws real marks from Simple Icons and a lettermark where none is bundled", () => {
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "github", name: "GitHub" }))).toContain(BRAND_ICONS.github.path)
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "slack", name: "Slack" }))).not.toContain("<path")
+  })
+
+  // Looked up in simple-icons 16.39.0 by slug and title. A vendor moves off this list only by
+  // gaining a real mark in scripts/generate-brand-icons.mjs; the changelog names the rest.
+  it("letters only the catalog tools the Simple Icons dataset has no mark for", () => {
+    const lettered = INTEGRATIONS.filter((i) => !renderToStaticMarkup(React.createElement(BrandLogo, { slug: i.slug, name: i.name })).includes("<path")).map((i) => i.slug).sort()
+    expect(lettered).toEqual(["arcads", "attio", "beehiiv", "canva", "codex", "docusign", "freee", "gbrain", "gohighlevel", "lovable", "manychat", "outlook", "slack", "trakyo", "webinarjam", "zernio"])
+    for (const slug of ["stripe", "obsidian", "miro", "meta", "airtable", "jira", "sentry"]) {
+      expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug, name: slug }))).toContain(BRAND_ICONS[slug as keyof typeof BRAND_ICONS].path)
+    }
+  })
+
+  // Design review: G-Brain and Slack Bot used to drop their status to a second line under the
+  // icon, with "Managed" floating at the far left. Every row is one block now: mark, name over
+  // status, and the button (or "Managed") on the same right edge.
+  it("lays key and managed tools into the same two-line row as every other tool", () => {
+    const row = (entry: CatalogEntry) => renderToStaticMarkup(React.createElement(ConnectionCard, { entry, use: { kind: "not-yet" } }))
+    const head = /^<li[^>]*><div class="flex min-w-0 items-center gap-3">.*<div class="min-w-0 flex-1">.*<\/div><\/div>(.*)<\/div><\/li>$/
+    const gbrain = row({ slug: "gbrain", name: "G-Brain", tagline: "t", category: "Knowledge", mechanism: "cli", connected: true, keySaved: false })
+    const m = gbrain.match(head)
+    expect(m?.[1]).toMatch(/^<span[^>]*>Managed<\/span>$/)
+    expect(gbrain).toMatch(/G-Brain<\/div><div class="flex[^"]*"><span>Connected<\/span>/)
+    const slack = row({ slug: "slack", name: "Slack Bot", tagline: "t", category: "Communication", mechanism: "api-key", connected: false, keySaved: false, envKeys: ["SLACK_BOT_TOKEN"] })
+    expect(slack.match(head)?.[1]).toMatch(/^<button[^>]*>Set up<\/button>$/)
+    expect(slack).toMatch(/Slack Bot<\/div><div class="flex[^"]*"><span>Not connected<\/span>/)
+  })
+
+  it("paints a mark in the vendor's own colour in the light theme, not the lightened dark-ground fill", () => {
+    const html = renderToStaticMarkup(React.createElement(BrandLogo, { slug: "github", name: "GitHub" }))
+    expect(html).toContain(`--logo-light:${BRAND_ICONS.github.hex}`)
+    expect(html).toContain(`--logo-dark:${BRAND_ICONS.github.onDark}`)
+    expect(html).not.toContain("fill=")
   })
 })

@@ -26,9 +26,16 @@ export function WaitingTray({
   open: boolean
 }) {
   if (tray.count === 0) return null
+  // The header counts what opening it lists; cards already in this chat are named, not counted twice.
+  const listed = tray.facts.length + tray.actions.length + tray.reviews.length + tray.elsewhere.length
+  const inline = tray.count - listed
+  if (listed === 0) return <p className="waiting-tray waiting-tray-line">Waiting for your OK · {inline} in this chat</p>
   return (
     <details className="waiting-tray" open={open || undefined}>
-      <summary>Waiting for your OK · {tray.count}</summary>
+      <summary>
+        Waiting for your OK · {listed}
+        {inline > 0 ? ` here, ${inline} in this chat` : ""}
+      </summary>
       <div className="waiting-tray-body">
         {tray.facts.map((p) => (
           <SaveCard key={p.id} companyId={companyId} proposal={p} />

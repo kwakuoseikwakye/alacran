@@ -18,6 +18,17 @@ export function resolveActiveCompany(
   return knownIds.includes(cookieValue) ? cookieValue : null
 }
 
+/**
+ * The company Connected tools speaks for (whether the assistant may use each tool):
+ * the one you were last in (the cookie the company shell keeps current), else the
+ * only company there is. Null when neither answers; the page then says so.
+ */
+export function resolveToolsCompany<T extends { id: string; kind: string }>(cookieValue: string | undefined, agents: T[]): T | null {
+  const companies = agents.filter((a) => a.kind === "command-set")
+  const id = resolveActiveCompany(cookieValue, companies.map((a) => a.id))
+  return companies.find((a) => a.id === id) ?? (companies.length === 1 ? companies[0] : null)
+}
+
 const MACHINE_SCOPED: Record<string, string> = {
   "/connect": "/system/connectors",
   "/integrations": "/system/connectors",

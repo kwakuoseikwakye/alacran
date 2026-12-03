@@ -10,6 +10,8 @@ import { listToolActions } from "@/lib/tools/actions-store"
  * reviews cannot be listed, so a caller can say nothing rather than claim
  * "nothing is waiting". Every waiting count (the sidebar badge, the tray, the
  * phone strip) comes from here. File reads only: no subprocess, no network.
+ * The chat's tray (`trayFor` in ./waiting) sums the same things; a new pending
+ * card kind goes in both, and the parity test in this file's tests checks it.
  */
 export async function countWaitingApprovals(agent: Agent): Promise<number | null> {
   const reviews = await listPendingReviews([agent]).catch(() => null)
