@@ -72,10 +72,14 @@ describe("describeTransportFailure (AC33)", () => {
 })
 
 describe("draftKey (AC17)", () => {
-  it("is per chat: company, bot and chat each tell drafts apart", () => {
-    const ref = { companyId: "acme", botSlug: "assistant", chatId: "11111111-2222-4333-8444-555555555555" }
-    const keys = [ref, { ...ref, companyId: "other" }, { ...ref, botSlug: "sales" }, { ...ref, chatId: "new" }].map(draftKey)
-    expect(new Set(keys).size).toBe(4)
+  it("is per chat: company and chat each tell drafts apart", () => {
+    const ref = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
+    const keys = [ref, { ...ref, companyId: "other" }, { ...ref, chatId: "new" }].map(draftKey)
+    expect(new Set(keys).size).toBe(3)
+  })
+  // A draft typed before there was one assistant keeps its key.
+  it("keeps the literal assistant segment, so old drafts survive", () => {
+    expect(draftKey({ companyId: "acme", chatId: "new" })).toBe("alacran.chat.draft.acme.assistant.new")
   })
 })
 

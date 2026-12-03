@@ -21,21 +21,13 @@ vi.mock("@/lib/get-effective-agents", () => ({
   ],
 }))
 
-// Hermetic bot and chat reads: no company folder, no data folder.
-vi.mock("@/lib/bots/bots", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/bots/bots")>()),
-  listBots: async () => [
-    { slug: "assistant", name: "Assistant", color: "#b91c1c", agent: null, skills: [], tools: [], routines: [], voice: {}, soul: "", implicit: true },
-    { slug: "sales", name: "Sales", color: "#0369a1", agent: null, skills: [], tools: [], routines: [], voice: {}, soul: "", implicit: false },
-  ],
-}))
+// Hermetic chat reads: no data folder.
 const chatLimits: Array<number | undefined> = []
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 vi.mock("@/lib/chat/conversation", () => ({
-  listChats: async (_company: string, slug: string, _deps: unknown, limit?: number) => {
+  listChats: async (_company: string, _deps: unknown, limit?: number) => {
     chatLimits.push(limit)
-    const all = slug === "assistant" ? Array.from({ length: 12 }, (_, i) => ({ chatId: uuid(i), title: `Chat ${i}`, updatedAt: "x" })) : []
-    return all.slice(0, limit ?? 50)
+    return Array.from({ length: 12 }, (_, i) => ({ chatId: uuid(i), title: `Chat ${i}`, updatedAt: "x" })).slice(0, limit ?? 50)
   },
 }))
 vi.mock("@/lib/assistant/resolve-persona", () => ({ readPersonaForCompany: async () => ({ assistantName: "Ada" }) }))
@@ -101,26 +93,18 @@ describe("CompanyLayout", () => {
     expect(findShellProps(element)?.pendingReviews).toBe(1)
   })
 
-  // Ruling 9: every bot, each with at most eight chats read, and whether there are more.
-  it("hands the shell every bot with its eight newest chats, reading no more than nine titles a bot", async () => {
+  // One assistant: its eight newest chats, and whether there are more; no bot list, no "New bot".
+  it("hands the shell the assistant with its eight newest chats, reading no more than nine titles", async () => {
     chatLimits.length = 0
     const props = findShellProps(await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) }))
-    const bots = props?.bots as Array<{ slug: string; name: string; chats: unknown[]; more: boolean }>
-    expect(bots.map((b) => [b.slug, b.name, b.chats.length, b.more])).toEqual([
-      ["assistant", "Ada", 8, true],
-      ["sales", "Sales", 0, false],
-    ])
-    expect(chatLimits.every((limit) => limit === 9)).toBe(true)
-    expect(props?.canAddBot).toBe(true)
+    const assistant = props?.assistant as { name: string; chats: unknown[]; more: boolean }
+    expect([assistant.name, assistant.chats.length, assistant.more]).toEqual(["Ada", 8, true])
+    expect(chatLimits).toEqual([9])
+    expect(props).not.toHaveProperty("bots")
+    expect(props).not.toHaveProperty("canAddBot")
     const commands = props?.commands as Array<{ label: string; href: string }>
-    expect(commands.find((c) => c.label === "Chat with Sales")?.href).toBe("/c/acme/bots/sales")
-    expect(commands.find((c) => c.label === "New bot")).toBeDefined()
-  })
-
-  it("gives an external company no way to add a bot", async () => {
-    const props = findShellProps(await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "ext" }) }))
-    expect(props?.canAddBot).toBe(false)
-    expect((props?.commands as Array<{ label: string }>).some((c) => c.label === "New bot")).toBe(false)
+    expect(commands.find((c) => c.label === "New chat")?.href).toBe("/c/acme/chat/new")
+    expect(commands.some((c) => /bot/i.test(c.label))).toBe(false)
   })
 
   it("counts facts the chat suggested saving in the badge (AC10)", async () => {

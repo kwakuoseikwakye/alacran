@@ -1,0 +1,69 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { runRoutineNow } from "@/lib/routines/run"
+import { deleteRoutineImpl, saveRoutineImpl, setAssistantToolImpl } from "./mutations"
+import { setRoutineOnImpl } from "./routines"
+
+// Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
+// the try/catch is here anyway so a surprise can only ever reach the client as a sentence (v91).
+async function run<T extends { ok: boolean }>(companyId: string, fn: () => Promise<T>): Promise<T | { ok: false; message: string }> {
+  try {
+    const res = await fn()
+    if (res.ok) revalidatePath(`/c/${companyId}`, "layout")
+    return res
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export async function setAssistantTool(companyId: string, toolId: string, on: boolean) {
+  return run(companyId, () => setAssistantToolImpl(companyId, toolId, on))
+}
+
+/** Add (no `id`) or edit (by `id`) a routine; every field is validated in the Impl. */
+export async function saveRoutine(companyId: string, routine: { id?: string; name: string; prompt: string; time: string; days?: number[] }) {
+  return run(companyId, () => saveRoutineImpl(companyId, routine))
+}
+
+export async function deleteRoutine(companyId: string, routineId: string) {
+  return run(companyId, () => deleteRoutineImpl(companyId, routineId))
+}
+
+/** On this computer only: writes app data, never the company. */
+export async function setRoutineOn(companyId: string, routineId: string, on: boolean) {
+  return run(companyId, () => setRoutineOnImpl(companyId, routineId, on))
+}
+
+/** "Run now": the runner's claim-first path. Never throws; refused while another routine runs. */
+export async function runRoutine(companyId: string, routineId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string; chatId?: string }> {
+  try {
+    return await runRoutineNow(companyId, routineId)
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Called only by the mounted chat page, never by a render or prefetch. Validated; never throws. */
+export async function markChatRead(companyId: string, chatId: string): Promise<{ ok: true; cleared: boolean } | { ok: false; message: string }> {
+  try {
+    const ref = { companyId, chatId }
+    if (typeof companyId !== "string" || typeof chatId !== "string" || !isChatRef(ref)) return { ok: false, message: "That isn't a chat." }
+    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
+    return { ok: true, cleared: await clearChatUnread(ref) }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** The sidebar's "All chats": the assistant's chats (newest first, at most 50), on demand. Plain reads; never throws. */
+export async function listAssistantChats(companyId: string): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; message: string }> {
+  try {
+    if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
+    return { ok: true, chats: await listChats(companyId) }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}

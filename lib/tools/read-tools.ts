@@ -1,5 +1,5 @@
 /**
- * The only tools a bot may call straight from a chat (fail closed: anything not listed here is a write and can
+ * The only tools the assistant may call straight from a chat (fail closed: anything not listed here is a write and can
  * only run from an Approve click). Bare tool names as the server reports them. An entry needs the vendor's own
  * published tool list and only get/list/search/read tools; a preset with no verified list stays [].
  */

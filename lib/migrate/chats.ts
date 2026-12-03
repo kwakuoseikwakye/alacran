@@ -1,13 +1,12 @@
 import { chmod, copyFile, link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
-import { DEFAULT_BOT_SLUG } from "@/lib/bots/types"
-import { chatFile, COMPANY_ID } from "@/lib/chat/conversation"
+import { assistantChatsDir, chatFile, COMPANY_ID } from "@/lib/chat/conversation"
 import { mergeQueuedSends, type QueuedSend } from "@/lib/chat/send-later"
 
 /**
  * 1.0: each company had ONE conversation (`chat/<company>/conversation.jsonl`);
- * chats are per bot now. Copy it into the company's Assistant bot as one chat
+ * the assistant has many chats now. Copy it in as one of the assistant's chats
  * and carry queued "send later" messages across. The old tree is only read.
  *
  * Retry-safe: a company's new chat id is recorded in a progress file BEFORE its
@@ -78,11 +77,11 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
     try {
       if (!progress[companyId]) {
         // A lost or garbled progress file must not mean a second copy: reuse an id whose chat already holds these exact bytes.
-        const existing = await findCopy(path.join(newRoot, companyId, DEFAULT_BOT_SLUG), await readFile(src))
+        const existing = await findCopy(assistantChatsDir(companyId, { dataDir: newRoot }), await readFile(src))
         progress[companyId] = existing ?? newId()
         await saveProgress()
       }
-      const ref = { companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[companyId] }
+      const ref = { companyId, chatId: progress[companyId] }
       const dest = chatFile(ref, { dataDir: newRoot })
       await mkdir(path.dirname(dest), { recursive: true, mode: 0o700 })
       const tmp = `${dest}.${randomUUID()}.tmp`
@@ -111,7 +110,7 @@ export async function migrateLegacyChatsOnce(deps: MigrateChatsDeps): Promise<{ 
   const moved: QueuedSend[] = []
   for (const e of entries as Record<string, string>[]) {
     if (e && typeof e.companyId === "string" && typeof e.turnId === "string" && progress[e.companyId] && copied.includes(e.companyId) && !state.merged.includes(e.turnId)) {
-      moved.push({ companyId: e.companyId, botSlug: DEFAULT_BOT_SLUG, chatId: progress[e.companyId], turnId: e.turnId, sendAt: e.sendAt, label: e.label, queuedAt: e.queuedAt })
+      moved.push({ companyId: e.companyId, chatId: progress[e.companyId], turnId: e.turnId, sendAt: e.sendAt, label: e.label, queuedAt: e.queuedAt })
     }
   }
   // Merged on every run for the companies that copied, so one permanently failing company never holds the others' sends.

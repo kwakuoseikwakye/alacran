@@ -17,15 +17,15 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("never sends")
   })
 
-  // v252: Home is the chat, and there is no separate Ask page to send anyone to.
-  it("describes Home as the first bot's chat, each bot's own chats, and names no Ask page", () => {
+  // One assistant: its chat is the front door, and there is no separate Ask page or bot list to send anyone to.
+  it("describes the assistant's chat, names no bots and no Ask page", () => {
     const block = buildAppMapBlock()
     expect(block).not.toContain("Ask Alacrán")
-    expect(block).toMatch(/Home: opens the company's first bot's chat\./)
-    expect(block).toContain("each bot has its own chats at /c/<id>/bots/<bot>")
-    expect(buildAppMapBlock("/c/acme/bots/sales", "Acme")).toContain("on the Bots page of Acme")
+    expect(block).not.toMatch(/\bbots?\b/i)
+    expect(block).toContain("the company's assistant, with its chats at /c/<id>/chat")
+    expect(buildAppMapBlock("/c/acme/chat/x", "Acme")).toContain("on the Chat page of Acme")
     expect(block).toContain("nothing reaches the company file until they press Keep")
-    expect(buildAppMapBlock("/c/acme/dashboard", "Acme")).toContain("on the Home page of Acme")
+    expect(buildAppMapBlock("/c/acme", "Acme")).toContain("on the Chat page of Acme")
   })
 
   it("says which page the person asked from", () => {
@@ -58,7 +58,7 @@ describe("buildAppMapBlock preferences", () => {
 describe("pageSlugFromPath", () => {
   it("reads company and machine-wide routes", () => {
     expect(pageSlugFromPath("/c/acme/records")).toBe("records")
-    expect(pageSlugFromPath("/c/acme")).toBe("dashboard")
+    expect(pageSlugFromPath("/c/acme")).toBe("chat")
     expect(pageSlugFromPath("/settings?x=1")).toBe("settings")
     expect(pageSlugFromPath(undefined)).toBeNull()
   })

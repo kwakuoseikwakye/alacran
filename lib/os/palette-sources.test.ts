@@ -32,20 +32,12 @@ describe("buildCommands", () => {
     expect(cmds.find((c) => c.id === "nav-records")?.href).toBe("/")
   })
 
-  it("offers a chat with each bot, and New bot", () => {
-    const cmds = buildCommands({ ...input, bots: [{ slug: "assistant", name: "Assistant" }, { slug: "sales", name: "Sales" }], canAddBot: true })
-    const bots = cmds.filter((c) => c.hint === "bot")
-    expect(bots.map((c) => [c.label, c.href])).toEqual([
-      ["Chat with Assistant", "/c/acme/bots/assistant"],
-      ["Chat with Sales", "/c/acme/bots/sales"],
-    ])
-    expect(cmds.find((c) => c.id === "new-bot")?.href).toBe("/c/acme/bots/assistant/new?newBot=1")
-  })
-
-  it("offers no New bot for an external company, and no bots without a company", () => {
-    const bots = [{ slug: "assistant", name: "Assistant" }]
-    expect(buildCommands({ ...input, bots, canAddBot: false }).find((c) => c.id === "new-bot")).toBeUndefined()
-    expect(buildCommands({ ...input, companyId: null, bots, canAddBot: true }).filter((c) => c.hint === "bot" || c.id === "new-bot")).toEqual([])
+  // One assistant: no bot commands, one New chat.
+  it("offers New chat and nothing about bots", () => {
+    const cmds = buildCommands(input)
+    expect(cmds.find((c) => c.id === "new-chat")?.href).toBe("/c/acme/chat/new")
+    expect(cmds.some((c) => c.hint === "bot" || c.id === "new-bot" || /chat with|bot/i.test(c.label))).toBe(false)
+    expect(buildCommands({ ...input, companyId: null }).find((c) => c.id === "new-chat")).toBeUndefined()
   })
 })
 

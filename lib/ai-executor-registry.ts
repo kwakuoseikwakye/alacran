@@ -2,7 +2,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "./data-dir"
 import { getEffectiveAgents } from "./get-effective-agents"
-import { AI_EXECUTORS, DEFAULT_AI_EXECUTOR_ID, getAiExecutor, type AiExecutor, type AiExecutorId } from "./ai-executors"
+import { AI_EXECUTORS, DEFAULT_AI_EXECUTOR_ID, canChat, getAiExecutor, type AiExecutor, type AiExecutorId } from "./ai-executors"
 
 /**
  * Read-only from v99 until Kiro was verified: the one writer was the
@@ -67,6 +67,10 @@ export async function setAiExecutorImpl(
   }
   if (!(executorId in AI_EXECUTORS)) {
     return { ok: false, message: "Unknown AI executor" }
+  }
+  // The company's AI is also its assistant's, so only one that can answer in chat can be chosen.
+  if (!canChat(AI_EXECUTORS[executorId as AiExecutorId])) {
+    return { ok: false, message: `${AI_EXECUTORS[executorId as AiExecutorId].label} can't answer in chat in Alacrán yet, so pick another AI.` }
   }
 
   const assignments = await getAiExecutorAssignments(registryPath)

@@ -27,7 +27,7 @@ import { isUnfilled } from "./unfilled"
  * exactly that one file.
  */
 
-/** Where a suggestion came from: a chat the person had, or a bot routine's unattended run. */
+/** Where a suggestion came from: a chat the person had, or a routine's unattended run. */
 export type ProposalOrigin = "chat" | "routine"
 export type ProposalStatus = "pending" | "kept" | "discarded"
 export type ProposalChange = { field: string; was: string; now: string }

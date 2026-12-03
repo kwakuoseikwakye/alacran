@@ -15,7 +15,7 @@ export type UserTurn = {
   role: "user"
   text: string
   at: string
-  /** Sent by a bot routine (lib/routines/run.ts), not typed: the chat is titled by the routine's name. */
+  /** Sent by a routine (lib/routines/run.ts), not typed: the chat is titled by the routine's name. */
   routine?: { id: string; name: string }
 }
 export type AnswerStatus = "finished" | "stopped" | "failed"
@@ -30,7 +30,7 @@ export type ChatCard =
   | { kind: "fact"; proposal: ProposalView }
   | { kind: "job"; proposal: ActionProposal; /** Decided by the app, never the model. */ outside?: true }
   | { kind: "note"; text: string }
-  /** A tool action a bot drafted: it waits in Approvals and nothing has run. */
+  /** A tool action the assistant drafted: it waits in Approvals and nothing has run. */
   | { kind: "action"; actionId: string; summary: string; outside?: true }
 export type AssistantTurn = {
   v: 1
@@ -218,7 +218,8 @@ export function describeTransportFailure(input: { status?: number; error?: unkno
 }
 
 /** Per chat: "new" is the unsent draft of a chat that has no id yet. */
-export const draftKey = (ref: { companyId: string; botSlug: string; chatId: string | "new" }) => `alacran.chat.draft.${ref.companyId}.${ref.botSlug}.${ref.chatId}`
+/** The literal `assistant` keeps drafts typed before there was one assistant. */
+export const draftKey = (ref: { companyId: string; chatId: string | "new" }) => `alacran.chat.draft.${ref.companyId}.assistant.${ref.chatId}`
 
 const WEEK_MS = 7 * 86_400_000
 const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`)

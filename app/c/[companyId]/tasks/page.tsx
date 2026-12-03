@@ -10,7 +10,8 @@ import { savedRecently } from "@/lib/os/first-run"
 import { listProposals } from "@/lib/memory-core/proposals"
 import { listToolActions } from "@/lib/tools/actions-store"
 import { listConnectedTools } from "@/lib/tools/connected"
-import { listBots } from "@/lib/bots/bots"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
+import { assistantDisplayName } from "@/lib/assistant/basics"
 import { ToolActionCard } from "@/components/os/tool-action-card"
 import { SaveCard } from "@/components/os/chat/save-card"
 
@@ -28,9 +29,9 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
   // Facts the chat suggested saving (lib/memory-core). Never handed to the board, so never part of "Approve All Safe".
   const facts = await listProposals(agent.id, { status: "pending" })
 
-  // Actions a bot drafted for a connected tool. Own section, never handed to the board, so never part of "Approve All Safe".
+  // Actions the assistant drafted for a connected tool. Own section, never handed to the board, so never part of "Approve All Safe".
   const actions = (await listToolActions(agent.id)).filter((a) => a.status !== "discarded").reverse()
-  const bots = actions.length > 0 ? await listBots(agent.rootPath).catch(() => []) : []
+  const assistantName = actions.length > 0 ? assistantDisplayName(await readPersonaForCompany(agent.rootPath).catch(() => null)) : ""
   const tools = actions.length > 0 ? await listConnectedTools(agent.rootPath).catch(() => []) : []
 
   return (
@@ -60,7 +61,7 @@ export default async function TasksPage({ params }: { params: Promise<{ companyI
                 action={{
                   id: a.id,
                   summary: a.summary,
-                  botName: bots.find((b) => b.slug === a.botSlug)?.name ?? a.botSlug,
+                  botName: assistantName,
                   toolLabel: tools.find((t) => t.id === a.toolId)?.label ?? a.toolId,
                   toolName: a.name,
                   arguments: a.arguments,

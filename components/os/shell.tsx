@@ -7,8 +7,8 @@ import { Menu } from "lucide-react"
 import { NAV_ICONS } from "@/components/os/icons"
 import { CommandPalette } from "@/components/os/command-palette"
 import { Sidebar } from "@/components/os/sidebar"
-import { mobileNavItems, mobileHref, activeItem, type SidebarBot } from "@/lib/os/nav"
-import { setBotNav } from "@/components/os/bot-nav-store"
+import { mobileNavItems, hrefFor, activeItem, type SidebarAssistant } from "@/lib/os/nav"
+import { setAssistantNav } from "@/components/os/assistant-nav-store"
 import type { PaletteCommand } from "@/lib/os/palette-sources"
 
 /** The drawer belongs to the phone layout; it closes when the window leaves it. */
@@ -21,7 +21,7 @@ const PHONE = "(max-width: 640px)"
  * navigation frame.
  *
  * On a phone the strip is Chat, Approvals, Records and Menu (Ruling 9, fix
- * round 1); Menu opens the whole sidebar — switcher, bots, chats, company
+ * round 1); Menu opens the whole sidebar — switcher, chats, company
  * pages and the foot — as a drawer, so nothing is a dead end on a phone.
  *
  * `rootFallback` marks the instance mounted by the ROOT layout, which only
@@ -34,17 +34,15 @@ export function Shell({
   pendingReviews,
   commands,
   companies = [],
-  bots = [],
-  canAddBot = false,
+  assistant,
   rootFallback = false,
 }: {
   companyId: string | null
   pendingReviews: number
   commands: PaletteCommand[]
   companies?: Array<{ id: string; name: string }>
-  /** The company's bots, from the company layout; none on the root fallback. */
-  bots?: SidebarBot[]
-  canAddBot?: boolean
+  /** The company's assistant and its newest chats, from the company layout; none on the root fallback. */
+  assistant?: SidebarAssistant
   rootFallback?: boolean
 }) {
   const pathname = usePathname()
@@ -52,10 +50,10 @@ export function Shell({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuRef = useRef<HTMLButtonElement>(null)
 
-  // The toolbar (root layout) titles bot routes from these.
+  // The toolbar (root layout) titles chat routes from these.
   useEffect(() => {
-    if (!rootFallback) setBotNav(bots)
-  }, [rootFallback, bots])
+    if (!rootFallback) setAssistantNav(assistant ?? null)
+  }, [rootFallback, assistant])
 
   const closeDrawer = useCallback(() => {
     setDrawerOpen(false)
@@ -87,8 +85,7 @@ export function Shell({
         companyId={companyId}
         pendingReviews={pendingReviews}
         companies={companies}
-        bots={bots}
-        canAddBot={canAddBot}
+        assistant={assistant}
         drawerOpen={drawerOpen}
         onCloseDrawer={closeDrawer}
       />
@@ -103,7 +100,7 @@ export function Shell({
           return (
             <Link
               key={item.slug}
-              href={mobileHref(item, pathname, companyId)}
+              href={hrefFor(item, companyId)}
               prefetch={false}
               aria-current={active ? "true" : undefined}
               className={`bottom-nav-item${active ? " active" : ""}`}

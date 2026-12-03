@@ -11,4 +11,9 @@ describe("TEMPLATE_MANIFEST", () => {
   it("never ships anything from .github", () => {
     expect(TEMPLATE_MANIFEST.filter((p) => p.startsWith(".github"))).toEqual([])
   })
+
+  // One assistant: a company never gets a bots/ folder, whichever way it is created.
+  it("ships no bots/", () => {
+    expect(TEMPLATE_MANIFEST.filter((p) => p === "bots" || p.startsWith("bots/"))).toEqual([])
+  })
 })

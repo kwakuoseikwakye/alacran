@@ -54,7 +54,7 @@ sudo apt install ./Alacran.deb
 
 Then open **Alacrán** from your applications menu.
 
-**First launch:** four short screens: check your AI tool (Claude Code is the default and installs from a button), name your company, name your first bot, then chat. [Your first run](#your-first-run-and-bringing-things-in-from-your-mac) covers it and [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
+**First launch:** three short screens: check your AI tool (Claude Code is the default and installs from a button), name your company, then chat with its assistant. [Your first run](#your-first-run-and-bringing-things-in-from-your-mac) covers it and [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
 
 ## A look inside
 
@@ -91,12 +91,12 @@ no address bar.
 
 ## What it actually does
 
-- **Chat with your company's bots on Home.** Home is bots and chats: each
-  company has bots, each bot has chats, and each bot has its own
-  instructions and its own AI. Every company starts with one called
-  **Assistant**, and conversations from before the update were carried over
-  into it. Removing a bot deletes its instructions from the company folder
-  (recoverable from history); its chats stay on this computer. Ask about the business and get a written answer from its own files, with a chip
+- **Chat with your company's assistant on Home.** Each company has one
+  assistant, and Home is its chats. It runs on the AI you pick for the
+  company, knows every skill the company has, and always stops to ask before
+  anything involving money, a promise, deleting something, publishing, or
+  giving someone access. Conversations from before the update were carried
+  over into it. Ask about the business and get a written answer from its own files, with a chip
   for each file it used that opens the file read-only. Tell it something new
   and it offers a **Save card**: what your company file says now, what it would
   say, and why. Nothing is written until you press **Keep** (or change the
@@ -161,7 +161,8 @@ no address bar.
   Vercel or freee (accounting/HR) — no CLI to install, no key to paste.
   Alacrán writes the company's own `.mcp.json`; you approve and sign in once
   inside a real session, and the token stays in Claude Code's own store.
-  Then, in a bot's **Tools** tab, grant each tool to the bots that may use it.
+  Then, on the company's **Company profile › Tools**, choose which tools its
+  assistant may use.
   A granted tool can be **read from in chat** (today only Figma has tools
   Alacrán knows are read-only). Anything that would change something — post a
   comment, send, create — is **drafted into Approvals** with the exact
@@ -173,18 +174,21 @@ no address bar.
   given to the AI.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
-  Onboarding sets up Claude Code, which is the default, and each company can
-  switch to another tool later. Whichever one runs a job, what it proposes
+  Onboarding sets up Claude Code, which is the default. A company's AI is also
+  its assistant's, so only the ones that can answer in chat — Claude Code, Kiro
+  and Codex — can be picked for a company (one already using another keeps
+  it). Whichever one runs a job, what it proposes
   still comes back to you as a diff before anything is saved.
-- **Routines.** In a bot's **Routines** tab, give it a message to answer at a
-  set time on the days you pick (up to 5 per bot), or press **Run now**. The
-  answer arrives as a new chat named after the routine, with a dot on the chat
-  and the bot until you open it. A routine only answers: it never writes, sends
+- **Routines.** On the company's **Company profile › Routines**, give the
+  assistant a message to answer at a set time on the days you pick (up to 5
+  per company), or press **Run now**. The answer arrives as a new chat named
+  after the routine, with a dot on the chat until you open it, and the
+  routine's row says how its last run went. A routine only answers: it never writes, sends
   or commits anything, and facts it finds come back as Save cards like any
   chat. The routine itself is saved in the company folder, so it travels with
   the company, but it is **paused until you switch it on, on each computer**
   (a company you restore, clone or create from a template arrives with its
-  routines paused). Each run uses the bot's AI and counts toward your plan's
+  routines paused). Each run uses the company's AI and counts toward your plan's
   usage. Switching one on after today's time has passed starts it tomorrow.
 - **Preferences.** One page in four groups: **You** (profile and language,
   appearance, voice), **AI** (each AI agent's real state with install and
@@ -327,15 +331,13 @@ once-a-day version check you can turn off.
 2. **Name your company.** Give it a name and a kind of business, which picks
    the starter skills. Already have a company folder or a GitHub backup? Use
    that instead.
-3. **Name your first bot.** Keep "Assistant", pick your own name, or start from
-   a ready-made bot.
-4. **Chat.** The bot opens by asking what you sell and who to. Nothing is
-   saved until you press **Keep**. See
+3. **Chat.** Your company's assistant opens by asking what you sell and who
+   to. Nothing is saved until you press **Keep**. See
    [Your first run](#your-first-run-and-bringing-things-in-from-your-mac).
-5. **Not sure what's next? Click Get Started.** Your AI reads what's
+4. **Not sure what's next? Click Get Started.** Your AI reads what's
    actually been set up for this company and tells you, in plain language,
    what it can help with.
-6. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
+5. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
    agent runs headlessly, scoped to a single output directory. When it's
    done, you get a diff, and nothing is written to git until you approve
    it.
@@ -347,20 +349,18 @@ to be the source for the site's How-to-use page.
 
 ## Your first run, and bringing things in from your Mac
 
-A new install opens a short first run, four screens, and then your first chat:
+A new install opens a short first run, two screens, and then your first chat:
 
 1. **Welcome.** Alacrán checks which AI tools you already have and whether you
    are signed in. "Skip for now" lets you look around without an AI.
 2. **Your company.** Its name and what kind of business it is (that picks the
    starter skills). Already have a company folder, or a backup on GitHub? Use
    those instead.
-3. **Your first bot.** Name your Assistant, keep the name, or start from a
-   ready-made bot.
-4. **Chat.** The bot opens by asking what you sell and who to. Nothing is saved
-   until you press **Keep**.
+3. **Chat.** The company's assistant opens by asking what you sell and who to.
+   Nothing is saved until you press **Keep**.
 
-**Bringing in skills and tools from this Mac** (offered on screen 1, in a bot's
-Skills tab, and on the Skills page). Alacrán looks in the places other AI apps
+**Bringing in skills and tools from this Mac** (offered on screen 1 and on the
+Skills page). Alacrán looks in the places other AI apps
 keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
 places they keep tool connections, and shows you what it found. You choose.
 
@@ -373,32 +373,9 @@ places they keep tool connections, and shows you what it found. You choose.
 - Programs that run on your computer (rather than at a web address) are listed
   but not supported yet.
 
-**Skills per bot.** In a bot's Skills tab, switching a skill on copies it into
-that company's `.agents/skills` folder, where every AI finds it, and adds it to
-that bot. Switching it off only takes it off that bot. A skill of the same name
-you wrote yourself is never overwritten.
-
-## Ready-made bots
-
-Press **+** next to a company's bots to choose where to start. The gallery has
-six ready-made bots, one for each business starter pack:
-
-- **Sales follow-up** keeps your leads warm by drafting follow-ups and showing where each deal stands.
-- **Campaign planner** plans campaigns, drafts the copy and tells you how the last one did.
-- **Support desk** sorts incoming tickets, drafts replies and flags the ones that need a person.
-- **Hiring helper** helps you write job posts, screen candidates and prepare offers.
-- **Weekly briefing** turns the week's notes into a short briefing, investor update or decision brief.
-- **Code reviewer** reviews changes, plans features and helps track down bugs, in plain words.
-
-The gallery also has **Imported** (one card for each skill you brought in, as a
-bot that uses it) and **Blank bot** (pick a name and colour, write your own
-instructions). Every choice ends on a review step where you can change the name,
-colour, instructions and skills before anything is created; cancelling creates
-nothing. If the company doesn't have the bot's starter pack yet, Alacrán adds it
-first, without touching files you already have. Adding the same template again
-makes a second bot ("Sales follow-up 2"). A template only applies when the bot
-is created: changing a template later never rewrites a bot you already have.
-The welcome screen for your first bot also links to the gallery.
+**Skills.** Your assistant knows every skill in the company's `.agents/skills`
+folder, where every AI finds it; there is no switch per skill. Skills you bring
+in from this Mac go into Alacrán's own library first.
 
 ## How it works
 
@@ -576,8 +553,7 @@ list of what actually leaves your machine:
      to add it in System Settings › Keyboard › Dictation — it never falls back
      to sending audio to Apple's servers. In a browser or on Linux there is no
      microphone button.
-   - **Reading replies aloud** is off by default (Preferences › Voice, or a
-     bot's own Voice tab). The default voice is **this Mac's own, free and
+   - **Reading replies aloud** is off by default (Preferences › Voice). The default voice is **this Mac's own, free and
      offline**; voices the browser marks as network voices are never used. If you choose **ElevenLabs** and add **your own key**, the
      text of each reply is sent to ElevenLabs to make the audio, billed to
      your account; the key stays on this computer.
@@ -613,14 +589,14 @@ plainly:
 - **Routines need Alacrán to be running, and a missed one is not caught up.**
   A routine more than 3 hours late (the app was closed) is marked missed for
   the day instead of running late. Routines run one at a time, so **Run now**
-  is refused while another routine is running. The dot on a bot only looks at
-  its newest 8 chats, and a routine that finishes while its chat is open stays
+  is refused while another routine is running. The sidebar only lists the
+  newest 8 chats, and a routine that finishes while its chat is open stays
   marked unread until you open the chat again.
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.
-- **Tools in chat work only on Claude Code bots.** A bot on another AI can't
-  use connected tools in chat. Custom tools you add yourself can't read in chat
+- **Tools in chat work only when the company's AI is Claude Code.** An
+  assistant on another AI can't use connected tools in chat. Custom tools you add yourself can't read in chat
   at all (Alacrán can't know they're safe to read); they can only be drafted
   for your approval. Canva, Lovable, Docusign, Vercel and freee can't read in
   chat yet either.

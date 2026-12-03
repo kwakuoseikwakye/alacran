@@ -6,7 +6,6 @@ import { BrainDump } from "@/components/os/brain/brain-dump"
 import { BrainViewSwitch } from "@/components/os/brain/brain-view-switch"
 import { MemoryHealthCard } from "@/components/os/memory-health-card"
 import { loadMemoryHealth } from "@/lib/os/memory-health/load"
-import { listBots } from "@/lib/bots/bots"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { MemoryMap } from "@/components/os/brain/memory-map"
 import { readMemoryGraph } from "@/lib/os/brain/memory-graph-read"
@@ -62,14 +61,13 @@ export default async function BrainPage({
 
   if (view !== "list") {
     const graph = await readMemoryGraph(agent.rootPath, agent.name || companyId)
-    const [firstBot] = await listBots(agent.rootPath)
     return (
       <div className="dash-content brain-page flex h-[calc(100dvh-52px)] min-h-[560px] flex-col pb-6">
         <PageHeader title="What Alacrán knows" rightWide right={dump} />
         {contextWarning(budget)}
         <BrainViewSwitch companyId={companyId} active="map" />
         <div className="min-h-0 flex-1">
-          <MemoryMap companyId={companyId} firstBotSlug={firstBot.slug} graph={graph} />
+          <MemoryMap companyId={companyId} graph={graph} />
         </div>
       </div>
     )

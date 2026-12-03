@@ -1,12 +1,11 @@
 import { appendFile, mkdir, open, readdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
-import { isBotSlug } from "@/lib/bots/types"
 import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
 
 /**
- * Each bot chat, one JSON line per turn, at <root>/<company>/<bot>/<chatId>.jsonl
- * in the app's data folder —
+ * Each of the assistant's chats, one JSON line per turn, at
+ * <root>/<company>/assistant/<chatId>.jsonl in the app's data folder —
  * never inside the company folder, so talking changes nothing the company's
  * git can see. Owner-only.
  *
@@ -47,20 +46,26 @@ async function defaultOpenFile(file: string): Promise<OpenedFile | null> {
   }
 }
 
-export type ChatRef = { companyId: string; botSlug: string; chatId: string }
+export type ChatRef = { companyId: string; chatId: string }
 /** Same shape the answer path accepts for a company id. */
 export const COMPANY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
-export const isChatRef = (ref: ChatRef) => COMPANY_ID.test(ref.companyId) && isBotSlug(ref.botSlug) && TURN_ID.test(ref.chatId)
+export const isChatRef = (ref: ChatRef) => COMPANY_ID.test(ref.companyId) && TURN_ID.test(ref.chatId)
+
+/**
+ * The folder every chat lives in. It is the name 1.0's default bot already used, so every chat saved before
+ * there was one assistant is already where this reads; folders under other old bot names stay on disk, unlisted.
+ */
+export const ASSISTANT_DIR = "assistant"
 
 export const chatsRoot = (deps: ConversationDeps = {}) => deps.dataDir ?? dataPath("chats")
 /** Every segment that becomes a path is shape-checked here, so no caller can build an escaping one. */
-export function botChatsDir(companyId: string, botSlug: string, deps: ConversationDeps = {}): string {
-  if (!COMPANY_ID.test(companyId) || !isBotSlug(botSlug)) throw new Error("Not a chat this app keeps.")
-  return path.join(chatsRoot(deps), companyId, botSlug)
+export function assistantChatsDir(companyId: string, deps: ConversationDeps = {}): string {
+  if (!COMPANY_ID.test(companyId)) throw new Error("Not a chat this app keeps.")
+  return path.join(chatsRoot(deps), companyId, ASSISTANT_DIR)
 }
 function checked(ref: ChatRef, deps: ConversationDeps): string {
   if (!isChatRef(ref)) throw new Error("Not a chat this app keeps.")
-  return botChatsDir(ref.companyId, ref.botSlug, deps)
+  return assistantChatsDir(ref.companyId, deps)
 }
 export const chatFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.jsonl`)
 /** Held while an answer is being written in this chat — by the route and by send-later alike. */
@@ -159,15 +164,15 @@ const TITLE_MAX_CHARS = 60
 const FIRST_LINE_BYTES = 32 * 1024
 
 /**
- * A bot's chats, newest first, at most 50. The title is derived, never stored:
+ * The assistant's chats, newest first, at most 50. The title is derived, never stored:
  * the routine's name for a routine's chat, else the first message's first 60
  * characters. `unread` comes from the same readdir, so it costs no file open.
  * Plain reads only. Never throws.
  * `limit` caps how many are returned, and so how many files are opened for a title.
  */
-export async function listChats(companyId: string, botSlug: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS): Promise<ChatSummary[]> {
+export async function listChats(companyId: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS): Promise<ChatSummary[]> {
   try {
-    const dir = botChatsDir(companyId, botSlug, deps)
+    const dir = assistantChatsDir(companyId, deps)
     const names = await readdir(dir)
     const unread = new Set(names.filter((n) => n.endsWith(".unread")).map((n) => n.slice(0, -7)))
     const ids = names.filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
@@ -176,7 +181,7 @@ export async function listChats(companyId: string, botSlug: string, deps: Conver
     )
     const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, Math.min(limit, LIST_MAX_CHATS))
     return await Promise.all(
-      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, botSlug, chatId }, deps), updatedAt: new Date(mtime).toISOString(), unread: unread.has(chatId) }))
+      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, chatId }, deps), updatedAt: new Date(mtime).toISOString(), unread: unread.has(chatId) }))
     )
   } catch {
     return []

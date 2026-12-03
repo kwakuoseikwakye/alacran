@@ -132,7 +132,8 @@ describe("Preferences page", () => {
   it("Voice has read-aloud, the two voices with the ElevenLabs label, and dictation", () => {
     const v = section(html(), "voice")
     expect(v).toContain("Read replies aloud")
-    expect(v).toContain("Each bot can override this in its Voice tab.")
+    expect(v).toContain("Your assistant reads its chat replies aloud, in every company.")
+    expect(v).not.toMatch(/\bbot\b/i)
     expect(v).toContain("This Mac&#x27;s voice (free, offline)")
     expect(v).toContain("ElevenLabs (your own key)")
     expect(v).toContain(ELEVENLABS_LABEL)

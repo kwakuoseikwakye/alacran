@@ -3,10 +3,10 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, chatFile, chatLockFile, chatUnreadFile, clearChatUnread, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
 
-const ACME: ChatRef = { companyId: "acme", botSlug: "assistant", chatId: "11111111-2222-4333-8444-555555555555" }
+const ACME: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
 const chat = (n: number, over: Partial<ChatRef> = {}): ChatRef => ({ ...ACME, chatId: `${String(n).padStart(8, "0")}-2222-4333-8444-555555555555`, ...over })
 
 let dataDir: string
@@ -43,21 +43,38 @@ describe("appendTurn (AC14)", () => {
     expect((await readRecentTurns(ACME, {}, deps)).map((t) => t.id)).toEqual(["u-1"])
   })
 
-  it("keeps two chats of one bot apart, and one chat of two bots apart", async () => {
+  it("keeps two chats apart, both in the assistant's folder", async () => {
     await appendTurn(chat(1), user(1), deps)
     await appendTurn(chat(2), user(2), deps)
-    await appendTurn(chat(1, { botSlug: "sales" }), user(3), deps)
     expect((await readRecentTurns(chat(1), {}, deps)).map((t) => t.id)).toEqual(["u-1"])
     expect((await readRecentTurns(chat(2), {}, deps)).map((t) => t.id)).toEqual(["u-2"])
-    expect((await readRecentTurns(chat(1, { botSlug: "sales" }), {}, deps)).map((t) => t.id)).toEqual(["u-3"])
     expect(chatFile(chat(1), deps)).toBe(path.join(dataDir, "acme", "assistant", `${chat(1).chatId}.jsonl`))
     expect(chatLockFile(chat(1), deps)).toBe(path.join(dataDir, "acme", "assistant", `${chat(1).chatId}.lock`))
   })
 
+  // AC5: a chat saved before there was one assistant, under assistant/, is the same chat at its new address.
+  it("opens a chat stored before the change under assistant/, and appends to that same file", async () => {
+    const file = path.join(dataDir, "acme", "assistant", `${ACME.chatId}.jsonl`)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, `${JSON.stringify(user(1, "from before"))}\n`)
+    expect(isChatRef({ companyId: "acme", chatId: ACME.chatId })).toBe(true)
+    expect((await readRecentTurns({ companyId: "acme", chatId: ACME.chatId }, {}, deps)).map((t) => t.text)).toEqual(["from before"])
+    await appendTurn({ companyId: "acme", chatId: ACME.chatId }, answer(1), deps)
+    expect((await readFile(file, "utf-8")).trim().split("\n")).toHaveLength(2)
+    expect((await listChats("acme", deps)).map((c) => c.chatId)).toEqual([ACME.chatId])
+  })
+
+  it("never lists or reads a chat left under another old bot's folder", async () => {
+    const other = path.join(dataDir, "acme", "sales", `${ACME.chatId}.jsonl`)
+    await mkdir(path.dirname(other), { recursive: true })
+    await writeFile(other, `${JSON.stringify(user(1, "sales chat"))}\n`)
+    expect(await listChats("acme", deps)).toEqual([])
+    expect(await readRecentTurns(ACME, {}, deps)).toEqual([])
+    expect(await readFile(other, "utf-8")).toContain("sales chat")
+  })
+
   it.each([
     ["company", { companyId: "../x" }],
-    ["bot", { botSlug: "../x" }],
-    ["bot with capitals", { botSlug: "Sales" }],
     ["chat", { chatId: "../../etc/passwd" }],
   ])("refuses a bad %s segment: no path, no write, an empty read", async (_n, over) => {
     const bad = { ...ACME, ...over }
@@ -65,7 +82,7 @@ describe("appendTurn (AC14)", () => {
     expect(() => chatLockFile(bad, deps)).toThrow()
     await expect(appendTurn(bad, user(1), deps)).rejects.toThrow()
     expect(await readRecentTurns(bad, {}, deps)).toEqual([])
-    expect(await listChats(bad.companyId, bad.botSlug, deps)).toEqual([])
+    expect(await listChats(bad.companyId, deps)).toEqual([])
   })
 })
 
@@ -128,29 +145,29 @@ describe("listChats", () => {
     await appendTurn(chat(2), user(2, `  A long\nquestion ${"y".repeat(100)}`), deps)
     await utimes(chatFile(chat(1), deps), new Date("2026-11-01"), new Date("2026-11-01"))
     await utimes(chatFile(chat(2), deps), new Date("2026-11-02"), new Date("2026-11-02"))
-    const list = await listChats("acme", "assistant", deps)
+    const list = await listChats("acme", deps)
     expect(list.map((c) => c.chatId)).toEqual([chat(2).chatId, chat(1).chatId])
     expect(list[0].title).toBe(`A long question ${"y".repeat(44)}`)
     expect(list[0].title).toHaveLength(60)
     expect(list[1]).toEqual({ chatId: chat(1).chatId, title: "What do we sell?", updatedAt: new Date("2026-11-01").toISOString(), unread: false })
   })
 
-  it("caps at 50, ignores files that aren't chats, and is empty for a bot with none", async () => {
+  it("caps at 50, ignores files that aren't chats, and is empty for a company with none", async () => {
     for (let n = 1; n <= 53; n++) await appendTurn(chat(n), user(n), deps)
     const dir = path.dirname(chatFile(ACME, deps))
     await writeFile(path.join(dir, "notes.txt"), "x")
     await writeFile(path.join(dir, `${ACME.chatId}.lock`), "1")
-    expect(await listChats("acme", "assistant", deps)).toHaveLength(50)
-    expect(await listChats("acme", "sales", deps)).toEqual([])
+    expect(await listChats("acme", deps)).toHaveLength(50)
+    expect(await listChats("other", deps)).toEqual([])
   })
 
-  // The sidebar asks for a few per bot on every render; only those are opened for a title.
+  // The sidebar asks for a few on every render; only those are opened for a title.
   it("returns only the newest `limit` chats when asked", async () => {
     for (let n = 1; n <= 5; n++) {
       await appendTurn(chat(n), user(n), deps)
       await utimes(chatFile(chat(n), deps), new Date(Date.UTC(2026, 10, n)), new Date(Date.UTC(2026, 10, n)))
     }
-    const list = await listChats("acme", "assistant", deps, 2)
+    const list = await listChats("acme", deps, 2)
     expect(list.map((c) => c.chatId)).toEqual([chat(5).chatId, chat(4).chatId])
   })
 
@@ -158,12 +175,12 @@ describe("listChats", () => {
     const file = chatFile(ACME, deps)
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, "garbage\n")
-    expect(await listChats("acme", "assistant", deps)).toEqual([{ chatId: ACME.chatId, title: "New chat", updatedAt: expect.any(String), unread: false }])
+    expect(await listChats("acme", deps)).toEqual([{ chatId: ACME.chatId, title: "New chat", updatedAt: expect.any(String), unread: false }])
   })
 
   it("F4: a routine's chat is titled by the routine's name, not its message", async () => {
     await appendTurn(ACME, { ...user(1, "Check the morning numbers"), routine: { id: "morning", name: "Morning check" } }, deps)
-    expect((await listChats("acme", "assistant", deps))[0].title).toBe("Morning check")
+    expect((await listChats("acme", deps))[0].title).toBe("Morning check")
   })
 })
 
@@ -176,11 +193,11 @@ describe("unread marker (F4)", () => {
     const s = await stat(chatUnreadFile(ACME, deps))
     expect(s.size).toBe(0)
     expect(s.mode & 0o777).toBe(0o600)
-    const list = await listChats("acme", "assistant", deps)
+    const list = await listChats("acme", deps)
     expect(Object.fromEntries(list.map((c) => [c.chatId, c.unread]))).toEqual({ [ACME.chatId]: true, [chat(2).chatId]: false })
     expect(await clearChatUnread(ACME, deps)).toBe(true)
     expect(await clearChatUnread(ACME, deps)).toBe(false)
-    expect((await listChats("acme", "assistant", deps)).every((c) => !c.unread)).toBe(true)
+    expect((await listChats("acme", deps)).every((c) => !c.unread)).toBe(true)
   })
 
   it("refuses a chat id that isn't one", async () => {

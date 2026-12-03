@@ -2,10 +2,9 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import type { AiExecutor } from "@/lib/ai-executors"
-import { botExecutor } from "@/lib/chat/answer"
 import { dataPath } from "@/lib/data-dir"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listBots, type BotDef } from "@/lib/bots/bots"
+import { readAssistantSettings, type AssistantSettings } from "@/lib/assistant/settings"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { NO_TOOLS, writeRunMcpConfig } from "./run-config"
 import { listConnectedTools, type ConnectedTool } from "./connected"
@@ -19,7 +18,8 @@ export type ComposioExecute = (toolkitSlug: string, name: string, args: Record<s
 export type ApproveDeps = {
   store?: ActionStoreDeps
   agents?: () => Promise<Agent[]>
-  readBot?: (rootPath: string, slug: string) => Promise<BotDef | null>
+  /** The assistant's grants (definitions/integrations/assistant.yaml). */
+  readSettings?: (rootPath: string) => Promise<AssistantSettings>
   listTools?: (rootPath: string) => Promise<ConnectedTool[]>
   resolveExecutor?: (agentId: string) => Promise<AiExecutor>
   spawn?: ActionSpawnFn
@@ -35,7 +35,7 @@ export type ApproveResult = { ok: boolean; message: string }
 
 const NOT_FOUND: ApproveResult = { ok: false, message: "I can't find that action any more." }
 const BUSY: ApproveResult = { ok: false, message: "That's busy right now. Try again in a moment." }
-const GONE = "That tool isn't connected to this bot any more, so nothing was done. It's still here if you reconnect it, or you can discard it."
+export const GONE = "That tool isn't connected for the assistant any more, so nothing was done. It's still here if you reconnect it, or you can discard it."
 
 async function find(companyId: string, id: string, deps: ApproveDeps): Promise<ToolAction | null> {
   return (await listToolActions(companyId, deps.store)).find((a) => a.id === id) ?? null
@@ -59,16 +59,17 @@ export async function approveToolActionImpl(companyId: string, id: string, deps:
 
   const agent = (await (deps.agents ?? getEffectiveAgents)()).find((a) => a.id === companyId)
   if (!agent) return { ok: false, message: "I can't find that company." }
-  const readBot = deps.readBot ?? (async (root, slug) => (await listBots(root)).find((b) => b.slug === slug) ?? null)
-  const bot = await readBot(agent.rootPath, action.botSlug).catch(() => null)
-  const tool = bot?.tools.includes(action.toolId) ? (await (deps.listTools ?? ((r) => listConnectedTools(r)))(agent.rootPath).catch(() => [])).find((t) => t.id === action.toolId) : undefined
-  if (!bot || !tool) return { ok: false, message: GONE }
+  // Every action is the assistant's, including one stored with a `botSlug` before there was one assistant:
+  // it runs only while the assistant is granted the tool AND the tool is connected right now.
+  const settings = await (deps.readSettings ?? readAssistantSettings)(agent.rootPath).catch(() => null)
+  const tool = settings?.tools.includes(action.toolId) ? (await (deps.listTools ?? ((r) => listConnectedTools(r)))(agent.rootPath).catch(() => [])).find((t) => t.id === action.toolId) : undefined
+  if (!tool) return { ok: false, message: GONE }
 
   let executor: AiExecutor | null = null
   if (tool.kind === "mcp") {
-    executor = await botExecutor(agent.id, bot, deps.resolveExecutor ?? resolveAiExecutorForAgent).catch(() => null)
+    executor = await (deps.resolveExecutor ?? resolveAiExecutorForAgent)(agent.id).catch(() => null)
     if (!executor || !(executor.enforcesToolScope && executor.supportsMcpToolAllowlist) || !tool.url) {
-      return { ok: false, message: "Run this from Terminal: this bot's AI can't run it from here. The exact data is on the card." }
+      return { ok: false, message: "Run this from Terminal: this company's AI can't run it from here. The exact data is on the card." }
     }
   }
 

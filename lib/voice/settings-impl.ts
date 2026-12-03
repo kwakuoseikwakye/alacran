@@ -5,8 +5,8 @@ import { normalizePersona, type AssistantPersona } from "../assistant/persona"
 
 /**
  * How replies are read aloud on this machine, and the persona the assistant
- * uses. Machine-wide (`voice.json`), not per company: a bot can override
- * `readAloud` in its own `bot.yaml`, nothing else.
+ * uses. Machine-wide (`voice.json`), not per company, and the company's
+ * assistant follows it: there is no per-assistant override.
  *
  * **The ElevenLabs key is written to disk, and that is a real departure worth
  * naming.** README.md says "Alacrán never holds a credential of its own" — that

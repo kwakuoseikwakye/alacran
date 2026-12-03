@@ -14744,16 +14744,15 @@ before merge, one commit each.
 ## v261 (2026-11-10): 1.0.0
 
 ### What's new for you (feature, v1.0.0)
-Alacrán 1.0 is built around chat: each company has bots you talk to, and everything else got simpler.
-- Each company has bots. A bot has its own name, colour, instructions and AI, and keeps its own list of chats. A company starts with one Assistant, and you can add more.
-- Ready-made bots for common jobs: sales follow-up, campaign planning, a support desk, hiring, a weekly briefing and code review. Pick one, check its details, and it is ready to use.
-- Bots can run small routines on a schedule, such as a morning briefing. Routines start paused, and you switch each one on, on each computer.
+Alacrán 1.0 is built around chat: each company has one assistant you talk to, and everything else got simpler.
+- Each company has one assistant. It keeps its own list of chats, knows every skill the company has, and runs on the AI you pick for the company.
+- Your assistant can run small routines on a schedule, such as a morning briefing. Routines start paused, and you switch each one on, on each computer.
 - The first time you open Alacrán it walks you through choosing your AI and creating or adding your first company, and it can bring in skills and connected tools you already use on this Mac. Nothing is changed where it came from.
 - Your data now lives in one hidden Alacrán folder inside your home folder, the same on every computer. Companies Alacrán created for you are moved there once, the first time 1.0 opens; anything it isn't sure about stays where it was and keeps working, and Home tells you what happened.
 - Many screens were removed so the chat is the front door: departments, personas, automations, analytics, the roadmap, diagnostics, the content, social, funnel, finances and comms pages, the network map and the old assistant page with its voice orb. Your company's files are untouched.
 - Preferences is one page, grouped into You, AI, Your data and App.
 - Talk instead of type on the Mac app: dictation happens on your Mac and nothing is sent to anyone. Replies can be read aloud with this Mac's voice, or with ElevenLabs using your own key.
-- Bots can use the tools you connect, such as Figma. A bot only reads from a tool in chat; anything that would send, post, pay, delete or change access is drafted and waits in Approvals until you press Approve, and runs exactly once.
+- Your assistant can use the tools you connect, such as Figma. It only reads from a tool in chat; anything that would send, post, pay, delete or change access is drafted and waits in Approvals until you press Approve, and runs exactly once.
 - If you want more apps, you can switch on Composio with your own Composio key. It stays off until you do, and while it is on those apps' data and sign-ins go through Composio's service under your own account.
 
 ### Known limits in 1.0.0
@@ -14761,12 +14760,13 @@ Alacrán 1.0 is built around chat: each company has bots you talk to, and everyt
 - **Hand-test pending.** The items under v260 "Unverified, waiting for the
   owner hand-test (H7)" and v259's hand-test list (dictation, permissions,
   read-aloud) have not run against real accounts. Each agent in
-  `ADMITTED_CHAT_AGENTS` (`lib/ai-executors.ts`) stays admitted to bot chat
+  `ADMITTED_CHAT_AGENTS` (`lib/ai-executors.ts`) stays admitted to chat
   only if its real chat run passes; a failure removes it there (one line),
   and the AI picker then stops offering it.
 - **Codex** chat starts with `-c mcp_servers={}`, never checked against a real
-  binary (A1 F3), and a Codex bot can read the saved key files (SECURITY.md).
-- **Tools in chat** read only on Claude Code bots, and only Figma has read
+  binary (A1 F3), and a company whose assistant runs on Codex can read the
+  saved key files (SECURITY.md).
+- **Tools in chat** read only when the company's AI is Claude Code, and only Figma has read
   tools on the allowlist today; other presets can draft actions for
   Approvals but not read in chat.
 - **Digests can quote chat messages unfenced** (A1 minor): a digest that
@@ -14797,3 +14797,92 @@ Alacrán 1.0 is built around chat: each company has bots you talk to, and everyt
   sets it conservatively, so "came from" overclaimed.
 - **`ADMITTED_CHAT_AGENTS`** (Ruling 9) gates the AI picker, the bot's
   effective AI and the chat's refusal through one `canChat`.
+
+## v262 (2026-12-03): one assistant per company, part 1 of 5
+
+### What's new for you (feature, v1.0.0)
+Each company now has one assistant instead of a list of bots.
+- Your assistant knows every skill your company has. There is nothing to switch on.
+- It runs on the AI you pick for the company. Only Claude Code, Kiro and Codex can be picked, because they are the ones that can answer in chat.
+- The tools it may use and its routines are set on the company profile, under Tools and Routines.
+- It always stops and asks before anything involving money, a promise, deleting something, publishing, or giving someone access, even in a brand-new empty company.
+- Old addresses for bots and Home open the assistant's chat instead.
+- The first-run check for which AI is on your computer now finishes quickly instead of waiting on a slow GitHub check.
+- Routine switches say "Paused" or "On this computer", and last runs read "yesterday" instead of a raw date.
+
+The first of five parts from the 2026-12-02 decision (one assistant plus a
+skills library, in place of bots). This part removes bots and gives each
+company one assistant; the chat-first layout, the skills list and file
+operations, "make a skill from this chat" with the three creation paths, and
+GitHub import follow as parts 2–5. Bots were never released, so nothing is
+migrated.
+
+**Where the assistant's settings live: `definitions/integrations/assistant.yaml`.**
+That file was already "this company's assistant" (`COMPANY_PERSONA_RELATIVE_PATH`);
+it gains `tools:` and `routines:`. One file for persona, grants and routines,
+committed, outside `.claude/`, never `AGENTS.md`/`CLAUDE.md`, never `bots/`.
+`readCompanyPersona` ignores the new keys, so a file holding only grants still
+falls back to the machine persona. Writers (`lib/assistant/mutations.ts`) use
+`yaml.parseDocument` + `doc.set`, under the company lock, refuse a dirty or
+symlinked file, write temp-then-rename and commit exactly that one path.
+`saveCompanyPersonaImpl` had no callers and rewrote the whole file, which would
+now wipe grants and routines, so it was deleted rather than left as a trap.
+Rejected: a second file (`.alacran/assistant.yaml`), which makes "one
+settings file" false; app data, which fails "travels with the company".
+
+**Old chats are found by keeping the folder name.** `ChatRef` is
+`{ companyId, chatId }` and every chat lives at
+`chats/<company>/assistant/<chatId>.jsonl` — the folder 1.0's default bot
+already used, so every chat saved before is already at its new address with no
+move, no fallback read and no race with a live answer's lock. Drafts keep their
+`…assistant…` key. Rejected: flattening to `chats/<company>/` (a migration that
+races live locks) and reading two places.
+
+**What was dropped, on the owner's hand-test machine only.** Chats under other
+bot folders stay on disk and are not listed. Routine definitions that lived in
+`bots/*/bot.yaml` are not carried over (the `bots/` folder is never read,
+changed or deleted). Routine on-switches are now keyed `<company>:<routine>`;
+an old `<company>:<bot>:<routine>` key reads as paused and is left in the file
+untouched — the writers update the raw map one key at a time. Per-bot
+instructions (`soul.md`) are gone; their two standing rules ("never send
+anything to anyone without asking", "offer to remember") and the five gate rows
+from the template's `AGENTS.md` §6 are now the app's own text
+(`lib/assistant/gate.ts`), placed after skills and tools and before the persona
+and every fence, so an empty company is gated too. A test keeps the rows
+word-for-word equal to the template.
+
+**AI choice.** The company's setting is the only source; `botExecutor` and the
+per-bot override are gone. The AI picker shows `chatPickerExecutors` — every
+`canChat` agent plus the one a company already uses — and `setAiExecutorImpl`
+refuses a non-chat agent with a sentence. The company's AI also runs its jobs,
+so Kimi Code and Google Antigravity can no longer be newly chosen for a
+company; one already on them stays visible.
+
+**Tool actions.** `ToolAction` no longer stores a bot; a row stored with
+`botSlug` is the assistant's, approved under the same grant-and-connected check
+and the same run-once compare-and-set. `GONE` lost the word "bot".
+
+**Redirects** (`next.config.ts`, in order): `/dashboard` → `/chat`;
+`/bots/:bot/settings` → `/chat`; `/bots/:bot/:chatId` → `/chat/:chatId`;
+`/bots/:rest*` → `/chat`. The settings rule must precede `:chatId`, and a test
+pins the order. A chat id that isn't one redirects to `/chat/new`.
+
+**`send-later`.** `readQueue`'s filter no longer requires `botSlug` — leaving it
+would have silently dropped every newly queued send. A legacy entry that still
+carries one is kept and sent.
+
+**Library skills.** `setBotSkillImpl`'s library-to-company copy survives as
+`addLibrarySkillImpl` (lock, dirty check, `copyLibrarySkill`, sync, scoped
+commit, refuses a same-named skill). Part 1 gives it no UI; part 3 wires it, so
+Preferences no longer promises switching a skill on per bot.
+
+**Review rework.** The containment guard on the settings file (a symlinked
+`assistant.yaml` or `definitions/` never supplies grants or routines) is pinned by
+tests, the persona reader shares it, and a settings write refuses a linked
+`definitions/` or `integrations/`. The welcome screen probes only the AI agents.
+Open for the owner: whether grants in `assistant.yaml` should be honoured for
+`external` folders, which show no Tools section to see or revoke them.
+
+**Not done here, on purpose.** `docs/website-copy.md` still says "bots"; it is
+not in this part's scope. Read-aloud follows Preferences (`lib/voice/read-aloud.ts`
+deleted).

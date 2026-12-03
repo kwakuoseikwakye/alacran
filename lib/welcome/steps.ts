@@ -1,12 +1,12 @@
 import { COMPANIES_SUBPATH } from "@/lib/branding"
 import { DEFAULT_COMPANY_STARTER_PACK_ID } from "@/lib/company-starter-packs"
 
-/** The first run's three screens before the chat (Ruling 7). The step lives in the URL. */
-export type WelcomeStep = 1 | 2 | 3
+/** The first run's two screens before the chat (Ruling 7). The step lives in the URL. */
+export type WelcomeStep = 1 | 2
 
 type AgentLike = { id: string; name: string; kind: string }
 
-export type WelcomeRoute<A extends AgentLike = AgentLike> = { redirect: string } | { step: 1 | 2 } | { step: 3; company: A }
+export type WelcomeRoute = { redirect: string } | { step: 1 | 2 }
 
 /**
  * Where `/` sends a fresh install: `/welcome` only when the app knows no
@@ -17,21 +17,12 @@ export function firstRunRedirect(agents: readonly unknown[]): string | null {
 }
 
 /**
- * Validates `?step=` and `?company=`. Screens 1 and 2 exist only while there
- * are no companies; once one exists the only screen left is 3, and only for a
- * registered company the app created or adopted (never an external folder).
- * Anything else goes home.
+ * Validates `?step=`. Both screens exist only while there are no companies; once one exists, anything
+ * (an old `?step=3` link included) goes home.
  */
-export function resolveWelcome<A extends AgentLike>(
-  params: { step?: string | string[]; company?: string | string[] },
-  agents: readonly A[]
-): WelcomeRoute<A> {
+export function resolveWelcome(params: { step?: string | string[] }, agents: readonly AgentLike[]): WelcomeRoute {
   const step = typeof params.step === "string" ? params.step : undefined
-  const companyId = typeof params.company === "string" ? params.company : undefined
-  if (agents.length > 0) {
-    const company = step === "3" ? agents.find((a) => a.id === companyId && a.kind === "command-set") : undefined
-    return company ? { step: 3, company } : { redirect: "/" }
-  }
+  if (agents.length > 0) return { redirect: "/" }
   return { step: step === "2" ? 2 : 1 }
 }
 
@@ -93,33 +84,13 @@ export async function createWelcomeCompany(
   }
 }
 
-type StartDeps = {
-  updateBot: (companyId: string, slug: string, input: { name: string }) => Promise<{ ok: boolean; message?: string }>
-  dismissFirstRunGuide: (companyId: string) => Promise<{ ok: boolean }>
-}
-
 /**
- * Screen 3's button: rename the company's first bot only if the name changed
- * (`keepName` skips it, the way out after a rename fails), retire the old
- * first-run hero for this company, then hand back where the chat opens.
+ * After screen 2 (a new or adopted company): retire the old first-run hero for this company, then hand back
+ * where its assistant's chat opens. Never fails: the guide is only a nudge.
  */
-export async function startChatting(
-  input: { companyId: string; botSlug: string; initialName: string; name: string; keepName?: boolean },
-  deps: StartDeps
-): Promise<{ ok: true; href: string } | { ok: false; message: string }> {
-  const name = input.keepName ? input.initialName : input.name.trim()
-  if (!name) return { ok: false, message: "Give your bot a name." }
-  try {
-    if (name !== input.initialName) {
-      const renamed = await deps.updateBot(input.companyId, input.botSlug, { name })
-      if (!renamed.ok) return { ok: false, message: renamed.message ?? "Couldn't save that name. Try again." }
-    }
-  } catch {
-    return { ok: false, message: "Couldn't save that name. Try again." }
-  }
-  // Best effort: if this fails the old guide shows once, which is only a nudge.
-  await deps.dismissFirstRunGuide(input.companyId).catch(() => null)
-  return { ok: true, href: `/c/${encodeURIComponent(input.companyId)}/bots/${encodeURIComponent(input.botSlug)}/new` }
+export async function startChatting(companyId: string, deps: { dismissFirstRunGuide: (companyId: string) => Promise<{ ok: boolean }> }): Promise<string> {
+  await deps.dismissFirstRunGuide(companyId).catch(() => null)
+  return `/c/${encodeURIComponent(companyId)}/chat/new`
 }
 
 /** Runs `fn` once per ref: the guard against Strict Mode's double-invoked effects. */
@@ -129,9 +100,8 @@ export function once(ref: { current: boolean }, fn: () => void): void {
   fn()
 }
 
-/** Ruling 8: the first bot's empty chat opens with this, while the company file says nothing yet. */
+/** Ruling 8: the assistant's empty chat opens with this, while the company file says nothing yet. */
 export function openingLineFor(input: {
-  isFirstBot: boolean
   commandSet: boolean
   empty: boolean
   profileAnswered: boolean
@@ -139,7 +109,7 @@ export function openingLineFor(input: {
   heroShowing: boolean
   companyName: string
 }): string | undefined {
-  if (!input.isFirstBot || !input.commandSet || !input.empty || input.profileAnswered || input.heroShowing) return undefined
+  if (!input.commandSet || !input.empty || input.profileAnswered || input.heroShowing) return undefined
   return `Hi! I don't know anything about ${input.companyName} yet. What do you sell, and who to?`
 }
 
