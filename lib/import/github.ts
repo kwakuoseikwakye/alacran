@@ -3,7 +3,6 @@ import path from "node:path"
 import { BLOCK, MAX_SKILL_BYTES, MAX_SKILL_FILES } from "./scan"
 import { parse as parseYaml } from "yaml"
 import { foldName, hasControlChars, isIgnoredEntry, type Tree } from "@/lib/skills/sync-agent-skills"
-import { isSkillName } from "@/lib/assistant/skills"
 import { oneLine } from "@/lib/assistant/basics"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import { HIDDEN, hidesText } from "@/lib/hidden-text"
@@ -39,7 +38,16 @@ const LISTING_MAX = 8 * 1024 * 1024
 const MAX_FOLDERS = 200
 
 const NOT_A_SKILL_ADDRESS = "That isn't the address of a skill's folder on github.com, so nothing was read."
-const BAD_NAME = "That address has a name Alacrán can't use for a skill, so nothing was read."
+const BAD_NAME = "That address names a skill Alacrán can't add: a skill's name is lowercase letters and digits, joined by single hyphens. Nothing was read."
+/**
+ * The Agent Skills name shape (agentskills.io: lowercase letters, digits, single hyphens, at most 64, and the name
+ * must equal its folder's), for imported names only. ASCII alone is what makes a name unable to pose as another:
+ * no space before or after it (`pdf ` and `pdf` + NBSP read as `pdf`), no Cyrillic `р`, fullwidth `ｐ` or `ƒ`, no
+ * trailing dot. The looser `[A-Za-z0-9._-]` would also close those; the spec's own shape was chosen because a folder
+ * outside it isn't a valid skill anyway, and every skill Alacrán ships and anthropics/skills publishes already fits.
+ * Names on the Mac, in the library and in packs keep `isSkillName`, the wider rule this one is inside.
+ */
+const IMPORT_NAME = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/
 const NOT_FOUND = "There's no public skill at that address on GitHub."
 const MOVED = "That repository has moved. Paste its new address."
 const RATE_LIMITED = "GitHub limits reads without an account, so try again in an hour."
@@ -89,7 +97,7 @@ export function parseGithubAddress(input: unknown): ({ ok: true } & GithubSource
     return fail("That branch name can't be read this way, so paste the address of the commit instead.")
   }
   const name = dir.length ? dir[dir.length - 1] : repo
-  if (!isSkillName(name) || hasControlChars(name) || HIDDEN.test(name)) return fail(BAD_NAME)
+  if (!IMPORT_NAME.test(name)) return fail(BAD_NAME)
   const enc = (s: string[]) => s.map(encodeURIComponent).join("/")
   const address = `https://github.com/${owner}/${repo}${ref ? `/tree/${ref}${dir.length ? `/${enc(dir)}` : ""}` : ""}`
   return { ok: true, owner, repo, ref: ref ?? null, dir: dir.join("/"), name, address }
@@ -142,24 +150,41 @@ const isScript = (rel: string, data: Buffer) => {
   return SCRIPT_EXT.has(ext) || base === "Makefile" || base === "justfile" || data.subarray(0, 2).toString("latin1") === "#!"
 }
 
+/** The text, or undefined when the bytes aren't valid UTF-8 (a leading BOM is dropped). */
+const utf8 = (data: Buffer): string | undefined => {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(data)
+  } catch {
+    return undefined
+  }
+}
+
 const blobSha = (data: Buffer) => createHash("sha1").update(`blob ${data.length}\0`).update(data).digest("hex")
 
 /** Claude Code's own frontmatter fence (2.1.335), so the block read here is the block it reads. */
 const CLAUDE_FENCE = /^---\s*\n([\s\S]*?)---\s*\n?/
-/**
- * Top-level frontmatter keys other than the usual five (settings that can let an AI do more: allowed-tools, hooks),
- * and the description. Parsed as YAML, as Claude Code parses it, so a quoted key, a flow map or a `? key` is still
- * named. A block that won't parse is refused: what an AI would make of it can't be shown.
- */
+/** Real frontmatter is a few hundred bytes; `yaml`'s parse time grows faster than linearly in the number of keys. */
+const MAX_FRONTMATTER = 8 * 1024
+/** The keys every skill may set and that grant nothing; any other top-level key is named in the preview. */
 const QUIET_KEYS = new Set(["name", "description", "license", "metadata", "version"])
+/**
+ * The top-level settings an AI would act on beyond QUIET_KEYS (allowed-tools, hooks), and the description. Claude
+ * Code parses this block with Bun's YAML parser; it is read here with the `yaml` package, with merge keys on, so a
+ * quoted key, a flow map, a `? key` or a key carried in by `<<:` is still named. A block that won't parse, or is
+ * too long to parse safely, is refused: what an AI would make of it can't be shown.
+ */
 function frontmatter(text: string): { settings: string[]; description: string } {
   const fm = CLAUDE_FENCE.exec(text)
   if (!fm) return { settings: [], description: "" }
+  const unreadable = cantAdd("SKILL.md", "has settings at the top that can't be read")
+  if (fm[1].length > MAX_FRONTMATTER) throw new Refusal(unreadable)
   let data: unknown
   try {
-    data = parseYaml(fm[1])
+    // Once without merging, so a second `<<` is a duplicate key and refused: parsers disagree on which one wins.
+    parseYaml(fm[1])
+    data = parseYaml(fm[1], { merge: true })
   } catch {
-    throw new Refusal(cantAdd("SKILL.md", "has settings at the top that can't be read"))
+    throw new Refusal(unreadable)
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return { settings: [], description: "" }
   const fields = data as Record<string, unknown>
@@ -228,9 +253,9 @@ const json = (buf: Buffer): unknown => {
 }
 
 /**
- * Reads one skill folder from a public GitHub repository. Without `pinned`: the default branch (only when no
- * ref was given), the ref's commit, then the listing at that commit. With `pinned` (Install), the listing at
- * exactly that commit. Then each file from raw.githubusercontent.com at the commit, verified against its listed
+ * Reads one skill folder from a public GitHub repository. Without `pinned` (Show files): the commit the ref names
+ * (`commits/<ref>`, or `commits/HEAD` for the default branch when no ref was given), then the listing at that
+ * commit. With `pinned` (Install), only the listing at exactly that commit. Then each file from raw.githubusercontent.com at the commit, verified against its listed
  * size and git blob SHA, so the bytes are provably the ones listed. Writes nothing; never throws.
  */
 export async function readGithubSkill(
@@ -285,22 +310,30 @@ export async function readGithubSkill(
       if (data.length !== f.size || blobSha(data) !== f.sha) throw new Refusal(changed)
       // latin1 maps every byte to one char, so a key inside a binary file is still seen.
       if (looksLikeCredential(data.toString("latin1"))) throw new Refusal(cantAdd(f.rel, BLOCK.secret))
-      // Text an AI would read as UTF-16 hides NULs between its letters: refused, since it can't be checked as text.
-      if ((data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff)) throw new Refusal(cantAdd(f.rel, "is UTF-16 text, which Alacrán can't check, so save it as UTF-8"))
-      const binary = data.includes(0)
-      let text: string | undefined
-      if (!binary) {
-        text = data.toString("utf8").replace(/^﻿/, "")
-        if (hidesText(text)) throw new Refusal(cantAdd(f.rel, "has hidden characters that can change what it says"))
+      // Text an AI would read as UTF-16 or UTF-32 hides NULs between its letters: refused, since it can't be checked.
+      if ((data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff)) {
+        const wide = data[0] === 0xff && data[2] === 0 && data[3] === 0 ? "UTF-32" : "UTF-16"
+        throw new Refusal(cantAdd(f.rel, `is ${wide} text, which Alacrán can't check, so save it as UTF-8`))
       }
-      if (f.rel === "SKILL.md" && text !== undefined) ({ settings, description } = frontmatter(text))
+      // "Not text" only when it isn't UTF-8 at all, which an AI reading it as text can't get round either. Valid UTF-8
+      // holding a NUL is text, and hidesText refuses the NUL: a NUL alone must not switch every check off.
+      const text = utf8(data)
+      const binary = text === undefined
+      if (text !== undefined && hidesText(text)) throw new Refusal(cantAdd(f.rel, "has hidden characters that can change what it says"))
+      if (f.rel === "SKILL.md") {
+        if (text === undefined) throw new Refusal(cantAdd(f.rel, "isn't text"))
+        ;({ settings, description } = frontmatter(text))
+      }
       files.push({ path: f.rel, bytes: f.size, executable: f.executable, script: isScript(f.rel, data), binary, ...(text !== undefined ? { text } : {}) })
       tree.set(f.rel, { data, mode: f.executable ? 0o755 : 0o644 })
     }
     return { ok: true, commit, description, files, settings, tree }
   } catch (err) {
     if (err instanceof Refusal) return fail(err.message)
-    const name = (err as { name?: unknown } | null)?.name
+    const e = err as { name?: unknown; cause?: { code?: unknown } } | null
+    // The person gets one sentence; the server log keeps why, so the next "couldn't reach" can be diagnosed.
+    console.warn("github import:", e?.cause?.code ?? e?.name)
+    const name = e?.name
     return fail(name === "TimeoutError" || name === "AbortError" ? TOO_SLOW : UNREACHABLE)
   }
 }

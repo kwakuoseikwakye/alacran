@@ -209,6 +209,12 @@ describe("From GitHub", () => {
         })
       )
     expect(at("https://github.com/acme/skills/tree/03c203d/skills/pdf")).toContain("GitHub shows commits from anyone&#x27;s copy of a repository under its name")
+    expect(at("https://github.com/acme/skills/tree/03c203d/skills/pdf")).toContain("may not be the work of the people who run github.com/acme/skills.")
+    // GitHub resolves a 6-hex id (a fork's PR head on anthropics/skills answered 200); git's shortest is 4.
+    for (const id of ["03c203", "03C203", "03c2", "03c203da8cded6c42fe38faa5312e1032c182f28"]) {
+      expect(at(`https://github.com/acme/skills/tree/${id}/skills/pdf`)).toContain("anyone&#x27;s copy")
+    }
+    expect(at("https://github.com/acme/skills/tree/03c/skills/pdf")).not.toContain("anyone&#x27;s copy")
     expect(at("https://github.com/acme/skills/tree/main/skills/pdf")).not.toContain("anyone&#x27;s copy")
     expect(at("https://github.com/acme/skills")).not.toContain("anyone&#x27;s copy")
   })

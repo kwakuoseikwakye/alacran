@@ -161,22 +161,28 @@ repository on github.com. It is the app's only fetcher of third-party content
   listed.
 - **A commit named by its id may be a fork's.** GitHub serves a commit from
   any copy of a repository under the original's name, so an address with a
-  commit id is shown with a line saying exactly that. A branch name or no ref
+  commit id (4 to 40 hex characters, since GitHub resolves short ids) is shown
+  with a line saying exactly that. A branch name or no ref
   reads the repository's own branch.
 - **Refused:** links, submodules, a `SKILL.md` inside the skill, two names
   a Mac or Windows disk would store as one (capitals, and look-alikes such as
-  `ſ` for `s` or `ß` for `ss`), more than 200 files or folders or 2 MB, a
-  truncated or oversized listing, `.` or `..` in the address, names and paths
-  with any invisible character, text with hidden characters
-  (`lib/hidden-text.ts`), UTF-16 text (which can't be checked as text), a
-  `SKILL.md` whose settings block can't be read, and anything that looks like
-  a password or key. Refusals made from the listing happen before any file is
+  `ſ` for `s`, `ß` or `ẞ` for `ss`), more than 200 files or folders or 2 MB, a
+  truncated or oversized listing, `.` or `..` in the address, a skill name
+  outside the Agent Skills shape (lowercase letters and digits joined by single
+  hyphens, so no space, look-alike letter or trailing dot can make a second
+  `pdf`), paths with any invisible character, text with hidden characters
+  (`lib/hidden-text.ts`; a NUL byte in UTF-8 text is one of them), UTF-16 and
+  UTF-32 text (which can't be checked as text), a `SKILL.md` that isn't text
+  or whose settings block can't be read or is over 8 KB, and anything that
+  looks like a password or key. Refusals made from the listing happen before any file is
   read.
 - **Flagged, not stripped.** Scripts, executable files and files that aren't
-  text are marked in the list, and settings in its `SKILL.md` that can let an
+  text (not valid UTF-8, which an AI's own text check also rejects) are marked
+  in the list, and settings in its `SKILL.md` that can let an
   AI do more (`allowed-tools`, `hooks`) are named. The settings block is cut
-  with Claude Code's own fence and read as YAML, so a quoted key, a flow map
-  or a `? key` is named too. They are installed as published.
+  with Claude Code's own fence and read as YAML with merge keys, so a quoted
+  key, a flow map, a `? key` or a key carried in by `<<:` is named too; a
+  second `<<:` is refused. They are installed as published.
 - **A known residual channel.** Text may keep the joining and direction marks
   real writing needs (ZWNJ, ZWJ, LRM, RLM, ALM, VS15, VS16). Those can still
   encode bits between visible characters; using them needs a visible "decode

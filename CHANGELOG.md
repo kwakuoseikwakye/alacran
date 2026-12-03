@@ -15464,14 +15464,16 @@ Install re-reads the pinned commit, which is immutable. From the listing alone,
 before any file is read: `.git` and `.DS_Store` skipped; submodules, links and
 any other non-file mode refused; more than 200 folders, 200 files or 2 MB
 refused; bad path segments refused; two paths equal after NFKC and a full case
-fold (upper then lower, so `ſ`/`s`, `ß`/`ss` and `ς`/`σ` meet) refused, because
+fold (upper then lower, applied twice, so `ſ`/`s`, `ß`/`ẞ`/`ss` and `ς`/`σ`
+meet) refused, because
 macOS would land one over the other; a missing top-level `SKILL.md`
 refused, naming up to five skill folders below it so a pasted collection gets
 "paste one of these" (never an empty list); a nested `skill.md` under the same
 fold refused. On each file: credential-looking text refused, a file starting
 with a UTF-16 byte-order mark refused (its NULs would otherwise pass it as "not
-text" past both checks), and a file without a NUL byte is read as UTF-8 and
-refused if, after a leading BOM, it hides text. `writeTree` opens every file
+text" past both checks; a UTF-32LE mark is named as UTF-32), and a file that is
+valid UTF-8 is text and refused if, after a leading BOM, it hides text (a NUL
+in it counts; review round 2 below). `writeTree` opens every file
 with `wx` into a fresh folder, so a fold the listing misses still fails rather
 than overwriting. Scripts (a list of
 extensions, `Makefile`, `justfile`, or a `#!` first line), executables (mode
@@ -15628,3 +15630,74 @@ that address on GitHub.", each under the field. `commits/HEAD` with the
 `vnd.github.sha` accept type was checked with one anonymous `curl` first and
 returns the default branch's bare SHA. No browser console errors. No chat, no
 AI, and the imported script was never run.
+
+**Review round 2.** Each finding fixed with a test that fails without it.
+
+- **A SKILL.md's settings block over 8 KB is refused** before it is parsed,
+  with the same "settings at the top that can't be read" sentence. `yaml`'s
+  parse time grows faster than linearly with the number of keys (the reviewer
+  measured 49 seconds at 789 KB), and the listing allows a 2 MB skill, so one
+  pasted address could hold the server's event loop, and with it the terminal
+  and routines, for minutes. Real frontmatter is a few hundred bytes.
+- **A NUL byte no longer switches every check off.** A file is "Not text" only
+  when it isn't valid UTF-8 (`TextDecoder` with `fatal`), which is also when
+  Claude Code's own text check rejects it. Valid UTF-8 holding a NUL is text,
+  and `hidesText` refuses the NUL. A `SKILL.md` that isn't text is refused
+  outright. Before this, one NUL in a `SKILL.md` hid its `allowed-tools` and
+  `hooks` from the preview, and one NUL after byte 8000 of a guide hid tag
+  characters that Claude's Read tool, which checks only the first 8000 bytes,
+  would read. PNG, ELF and Mach-O bytes are still listed as Not text.
+- **Imported names take the Agent Skills shape**, `^[a-z0-9]+(-[a-z0-9]+)*$`,
+  at most 64. `pdf ` and ` pdf`, `pdf` with a no-break, thin or ideographic
+  space, `pdf.`, a Cyrillic `р`, fullwidth `ｐｄｆ` and `pdƒ` each installed as
+  a second skill beside `pdf`; all are now refused before any request. The
+  looser ASCII `[A-Za-z0-9._-]` would also have closed them; the spec's shape
+  was chosen because a folder outside it isn't a valid skill anyway, and every
+  skill Alacrán ships (33 names under `templates/`, checked with
+  `/usr/bin/grep`) and anthropics/skills publishes already fits. Names from the
+  Mac, the library and packs keep the wider `isSkillName`. A repository-root
+  skill whose repository is called `My_Skill` is now refused.
+- **`foldName` folds twice.** One pass left `ẞ` (U+1E9E) apart from `ß`/`ss`
+  and `ΐ` (U+0390) apart from `Ϊ́`, which APFS stores as one name, so `ss/a.md`
+  and `ẞ/b.md` installed as one folder. The reviewer's full code-point search
+  finds no group left split after two passes. A collision `writeTree` still
+  meets now reads "<file> has the same name as another of its files on this
+  disk" instead of a raw `EEXIST` carrying a temp folder's absolute path.
+- **Merge keys are read.** The block is parsed with `{ merge: true }`, so
+  `<<: {allowed-tools: …}` is named as `allowed-tools` rather than `<<`.
+  Claude Code parses frontmatter with `Bun.YAML.parse`, not the `yaml`
+  package, and Bun merges a top-level `<<:`. The block is parsed once without
+  merging first, so a second `<<:` is a duplicate key and refused (with merging
+  on, `yaml` would take both, and parsers disagree on which wins).
+- **The fork line covers short ids**: 4 to 40 hex, since GitHub answered 200 to
+  a 6-character id of a fork's PR head on anthropics/skills. A branch that
+  happens to be hex is warned about too. The line now reads "may not be the
+  work of the people who run github.com/…".
+- A UTF-32LE byte-order mark is refused as UTF-32, not UTF-16. The catch-all
+  "couldn't reach GitHub" now logs `err.cause.code` (or the error's name) on
+  the server; the person's sentence is unchanged.
+
+**Known, and left as they are.** A description with an unquoted second colon
+(`description: Use when: foo`) isn't valid YAML, so that skill is refused as
+having settings that can't be read: fail-closed, and all 19 SKILL.md files in
+anthropics/skills at `6e83444` parse. Anthropic's public `pdf` skill is refused
+because its `REFERENCE.md` holds `qpdf --password=secret123`, a placeholder
+that the shared credential pattern matches. That pattern also guards feedback
+and Mac imports, and narrowing it would weaken the real-key check for a case
+that differs from a pasted secret only in intent; if it matters later, the
+least risky fix is a per-import allow for a flag-shaped match. An interactive
+test of the panel's client behaviour was not added: the suite has no DOM
+environment, and adding one is a new dependency for a non-blocking finding.
+
+Round 2's live pass, on port 3521 with `ALACRAN_DATA_DIR` and
+`CLAUDE_CONFIG_DIR` in throwaway `/tmp` folders, `ALACRAN_DISABLE_BUILTINS=1`
+and a disposable `/tmp` company (the server stopped by its own PID and
+everything deleted afterwards): the real `webapp-testing` address listed commit
+`6e83444` with the same six files and badges, Install answered "Skill added:
+webapp-testing." with one commit, and `git ls-files -s` matched GitHub's
+anonymous listing at that commit exactly (`with_server.py` 100755 with the same
+blob in all three folders). Show files again gave "already has a skill called
+webapp-testing", and a missing repository "There's no public skill at that
+address on GitHub." No browser console errors, no chat, no AI, and the imported
+script was never run. The reviewers' runnable probes (50) all pass against this
+code.

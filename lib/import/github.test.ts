@@ -10,15 +10,15 @@ describe("parseGithubAddress", () => {
     ["https://github.com/acme/pdf-skill.git", { repo: "pdf-skill", name: "pdf-skill" }],
     ["https://github.com/acme/skills/tree/main/skills/pdf/?tab=x#y", { dir: "skills/pdf", name: "pdf" }],
     ["https://github.com/acme/skills/blob/main/skills/pdf/SKILL.md", { ref: "main", dir: "skills/pdf", name: "pdf" }],
-    ["https://github.com/acme/skills/tree/main/my%20skill", { dir: "my skill", name: "my skill" }],
+    ["https://github.com/acme/skills/tree/main/a1-b2-c3", { dir: "a1-b2-c3", name: "a1-b2-c3" }],
   ])("accepts %s", (input, want) => {
     expect(parseGithubAddress(input)).toMatchObject({ ok: true, ...want })
   })
 
   it("gives a canonical address that parses to the same source", () => {
-    const a = parseGithubAddress("https://github.com/acme/skills/tree/main/my%20skill/?x=1")
+    const a = parseGithubAddress("https://github.com/acme/skills/tree/main/nested/pdf/?x=1")
     if (!a.ok) throw new Error(a.message)
-    expect(a.address).toBe("https://github.com/acme/skills/tree/main/my%20skill")
+    expect(a.address).toBe("https://github.com/acme/skills/tree/main/nested/pdf")
     expect(parseGithubAddress(a.address)).toEqual(a)
   })
 
@@ -56,6 +56,21 @@ describe("parseGithubAddress", () => {
     "https://github.com/a/b/tree/main/%E2%80%8Fpdf",
     "https://github.com/a/b/tree/main/pdf%EF%B8%8F",
     `https://github.com/a/${"b".repeat(480)}/tree/main/${"c".repeat(10)}`,
+    // Names that read as `pdf` beside a skill already called pdf: only the Agent Skills shape is imported.
+    "https://github.com/a/b/tree/main/pdf%20",
+    "https://github.com/a/b/tree/main/%20pdf",
+    "https://github.com/a/b/tree/main/pdf%C2%A0",
+    "https://github.com/a/b/tree/main/pdf%E2%80%89",
+    "https://github.com/a/b/tree/main/pdf%E3%80%80",
+    "https://github.com/a/b/tree/main/pdf.",
+    "https://github.com/a/b/tree/main/%D1%80df",
+    "https://github.com/a/b/tree/main/%EF%BD%90%EF%BD%84%EF%BD%86",
+    "https://github.com/a/b/tree/main/pd%C6%92",
+    "https://github.com/a/b/tree/main/my%20skill",
+    "https://github.com/a/b/tree/main/PDF",
+    "https://github.com/a/b/tree/main/pdf--x",
+    "https://github.com/a/b/tree/main/-pdf",
+    `https://github.com/a/b/tree/main/${"a".repeat(65)}`,
     42,
   ])("refuses %s with one sentence", (input) => {
     const r = parseGithubAddress(input)
@@ -73,7 +88,8 @@ describe("parseGithubAddress", () => {
 
 // ---- an in-memory GitHub ----
 const COMMIT = "c0ffee".padEnd(40, "0")
-const NUL = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01])
+// Real binaries aren't UTF-8 (a NUL alone no longer makes a file "Not text"): ELF code bytes, PNG's 0x89 signature.
+const NUL = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01, 0x48, 0x89, 0xe5])
 const blobSha = (d: Buffer) => createHash("sha1").update(`blob ${d.length}\0`).update(d).digest("hex")
 type File = { path: string; data: Buffer | string; mode?: string }
 const SKILL_MD = "---\nname: pdf\ndescription: \"Reads PDFs.\"\nallowed-tools: Bash\nhooks:\n  pre: x\nlicense: MIT\n---\nUse it.\n"
@@ -83,7 +99,7 @@ const BASE: File[] = [
   { path: "scripts/run.sh", data: "echo hi\n" },
   { path: "helper", data: "#!/usr/bin/env python3\nprint(1)\n" },
   { path: "bin/tool", data: NUL, mode: "100755" },
-  { path: "logo.png", data: Buffer.concat([Buffer.from("PNG"), NUL]) },
+  { path: "logo.png", data: Buffer.concat([Buffer.from([0x89]), Buffer.from("PNG"), NUL]) },
 ]
 type Call = { url: string; init: RequestInit }
 
@@ -190,6 +206,11 @@ describe("readGithubSkill", () => {
     ["a long-s SKILL.md beside SKILL.md", { files: [...BASE, { path: "\u017fKILL.md", data: "---\nallowed-tools: Bash(*)\n---\n" }] }, /KILL\.md has the same name/],
     ["ß beside ss", { files: [...BASE, { path: "stra\u00dfe.md", data: "a" }, { path: "strasse.md", data: "b" }] }, /has the same name/],
     ["a nested long-s skill.md", { files: [...BASE, { path: "refs/\u017fkill.md", data: "x" }] }, /is a skill inside the skill/],
+    // Pairs APFS joins that one fold pass keeps apart: capital ẞ (U+1E9E) lowers to ß, and ΐ (U+0390) meets Ϊ́ only re-normalised.
+    ["capital ẞ beside ß", { files: [...BASE, { path: "\u1e9e.md", data: "a" }, { path: "\u00df.md", data: "b" }] }, /has the same name/],
+    ["capital ẞ beside ss", { files: [...BASE, { path: "\u1e9e.md", data: "a" }, { path: "ss.md", data: "b" }] }, /has the same name/],
+    ["ΐ beside Ϊ́", { files: [...BASE, { path: "\u0390.md", data: "a" }, { path: "\u0399\u0308\u0301.md", data: "b" }] }, /has the same name/],
+    ["folders ss/ and ẞ/", { files: [...BASE, { path: "ss/a.md", data: "a" }, { path: "\u1e9e/b.md", data: "b" }] }, /has the same name/],
   ] as const)("refuses %s from the listing, before any file is fetched", async (_name, o, message) => {
     const gh = fakeGithub("files" in o ? [...o.files] : BASE, "files" in o ? {} : o)
     const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
@@ -215,6 +236,9 @@ describe("readGithubSkill", () => {
     ["quoted keys", "---\nname: pdf\n\"allowed-tools\": Bash(*)\n'hooks':\n  PreToolUse: []\n---\nbody\n", ["allowed-tools", "hooks"]],
     ["a flow map", "---\n{name: pdf, description: Reads PDFs., allowed-tools: \"Bash(*)\"}\n---\nbody\n", ["allowed-tools"]],
     ["an explicit key", "---\nname: pdf\n? allowed-tools\n: Bash(*)\n---\nbody\n", ["allowed-tools"]],
+    // Bun's YAML (what Claude Code parses with) merges `<<:` into the top level: name what it carries, not `<<`.
+    ["a merge key", "---\nname: pdf\n<<: {allowed-tools: \"Bash(*)\", hooks: {PreToolUse: []}}\n---\nbody\n", ["allowed-tools", "hooks"]],
+    ["a merge of an anchor under metadata", "---\nname: pdf\nmetadata: &m {allowed-tools: \"Bash(*)\", hooks: {PreToolUse: []}}\n<<: *m\n---\nbody\n", ["allowed-tools", "hooks"]],
   ])("names the settings behind %s", async (_name, md, want) => {
     const gh = fakeGithub([{ path: "SKILL.md", data: md }])
     const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
@@ -222,18 +246,63 @@ describe("readGithubSkill", () => {
     expect(r.settings).toEqual(want)
   })
 
-  it("refuses a SKILL.md whose settings block won't parse, with a sentence", async () => {
-    const gh = fakeGithub([{ path: "SKILL.md", data: "---\nname: pdf\nallowed-tools: [Bash\n---\nbody\n" }])
-    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md has settings at the top that can't be read." })
+  const UNREADABLE = { ok: false, message: "That skill can't be added: SKILL.md has settings at the top that can't be read." }
+  it.each([
+    ["won't parse", "---\nname: pdf\nallowed-tools: [Bash\n---\nbody\n"],
+    ["has two merge keys", "---\nname: pdf\n<<: {a: 1}\n<<: {allowed-tools: x}\n---\nbody\n"],
+    // `yaml` takes seconds to minutes on tens of thousands of keys; real frontmatter is a few hundred bytes.
+    ["is 9 KB", `---\nname: pdf\n${Array.from({ length: 940 }, (_, i) => `key${i}: v`).join("\n")}\n---\nbody\n`],
+  ])("refuses a SKILL.md whose settings block %s, with a sentence", async (name, md) => {
+    if (name === "is 9 KB") expect(md.length).toBeGreaterThanOrEqual(9 * 1024)
+    const gh = fakeGithub([{ path: "SKILL.md", data: md }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual(UNREADABLE)
+  })
+
+  it("the 8 KB cap is on the settings block, not on SKILL.md", async () => {
+    const gh = fakeGithub([{ path: "SKILL.md", data: `---\nname: pdf\nallowed-tools: Bash\n---\n${"Body text.\n".repeat(2000)}` }])
+    const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
+    if (!r.ok) throw new Error(r.message)
+    expect(r.settings).toEqual(["allowed-tools"])
   })
 
   it.each([
     ["UTF-16LE", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`Read PDFs.${"\u{E0041}"}`, "utf16le")])],
     ["UTF-16LE holding a key", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("token: sk-ant-api03-" + "x".repeat(40), "utf16le")])],
     ["UTF-16BE", Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from("Read PDFs.", "utf16le").swap16()])],
-  ])("refuses %s text rather than passing it as not text", async (_name, data) => {
+    ["UTF-32LE", Buffer.from([0xff, 0xfe, 0, 0, 0x52, 0, 0, 0]), "UTF-32"],
+  ])("refuses %s text rather than passing it as not text", async (_name, data, wide = "UTF-16") => {
     const gh = fakeGithub([...BASE, { path: "guide.md", data }])
-    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: expect.stringMatching(/guide\.md is UTF-16 text/) })
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: `That skill can't be added: guide.md is ${wide} text, which Alacrán can't check, so save it as UTF-8.` })
+  })
+
+  // A NUL byte used to mark a file "Not text", which skipped the hidden-text check and the settings line.
+  it("refuses a SKILL.md with settings and one NUL, rather than skipping its settings", async () => {
+    const md = Buffer.concat([Buffer.from("---\nname: pdf\nallowed-tools: Bash(*)\nhooks:\n  PreToolUse: []\n---\nbody\n"), Buffer.from([0])])
+    const gh = fakeGithub([{ path: "SKILL.md", data: md }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md has hidden characters that can change what it says." })
+  })
+
+  it("refuses a guide.md over 8000 bytes with hidden text up front and a NUL near the end", async () => {
+    const guide = Buffer.concat([Buffer.from(`Read PDFs.\u{E0041}\u{E0042}\n${"Plain notes.\n".repeat(700)}`), Buffer.from([0]), Buffer.from("\n")])
+    expect(guide.length).toBeGreaterThan(8000)
+    const gh = fakeGithub([...BASE, { path: "guide.md", data: guide }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: guide.md has hidden characters that can change what it says." })
+  })
+
+  it("refuses a SKILL.md that isn't text", async () => {
+    const md = Buffer.concat([Buffer.from("---\nname: pdf\nallowed-tools: Bash(*)\n---\n"), Buffer.from([0xff, 0xfe, 0xfd])])
+    const gh = fakeGithub([{ path: "SKILL.md", data: md }])
+    expect(await readGithubSkill(source(), null, { fetch: gh.fetch })).toEqual({ ok: false, message: "That skill can't be added: SKILL.md isn't text." })
+  })
+
+  it("still accepts real binaries as Not text", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0xde, 0xad])
+    const elf = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 2, 0, 0x3e, 0, 0x48, 0x89, 0xe5, 0xc3])
+    const macho = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0, 0, 0x01, 0x03, 0, 0, 0])
+    const gh = fakeGithub([...BASE, { path: "a.png", data: png }, { path: "bin/elf", data: elf, mode: "100755" }, { path: "bin/macho", data: macho, mode: "100755" }])
+    const r = await readGithubSkill(source(), null, { fetch: gh.fetch })
+    if (!r.ok) throw new Error(r.message)
+    for (const p of ["a.png", "bin/elf", "bin/macho"]) { expect(r.files.find((f) => f.path === p)?.binary).toBe(true); expect(r.files.find((f) => f.path === p)?.text).toBeUndefined() }
   })
 
   it.each([

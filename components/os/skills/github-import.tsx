@@ -8,10 +8,12 @@ import { installGithubSkill, previewGithubSkill } from "@/lib/assistant/actions"
 import type { GithubPreview } from "@/lib/import/github"
 
 /**
- * Whether the address names its commit by id (`…/tree/<id>/…`). GitHub serves a commit from anyone's fork under the
- * parent's name, so such a commit may not be the repository's own work; the preview says so.
+ * Whether the address names its commit by id (`…/tree/<id>/…`): 4 to 40 hex, since GitHub resolves short ids and
+ * git's shortest abbreviation is 4. GitHub serves a commit from anyone's fork under the parent's name, so such a
+ * commit may not be the repository's own work; the preview says so. A branch that happens to be hex ("cafe") is
+ * warned about too, which only says more than needed.
  */
-const namesCommitId = (address: string) => /^[0-9a-f]{7,40}$/i.test(address.split("/")[6] ?? "")
+const namesCommitId = (address: string) => /^[0-9a-f]{4,40}$/i.test(address.split("/")[6] ?? "")
 
 /**
  * "From GitHub" (Advanced only): an address, then every file the skill would add, then Install. GitHub is read
@@ -112,8 +114,8 @@ export function GithubPreviewList({ preview, pending, onInstall, onCancel }: { p
       </p>
       {namesCommitId(preview.address) ? (
         <p className="skills-panel-note">
-          GitHub shows commits from anyone&apos;s copy of a repository under its name, so this commit may not be {repo}&apos;s own work. Read it
-          before you install.
+          GitHub shows commits from anyone&apos;s copy of a repository under its name, so this commit may not be the work of the people who
+          run {repo}. Read it before you install.
         </p>
       ) : null}
       {flagged > 0 ? (

@@ -284,7 +284,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **`writeTree` writes only into a fresh folder, with `wx`.** Two names a disk
   folds into one (`SKILL.md` and `ſKILL.md` on APFS) then fail instead of the
   second replacing the first. Compare names with `foldName` (NFKC plus a full
-  case fold), never `toLowerCase` alone.
+  case fold, applied twice, so `ẞ` meets `ss`), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode

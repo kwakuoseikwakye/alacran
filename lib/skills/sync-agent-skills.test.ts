@@ -287,10 +287,18 @@ describe("writeTree", () => {
     await expect(writeTree(path.join(root, "dest"), tree)).rejects.toMatchObject({ code: "EEXIST" })
     expect(await get("dest/SKILL.md")).toBe("mine")
   })
+
+  it("says which file collided in a plain sentence, never the folder's absolute path", async () => {
+    await put("dest/SKILL.md", "mine")
+    const tree = new Map([["SKILL.md", { data: Buffer.from("theirs"), mode: 0o644 }]])
+    const err = await writeTree(path.join(root, "dest"), tree).catch((e: Error) => e)
+    expect((err as Error).message).toBe("SKILL.md has the same name as another of its files on this disk")
+    expect((err as Error).message).not.toContain(root)
+  })
 })
 
 describe("foldName", () => {
-  it.each([["\u017fKILL.md", "SKILL.md"], ["straße", "STRASSE"], ["\u03c2", "\u03a3"], ["\ufb01le", "file"], ["e\u0301", "\u00e9"]])("folds %s and %s to one name", (a, b) => {
+  it.each([["\u017fKILL.md", "SKILL.md"], ["straße", "STRASSE"], ["\u03c2", "\u03a3"], ["\ufb01le", "file"], ["e\u0301", "\u00e9"], ["\u1e9e", "\u00df"], ["\u1e9e", "ss"], ["\u0390", "\u0399\u0308\u0301"], ["ss/a", "\u1e9e/a"]])("folds %s and %s to one name", (a, b) => {
     expect(foldName(a)).toBe(foldName(b))
   })
 })
