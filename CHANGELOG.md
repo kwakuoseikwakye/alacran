@@ -15167,8 +15167,11 @@ measure layout, so `skills-panel.test.tsx` pins the rules as CSS text.
 a committed link there sent the write outside the company (older than this
 part, but part 3 added three triggers). It now refuses, with a conflict and
 nothing written, when the manifest escapes the company or isn't a plain file,
-and otherwise writes a temp file and renames it over the manifest. Every caller
-already handles a conflict report. (3) `addLibrarySkillImpl` refuses a name a
+and otherwise writes a temp file and renames it over the manifest. Only
+`portable-skills.ts` reads the conflict report, so for a manifest that is an
+in-company link or a folder the other callers still save the change but leave
+the `.claude`/`.kiro` copies stale without saying so (listed in the PR as a
+follow-up). (3) `addLibrarySkillImpl` refuses a name a
 pack ships, as New skill and Make my own copy do, with its own sentence since a
 library skill can't be renamed there. (4) `installSkillTree` refuses any
 `SKILL.md` (any case) below a tree's top level, so no source — library, copy,
@@ -15181,6 +15184,7 @@ thing already is says so instead of "Something is already there." The panel's
 status line says what was done ("File added.", "Moved.", "Deleted.", …) and
 clears on any new view; an empty file says "This file is empty."; Delete and
 Remove skill use the destructive tone; the dialog keeps its title while it
-closes. The stray scrollbars in the file dialogs came from the primary button's
-invisible liquid layer reaching 2px past its edge inside the dialog's scrolling
-body; the dialogs give it that room from their own className.
+closes. The thin bar seen under the file dialogs' buttons is attributed to the primary
+button's invisible liquid layer reaching 2px past its edge inside the dialog's
+scrolling body; the dialogs give it that room from their own className. QA could
+not reproduce the bar in headless Chromium, so the fix is measured, not seen.
