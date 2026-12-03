@@ -14899,7 +14899,7 @@ The chat is now the whole screen, and everything waiting for your OK shows up in
 - Under the message box, a line shows which connected tools your assistant may use, with a link to switch more on.
 - A paperclip in the message box adds a document to what Alacrán knows about your company.
 - Connected tools is one list you can search: what is connected, what is ready to connect, and every other tool folded away underneath. Each row says whether your assistant may use it.
-- Connected tools now uses each company's real logo wherever one is available, and opening it from a company tells you which tools that company's assistant may use.
+- Connected tools now shows each tool's real logo wherever one is available, and opening it from a company tells you which tools that company's assistant may use.
 - On a phone, the bottom bar has three buttons with short names: Chat, Tools and Menu. A red dot on Chat means something is waiting for you.
 
 Part 2 of the five from the 2026-12-02 decision. This part makes the chat the
@@ -15006,8 +15006,9 @@ and keeps v104's 11px-scrollbar caveat.
 - *Which company the tools page speaks for.* The company shell now writes the
   active-company cookie whenever you are in a company (`rememberCompany`), so
   arriving there by a link counts, not only a switcher pick; the root shell
-  re-reads it after a soft navigation, so the switcher no longer says "All
-  companies" over a page speaking for one. The page resolves through
+  re-reads it after a soft navigation, which stops the switcher saying "All
+  companies" over a page speaking for one only when the cookie was empty at
+  load (a known gap, carried to part 3). The page resolves through
   `resolveToolsCompany`: the remembered company, else the only one. With
   several and none remembered it says plainly that the use line is per company
   and to pick one, rather than dropping the line silently.
