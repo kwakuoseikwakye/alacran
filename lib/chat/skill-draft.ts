@@ -2,6 +2,8 @@ import { isSkillName } from "@/lib/assistant/skills"
 import { oneLine, SKILL_DESCRIPTION_MAX } from "@/lib/assistant/basics"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import type { ChatTurn } from "./thread"
+// What a card that shows "every file in full" could not show: the strict hidden-character rule.
+import { HIDDEN } from "@/lib/hidden-text"
 
 /**
  * "Make a skill from this chat": the draft the assistant writes, checked twice.
@@ -21,14 +23,6 @@ export type SkillDraft = { title: string; description: string; files: Record<str
 
 /** A file in the skill: one optional folder, plain names, Markdown only. */
 const FILE_KEY = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}(\/[A-Za-z0-9][A-Za-z0-9 _.-]{0,99})?$/
-/**
- * What a card that shows "every file in full" could not show, by Unicode category rather than a list of ranges,
- * because a list misses the next one (tag characters U+E0000-E007F spell out invisible ASCII): controls (Cc, so C0
- * and C1), format characters (Cf: bidi marks, zero-width, word joiners, soft hyphen, tags, BOM), private use (Co),
- * lone surrogates (Cs), line and paragraph separators, and the default-ignorables (variation selectors, Hangul
- * fillers). Tab, LF and CR are let back in.
- */
-const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u
 const NESTED_SKILL_MD = (key: string) => key !== "SKILL.md" && /^skill\.md$/i.test(key.split("/").pop() ?? "")
 
 /** The frontmatter the app writes on every skill it makes. JSON-quoted description: nothing typed can break out of it. */

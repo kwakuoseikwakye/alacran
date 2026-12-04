@@ -7,7 +7,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { slugify } from "@/lib/os/departments/rules"
 import { contained, dirtyPaths, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
-import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
+import { CANONICAL_SKILLS_DIR, MIRROR_DIRS, MIRROR_MANIFEST, foldName, syncAgentSkills, writeTree, type Tree } from "@/lib/skills/sync-agent-skills"
 import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { companySkillFile, isSkillName } from "./skills"
@@ -18,12 +18,23 @@ import { ASSISTANT_SETTINGS_FILE, readAssistantSettings } from "./settings"
 import { isSlug, oneLine, SKILL_DESCRIPTION_MAX } from "./basics"
 import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
 import { skillFrontmatter, storedSkillDraft, type SkillDraft } from "@/lib/chat/skill-draft"
+import { parseGithubAddress, readGithubSkill, type GithubFetch, type GithubPreview } from "@/lib/import/github"
 
 type Company = { id: string; rootPath: string; kind: string }
 /** `libraryDir`: Alacrán's own skills library, where a skill the company lacks is copied from. */
 /** `dataDir`: app data, where a deleted routine's on-this-computer switch is dropped. */
 /** `packsRoot`: Alacrán's own packs (templates/packs), where "Add from a pack" copies from. */
-export type AssistantWriteDeps = { exec: ExecFileFn; rename: typeof fs.rename; agents: () => Promise<Company[]>; libraryDir?: string; dataDir?: string; now?: () => Date; packsRoot?: string }
+/** `fetch`: GitHub import's only network seam; unset means the global fetch, so every test injects one. */
+export type AssistantWriteDeps = {
+  exec: ExecFileFn
+  rename: typeof fs.rename
+  agents: () => Promise<Company[]>
+  libraryDir?: string
+  dataDir?: string
+  now?: () => Date
+  packsRoot?: string
+  fetch?: GithubFetch
+}
 export const realAssistantDeps: AssistantWriteDeps = { exec: defaultExecFile, rename: fs.rename, agents: getEffectiveAgents }
 
 type Fail = { ok: false; message: string }
@@ -245,7 +256,7 @@ async function libraryTree(name: string, deps: AssistantWriteDeps): Promise<Tree
  */
 export async function installSkillTree(root: string, name: string, tree: Tree, deps: AssistantWriteDeps): Promise<string[]> {
   // One level deep, whatever the source: a SKILL.md anywhere but the top would be a skill inside a skill.
-  const nested = [...tree.keys()].find((rel) => rel !== "SKILL.md" && /^skill\.md$/i.test(path.posix.basename(rel)))
+  const nested = [...tree.keys()].find((rel) => rel !== "SKILL.md" && foldName(path.posix.basename(rel)) === "skill.md")
   if (nested) throw new Error(`a skill can't hold another skill, and this one has ${nested}`)
   const dir = path.join(root, ...CANONICAL_SKILLS_DIR.split("/"))
   const dest = path.join(dir, name)
@@ -434,6 +445,65 @@ export async function addPackSkillImpl(companyId: string, pack: string, skill: s
       return fail(`Couldn't add the skill: ${errText(err)}`)
     }
     return { ok: true as const, ...(await commit(root, touched, `Add skill ${skill} from Alacrán's ${pack} pack`, deps)) }
+  })
+}
+
+/**
+ * GitHub import, step one ("Show files"): every file one public skill folder would add, with what each is. Takes
+ * no lock and writes nothing anywhere. The company, the address and the name are checked first, at no network
+ * cost; only then is GitHub read. The tree's bytes are not returned: Install reads the same commit again.
+ */
+export async function previewGithubSkillImpl(companyId: string, address: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & GithubPreview) | Fail> {
+  try {
+    const root = await companyRoot(companyId, deps)
+    if (typeof root !== "string") return root
+    const src = parseGithubAddress(address)
+    if (!src.ok) return src
+    const taken = await nameProblem(root, src.name, deps)
+    if (taken) return taken
+    const read = await readGithubSkill(src, null, { fetch: deps.fetch })
+    if (!read.ok) return read
+    return { ok: true, address: src.address, commit: read.commit, name: src.name, description: read.description, files: read.files, settings: read.settings }
+  } catch (err) {
+    return fail(`Couldn't read that skill: ${errText(err)}`)
+  }
+}
+
+/**
+ * GitHub import, step two ("Install"): the previewed commit read again (immutable, each file verified by its
+ * blob SHA, so what installs is byte for byte what was listed), outside the lock so the network never holds up
+ * the company's writes. Then, under the lock, the name re-checked and one scoped commit. Scripts keep their
+ * bytes and modes: they are flagged in the preview, never stripped. An imported name is never a pack's, so the
+ * skill is the company's own to edit.
+ */
+export async function installGithubSkillImpl(companyId: string, address: string, pinned: string, deps: AssistantWriteDeps = realAssistantDeps): Promise<({ ok: true } & Committed) | Fail> {
+  if (typeof pinned !== "string" || !/^[0-9a-f]{40}$/.test(pinned)) return fail("Look at the files again before installing.")
+  const src = parseGithubAddress(address)
+  if (!src.ok) return src
+  let read: Awaited<ReturnType<typeof readGithubSkill>>
+  try {
+    const root = await companyRoot(companyId, deps)
+    if (typeof root !== "string") return root
+    const taken = await nameProblem(root, src.name, deps)
+    if (taken) return taken
+    read = await readGithubSkill(src, pinned, { fetch: deps.fetch })
+  } catch (err) {
+    return fail(`Couldn't read that skill: ${errText(err)}`)
+  }
+  if (!read.ok) return read
+  const { tree } = read
+  return locked(companyId, deps, "add the skill", async (root) => {
+    const taken = await nameProblem(root, src.name, deps)
+    if (taken) return taken
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(src.name), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    let touched: string[]
+    try {
+      touched = await installSkillTree(root, src.name, tree, deps)
+    } catch (err) {
+      return fail(`Couldn't add the skill: ${errText(err)}`)
+    }
+    return { ok: true as const, ...(await commit(root, touched, `Add skill ${src.name} from github.com/${src.owner}/${src.repo} at ${pinned.slice(0, 7)}`, deps)) }
   })
 }
 

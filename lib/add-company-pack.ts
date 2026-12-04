@@ -18,7 +18,7 @@ import { copyNew } from "./copy-new"
 import { addCommandsAsSharedSkills, committablePaths } from "./portable-skills"
 import { CANONICAL_SKILLS_DIR, syncAgentSkills } from "./skills/sync-agent-skills"
 import { defaultExecFile } from "./default-exec-file"
-import { withFileLock } from "@/lib/os/departments/safety"
+import { contained, withFileLock } from "@/lib/os/departments/safety"
 import { lockKey } from "@/lib/os/departments/mutations"
 
 /**
@@ -69,6 +69,26 @@ export async function listPackState(
   return state
 }
 
+/**
+ * The first path adding this pack could write that doesn't really resolve inside the company, or null. The
+ * commands folder is checked only when it would be written, so a portable company sharing a linked one passes.
+ */
+async function firstWriteOutside(root: string, packRoot: string, skillsDir: string, dirName: string, portable: boolean): Promise<string | null> {
+  const commands = await readdir(path.join(packRoot, COMMANDS_RELATIVE_DIR)).catch(() => [] as string[])
+  const skills = (await readdir(skillsDir).catch(() => [] as string[])).filter((n) => n !== VENDORED_STAMP)
+  const writes = [
+    SHARED_SKILLS_RELATIVE_DIR,
+    ...skills.map((n) => path.join(SHARED_SKILLS_RELATIVE_DIR, n)),
+    VENDORED_STAMP_RELATIVE_DIR,
+    path.join(VENDORED_STAMP_RELATIVE_DIR, packStampName(dirName)),
+    ...(portable
+      ? commands.filter((f) => f.endsWith(".md")).map((f) => path.join(SHARED_SKILLS_RELATIVE_DIR, f.slice(0, -3)))
+      : [COMMANDS_RELATIVE_DIR, ...commands.map((f) => path.join(COMMANDS_RELATIVE_DIR, f))]),
+  ]
+  for (const rel of writes) if (!(await contained(root, path.join(root, rel)))) return rel
+  return null
+}
+
 type AddPackResult = { ok: true; added: string[] } | { ok: false; message: string }
 
 export async function addCompanyPackImpl(
@@ -97,6 +117,16 @@ export async function addCompanyPackImpl(
   // at once would collide on .git/index.lock.
   return withFileLock(lockKey(agent.rootPath), async (): Promise<AddPackResult> => {
     const portable = await isPortable(agent.rootPath)
+    const packSource = await packSkillsSource(packsRoot, dirName)
+    // Every place this add could write, checked before any is written: `copyNew`, `writeFile` and `cp` all follow
+    // links, so a linked or dangling one would carry the pack out of the company (the same check adopt makes).
+    const outside = await firstWriteOutside(agent.rootPath, packRoot, packSource.dir, dirName, portable)
+    if (outside) {
+      return {
+        ok: false,
+        message: `Adding the pack would write "${outside}" through a link out of this company, so nothing was added. Replace the link with a real folder, or remove it, and try again.`,
+      }
+    }
     const sharedCommands = portable
       ? await addCommandsAsSharedSkills(path.join(packRoot, COMMANDS_RELATIVE_DIR), agent.rootPath)
       : null
@@ -105,7 +135,6 @@ export async function addCompanyPackImpl(
       (await copyNew(path.join(packRoot, COMMANDS_RELATIVE_DIR), path.join(agent.rootPath, COMMANDS_RELATIVE_DIR), () => false))
     // The pack's skills go to the shared folder every agent reads, and Claude Code and Kiro get generated
     // copies. A name the company already holds in `.claude/skills` is theirs and is not added beside it.
-    const packSource = await packSkillsSource(packsRoot, dirName)
     const heldByClaude = new Set(await readdir(path.join(agent.rootPath, VENDORED_SKILLS_RELATIVE_DIR)).catch(() => [] as string[]))
     const skills = await copyNew(
       packSource.dir,

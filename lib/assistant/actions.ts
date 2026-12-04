@@ -4,7 +4,17 @@ import { revalidatePath } from "next/cache"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
 import { runRoutineNow } from "@/lib/routines/run"
-import { addLibrarySkillImpl, addPackSkillImpl, copySkillImpl, createSkillImpl, deleteRoutineImpl, saveRoutineImpl, setAssistantToolImpl } from "./mutations"
+import {
+  addLibrarySkillImpl,
+  addPackSkillImpl,
+  copySkillImpl,
+  createSkillImpl,
+  deleteRoutineImpl,
+  installGithubSkillImpl,
+  previewGithubSkillImpl,
+  saveRoutineImpl,
+  setAssistantToolImpl,
+} from "./mutations"
 import { setRoutineOnImpl } from "./routines"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
@@ -55,6 +65,20 @@ export async function addPackSkill(companyId: string, pack: string, skillName: s
 /** One skill from Alacrán's library on this computer. */
 export async function addLibrarySkill(companyId: string, skillName: string) {
   return run(companyId, () => addLibrarySkillImpl(companyId, skillName))
+}
+
+/** GitHub import, "Show files": reads one public skill folder and lists it. Writes nothing, so nothing is revalidated. */
+export async function previewGithubSkill(companyId: string, address: string) {
+  try {
+    return await previewGithubSkillImpl(companyId, address)
+  } catch (err) {
+    return { ok: false as const, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** GitHub import, "Install": exactly the previewed address and commit, read again and verified. */
+export async function installGithubSkill(companyId: string, address: string, commit: string) {
+  return run(companyId, () => installGithubSkillImpl(companyId, address, commit))
 }
 
 /** "Run now": the runner's claim-first path. Never throws; refused while another routine runs. */

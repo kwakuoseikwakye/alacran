@@ -229,6 +229,9 @@ describe("AC4: refusals store nothing", () => {
     ["an empty value", "acme", "   "],
     ["an over-long value", "acme", "a".repeat(501)],
     ["a control character", "acme", "We\u0007bake"],
+    ["tag characters", "acme", "We bake\u{E0049}\u{E0047}\u{E004E}"],
+    ["a right-to-left override", "acme", "We \u202Eekab"],
+    ["a zero-width space", "acme", "We\u200Bbake"],
     ["a credential", "acme", `our key is sk-${"a".repeat(24)}`],
   ])("refuses %s with one plain sentence", async (_name, companyId, value) => {
     const r = await proposeFactChange(companyId, { changes: [{ field: "company_summary.domain", value }], origin: "chat" }, deps())
@@ -237,6 +240,11 @@ describe("AC4: refusals store nothing", () => {
     expect(r.message).toMatch(/^[A-Z][^\n]*\.$/)
     expect(r.message.match(/[.!?](\s|$)/g)).toHaveLength(1)
     expect(await exists(path.join(storeDir, companyId, "proposals.json"))).toBe(false)
+  })
+
+  it("stores Persian with a joining mark and emoji", async () => {
+    const r = await proposeFactChange("acme", { changes: [{ field: "company_summary.domain", value: "ما کیک می‌پزیم 👩‍🍳 ⚠️" }], origin: "chat" }, deps())
+    expect(r.ok).toBe(true)
   })
 
   it("does not store a change the file already says", async () => {
@@ -305,6 +313,15 @@ describe("AC6: Keep writes nothing and says what to do", () => {
     await refusedAndPending(p.id, "busy")
     // The lock it waited on is still the run's own.
     expect(await readFile(path.join(runDataRoot, "acme", "company-command.lock"), "utf-8")).toBe(String(process.pid))
+  })
+
+  it("(e) a record stored under an older rule holds a hidden character: Keep with no edits re-checks it, Discard still works", async () => {
+    const p = await propose("We bake wedding cakes.")
+    const stored = JSON.parse(await readFile(storePath(), "utf-8"))
+    stored.proposals[0].changes[0].now = "We bake \u202Esekac gniddew."
+    await writeFile(storePath(), JSON.stringify(stored))
+    await refusedAndPending(p.id, "invalid")
+    expect(await discardProposal("acme", p.id, deps())).toEqual({ ok: true, message: "Discarded." })
   })
 
   it("(d) the stored record names some other file", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { withFileLock } from "@/lib/os/departments/safety"
@@ -87,6 +87,51 @@ describe("addCompanyPackImpl", () => {
     expect((await adding).ok).toBe(true)
     await held
     expect(await readdir(path.join(root, ".claude", "commands"))).toContain("plan-feature.md")
+  })
+
+  describe("a link out of the company", () => {
+    let outside: string
+    beforeEach(async () => { outside = await mkdtemp(path.join(tmpdir(), "add-pack-outside-")) })
+    afterEach(async () => { await rm(outside, { recursive: true, force: true }) })
+    const add = async () => {
+      const calls: string[][] = []
+      const exec = async (_cmd: string, args: string[]) => { calls.push(args); return { stdout: "", stderr: "" } }
+      return { result: await addCompanyPackImpl("acme", "software-engineering", PACKS_ROOT, exec), calls }
+    }
+    const refused = (rel: string) => ({
+      ok: false,
+      message: `Adding the pack would write "${rel}" through a link out of this company, so nothing was added. Replace the link with a real folder, or remove it, and try again.`,
+    })
+
+    it("refuses a .claude/commands linked outside, writing nothing and committing nothing", async () => {
+      await marketingCompany()
+      await rm(path.join(root, ".claude", "commands"), { recursive: true })
+      await symlink(outside, path.join(root, ".claude", "commands"), "dir")
+      const { result, calls } = await add()
+      expect(result).toEqual(refused(path.join(".claude", "commands")))
+      expect(await readdir(outside)).toEqual([])
+      expect(calls.some((a) => a.includes("commit"))).toBe(false)
+      expect(await readdir(root)).not.toContain(".agents")
+    })
+
+    it("refuses a .agents/skills linked outside", async () => {
+      await marketingCompany()
+      await mkdir(path.join(root, ".agents"))
+      await symlink(outside, path.join(root, ".agents", "skills"), "dir")
+      const { result } = await add()
+      expect(result).toEqual(refused(path.join(".agents", "skills")))
+      expect(await readdir(outside)).toEqual([])
+    })
+
+    it("refuses a dangling link where one of the pack's skills would go", async () => {
+      await marketingCompany()
+      const skill = (await readdir(path.join(PACKS_ROOT, "software-engineering", ".agents", "skills"))).filter((n) => n !== "UPSTREAM.md")[0]
+      await mkdir(path.join(root, ".agents", "skills"), { recursive: true })
+      await symlink(path.join(outside, "planted"), path.join(root, ".agents", "skills", skill))
+      const { result } = await add()
+      expect(result).toEqual(refused(path.join(".agents", "skills", skill)))
+      expect(await readdir(outside)).toEqual([])
+    })
   })
 
   it("never writes AGENTS.md: a company's agreement is the owner's alone", async () => {
