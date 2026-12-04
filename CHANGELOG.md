@@ -15730,3 +15730,31 @@ code.
 - The catch-all "couldn't reach GitHub" log line now carries the error's
   message too, so a programming error in the importer can be diagnosed; the
   person's sentence is unchanged.
+
+**Outcome and what is still open.** The import took three rework rounds, the
+most of the five parts (the others took one each). The final review of round 3's
+fix found no blocker. Known limits, all fail-closed and left as they are:
+
+- Anthropic's public `pdf` skill is refused: its `REFERENCE.md` contains
+  `qpdf --password=secret123`, which the shared credential pattern matches.
+- A description with an unquoted second colon is refused as unreadable.
+- A repository-root skill whose repository name doesn't fit
+  `^[a-z0-9]+(-[a-z0-9]+)*$` (for example `My_Skill`) is refused.
+- A Latin-1 doc is refused ("save it as UTF-8"); a tiny valid-UTF-8 binary
+  holding a NUL is refused for hidden characters; a binary starting FF FE or
+  FE FF is refused by the UTF-16 rule.
+- Private repositories are not supported, nor a branch containing `/` unless it
+  is given as a commit.
+- About 60 anonymous reads an hour, shared with the update check.
+- Intermittent "couldn't reach GitHub" in automated runs was traced to undici's
+  10-second connect timeout (`UND_ERR_CONNECT_TIMEOUT`); it is now logged on
+  the server with its cause.
+- The client behaviours of the import panel (status flow, disabled field,
+  scroll) are covered by a static render and live passes only; there is no DOM
+  test environment.
+
+Two low security residuals, parked: a fake image (a `.png` holding text, tag
+characters and an invalid byte) is accepted as Not text, and Claude Code's own
+image reader then suggests reading it as text; requiring real magic bytes for
+images and `%PDF-` for PDFs would close it (about six lines, not done). How
+Kiro or Kimi read the `.kiro` copy of a non-UTF-8 file was not checked.

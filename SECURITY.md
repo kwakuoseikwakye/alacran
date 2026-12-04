@@ -196,7 +196,10 @@ repository on github.com. It is the app's only fetcher of third-party content
   pack already has, writes through the same path every skill copy uses, and
   makes one commit naming the repository and commit. It cannot stop visible
   but malicious instructions, which is why it is Advanced-only and the panel
-  says to add only a skill you have read and trust.
+  says to add only a skill you have read and trust. A file marked Not
+  text can't be shown or checked here, and an AI can still read instructions in
+  it: a PDF's text, words in an image, or the file itself through a shell
+  command, which Claude Code suggests when an image file isn't a real image.
 
 ## What Alacrán never does
 
