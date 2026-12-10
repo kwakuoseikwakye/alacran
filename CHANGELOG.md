@@ -16054,7 +16054,7 @@ do; neither changed.
 
 ## v270 (2026-12-10): a tidier chat, Connected tools grouped, Company profile in the sidebar
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.1.0)
 The chat, Connected tools and Company profile are easier to find your way around.
 - The message box grows as you add lines, up to a limit, then scrolls inside, so what you're typing stays in view.
 - Make a skill, Summarize earlier messages and Clear chat are now in one ⋯ menu at the top of the chat.
@@ -16138,7 +16138,7 @@ the packaged app.
 
 ## v271 (2026-12-10): the chat does the work, and asks first
 
-### What's new for you (feature)
+### What's new for you (feature, v1.1.0)
 Your assistant can now do the work in the chat, not just answer: it reads, edits and runs things in your company's folder, and asks you before each change.
 - While it works you see each step: what it read, what it changed, what it ran. Open a step to see the change itself.
 - Before it changes a file or runs anything, a card shows exactly what it wants to do, including the change, and waits for Allow or Deny. Nothing changes until you say so.
