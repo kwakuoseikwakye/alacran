@@ -10,6 +10,13 @@ export const READINESS_TEXT: Record<Readiness, string> = {
   "not-installed": "Not installed",
 }
 
+/** What a picker says under an AI that isn't set up yet, before the Connected tools link. */
+export const NOT_READY_TEXT: Record<Exclude<Readiness, "ready">, string> = {
+  "needs-sign-in": "Not signed in yet.",
+  "not-installed": "Not installed yet.",
+}
+export const FINISH_SETUP = "Finish setup in Connected tools"
+
 export function readinessOf(s: ToolStatus): Readiness {
   return s.connected ? "ready" : s.needsSignIn ? "needs-sign-in" : "not-installed"
 }

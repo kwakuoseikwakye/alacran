@@ -7,8 +7,8 @@
  * ignored, partial `text_delta`s are the answer as it is written, and the
  * finished `assistant` messages stand in only when no delta ever arrived.
  *
- * Usage and rate-limit events are KEPT rather than dropped (slice 4's meter
- * reads them); nothing here interprets them yet.
+ * Usage and rate-limit events are KEPT rather than dropped; lib/chat/ai-limits.ts
+ * reads the `rate_limit_event`s among them into the AI menu's usage reading.
  */
 export type ClaudeResult = { text?: string; isError: boolean; subtype?: string; usage?: unknown }
 

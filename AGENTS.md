@@ -25,7 +25,9 @@ specific promises about what leaves a user's machine.
   skills list beside them (`?skills=1`) are a stated exception and ship in both
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
-  skill from this chat" ships with the chat. "Start empty" is Advanced-only.
+  skill from this chat" ships with the chat. So does the AI menu on the chat's
+  AI chip: switching the AI and model, and the usage Claude Code reports.
+  "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).
   "Add company memory" shows whenever a company has neither `AGENTS.md` nor

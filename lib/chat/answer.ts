@@ -33,6 +33,8 @@ import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
 import { composeSkillDraft } from "@/lib/assistant/mutations"
 import { chatHadOutsideText, parseSkillDraft, SKILL_DRAFT_TOOL } from "./skill-draft"
 import { buildChatPrompt } from "./prompt"
+import { readChatModel, recordAiLimits } from "./chat-ai-store"
+import { windowsFromEvents } from "./ai-limits"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
@@ -247,14 +249,18 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   // The company's AI is the only source: there is no per-assistant override.
   const executor = await d.resolveExecutor(agent.id)
   const label = executor.label
+  // The chat's chosen model, once it is known: set before the run, saved on every turn the run ends with.
+  const chosen: { model?: string } = {}
+  const withModel = () => (chosen.model ? { model: chosen.model } : {})
   const fail = (failure: ClassifiedFailure, text = "") =>
-    save(
-      failedTurn(d, answerId, turn, executor.id, {
+    save({
+      ...failedTurn(d, answerId, turn, executor.id, {
         ...failure,
         ...(failure.kind === "not-installed" && isInstallableId(executor.id) ? { installId: executor.id } : {}),
         ...(failure.kind === "signed-out" && executor.buildSignInArgs ? { canSignIn: true } : {}),
-      }, text)
-    )
+      }, text),
+      ...withModel(),
+    })
 
   // Status questions have exact answers on disk: no AI, no tokens. A request always goes to the AI.
   const local = turn.request ? null : await d.answerLocally(turn.text, agent).catch(() => null)
@@ -273,14 +279,18 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   }
 
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [memory, context, persona, shared, skills, settings] = await Promise.all([
+  const [memory, context, persona, shared, skills, settings, storedModel] = await Promise.all([
     readMemory(agent.id, memDeps),
     d.gatherContext(agent.rootPath, turn.text).catch(() => ""),
     d.readPersona(agent.rootPath).catch(() => null),
     d.sharedKnowledge(agent.id).catch(() => ""),
     d.readSkills(agent.rootPath).catch(() => []),
     d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
+    readChatModel(agent.id, { dataDir: d.dataDir }).catch(() => null),
   ])
+  // Only a model this AI lists: a choice made on Claude Code is ignored by any other AI, and kept for when it's back.
+  const model = executor.chatModels?.find((m) => m.id === storedModel)?.id
+  chosen.model = model
   const canSave = agent.kind === "command-set"
   // Tools in chat: only an AI that enforces a tool scope AND can allowlist MCP tools by name. Anything else gets none.
   const toolsCapable = executor.enforcesToolScope && executor.supportsMcpToolAllowlist
@@ -326,10 +336,14 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
       return fail(chatFailure("other", label, { detail: "Couldn't prepare the assistant's tools for this answer." }))
     }
   }
-  const run = await runChild(d, executor, executor.chatArgs(prompt, toolOpts), cwd, signal, (text) => emit({ type: "text", text }))
+  const run = await runChild(d, executor, executor.chatArgs(prompt, model ? { ...toolOpts, model } : toolOpts), cwd, signal, (text) => emit({ type: "text", text }))
   // The run is over: the tools' config and the relay pass are not needed another second.
   await cleanupConfig()
   plan.revoke()
+  // The usage the CLI itself printed, kept per AI (not per chat), failed answers included: "Limit reached" is a reading too.
+  if (run.end !== "error" && executor.chatUsageSource === "claude-rate-limit-event") {
+    await recordAiLimits(executor.id, windowsFromEvents(run.usage, d.now()), { dataDir: d.dataDir }).catch(() => {})
+  }
   if (run.end === "error") {
     return fail(run.error.code === "ENOENT" ? chatFailure("not-installed", label, { detail: run.error.message }) : chatFailure("other", label, { detail: run.error.message }))
   }
@@ -343,7 +357,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     run.usedMcp || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   if (run.end === "stopped") {
     // The person pressed Stop: their words so far are kept, and it is not a failure.
-    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...(mayHaveReadOutside ? { tainted: true as const } : {}) })
+    return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...withModel(), ...(mayHaveReadOutside ? { tainted: true as const } : {}) })
   }
   if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
@@ -398,6 +412,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     cards,
     executorId: executor.id,
     at: d.now().toISOString(),
+    ...withModel(),
     ...(run.usage.length > 0 ? { usage: run.usage } : {}),
     ...(mayHaveReadOutside ? { tainted: true as const } : {}),
   })

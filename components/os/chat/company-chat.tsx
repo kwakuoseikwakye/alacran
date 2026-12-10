@@ -39,6 +39,8 @@ import { ASSISTANT_COLOR } from "@/lib/assistant/basics"
 import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
+import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
+import { AiMenuBusy, SwitchAiAction } from "./ai-menu"
 
 export type CompanyChatProps = {
   companyId: string
@@ -513,6 +515,8 @@ export function ChatView(v: ChatViewProps) {
         </button>
       ) : null}
       {v.toolsLine}
+      {/* The chip's AI menu waits while this chat is answering. */}
+      <AiMenuBusy busy={Boolean(v.live)} />
     </section>
   )
 }
@@ -552,6 +556,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   return (
     <div className="chat-answer" data-status={answer.status}>
       {answer.text ? <ChatAnswerText text={answer.text} /> : null}
+      {answer.text && !answer.local ? <AnsweredBy executorId={answer.executorId} model={answer.model} /> : null}
       {answer.status === "stopped" ? <p className="chat-stopped">Stopped.</p> : null}
       {answer.failure ? <FailureRow failure={answer.failure} user={entry.user} executorId={answer.executorId} v={v} /> : null}
       {answer.sources.length > 0 ? (
@@ -597,6 +602,14 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   )
 }
 
+/** Which AI wrote an answer, and its model when one was chosen. Nothing for an id that isn't an AI ("send-later"). */
+function AnsweredBy({ executorId, model }: { executorId: string; model?: string }) {
+  if (!Object.hasOwn(AI_EXECUTORS, executorId)) return null
+  const executor = AI_EXECUTORS[executorId as AiExecutorId]
+  const chosen = executor.chatModels?.find((m) => m.id === model)
+  return <p className="chat-by">{chosen ? `${executor.label} · ${chosen.label}` : executor.label}</p>
+}
+
 /** The answer's own words: markdown structure as React text nodes, never HTML. */
 export function ChatAnswerText({ text }: { text: string }) {
   return <PureMarkdown src={text} variant="reading" />
@@ -630,12 +643,8 @@ function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; us
                 </button>
               )
             case "switch-ai":
-              // The company's AI: the assistant runs on it.
-              return v.aiHref ? (
-                <Link key={button} href={v.aiHref}>
-                  Switch AI
-                </Link>
-              ) : null
+              // The company's AI: the assistant runs on it. Opens the chip's menu in place (the profile without one).
+              return v.aiHref ? <SwitchAiAction key={button} href={v.aiHref} /> : null
             case "sign-in":
               return failure.canSignIn ? (
                 <SignInButton key={button} executorId={executorId} label="Sign in again" />

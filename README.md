@@ -105,7 +105,12 @@ no address bar.
   the company switcher, or from the menu on the assistant's name above the chat. With Claude Code the words appear as they are written;
   Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
   Antigravity can't answer in the chat yet. If your AI's allowance runs out,
-  the chat can send your message for you when it resets.
+  the chat can send your message for you when it resets. The AI chip above the
+  chat opens a menu: switch the company's AI (and, on Claude Code, its model)
+  without leaving the chat, and the conversation carries on with the new one.
+  Each answer says which AI wrote it. With Claude Code the menu also shows how
+  much of its usage limits you've used, read only from what Claude Code itself
+  printed during your last chat answer, so nothing extra is sent anywhere.
 - **Create a company.** One folder holding everything an AI should know
   about a business. By default it starts with company memory, scaffolded from
   one of 7 starter packs (General, Software engineering, Sales, Marketing,

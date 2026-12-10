@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { Check } from "lucide-react"
 import { setAiExecutor } from "@/lib/set-ai-executor"
 import { chatPickerExecutors } from "@/lib/ai-executors"
-import { READINESS_TEXT, type Readiness } from "@/lib/executor-readiness"
+import { FINISH_SETUP, NOT_READY_TEXT, READINESS_TEXT, type Readiness } from "@/lib/executor-readiness"
 
 /** One tile per AI, one click to switch. `readiness` is optional: without it the
  *  tiles still work, they just don't say whether each AI is set up. */
@@ -73,7 +73,7 @@ export function AiExecutorPicker({
       </div>
       {chosen && chosen !== "ready" ? (
         <p className="text-xs text-muted-foreground">
-          {chosen === "needs-sign-in" ? "Not signed in yet." : "Not installed yet."} <Link className="underline underline-offset-2" href="/system/connectors">Finish setup in Connected tools</Link>
+          {NOT_READY_TEXT[chosen]} <Link className="underline underline-offset-2" href="/system/connectors">{FINISH_SETUP}</Link>
         </p>
       ) : null}
       {message && <p className="text-xs text-destructive">{message}</p>}
