@@ -47,6 +47,11 @@ export function nextDraft(s: Session, current: string, text: string): string {
   if (current !== s.written) {
     s.base = current
     s.offset = s.heard.length
+  } else if (restarted(s.heard, text)) {
+    // What was heard is already in the box, and the new transcript is all new words.
+    s.base = current
+    s.offset = 0
+    s.heard = ""
   }
   // The recognizer revises earlier words ("buy milk now" → "buy milk know
   // please"), so only what the new transcript still shares with the last one
@@ -55,6 +60,22 @@ export function nextDraft(s: Session, current: string, text: string): string {
   s.heard = text
   s.written = appendDictation(s.base, text.slice(s.offset).trimStart())
   return s.written
+}
+
+const wordCount = (t: string) => t.split(/\s+/).filter(Boolean).length
+
+/**
+ * macOS's on-device recognizer can start its transcript over after a pause without ever marking the old one
+ * final, so the next event holds only the words since the pause. Taken as the whole transcript, it would replace
+ * everything dictated before the pause, which is the words "vanishing" mid-sentence. A transcript at half the
+ * words or fewer is read as that restart; a revision only rewords what was heard.
+ *
+ * ponytail: a word-count heuristic. A revision that drops half its words reads as a restart and repeats them;
+ * if that shows, have the helper mark restarts itself (it can see segment timestamps).
+ */
+export function restarted(heard: string, text: string): boolean {
+  const before = wordCount(heard)
+  return before >= 2 && wordCount(text) * 2 <= before
 }
 
 /** Length of the common prefix of two transcripts, cut back to where a word starts in `b`. */
