@@ -2,12 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { mkdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fenceUntrusted } from "@/lib/company-commands/prefetch/untrusted-fence"
-import { saveAnswersInFlight, startChatAnswer, type ChatDeps } from "./answer"
+import { _resetForTests, closeAll, startChat, subscribe, type EngineDeps } from "@/lib/chat-engine/sessions"
+import { saveSelectionImpl } from "@/lib/chat-engine/selection"
+import { transcriptForSeed } from "@/lib/chat-engine/seed"
 import { appendTurn, chatFile, chatLockFile, READ_ALL, readRecentTurns, type ChatRef } from "./conversation"
 import { chatFilesView } from "./chat-files"
-import { recentTurnsForPrompt } from "./prompt"
 import { buildThread, type AssistantTurn, type ChatTurn, type UserTurn } from "./thread"
 import { claudeLines, makeHarness, promptOf, until, type Harness } from "./test-chat-harness"
+
+/** The answer path's text events, as the page would see them. */
+function texts(): { list: string[]; off: () => void } {
+  const list: string[] = []
+  const off = subscribe(REF, (e) => void (e.type === "text" && list.push(e.text)))
+  return { list, off }
+}
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 const REF: ChatRef = { companyId: "acme", chatId: CHAT }
@@ -18,6 +26,7 @@ beforeEach(async () => {
   h = await makeHarness()
 })
 afterEach(async () => {
+  _resetForTests()
   await rm(h.base, { recursive: true, force: true })
 })
 
@@ -28,9 +37,9 @@ const reply = (n: number, to: number, status: AssistantTurn["status"], text: str
 })
 
 /** One message through the real answer path, answered by a fake Claude Code. */
-async function exchange(d: ChatDeps, turnId: string, text: string, answerText: string) {
+async function exchange(d: EngineDeps, turnId: string, text: string, answerText: string) {
   const before = h.spawns.length
-  const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId, text }, d)
+  const started = await startChat({ companyId: "acme", chatId: CHAT, turnId, text }, d)
   if (!started.ok) throw new Error(started.message)
   await until(() => h.spawns.length > before)
   const s = h.spawns[h.spawns.length - 1]
@@ -80,17 +89,15 @@ describe("AC4: an answer cut off by a quit", () => {
   it("the exit flush keeps the words already shown, as stopped, with the chat's model", async () => {
     await mkdir(h.chatDir, { recursive: true })
     await writeFile(path.join(h.chatDir, "chat-models.json"), JSON.stringify({ acme: "opus" }))
-    const texts: string[] = []
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "Tell me a lot" }, h.deps(), (e) => {
-      if (e.type === "text") texts.push(e.text)
-    })
+    const shown = texts()
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "Tell me a lot" }, h.deps())
     if (!started.ok) throw new Error(started.message)
     await until(() => h.spawns.length === 1)
     const s = h.spawns[0]
     for (const line of claudeLines("Half an ans", 1).slice(0, 3)) s.child.out(line)
-    await until(() => texts.length > 0)
+    await until(() => shown.list.length > 0)
 
-    saveAnswersInFlight()
+    closeAll()
 
     expect(await lastAnswer()).toMatchObject({ replyTo: id(1), status: "stopped", text: "Half an ans", model: "opus" })
     const turns = await readRecentTurns(REF, READ_ALL, convo())
@@ -106,26 +113,24 @@ describe("AC4: an answer cut off by a quit", () => {
   })
 
   it("with the chat file gone, the flush creates nothing", async () => {
-    const texts: string[] = []
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps(), (e) => {
-      if (e.type === "text") texts.push(e.text)
-    })
+    const shown = texts()
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps())
     if (!started.ok) throw new Error(started.message)
     await until(() => h.spawns.length === 1)
     for (const line of claudeLines("Some words", 1).slice(0, 3)) h.spawns[0].child.out(line)
-    await until(() => texts.length > 0)
+    await until(() => shown.list.length > 0)
     await unlink(chatFile(REF, convo()))
-    saveAnswersInFlight()
+    closeAll()
     await expect(stat(chatFile(REF, convo()))).rejects.toThrow()
     h.spawns[0].child.close(0)
     await started.done
   })
 
   it("an answer with nothing shown yet is left to read as interrupted", async () => {
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps())
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps())
     if (!started.ok) throw new Error(started.message)
     await until(() => h.spawns.length === 1)
-    saveAnswersInFlight()
+    closeAll()
     expect(buildThread(await readRecentTurns(REF, READ_ALL, convo()))[0]).toMatchObject({ answer: null, interrupted: true })
     h.spawns[0].child.close(0)
     await started.done
@@ -139,14 +144,14 @@ describe("AC4: an answer cut off by a quit", () => {
       chipsAsked = true
       return new Promise<{ stdout: string; stderr: string }>((r) => (release = () => r({ stdout: "# Pricing\n", stderr: "" })))
     }
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "Prices?" }, h.deps({ execFile }))
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "Prices?" }, h.deps({ execFile }))
     if (!started.ok) throw new Error(started.message)
     await until(() => h.spawns.length === 1)
     for (const line of claudeLines("From 900 cedis.\n<sources>\ndocs/decisions/2026-12-01-pricing.md\n</sources>")) h.spawns[0].child.out(line)
     h.spawns[0].child.close(0)
     await until(() => chipsAsked)
 
-    saveAnswersInFlight()
+    closeAll()
     expect(await lastAnswer()).toBeUndefined()
 
     release()
@@ -160,7 +165,7 @@ describe("AC4: an answer cut off by a quit", () => {
     await mkdir(path.dirname(chatLockFile(REF, convo())), { recursive: true })
     // A pid no process has: the server that held it is gone.
     await writeFile(chatLockFile(REF, convo()), "2147483646")
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps())
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "hello" }, h.deps())
     expect(started.ok).toBe(true)
     if (started.ok) {
       await until(() => h.spawns.length === 1)
@@ -170,10 +175,10 @@ describe("AC4: an answer cut off by a quit", () => {
   })
 })
 
-describe("AC5: the AI is given the same conversation after a restart, and after an AI switch", () => {
-  const expectedBlock = (turns: ChatTurn[]) => `The conversation so far, oldest first:\n${fenceUntrusted(recentTurnsForPrompt(turns), "0123456789abcdef")}`
+describe("AC5: the agent is given the same conversation after a restart, and after a model switch", () => {
+  const expectedBlock = (turns: ChatTurn[]) => `The conversation so far, oldest first:\n${fenceUntrusted(transcriptForSeed(turns, "The person"), "0123456789abcdef")}`
 
-  it("a fresh read gives the same fenced conversation, on Claude Code and then on Codex", async () => {
+  it("a fresh read gives the same fenced conversation, on one model and then on another", async () => {
     await exchange(h.deps(), id(1), "What do we sell?", "Cakes for weddings.")
     await exchange(h.deps(), id(3), "Who buys them?", "Couples in Accra.")
     const before = await readRecentTurns(REF, {}, convo())
@@ -184,21 +189,21 @@ describe("AC5: the AI is given the same conversation after a restart, and after 
     expect(promptOf(third)).toContain(expectedBlock(before))
     expect(promptOf(third)).toContain("The person: What do we sell?")
 
-    // The same transcript, then the company's AI switched to Codex between two messages.
+    // The same transcript, then the chat switched to another model between two messages.
     const copy = await makeHarness()
     try {
       await mkdir(path.dirname(chatFile(REF, { dataDir: copy.chatDir })), { recursive: true })
       await writeFile(chatFile(REF, { dataDir: copy.chatDir }), await readFile(chatFile(REF, convo())))
       const turnsNow = await readRecentTurns(REF, {}, { dataDir: copy.chatDir })
-      copy.executor.id = "codex"
-      const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(7), text: "Anything else?" }, copy.deps())
+      expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "sonnet", level: "ask" }, "chat", { dataDir: copy.chatDir, agents: async () => [{ id: "acme" }] })).toEqual({ ok: true })
+      const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(7), text: "Anything else?" }, copy.deps())
       if (!started.ok) throw new Error(started.message)
-      await until(() => copy.spawns.length === 1)
-      expect(copy.spawns[0].command).toBe("codex")
+      await until(() => copy.spawns.length === 1 && copy.spawns[0].child.written.length > 0)
+      expect(copy.spawns[0].args[copy.spawns[0].args.indexOf("--model") + 1]).toBe("sonnet")
       expect(promptOf(copy.spawns[0])).toContain(expectedBlock(turnsNow))
-      copy.spawns[0].child.out("No.")
+      for (const line of claudeLines("No.")) copy.spawns[0].child.out(line)
       copy.spawns[0].child.close(0)
-      await started.done
+      expect(await started.done).toMatchObject({ status: "finished", model: "sonnet" })
     } finally {
       await rm(copy.base, { recursive: true, force: true })
     }

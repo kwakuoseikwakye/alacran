@@ -230,7 +230,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     gone = true
     if (closed) return
     // A process that ends mid-answer is a failed answer (or a stopped one); one that ends while idle still ends the session.
-    const why = stderr.trim() || (error ? error.message : `Claude Code exited (code ${code ?? "none"}).`)
+    // "Process exited with code N" is the wording classifyAssistantFailure reads as "stopped before it finished".
+    const why = stderr.trim() || (error ? error.message : typeof code === "number" ? `Process exited with code ${code}` : "")
     finishTurn({ type: "done", stop: stopping ? "stopped" : "failed", ...(stopping ? {} : { error: why }), ...(error?.code ? { errorCode: error.code } : {}), usage, exited: true })
   }
 

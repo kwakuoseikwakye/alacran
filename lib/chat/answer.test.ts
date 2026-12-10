@@ -6,8 +6,7 @@ import path from "node:path"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import type { MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { startChatAnswer, type ChatDeps } from "./answer"
-import { appendTurn, readRecentTurns, type ChatRef } from "./conversation"
-import { queueChatSend, runDueChatSends } from "./send-later"
+import { readRecentTurns, type ChatRef } from "./conversation"
 import type { AssistantTurn } from "./thread"
 
 // ---------- fakes: no real process, no real clock (the harness from route-impl.test.ts) ----------
@@ -210,25 +209,5 @@ describe("a switch never changes an answer already running", () => {
       claudeSays("Hello.")(c)
     })
     expect(answer.executorId).toBe("claude-code")
-  })
-
-  it("a message queued with send-later is answered by the AI chosen when it is sent", async () => {
-    const reset = "2026-11-05T09:00:00.000Z"
-    await appendTurn(REF, { v: 1, id: TURN2, role: "user", text: "queued one", at: "2026-11-05T08:00:00.000Z" }, { dataDir: chatDir })
-    await appendTurn(
-      REF,
-      { v: 1, id: "f-1", role: "assistant", replyTo: TURN2, status: "failed", text: "", sources: [], cards: [], executorId: "claude-code", at: "2026-11-05T08:00:01.000Z", failure: { kind: "out-of-usage", message: "x", resetAt: reset, resetLabel: "9:00 am" } },
-      { dataDir: chatDir }
-    )
-    const later = { dataDir: chatDir, now: () => new Date("2026-11-05T08:30:00Z"), sleep: () => new Promise<void>((r) => setImmediate(r)), chat: deps() }
-    expect(await queueChatSend(REF, TURN2, later)).toMatchObject({ ok: true })
-    executorId = "kiro"
-    const running = runDueChatSends({ ...later, now: () => new Date("2026-11-05T10:00:00Z") })
-    await until(() => spawns.length > 0)
-    expect(spawns[0].command).toBe("kiro-cli")
-    kiroSays("Sent.")(spawns[0].child)
-    await running
-    const last = (await readRecentTurns(REF, {}, { dataDir: chatDir })).filter((t): t is AssistantTurn => t.role === "assistant").at(-1)
-    expect(last).toMatchObject({ executorId: "kiro", status: "finished" })
   })
 })

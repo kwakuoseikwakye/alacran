@@ -4,7 +4,8 @@ import path from "node:path"
 import { ADMITTED_CHAT_AGENTS, type AiExecutorId } from "@/lib/ai-executors"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { IDLE_LIMIT_MS, startChatAnswer, type ChatDeps } from "./answer"
+import { _resetForTests, startChat, stopAnswer, subscribe, type EngineDeps } from "@/lib/chat-engine/sessions"
+import { CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { handleChatPost } from "./route-impl"
 import { appendTurn, chatFile, chatLockFile, READ_ALL, readRecentTurns, type ChatRef } from "./conversation"
 import { buildThread, COMPACT_MESSAGE, failureActions, summaryOf, type AssistantTurn, type ChatEvent, type ChatTurn } from "./thread"
@@ -20,6 +21,7 @@ beforeEach(async () => {
   h = await makeHarness()
 })
 afterEach(async () => {
+  _resetForTests()
   await rm(h.base, { recursive: true, force: true })
 })
 
@@ -34,13 +36,16 @@ async function seed(extra: Partial<AssistantTurn> = {}) {
 }
 
 /** Ask for a summary; returns the started run and the events it emitted. */
-async function compact(d: ChatDeps = h.deps(), turnId = COMPACT_TURN) {
+async function compact(d: EngineDeps = h.deps(), turnId = COMPACT_TURN) {
   const events: ChatEvent[] = []
-  const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId, text: COMPACT_MESSAGE, request: "compact" }, d, (e) => void events.push(e))
+  const off = subscribe(REF, (e) => void events.push(e))
+  const started = await startChat({ companyId: "acme", chatId: CHAT, turnId, text: COMPACT_MESSAGE, request: "compact" }, d)
+  if (started.ok) void started.done.finally(off)
+  else off()
   return { started, events, end: () => events.find((e): e is Extract<ChatEvent, { type: "end" }> => e.type === "end")?.answer }
 }
 
-async function finishWith(d: ChatDeps, text: string) {
+async function finishWith(d: EngineDeps, text: string) {
   const before = h.spawns.length
   const run = await compact(d)
   if (!run.started.ok) throw new Error(run.started.message)
@@ -66,7 +71,7 @@ describe("AC9: Summarize earlier messages", () => {
     expect(summaryOf(thread[1])?.text).toBe("We sell wedding cakes in Accra.")
 
     // The next message: the summary, fenced, and none of the earlier turns.
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(3), text: "LATE-MARKER what next?" }, h.deps())
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: id(3), text: "LATE-MARKER what next?" }, h.deps())
     if (!started.ok) throw new Error(started.message)
     await until(() => h.spawns.length === 2)
     const prompt = promptOf(h.spawns[1])
@@ -91,7 +96,7 @@ describe("AC9: Summarize earlier messages", () => {
 describe("AC10: Summarize's safety", () => {
   const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata"], inChat: "reads" }
 
-  it("runs in the chat's read-only scope with no tools, even when the assistant has tools granted and connected", async () => {
+  it("runs with no tools at all, even when the assistant has tools granted and connected", async () => {
     await seed()
     const d = h.deps({ readSettings: async () => ({ tools: ["mcp:figma"], routines: [] }), listTools: async () => [figma] })
     const { spawned } = await finishWith(d, "Summary.")
@@ -99,7 +104,8 @@ describe("AC10: Summarize's safety", () => {
     expect(spawned.args).not.toContain("--mcp-config")
     expect(spawned.args.join(" ")).not.toContain("mcp__")
     expect(spawned.args).toContain("--restricted")
-    expect(spawned.args[spawned.args.indexOf("--disallowedTools") + 1]).toContain("Bash,Edit,Write")
+    expect(spawned.args[spawned.args.indexOf("--tools") + 1]).toBe("")
+    for (const rule of ["Read(./secrets/**)", ...CHAT_READ_DENIES]) expect(spawned.args[spawned.args.indexOf("--disallowedTools") + 1]).toContain(rule)
     expect(await readdir(path.join(h.base, "data", "run-tmp")).catch(() => [])).toEqual([])
   })
 
@@ -173,43 +179,26 @@ describe("AC10: Summarize's safety", () => {
     expect(await readFile(file())).toEqual(bytes)
   })
 
-  it("timed out: unchanged too", async () => {
-    await seed()
-    const bytes = await readFile(file())
-    const idle: Array<() => void> = []
-    const d = h.deps({ startTimer: (ms, fire) => (ms === IDLE_LIMIT_MS && idle.push(fire), () => {}) })
-    const run = await compact(d)
-    if (!run.started.ok) throw new Error(run.started.message)
-    await until(() => h.spawns.length === 1)
-    idle[idle.length - 1]()
-    h.spawns[0].child.close(null)
-    await run.started.done
-    expect(run.end()?.failure?.kind).toBe("timed-out")
-    expect(await readFile(file())).toEqual(bytes)
-  })
-
   it("Stop: shown as stopped, never saved", async () => {
     await seed()
     const bytes = await readFile(file())
-    const stop = new AbortController()
-    const events: ChatEvent[] = []
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: COMPACT_TURN, text: COMPACT_MESSAGE, request: "compact" }, h.deps(), (e) => void events.push(e), stop.signal)
-    if (!started.ok) throw new Error(started.message)
-    await until(() => h.spawns.length === 1)
-    stop.abort()
+    const run = await compact()
+    if (!run.started.ok) throw new Error(run.started.message)
+    await until(() => h.spawns.length === 1 && h.spawns[0].child.written.length === 1)
+    stopAnswer(REF)
+    expect(JSON.parse(h.spawns[0].child.written[1])).toMatchObject({ type: "control_request", request: { subtype: "interrupt" } })
     h.spawns[0].child.close(null)
-    await started.done
-    expect(events.find((e) => e.type === "end")).toMatchObject({ answer: { status: "stopped" } })
+    await run.started.done
+    expect(run.end()).toMatchObject({ status: "stopped" })
     expect(await readFile(file())).toEqual(bytes)
   })
 })
 
-describe("AC11: Summarize runs only where canChat is true", () => {
-  it.each(["kimi", "google-antigravity"] as const)("%s: no process, the chat's can't-answer refusal, nothing changed", async (agent) => {
+describe("AC11: Summarize runs only where the chat can", () => {
+  it("an agent with no chat driver: no process, the chat's can't-answer refusal, nothing changed", async () => {
     await seed()
     const bytes = await readFile(file())
-    h.executor.id = agent
-    const run = await compact()
+    const run = await compact(h.deps({ driverFor: () => null }))
     if (!run.started.ok) throw new Error(run.started.message)
     await run.started.done
     expect(h.spawns).toEqual([])
@@ -218,11 +207,10 @@ describe("AC11: Summarize runs only where canChat is true", () => {
     expect(await readFile(file())).toEqual(bytes)
   })
 
-  it("the decision is canChat's: taking Kiro out of the chat set makes Kiro refuse too", async () => {
+  it("the decision is ADMITTED_CHAT_AGENTS membership: taking Claude Code out makes it refuse too", async () => {
     await seed()
-    h.executor.id = "kiro"
     const admitted = ADMITTED_CHAT_AGENTS as Set<AiExecutorId>
-    admitted.delete("kiro")
+    admitted.delete("claude-code")
     try {
       const run = await compact()
       if (!run.started.ok) throw new Error(run.started.message)
@@ -230,18 +218,9 @@ describe("AC11: Summarize runs only where canChat is true", () => {
       expect(h.spawns).toEqual([])
       expect(run.end()?.failure?.kind).toBe("unsupported")
     } finally {
-      admitted.add("kiro")
+      admitted.add("claude-code")
     }
-    // Admitted again: Kiro runs it.
-    const { spawned } = await (async () => {
-      const run = await compact()
-      if (!run.started.ok) throw new Error(run.started.message)
-      await until(() => h.spawns.length === 1)
-      h.spawns[0].child.out("Summary from Kiro.")
-      h.spawns[0].child.close(0)
-      await run.started.done
-      return { spawned: h.spawns[0] }
-    })()
-    expect(spawned.command).toBe("kiro-cli")
+    const { spawned } = await finishWith(h.deps(), "Summary.")
+    expect(spawned.command).toBe("claude")
   })
 })

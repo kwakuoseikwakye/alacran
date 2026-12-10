@@ -68,12 +68,19 @@ export async function readSelection(
   if (catalogs.length === 0 || !isChatRef(ref)) return null
   const meta = partial(((await readJson(metaFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
   if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
-  const defaults = (await readJson(defaultsFile(deps.dataDir))) as Record<string, unknown> | null
-  const company = defaults && typeof defaults === "object" && Object.hasOwn(defaults, ref.companyId) ? partial(defaults[ref.companyId]) : null
-  if (company) return { selection: resolveSelection(company, catalogs)!, source: "company" }
-  const legacy = await readChatModel(ref.companyId, { dataDir: deps.dataDir })
-  if (legacy) return { selection: resolveSelection({ agentId: "claude-code", model: legacy }, catalogs)!, source: "company" }
+  const company = await readCompanyDefault(ref.companyId, catalogs, deps)
+  if (company) return { selection: company, source: "company" }
   return { selection: resolveSelection(null, catalogs)!, source: "fallback" }
+}
+
+/** The company's chat default (or the AI menu's old per-company model), fitted to what is installed; null when there is none. Never throws. */
+export async function readCompanyDefault(companyId: string, catalogs: AgentChoice[], deps: { dataDir?: string } = {}): Promise<Selection | null> {
+  if (catalogs.length === 0) return null
+  const defaults = (await readJson(defaultsFile(deps.dataDir))) as Record<string, unknown> | null
+  const company = defaults && typeof defaults === "object" && Object.hasOwn(defaults, companyId) ? partial(defaults[companyId]) : null
+  if (company) return resolveSelection(company, catalogs)
+  const legacy = await readChatModel(companyId, { dataDir: deps.dataDir })
+  return legacy ? resolveSelection({ agentId: "claude-code", model: legacy }, catalogs) : null
 }
 
 /** Names that become argv tokens: never a flag, never a path. */

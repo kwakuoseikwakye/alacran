@@ -1,6 +1,6 @@
 import { refuseNonLocal } from "@/lib/http/local-request"
-import { startChatAnswer, type ChatDeps } from "./answer"
-import type { ChatEvent } from "./thread"
+import { sseFromSubscription } from "@/lib/chat-engine/routes-impl"
+import { startChat, type EngineDeps } from "@/lib/chat-engine/sessions"
 
 const json = (status: number, message: string) =>
   new Response(JSON.stringify({ ok: false, message }), { status, headers: { "Content-Type": "application/json" } })
@@ -10,12 +10,11 @@ const json = (status: number, message: string) =>
  * stream. A refusal is JSON `{ ok: false, message }` with a status, sent
  * before anything is saved; after that, everything is an event.
  *
- * The stream is opened BEFORE the answer starts, so no event can be emitted
- * into nothing; the request's own abort and the stream's cancel (the page
- * closing or Stop) both end the AI process through one controller. Never
- * throws.
+ * The chat's session owns the answer, not this request: the request's abort
+ * or the page going away ends only the stream. Stop is its own route.
+ * Never throws.
  */
-export async function handleChatPost(request: Request, companyId: string, chatId: string, deps: ChatDeps = {}): Promise<Response> {
+export async function handleChatPost(request: Request, companyId: string, chatId: string, deps: EngineDeps = {}): Promise<Response> {
   try {
     const refusal = refuseNonLocal(request)
     if (refusal) return refusal
@@ -28,47 +27,9 @@ export async function handleChatPost(request: Request, companyId: string, chatId
     }
     if (!body || typeof body !== "object") return json(400, "That message couldn't be read, so nothing was sent.")
 
-    const stop = new AbortController()
-    request.signal.addEventListener("abort", () => stop.abort())
-    const encoder = new TextEncoder()
-    let controller: ReadableStreamDefaultController<Uint8Array> | null = null
-    let open = true
-    const stream = new ReadableStream<Uint8Array>({
-      start(c) {
-        controller = c
-      },
-      cancel() {
-        open = false
-        stop.abort()
-      },
-    })
-    const send = (event: ChatEvent) => {
-      if (!open || !controller) return
-      try {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
-      } catch {
-        open = false
-      }
-    }
-
-    const started = await startChatAnswer({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId, request: body.request }, deps, send, stop.signal)
-    if (!started.ok) {
-      open = false
-      void stream.cancel().catch(() => {})
-      return json(started.status, started.message)
-    }
-    void started.done.finally(() => {
-      if (!open) return
-      open = false
-      try {
-        controller?.close()
-      } catch {
-        // Already closed by the reader going away.
-      }
-    })
-    return new Response(stream, {
-      headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" },
-    })
+    const started = await startChat({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId, request: body.request }, deps)
+    if (!started.ok) return json(started.status, started.message)
+    return sseFromSubscription({ companyId, chatId }, request.signal, { first: [{ type: "start", turn: started.turn }], done: started.done })
   } catch {
     return json(500, "That didn't go through, so nothing was sent. Try again.")
   }

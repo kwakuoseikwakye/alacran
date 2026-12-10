@@ -4,9 +4,11 @@ import path from "node:path"
 import { appendTurn, chatFile, type ChatRef } from "./conversation"
 import { clearChatImpl } from "./chat-files"
 import { queueChatSend, runDueChatSends, type SendLaterDeps } from "./send-later"
-import { startChatAnswer, type ChatStart } from "./answer"
+import { _resetForTests, startChat, type ChatStart } from "@/lib/chat-engine/sessions"
 import type { AssistantTurn, UserTurn } from "./thread"
-import { makeHarness, type Harness } from "./test-chat-harness"
+import { saveSelectionImpl } from "@/lib/chat-engine/selection"
+import { claudeLines, makeHarness, until, type Harness } from "./test-chat-harness"
+import { READ_ALL, readRecentTurns } from "./conversation"
 
 const TURN = "11111111-2222-4333-8444-555555555555"
 const RESET = "2026-12-10T15:00:00.000Z"
@@ -28,6 +30,7 @@ beforeEach(async () => {
   await appendTurn(REF, outOfUsage, { dataDir: h.chatDir })
 })
 afterEach(async () => {
+  _resetForTests()
   await rm(h.base, { recursive: true, force: true })
 })
 
@@ -61,7 +64,7 @@ describe("AC8: a message queued to send later never sends into, or recreates, a 
 
   it("the real engine, asked to resend into a cleared chat, refuses with 410 under the lock and writes nothing", async () => {
     expect((await clear()).ok).toBe(true)
-    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: TURN, text: "Plan my week", resend: true }, h.deps())
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: TURN, text: "Plan my week", resend: true }, h.deps())
     expect(started).toMatchObject({ ok: false, status: 410 })
     expect(await exists(chatFile(REF, { dataDir: h.chatDir }))).toBe(false)
     expect(h.spawns).toEqual([])
@@ -70,11 +73,11 @@ describe("AC8: a message queued to send later never sends into, or recreates, a 
   })
 
   it("and through runDueChatSends with the real engine: skipped, no file, no AI", async () => {
-    expect((await queueChatSend(REF, TURN, later(startChatAnswer))).ok).toBe(true)
+    expect((await queueChatSend(REF, TURN, later(startChat))).ok).toBe(true)
     // Cleared after the due-time read found the message: the engine's own check under the lock is what refuses.
-    const start: typeof startChatAnswer = async (input, deps) => {
+    const start: typeof startChat = async (input, deps) => {
       await clear()
-      return startChatAnswer(input, deps)
+      return startChat(input, deps)
     }
     due()
     await runDueChatSends(later(start))
@@ -96,5 +99,22 @@ describe("a queued message is found however long the chat has grown", () => {
     due()
     await runDueChatSends(later(start))
     expect(sent).toEqual([TURN])
+  })
+})
+
+describe("a queued message is answered by the chat's choice when it is sent, unattended", () => {
+  it("a model chosen after queueing is the one that answers, and the answer is marked unattended", async () => {
+    expect((await queueChatSend(REF, TURN, later(startChat))).ok).toBe(true)
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "sonnet", level: "ask" }, "chat", { dataDir: h.chatDir, agents: async () => [{ id: "acme" }] })).toEqual({ ok: true })
+    due()
+    const running = runDueChatSends(later(startChat))
+    await until(() => h.spawns.length === 1 && h.spawns[0].child.written.length > 0)
+    const s = h.spawns[0]
+    expect(s.args[s.args.indexOf("--model") + 1]).toBe("sonnet")
+    for (const line of claudeLines("Sent.")) s.child.out(line)
+    s.child.close(0)
+    await running
+    const last = (await readRecentTurns(REF, READ_ALL, { dataDir: h.chatDir })).filter((t): t is AssistantTurn => t.role === "assistant").at(-1)
+    expect(last).toMatchObject({ status: "finished", text: "Sent.", model: "sonnet", unattended: true })
   })
 })

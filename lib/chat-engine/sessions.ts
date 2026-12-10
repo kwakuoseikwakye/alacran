@@ -255,6 +255,9 @@ type Live = {
   cards: ChatCard[]
   unattended: boolean
   stopping: "stopped" | "too-long" | null
+  /** Its turn is being built and saved: later events are ignored, and an exit closes the session afterwards. */
+  finishing: boolean
+  closeAfter: boolean
   resolve: (a: AssistantTurn) => void
 }
 type Session = {
@@ -362,10 +365,12 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
 
 async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }>): Promise<void> {
   const live = s.live
-  if (!live) {
-    if (e.exited) await closeSession(s)
+  if (!live || live.finishing) {
+    if (live && e.exited) live.closeAfter = true
+    else if (e.exited) await closeSession(s)
     return
   }
+  live.finishing = true
   let answer: AssistantTurn
   try {
     answer = await buildAnswer(s, live, e)
@@ -377,7 +382,7 @@ async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }
   if (s.live === live) s.live = null
   emit(s.key, { type: "end", answer })
   live.resolve(answer)
-  if (e.exited || e.stop === "failed") await closeSession(s)
+  if (e.exited || e.stop === "failed" || live.closeAfter) await closeSession(s)
   else if (!s.closed) armIdle(s)
 }
 
@@ -385,7 +390,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   if (e.type === "done") return finishAnswer(s, e)
   const live = s.live
   // Nothing is being answered, so nobody could approve this: refused, never left waiting.
-  if (!live) return e.type === "permission" ? s.driver.answer(e.request.requestId, false, DENY_MESSAGE.floor) : undefined
+  if (!live || live.finishing) return e.type === "permission" ? s.driver.answer(e.request.requestId, false, DENY_MESSAGE.floor) : undefined
   armIdle(s)
   if (e.type === "text") {
     live.text += e.delta
@@ -472,7 +477,7 @@ export async function sendMessage(
   const message = opts.message ?? turn.text
   let resolveDone!: (a: AssistantTurn) => void
   const done = new Promise<AssistantTurn>((r) => (resolveDone = r))
-  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], unattended: opts.unattended, stopping: null, resolve: resolveDone }
+  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], unattended: opts.unattended, stopping: null, finishing: false, closeAfter: false, resolve: resolveDone }
 
   if (s) {
     s.live = live
@@ -611,13 +616,34 @@ export function closeAll(): void {
     s.cancelIdle()
     s.driver.close()
     const live = s.live
-    if (live && (live.text || live.steps.length > 0)) {
+    // An answer whose turn is already being saved is complete: never marked stopped. One with nothing shown yet reads as interrupted.
+    if (live && !live.finishing && (live.shown || live.steps.length > 0)) {
+      const sel = s.selection
       appendTurnSync(
         s.ref,
-        { v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", text: visibleAnswerText(live.text), sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString(), ...(live.steps.length > 0 ? { steps: live.steps } : {}), ...(s.tainted ? { tainted: true as const } : {}) },
+        {
+          v: 1,
+          id: live.answerId,
+          role: "assistant",
+          replyTo: live.turn.id,
+          status: "stopped",
+          text: live.shown,
+          sources: [],
+          cards: expired(live.cards),
+          executorId: sel.agentId,
+          at: s.d.now().toISOString(),
+          ...(sel.model ? { model: sel.model } : {}),
+          ...(sel.effort ? { effort: sel.effort } : {}),
+          level: sel.level,
+          ...(live.steps.length > 0 ? { steps: live.steps } : {}),
+          ...(live.unattended ? { unattended: true as const } : {}),
+          ...(s.tainted ? { tainted: true as const } : {}),
+        },
         { dataDir: s.d.dataDir }
       )
     }
+    // Its waiters (the chat's lock among them) are let go with what was kept; one already being saved finishes itself.
+    if (live && !live.finishing) live.resolve({ v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", text: live.shown, sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString() })
     // ponytail: a session's MCP config file is removed asynchronously, which `exit` can't wait for; it is 0600 and its relay pass dies with the process.
   }
   reg.sessions.clear()
