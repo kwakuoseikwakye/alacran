@@ -113,7 +113,7 @@ type Handlers = {
   cancelLater: (turnId: string) => void
   refresh: () => void
   scrolled: () => void
-  /** A one-line message under the log (the paperclip's outcome). */
+  /** A one-line message under the log (the paperclip's refusals). */
   notice: (message: string) => void
   /** "Make a skill from this chat": asks for a draft; the button shows only where this exists. */
   makeSkill?: () => void
@@ -648,7 +648,7 @@ export function ChatView(v: ChatViewProps) {
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
-        attach={v.canSave ? <AttachButton companyId={v.companyId} onNotice={v.on.notice} /> : undefined}
+        attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
         skills={
           v.skillsHref ? (
             // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.

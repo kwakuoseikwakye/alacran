@@ -19,6 +19,10 @@ describe("decide: one rule per step of the order", () => {
   it("5. a path outside the company is a card", async () => expect(await run({ kind: "read", paths: ["/etc/hosts"] })).toBe("card"))
   it("5. a change that names no path is a card", async () => expect(await run({ kind: "edit", paths: [], level: "full-access" })).toBe("card"))
   it("6. a read inside is allowed", async () => expect(await run({ kind: "read", paths: ["/c/notes/plan.md"] })).toBe("allow"))
+  // The chat's paperclip saves into state/uploads/ and names the file in the message: opening it needs no card.
+  it("6. a file attached in the chat is read without a card, at every level", async () => {
+    for (const level of LEVELS) expect(await run({ kind: "read", level, paths: ["/c/state/uploads/receipt.png"] }), level).toBe("allow")
+  })
   it("7. the company memory is a card", async () => expect(await run({ level: "full-access", paths: ["/c/definitions/x.yaml"] })).toBe("card"))
   it("7. a tool-configuration file is a card", async () => {
     for (const p of ["/c/.claude/settings.json", "/c/.git/config", "/c/AGENTS.md", "/c/sub/CLAUDE.md", "/c/.mcp.json", "/c/.agents/skills/x/SKILL.md"]) {
