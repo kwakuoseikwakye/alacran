@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { chatFile } from "@/lib/chat/conversation"
-import { readSelection, resolveSelection, saveSelectionImpl, type AgentChoice } from "./selection"
+import { readSelection, resolveSelection, saveSelectionImpl, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 
 const CLAUDE: AgentChoice = {
   agentId: "claude-code",
@@ -27,6 +27,18 @@ afterEach(async () => {
   await rm(dataDir, { recursive: true, force: true })
 })
 const agents = async () => [{ id: "acme" }]
+
+// v99: a guard outlives the configuration that makes it unreachable. This one array is what keeps the floors the
+// higher levels still lack out of reach, so widening it fails here first.
+describe("VERIFIED_LEVELS", () => {
+  it("offers Ask only, on Claude Code only", () => {
+    expect(
+      VERIFIED_LEVELS,
+      "Before a level above Ask is added: at Approve for me, a tainted session must switch to manual mode or close and reseed; " +
+        "a read or search that reaches the outside-text folders must taint the session; and the owner's §10 check 7 must pass for that level."
+    ).toEqual({ "claude-code": ["ask"] })
+  })
+})
 
 describe("resolveSelection", () => {
   it("a removed model falls back to the first suggested at high", () => {
