@@ -1,7 +1,7 @@
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, it, expect, vi } from "vitest"
-import { UnifiedConnectionsBoard, CONNECTED_TOOLS_SENTENCE, NO_COMPANY_USE_LINE, type BoardCompany } from "./unified-connections-board"
+import { UnifiedConnectionsBoard, CONNECTED_TOOLS_SENTENCE, NO_COMPANY_USE_LINE, COMPOSIO_GROUP, COMPOSIO_TAGLINE, type BoardCompany } from "./unified-connections-board"
 import { ConnectionCard } from "./connection-card"
 import { BrandLogo } from "@/lib/os/connectors/brand-logos"
 import { BRAND_ICONS } from "@/lib/brand-icons"
@@ -81,58 +81,62 @@ describe("UnifiedConnectionsBoard", () => {
       slug: "claude-code",
       name: "Claude Code",
       tagline: "Anthropic agentic CLI",
-      category: "AI & Automation",
+      category: "AI agents",
       mechanism: "cli",
       connected: true,
       keySaved: true,
-      popular: true,
+    },
+    {
+      slug: "antigravity",
+      name: "Google Antigravity",
+      tagline: "An AI agent from Google",
+      category: "AI agents",
+      mechanism: "cli",
+      connected: false,
+      keySaved: false,
     },
     {
       slug: "beeper",
       name: "Beeper",
       tagline: "Unified local chat bridge",
-      category: "Communication",
+      category: "Chats",
       mechanism: "cli",
       connected: false,
       keySaved: false,
-      popular: true,
     },
     {
       slug: "slack",
       name: "Slack",
-      tagline: "Channels & DMs",
-      category: "Communication",
+      tagline: "Channels and messages",
+      category: "Chats",
       mechanism: "api-key",
       connected: true,
       keySaved: true,
-      popular: true,
     },
     {
       slug: "notion",
       name: "Notion",
-      tagline: "Docs & databases",
-      category: "Productivity",
+      tagline: "Docs and databases",
+      category: "Mail, calendar and notes",
       mechanism: "api-key",
       connected: false,
       keySaved: false,
-      popular: true,
     },
     {
       slug: "figma",
       name: "Figma",
       tagline: "Design tokens via Figma MCP",
-      category: "Creative",
+      category: "Design and documents",
       mechanism: "mcp",
       mcpUrl: "https://mcp.figma.com/mcp",
       connected: false,
       keySaved: false,
-      popular: true,
     },
     {
       slug: "codex",
       name: "Codex CLI",
       tagline: "OpenAI agentic CLI",
-      category: "AI & Automation",
+      category: "AI agents",
       mechanism: "cli",
       connected: false,
       keySaved: false,
@@ -173,35 +177,51 @@ describe("UnifiedConnectionsBoard", () => {
     expect(html).toContain("Help")
   })
 
-  it("orders Connected, Ready to connect, More tools, then Composio last", () => {
+  it("puts AI agents in their own group at the top, then Composio, then the tools by what they're for", () => {
     advancedMode = false
     const html = render()
-    const at = (s: string) => html.indexOf(s)
-    expect(at("Connected<")).toBeGreaterThan(-1)
-    expect(at("Connected<")).toBeLessThan(at("Ready to connect"))
-    expect(at("Ready to connect")).toBeLessThan(at("More tools ("))
-    expect(at("More tools (")).toBeLessThan(at(">Composio<"))
-    expect(html).toMatch(/<details class="[^"]*"><summary[^>]*>More tools \(/)
-    // Claude Code is connected and manages; Beeper waits under Ready with Set up.
-    const connected = section(html, "Connected<", "Ready to connect")
-    expect(connected).toContain("Claude Code")
-    expect(connected).toContain(">Manage<")
-    const ready = section(html, "Ready to connect", "More tools (")
-    expect(ready).toContain("Beeper")
-    expect(ready).toContain(">Set up<")
-    expect(section(html, ">Composio<", "")).toContain("Off")
+    const at = (s: string) => html.indexOf(`aria-label="${s}"`)
+    const order = ["AI agents", COMPOSIO_GROUP, "Chats", "Mail, calendar and notes", "Design and documents"]
+    for (const label of order) expect(at(label), label).toBeGreaterThan(-1)
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b))
+    // Claude Code leads the agents and Antigravity is back beside it; Codex is with them, not with the tools.
+    const agents = section(html, 'aria-label="AI agents"', `aria-label="${COMPOSIO_GROUP}"`)
+    expect(agents.indexOf(">Claude Code<")).toBeLessThan(agents.indexOf(">Google Antigravity<"))
+    expect(agents).toContain(">Codex CLI<")
+    expect(agents).toContain(">Manage<")
+    // Composio is the first row under the agents, with its own description.
+    const composio = section(html, `aria-label="${COMPOSIO_GROUP}"`, 'aria-label="Chats"')
+    expect(composio).toContain(">Composio<")
+    expect(composio).toContain(COMPOSIO_TAGLINE)
+    expect(composio).toContain("Off")
+    expect(section(html, 'aria-label="Chats"', 'aria-label="Mail, calendar and notes"')).toContain(">Set up<")
+    expect(html).not.toContain("More tools (")
+  })
+
+  it("shows every row's one-line description, and the catalog has one for every tool", () => {
+    advancedMode = false
+    const html = render()
+    for (const entry of mockCatalog) expect(html, entry.slug).toContain(`>${entry.tagline}<`)
+    for (const entry of INTEGRATIONS) expect(entry.tagline.trim().length, entry.slug).toBeGreaterThan(10)
+  })
+
+  it("lists only tools Alacrán can do something with", () => {
+    const slugs = INTEGRATIONS.map((i) => i.slug)
+    for (const gone of ["gbrain", "obsidian", "whatsapp", "manychat", "attio", "gohighlevel", "beehiiv", "meta", "zernio", "webinarjam", "trakyo", "miro", "arcads"]) {
+      expect(slugs, gone).not.toContain(gone)
+    }
   })
 
   it("says how the open company's assistant uses each tool, in words", () => {
     advancedMode = false
     const html = render(acme())
-    const connected = section(html, "Connected<", "Ready to connect")
-    const figma = section(connected, ">Figma<", ">Canva<")
+    const own = section(html, 'aria-label="Added to Acme"', 'aria-label="Chats"')
+    const figma = section(own, ">Figma<", ">Canva<")
     expect(figma).toContain("Your assistant may use it")
-    const canva = section(connected, ">Canva<", ">Claude Code<")
+    const canva = section(own, ">Canva<", "")
     expect(canva).toContain("Your assistant may not use it yet")
     expect(canva).toContain('href="/c/acme/agents#tools"')
-    expect(section(connected, ">Claude Code<", "")).toContain("Your assistant runs on it")
+    expect(section(html, ">Claude Code<", ">Google Antigravity<")).toContain("Your assistant runs on it")
     // The catalog's Figma is not repeated beside the company's own.
     expect(html.match(/>Figma</g)).toHaveLength(1)
   })
@@ -237,25 +257,22 @@ describe("UnifiedConnectionsBoard", () => {
   // gaining a real mark in scripts/generate-brand-icons.mjs; the changelog names the rest.
   it("letters only the catalog tools the Simple Icons dataset has no mark for", () => {
     const lettered = INTEGRATIONS.filter((i) => !renderToStaticMarkup(React.createElement(BrandLogo, { slug: i.slug, name: i.name })).includes("<path")).map((i) => i.slug).sort()
-    expect(lettered).toEqual(["arcads", "attio", "beehiiv", "canva", "codex", "docusign", "freee", "gbrain", "gohighlevel", "lovable", "manychat", "outlook", "slack", "trakyo", "webinarjam", "zernio"])
-    for (const slug of ["stripe", "obsidian", "miro", "meta", "airtable", "jira", "sentry"]) {
+    expect(lettered).toEqual(["canva", "codex", "docusign", "freee", "lovable", "outlook", "slack"])
+    for (const slug of ["stripe", "github", "figma", "airtable", "jira", "sentry"]) {
       expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug, name: slug }))).toContain(BRAND_ICONS[slug as keyof typeof BRAND_ICONS].path)
     }
   })
 
-  // Design review: G-Brain and Slack Bot used to drop their status to a second line under the
-  // icon, with "Managed" floating at the far left. Every row is one block now: mark, name over
-  // status, and the button (or "Managed") on the same right edge.
-  it("lays key and managed tools into the same two-line row as every other tool", () => {
+  // Design review: every row is one block: mark, then name, description and status stacked, and the
+  // button (or "Managed") on the same right edge.
+  it("lays key and managed tools into the same row as every other tool", () => {
     const row = (entry: CatalogEntry) => renderToStaticMarkup(React.createElement(ConnectionCard, { entry, use: { kind: "not-yet" } }))
     const head = /^<li[^>]*><div class="flex min-w-0 items-center gap-3">.*<div class="min-w-0 flex-1">.*<\/div><\/div>(.*)<\/div><\/li>$/
-    const gbrain = row({ slug: "gbrain", name: "G-Brain", tagline: "t", category: "Knowledge", mechanism: "cli", connected: true, keySaved: false })
-    const m = gbrain.match(head)
-    expect(m?.[1]).toMatch(/^<span[^>]*>Managed<\/span>$/)
-    expect(gbrain).toMatch(/G-Brain<\/div><div class="flex[^"]*"><span>Connected<\/span>/)
-    const slack = row({ slug: "slack", name: "Slack Bot", tagline: "t", category: "Communication", mechanism: "api-key", connected: false, keySaved: false, envKeys: ["SLACK_BOT_TOKEN"] })
+    const managed = row({ slug: "kiro", name: "Kiro", tagline: "An agent", category: "AI agents", mechanism: "cli", connected: true, keySaved: false })
+    expect(managed).toMatch(/Kiro<\/div><div class="line-clamp-2[^"]*" title="An agent">An agent<\/div><div class="[^"]*flex[^"]*"><span>Connected<\/span>/)
+    const slack = row({ slug: "slack", name: "Slack Bot", tagline: "A bot", category: "Chats", mechanism: "api-key", connected: false, keySaved: false, envKeys: ["SLACK_BOT_TOKEN"] })
     expect(slack.match(head)?.[1]).toMatch(/^<button[^>]*>Set up<\/button>$/)
-    expect(slack).toMatch(/Slack Bot<\/div><div class="flex[^"]*"><span>Not connected<\/span>/)
+    expect(slack).toMatch(/Slack Bot<\/div><div class="line-clamp-2[^"]*" title="A bot">A bot<\/div><div class="[^"]*flex[^"]*"><span>Not connected<\/span>/)
   })
 
   it("paints a mark in the vendor's own colour in the light theme, not the lightened dark-ground fill", () => {

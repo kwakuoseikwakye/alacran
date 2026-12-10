@@ -13,11 +13,11 @@ describe("integrations-catalog.ts", () => {
     const notion = INTEGRATIONS.find((i) => i.slug === "notion")!
     expect(connectKeysFor(notion)).toEqual(["NOTION_API_KEY"])
 
-    const whatsapp = INTEGRATIONS.find((i) => i.slug === "whatsapp")!
-    expect(connectKeysFor(whatsapp)).toEqual([]) // Guidance only
+    const beeper = INTEGRATIONS.find((i) => i.slug === "beeper")!
+    expect(connectKeysFor(beeper)).toEqual([]) // Guidance only
 
-    const attio = INTEGRATIONS.find((i) => i.slug === "attio")!
-    expect(connectKeysFor(attio)).toEqual(["ATTIO_API_KEY"])
+    const stripe = INTEGRATIONS.find((i) => i.slug === "stripe")!
+    expect(connectKeysFor(stripe)).toEqual(["STRIPE_SECRET_KEY"])
   })
 
   test("MCP tools return empty envKeys because they connect via .mcp.json directly", () => {
@@ -34,7 +34,7 @@ describe("integrations-catalog.ts", () => {
     expect(connectKeysFor(vercel)).toEqual([])
   })
 
-  test("consolidates Google sub-apps into unified Google Cloud & Workspace connector via gog CLI", () => {
+  test("consolidates Google sub-apps into unified Google connector via gog CLI", () => {
     const google = INTEGRATIONS.find((i) => i.slug === "google")!
     expect(google).toBeDefined()
     expect(google.mechanism).toBe("cli")
@@ -63,7 +63,7 @@ describe("integrations-catalog.ts", () => {
 
     const apiKeyTools = integrationsByMechanism("api-key")
     expect(apiKeyTools.map((t) => t.slug)).toEqual(
-      expect.arrayContaining(["stripe", "notion", "attio", "beehiiv"])
+      expect.arrayContaining(["stripe", "notion", "slack"])
     )
   })
 
@@ -84,7 +84,7 @@ describe("integrations-catalog.ts", () => {
     ]
     const savedEnv = {
       NOTION_API_KEY: "secret_val",
-      ATTIO_API_KEY: "attio_val",
+      STRIPE_SECRET_KEY: "stripe_val",
     }
     const mcpServers = [{ name: "figma", url: "https://mcp.figma.com/mcp" }]
 
@@ -100,10 +100,10 @@ describe("integrations-catalog.ts", () => {
     expect(slack.connected).toBe(false)
     expect(slack.keySaved).toBe(false)
 
-    // Attio reports no live status here, so connected must be false, but keySaved is true
-    const attio = catalog.find((c) => c.slug === "attio")!
-    expect(attio.connected).toBe(false)
-    expect(attio.keySaved).toBe(true)
+    // Stripe reports no live status here, so connected must be false, but keySaved is true
+    const stripe = catalog.find((c) => c.slug === "stripe")!
+    expect(stripe.connected).toBe(false)
+    expect(stripe.keySaved).toBe(true)
 
     // Figma is in mcpServers, so connected is true
     const figma = catalog.find((c) => c.slug === "figma")!

@@ -12,7 +12,7 @@ import { MachineSetupModal } from "./machine-setup-modal"
 import { ApiKeys } from "./api-keys"
 import { AddByAddress, CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
 import { useAdvancedMode } from "@/components/advanced-only"
-import { assistantUse, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
+import { assistantUse, INTEGRATION_CATEGORIES, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
 import { recheckAllConnectionsState } from "@/lib/connect/connect-actions"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
 import type { ConnectedTool } from "@/lib/tools/connected"
@@ -25,10 +25,21 @@ export const NO_COMPANY_USE_LINE =
 export const CONNECTED_TOOLS_SENTENCE =
   "Apps and accounts Alacrán can reach from this computer. Your assistant only uses the ones you switch on for it."
 
-/** The three that gate a first win, first. */
-const ESSENTIALS = ["claude-code", "google", "beeper"]
+/** Composio's row leads the tools under the AI agents: one key there reaches the apps this page doesn't list. */
+export const COMPOSIO_GROUP = "More apps, through Composio"
+export const COMPOSIO_TAGLINE = "One key that reaches hundreds more apps, from CRMs to spreadsheets"
 const ROW_BUTTON =
   "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 cursor-pointer"
+
+/** One titled group of rows in a single bordered panel. */
+function Group({ label, count, children }: { label: string; count: number; children: React.ReactNode }) {
+  return (
+    <section aria-label={label}>
+      <SectionHead label={label} count={count} />
+      <ul className="rounded-xl border border-os-border bg-os-surface px-4">{children}</ul>
+    </section>
+  )
+}
 
 export type BoardCompany = {
   id: string
@@ -42,10 +53,9 @@ export type BoardCompany = {
 const matches = (q: string, ...texts: Array<string | undefined>) => !q || texts.some((t) => t?.toLowerCase().includes(q))
 
 /**
- * Connected tools: one searchable list. Connected first (the open company's
- * own tools, then the machine's), then Ready to connect, then every other tool
- * folded away, and Composio last. Only useState, so the interaction harness in
- * connection-interactions.test.tsx can drive it.
+ * Connected tools: AI agents in their own group at the top, then Composio, then the open company's own
+ * tools, then every other tool grouped by what it's for. One search filters them all. Only useState, so
+ * the interaction harness in connection-interactions.test.tsx can drive it.
  */
 export function UnifiedConnectionsBoard({
   initialConnectStatus,
@@ -100,19 +110,14 @@ export function UnifiedConnectionsBoard({
   const composioRows = (company?.tools ?? []).filter((t) => t.kind === "composio" && matches(q, t.name, t.label))
 
   const serverNames = new Set(servers.servers.map((s) => s.name.toLowerCase()))
-  const essentialFirst = (a: CatalogEntry, b: CatalogEntry) =>
-    (ESSENTIALS.includes(a.slug) ? ESSENTIALS.indexOf(a.slug) : 99) - (ESSENTIALS.includes(b.slug) ? ESSENTIALS.indexOf(b.slug) : 99)
   // A catalog MCP entry the company already added by name is not repeated.
   const shown = catalog.filter((c) => matches(q, c.name, c.tagline) && !(c.mechanism === "mcp" && serverNames.has(c.slug.toLowerCase())))
-  const isOn = (c: CatalogEntry) => c.connected || c.keySaved
-  const connected = shown.filter(isOn).sort(essentialFirst)
-  const ready = shown.filter((c) => !isOn(c) && (ESSENTIALS.includes(c.slug) || c.popular)).sort(essentialFirst)
-  const placed = new Set([...connected, ...ready].map((c) => c.slug))
-  const more = shown.filter((c) => !placed.has(c.slug))
-  const nothing = q && connected.length + ready.length + more.length + serverRows.length + composioRows.length === 0
+  const groups = INTEGRATION_CATEGORIES.map((label) => ({ label, rows: shown.filter((c) => c.category === label) })).filter((g) => g.rows.length > 0)
+  const [agents, others] = groups[0]?.label === "AI agents" ? [groups[0], groups.slice(1)] : [null, groups]
+  const showComposio = matches(q, "Composio", COMPOSIO_TAGLINE)
+  const nothing = q && !showComposio && groups.length + serverRows.length + composioRows.length === 0
 
   const anyNotConnected =
-    catalog.some((c) => c.popular && !c.connected) ||
     connectStatus.aiExecutors.some((t) => !t.connected) ||
     !connectStatus.google.connected ||
     !connectStatus.github.connected ||
@@ -152,22 +157,14 @@ export function UnifiedConnectionsBoard({
         }
       />
 
-      <div className="space-y-3">
-        <input
-          type="search"
-          aria-label="Search tools"
-          placeholder="Search tools"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="w-full rounded-lg border border-os-border bg-transparent px-3 py-2 text-sm"
-        />
-        <details className="rounded-lg border border-os-border px-3 py-2">
-          <summary className="cursor-pointer text-sm font-medium text-os-text">Add by address</summary>
-          <div className="pt-3">
-            <AddByAddress company={servers} companyName={company?.name ?? null} offers={offers} />
-          </div>
-        </details>
-      </div>
+      <input
+        type="search"
+        aria-label="Search tools"
+        placeholder="Search tools"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="w-full rounded-lg border border-os-border bg-transparent px-3 py-2 text-sm"
+      />
 
       {company ? null : <p className="text-xs text-os-muted">{NO_COMPANY_USE_LINE}</p>}
 
@@ -183,66 +180,71 @@ export function UnifiedConnectionsBoard({
       )}
       {nothing && <p className="text-sm text-os-muted">No tools match “{query.trim()}”.</p>}
 
-      {connected.length + serverRows.length + composioRows.length > 0 && (
-        <section>
-          <SectionHead label="Connected" count={connected.length + serverRows.length + composioRows.length} />
-          <ul>
-            {serverRows.map((s) => (
-              <ToolRow
-                key={`mcp:${s.name}`}
-                slug={s.name}
-                name={labelOf(s.name)}
-                status={<span>Added to {company?.name ?? "this company"}</span>}
-                use={rowUse(`mcp:${s.name}`)}
-                action={
-                  <button type="button" aria-expanded={openServer === s.name} onClick={() => setOpenServer(openServer === s.name ? null : s.name)} className={ROW_BUTTON}>
-                    Manage
-                  </button>
-                }
-              >
-                {openServer === s.name ? <CompanyServerRow server={s} company={servers} /> : null}
-              </ToolRow>
-            ))}
-            {composioRows.map((t) => (
-              <ToolRow
-                key={t.id}
-                slug={t.name}
-                name={t.label}
-                status={<span>Through Composio</span>}
-                use={rowUse(t.id)}
-                action={<Link href="/system/settings#tools" className={ROW_BUTTON}>Manage</Link>}
-              />
-            ))}
-            {connected.map(card)}
-          </ul>
-        </section>
+      {agents && (
+        <Group label={agents.label} count={agents.rows.length}>
+          {agents.rows.map(card)}
+        </Group>
       )}
 
-      {ready.length > 0 && (
-        <section>
-          <SectionHead label="Ready to connect" count={ready.length} />
-          <ul>{ready.map(card)}</ul>
-        </section>
+      {(showComposio || composioRows.length > 0) && (
+        <Group label={COMPOSIO_GROUP} count={(showComposio ? 1 : 0) + composioRows.length}>
+          {showComposio && (
+            <ToolRow
+              slug="composio"
+              name="Composio"
+              description={COMPOSIO_TAGLINE}
+              status={<span>{composioEnabled ? "On" : "Off"}</span>}
+              action={<Link href="/system/settings#tools" className={ROW_BUTTON}>{composioEnabled ? "Manage" : "Set up"}</Link>}
+            />
+          )}
+          {composioRows.map((t) => (
+            <ToolRow
+              key={t.id}
+              slug={t.name}
+              name={t.label}
+              description="An app this company reaches through Composio"
+              status={<span>Connected</span>}
+              use={rowUse(t.id)}
+              action={<Link href="/system/settings#tools" className={ROW_BUTTON}>Manage</Link>}
+            />
+          ))}
+        </Group>
       )}
 
-      {more.length > 0 && (
-        // Closed until asked for, and open while a search matches inside it.
-        <details open={q ? true : undefined} className="rounded-lg border border-os-border px-3 py-2">
-          <summary className="cursor-pointer text-sm font-medium text-os-text">More tools ({more.length})</summary>
-          <ul>{more.map(card)}</ul>
-        </details>
+      {serverRows.length > 0 && (
+        <Group label={`Added to ${company?.name ?? "this company"}`} count={serverRows.length}>
+          {serverRows.map((s) => (
+            <ToolRow
+              key={`mcp:${s.name}`}
+              slug={s.name}
+              name={labelOf(s.name)}
+              description={s.url}
+              status={<span>Added by its web address</span>}
+              use={rowUse(`mcp:${s.name}`)}
+              action={
+                <button type="button" aria-expanded={openServer === s.name} onClick={() => setOpenServer(openServer === s.name ? null : s.name)} className={ROW_BUTTON}>
+                  Manage
+                </button>
+              }
+            >
+              {openServer === s.name ? <CompanyServerRow server={s} company={servers} /> : null}
+            </ToolRow>
+          ))}
+        </Group>
       )}
 
-      {matches(q, "Composio") && (
-        <ul>
-          <ToolRow
-            slug="composio"
-            name="Composio"
-            status={<span>{composioEnabled ? "On" : "Off"}</span>}
-            action={<Link href="/system/settings#tools" className={ROW_BUTTON}>{composioEnabled ? "Manage" : "Set up"}</Link>}
-          />
-        </ul>
-      )}
+      {others.map((g) => (
+        <Group key={g.label} label={g.label} count={g.rows.length}>
+          {g.rows.map(card)}
+        </Group>
+      ))}
+
+      <details className="rounded-xl border border-os-border bg-os-surface px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium text-os-text">Add by address</summary>
+        <div className="pt-3">
+          <AddByAddress company={servers} companyName={company?.name ?? null} offers={offers} />
+        </div>
+      </details>
 
       {activeMachineTool && (
         <MachineSetupModal

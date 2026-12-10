@@ -195,7 +195,9 @@ no address bar.
   Notion. Alacrán never
   holds a credential of its own; it just checks whether *your* CLI or
   account is already signed in.
-- **Connected tools.** Point a company at Canva, Figma, Lovable, Docusign,
+- **Connected tools.** One page, grouped: your AI agents first, then
+  Composio, then every other tool by what it's for, each with a one-line
+  description. Point a company at Canva, Figma, Lovable, Docusign,
   Vercel or freee (accounting/HR) — no CLI to install, no key to paste.
   Alacrán writes the company's own `.mcp.json`; you approve and sign in once
   inside a real session, and the token stays in Claude Code's own store.

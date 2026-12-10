@@ -86,7 +86,7 @@ function status(connected = false): ConnectStatus {
     notion: { companies: [] }, departmentConnectors: [],
   } as ConnectStatus
 }
-const entry = (connected = false): CatalogEntry => ({ slug: "github", name: "GitHub", tagline: "Repositories", category: "Developer", mechanism: "cli", connected, keySaved: false, popular: true })
+const entry = (connected = false): CatalogEntry => ({ slug: "github", name: "GitHub", tagline: "Repositories", category: "Code and websites", mechanism: "cli", connected, keySaved: false })
 const modalProps = (onRecheck: () => Promise<void>) => ({ open: true, onClose: vi.fn(), slug: "github", name: "GitHub", connectStatus: status(), onRecheck })
 
 describe("Connected Tools modal interactions", () => {
