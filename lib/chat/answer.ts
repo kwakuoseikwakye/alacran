@@ -18,10 +18,10 @@ import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import type { AssistantPersona } from "@/lib/assistant/persona"
 import { answerLocally, localAnswerDepsFor } from "@/lib/assistant/local-answer"
 import { countWaitingApprovals } from "@/lib/os/pending-approvals"
-import { parseChatAnswer, visibleAnswerText } from "@/lib/assistant/action-envelope"
+import { visibleAnswerText } from "@/lib/assistant/action-envelope"
 import { chatFailure, classifyAssistantFailure, type ClassifiedFailure } from "@/lib/assistant/clean-stderr"
 import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
-import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
+import { readMemory, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
@@ -29,15 +29,14 @@ import { appendTurn, appendTurnSync, COMPANY_ID, chatLockFile, ensureChatDir, MA
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
-import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
-import { composeSkillDraft } from "@/lib/assistant/mutations"
-import { chatHadOutsideText, parseSkillDraft, SKILL_DRAFT_TOOL } from "./skill-draft"
+import type { ActionStoreDeps } from "@/lib/tools/actions-store"
+import { chatHadOutsideText } from "./skill-draft"
 import { buildChatPrompt, buildCompactPrompt, SUMMARY_MAX_CHARS } from "./prompt"
 import { readChatModel, recordAiLimits } from "./chat-ai-store"
 import { windowsFromEvents } from "./ai-limits"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
-import { resolveSourceChips } from "./chips"
-import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
+import { cardsFromAnswer, chatKeyPaths } from "./answer-cards"
+import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
 
 export { MAX_MESSAGE_LENGTH }
 /** No byte on stdout or stderr for this long ends the run: a non-streaming AI prints nothing until it is done, so this is also its whole-answer budget. */
@@ -153,13 +152,6 @@ export type ChatStart = { ok: true; turn: UserTurn; done: Promise<AssistantTurn>
 
 const refuse = (status: number, message: string): ChatStart => ({ ok: false, status, message })
 
-const fold = (s: string) => s.toLowerCase().replace(/["“”'‘’]/g, "").replace(/\s+/g, " ").trim()
-/** A quote is the person's only if their own words in this conversation contain it (AC29). */
-function theirQuote(quote: string | undefined, said: string[]): string | undefined {
-  if (!quote || fold(quote).length < 3) return undefined
-  return said.some((text) => fold(text).includes(fold(quote))) ? quote : undefined
-}
-
 /**
  * One chat answer. Everything that can refuse does so BEFORE the message is
  * saved, with a status and one plain sentence, so the text goes back in the
@@ -264,7 +256,7 @@ function withFixes(executor: AiExecutor, failure: ClassifiedFailure): ChatFailur
 
 /** Every run, tools or not: the files that hold keys, and where a run's tool config is written, are never readable.
  *  The key files are globbed so their atomic-write temp files (`composio.json.<uuid>.tmp`) are covered too. */
-const chatDenyReadPaths = (d: Deps) => [`${path.resolve(d.runTmpDir)}/**`, `${path.resolve(dataPath("composio.json"))}*`, `${path.resolve(dataPath("voice.json"))}*`]
+const chatDenyReadPaths = (d: Deps) => chatKeyPaths(d.runTmpDir).map((p) => (p.endsWith("/") ? `${p}**` : `${p}*`))
 
 /** An AI that can read files and is not held off the outside folders in argv could have read outside text. */
 const couldReadOutside = (executor: AiExecutor, readFrom: string | null) => readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null)
@@ -431,53 +423,25 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   }
   if (run.end === "timed-out") return fail(chatFailure("timed-out", label), shown)
   if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The answer ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }), shown)
-  const parsed = parseChatAnswer(run.text)
-  // An answer that is only a Save card, with no prose, is still an answer.
-  const asked = turn.request === "skill"
-  const empty =
-    !shown && !parsed.action && parsed.facts.length === 0 && parsed.toolCalls.length === 0 && parsed.droppedToolCalls === 0 && parsed.malformedToolCalls === 0 && !(asked && parsed.skillDraft)
-  if (run.code !== 0 || run.isError || empty) {
+  const failed = () => {
     const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
     return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()), shown)
   }
-
-  const cards: ChatCard[] = []
-  if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
-  // Drafted tool actions: kept only for a tool the assistant is granted AND that is connected right now (plan.grants);
-  // nothing runs here; the card shows in this chat and waits for the person's OK.
-  // Stored regardless of canSave and for routine turns too: nothing runs without an Approve click.
-  for (const call of parsed.toolCalls) {
-    if (!plan.grants.some((g) => g.id === call.tool)) {
-      cards.push({ kind: "note", text: "The assistant can't use that tool, so the drafted action wasn't kept." })
-      continue
-    }
-    const saved = await addToolAction(agent.id, { chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary, ...(mayHaveReadOutside ? { outside: true } : {}) }, d.actions).catch(() => null)
-    if (saved) cards.push({ kind: "action", actionId: saved.id, summary: call.summary, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
-    else cards.push({ kind: "note", text: "The drafted action couldn't be saved. Ask again in a moment." })
-  }
-  for (let i = 0; i < parsed.malformedToolCalls; i++) cards.push({ kind: "note", text: "A drafted action couldn't be read, so it wasn't kept." })
-  if (parsed.droppedToolCalls > 0) cards.push({ kind: "note", text: "Only the first three drafted actions were kept." })
-  const said = [...history.filter((t) => t.role === "user").map((t) => t.text), turn.text]
-  for (const fact of canSave ? parsed.facts : []) {
-    const quote = theirQuote(fact.quote, said)
-    const proposed = await proposeFactChange(
-      agent.id,
-      { changes: [{ field: fact.field, value: fact.value }], reason: fact.reason, ...(quote ? { quote } : {}), ...(fact.source ? { source: fact.source } : {}), ...(mayHaveReadOutside ? { outside: true } : {}), origin: turn.routine ? "routine" : "chat", chatId: ref.chatId },
-      memDeps
-    )
-    if (proposed.ok) cards.push({ kind: "fact", proposal: proposed.proposal })
-    else if (proposed.code !== "unchanged") cards.push({ kind: "note", text: proposed.message })
-  }
-  // Only when the app asked: a <skill_draft> anywhere else is stripped from the text and ignored.
-  if (asked && canSave) cards.push(await keepSkillDraft(d, agent, ref.chatId, parsed.skillDraft, mayHaveReadOutside || chatHadOutsideText(history)))
-  const sources = parsed.sources.length > 0 ? await resolveSourceChips(agent.rootPath, parsed.sources, d.execFile).catch(() => []) : []
+  if (run.code !== 0 || run.isError) return failed()
+  // An answer that is empty stores nothing (no fact, action or skill block parsed), so building its cards first changes nothing.
+  const built = await cardsFromAnswer(
+    { agentId: agent.id, rootPath: agent.rootPath, chatId: ref.chatId, turn, history, text: run.text, grants: plan.grants, outside: mayHaveReadOutside, canSave },
+    { actions: d.actions, memory: memDeps, execFile: d.execFile }
+  )
+  if (built.empty) return failed()
+  const { cards, sources } = built
   return save({
     v: 1,
     id: answerId,
     role: "assistant",
     replyTo: turn.id,
     status: "finished",
-    text: parsed.text,
+    text: built.text,
     sources,
     cards,
     executorId: executor.id,
@@ -573,28 +537,6 @@ async function summarize(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, sa
     return fail(chatFailure("other", label, { detail: "Couldn't save the summary." }))
   }
   return shownOnly(summary)
-}
-
-const NOT_DRAFTED = "A skill couldn't be drafted from this chat. Try again, or use New skill in Skills."
-
-/**
- * The drafted skill, kept as a pending action in app data (never in the company) under an id the model can't
- * produce, or a note saying why not. The app writes the frontmatter and picks the folder name.
- */
-async function keepSkillDraft(d: Deps, agent: Agent, chatId: string, body: string | undefined, outside: boolean): Promise<ChatCard> {
-  const draft = body === undefined ? null : parseSkillDraft(body)
-  if (!draft) return { kind: "note", text: NOT_DRAFTED }
-  const composed = await composeSkillDraft(agent.rootPath, draft).catch(() => null)
-  if (!composed) return { kind: "note", text: NOT_DRAFTED }
-  if (!composed.ok) return { kind: "note", text: composed.message }
-  const summary = `New skill: ${composed.slug}`
-  const saved = await addToolAction(
-    agent.id,
-    { chatId, toolId: SKILL_DRAFT_TOOL, name: composed.slug, arguments: { description: draft.description, files: composed.files }, summary, ...(outside ? { outside: true } : {}) },
-    d.actions
-  ).catch(() => null)
-  if (!saved) return { kind: "note", text: "The drafted skill couldn't be saved. Ask again in a moment." }
-  return { kind: "action", actionId: saved.id, summary, ...(outside ? { outside: true as const } : {}) }
 }
 
 /** Spawns one answer and settles exactly once, however it ends. The `error` listener is attached before anything can fire. */
