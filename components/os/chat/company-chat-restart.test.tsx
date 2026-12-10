@@ -118,6 +118,7 @@ describe("AC4: a stopped answer can be asked again", () => {
     expect(text(stopped)).toContain("Stopped.")
     const again = find(stopped, (el) => el.type === "button")[0]
     expect(text(again)).toBe("Try again")
+    expect(again.props.title).toBe("Sends the same message again for a full answer.")
     ;(again.props.onClick as () => void)()
     expect(on.retry).toHaveBeenCalledWith("u1", "hello")
     // Not while another answer is being written.

@@ -312,8 +312,6 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   const convo = { dataDir: d.dataDir }
   const save = async (a: AssistantTurn) => {
     await appendTurn(ref, a, convo).catch(() => {})
-    // Only once it is written: a quit before that still has the exit flush.
-    untrackInFlight(a.id)
     emit({ type: "end", answer: a })
     return a
   }
@@ -408,6 +406,8 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     flight.turn.text = text
     emit({ type: "text", text })
   })
+  // The run is over, so the exit flush stops covering it: a quit from here on must never save a complete answer as stopped.
+  untrackInFlight(answerId)
   // The run is over: the tools' config and the relay pass are not needed another second.
   await cleanupConfig()
   plan.revoke()

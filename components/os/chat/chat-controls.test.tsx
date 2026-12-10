@@ -34,7 +34,7 @@ vi.mock("@/lib/chat/chat-actions", () => actions)
 
 import { ChatControls, CLEARED_NOTE, CLEARED_NOTE_KEY, clearCopy, type ChatControlsProps } from "./chat-controls"
 import { ChatView, type ChatViewProps } from "./company-chat"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { buildThread, draftKey, type ChatTurn } from "@/lib/chat/thread"
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -83,10 +83,10 @@ beforeEach(() => {
 
 describe("AC7: Clear chat asks first, says what goes and what stays, and goes to a new chat", () => {
   it("the confirmation's exact copy, singular and plural, and when earlier messages aren't loaded", () => {
-    expect(clearCopy(4, false)).toBe("Removes the 4 messages in this chat. Your company's files and anything you already kept or approved are not changed.")
-    expect(clearCopy(1, false)).toBe("Removes the 1 message in this chat. Your company's files and anything you already kept or approved are not changed.")
+    expect(clearCopy(4, false)).toBe("Removes your 4 messages and every reply in this chat. Your company's files and anything you already kept or approved are not changed.")
+    expect(clearCopy(1, false)).toBe("Removes your 1 message and every reply in this chat. Your company's files and anything you already kept or approved are not changed.")
     expect(clearCopy(400, true)).toBe(
-      "Removes the 400 messages shown here and every earlier one in this chat. Your company's files and anything you already kept or approved are not changed."
+      "Removes your 400 messages shown here and every earlier one in this chat, with every reply. Your company's files and anything you already kept or approved are not changed."
     )
     const tree = render(props({ count: 3, earlier: true }))
     expect(text(find(tree, (el) => el.type === AlertDialogTitle)[0])).toBe("Clear this chat?")
@@ -134,7 +134,7 @@ describe("AC12: both modes", () => {
       on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn(), compact, announce },
     }
     const controls = find(ChatView(v), (el) => el.type === ChatControls)[0]
-    expect(controls.props).toMatchObject({ chatId: CHAT, count: 2, onSummarize: compact, onAnnounce: announce, busy: false })
+    expect(controls.props).toMatchObject({ chatId: CHAT, count: 1, onSummarize: compact, onAnnounce: announce, busy: false })
     expect(buttons(render(controls.props as ChatControlsProps)).map(text)).toEqual(["Summarize earlier messages", "Clear chat"])
   })
 })
@@ -180,5 +180,51 @@ describe("AC13: accessible, and each outcome said once", () => {
     expect(p.onNotice).toHaveBeenCalledWith(refusal)
     expect(replaced).toEqual([])
     expect(local.get(draftKey({ companyId: "acme", chatId: CHAT }))).toBe("half typed")
+  })
+})
+
+describe("review round 1", () => {
+  const view = (turns: ChatTurn[], over: Partial<ChatViewProps> = {}): ChatViewProps => ({
+    companyId: "acme", companyName: "Acme", assistantName: "Ama", aiHref: null, greeting: "Hi.", canSave: true, executorId: "claude-code",
+    now: new Date("2026-12-10T12:00:00Z"), thread: buildThread(turns), live: null, liveAnswers: [], dropped: {}, proposals: {}, queued: {}, tips: [],
+    draft: "", notice: null, announcement: "", chatId: CHAT,
+    on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn(), compact: vi.fn(), announce: vi.fn(), makeSkill: vi.fn() },
+    ...over,
+  })
+  const q = (n: number): ChatTurn[] => [
+    { v: 1, id: `u${n}`, role: "user", text: `question ${n}`, at: "2026-12-10T10:00:00Z" },
+    { v: 1, id: `a${n}`, role: "assistant", replyTo: `u${n}`, status: "finished", text: `answer ${n}`, sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:00:05Z" },
+  ]
+
+  it("Clear chat says what it does before it is pressed", () => {
+    const clear = buttons(render(props())).find((b) => text(b) === "Clear chat")!
+    expect(clear.props.title).toBe("Removes this chat's messages after you confirm. Your company's files are not changed.")
+  })
+
+  it("Make a skill, Summarize and Clear share one wrapping row", () => {
+    const rows = find(ChatView(view(q(1))), (el) => el.props.className === "chat-controls")
+    expect(rows).toHaveLength(1)
+    expect(find(rows[0], (el) => el.props.className === "chat-make-skill")).toHaveLength(1)
+    expect(find(rows[0], (el) => el.type === ChatControls)).toHaveLength(1)
+    // ChatControls adds no row of its own.
+    expect(find(render(props()), (el) => el.props.className === "chat-controls")).toEqual([])
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    expect(css).toContain(".chat-controls:empty { display: none; }")
+  })
+
+  it("the dialog's footer leaves room for the primary button's 2px halo, so nothing scrolls", () => {
+    expect(find(render(props()), (el) => el.type === AlertDialogFooter)[0].props.className).toBe("pb-0.5")
+  })
+
+  it("the Clear count is the person's own messages: four questions and a summary read as 4", () => {
+    const turns: ChatTurn[] = [
+      ...q(1), ...q(2), ...q(3),
+      { v: 1, id: "s1", role: "user", text: "Summarize earlier messages.", at: "2026-12-10T10:01:00Z", request: "compact" },
+      { v: 1, id: "s2", role: "assistant", replyTo: "s1", status: "finished", text: "We talked.", sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:01:05Z" },
+      ...q(4),
+    ]
+    const controls = find(ChatView(view(turns)), (el) => el.type === ChatControls)[0]
+    expect(controls.props.count).toBe(4)
+    expect(text(find(render(controls.props as ChatControlsProps), (el) => el.type === AlertDialogDescription)[0])).toMatch(/^Removes your 4 messages and every reply in this chat\./)
   })
 })

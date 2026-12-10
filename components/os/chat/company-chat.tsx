@@ -543,29 +543,32 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
-      {!empty && v.canSave && v.on.makeSkill ? (
-        <button
-          type="button"
-          className="chat-make-skill"
-          onClick={v.on.makeSkill}
-          disabled={Boolean(v.live)}
-          title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
-        >
-          Make a skill from this chat
-        </button>
-      ) : null}
-      {v.chatId && v.on.announce ? (
-        <ChatControls
-          companyId={v.companyId}
-          chatId={v.chatId}
-          count={v.thread.length + v.thread.filter((e) => e.answer).length}
-          earlier={Boolean(v.earlierHref)}
-          busy={Boolean(v.live)}
-          onSummarize={v.on.compact}
-          onAnnounce={v.on.announce}
-          onNotice={v.on.notice}
-        />
-      ) : null}
+      {/* One wrapping row for the chat's text buttons; hidden when none shows. */}
+      <div className="chat-controls">
+        {!empty && v.canSave && v.on.makeSkill ? (
+          <button
+            type="button"
+            className="chat-make-skill"
+            onClick={v.on.makeSkill}
+            disabled={Boolean(v.live)}
+            title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
+          >
+            Make a skill from this chat
+          </button>
+        ) : null}
+        {v.chatId && v.on.announce ? (
+          <ChatControls
+            companyId={v.companyId}
+            chatId={v.chatId}
+            count={v.thread.filter((e) => !summaryOf(e)).length}
+            earlier={Boolean(v.earlierHref)}
+            busy={Boolean(v.live)}
+            onSummarize={v.on.compact}
+            onAnnounce={v.on.announce}
+            onNotice={v.on.notice}
+          />
+        ) : null}
+      </div>
       {v.toolsLine}
       {/* The chip's AI menu waits while this chat is answering. */}
       <AiMenuBusy busy={Boolean(v.live)} />
@@ -613,7 +616,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
         <p className="chat-stopped">
           Stopped.{" "}
           {/* The server can't tell Stop from leaving the page or a quit, so every stopped answer can be asked again. */}
-          <button type="button" onClick={() => v.on.retry(entry.user.id, entry.user.text)} disabled={Boolean(v.live)}>
+          <button type="button" onClick={() => v.on.retry(entry.user.id, entry.user.text)} disabled={Boolean(v.live)} title="Sends the same message again for a full answer.">
             Try again
           </button>
         </p>

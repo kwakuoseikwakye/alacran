@@ -82,3 +82,19 @@ describe("AC8: a message queued to send later never sends into, or recreates, a 
     expect(await exists(chatFile(REF, { dataDir: h.chatDir }))).toBe(false)
   })
 })
+
+describe("a queued message is found however long the chat has grown", () => {
+  it("more than 200 records after it: it can still be queued, and it still sends when due", async () => {
+    const sent: string[] = []
+    const start = async (input: { turnId: unknown }): Promise<ChatStart> => (sent.push(String(input.turnId)), { ok: false, status: 409, message: "busy" })
+    // Queued while it was recent, so the due-time read is the one under test as well as the queue's own.
+    expect((await queueChatSend(REF, TURN, later(start))).ok).toBe(true)
+    for (let i = 0; i < 210; i++) {
+      await appendTurn(REF, { v: 1, id: `22222222-2222-4333-8444-${String(i).padStart(12, "0")}`, role: "user", text: `later ${i}`, at: "2026-12-10T10:00:30.000Z" }, { dataDir: h.chatDir })
+    }
+    expect((await queueChatSend(REF, TURN, later(start))).ok).toBe(true)
+    due()
+    await runDueChatSends(later(start))
+    expect(sent).toEqual([TURN])
+  })
+})

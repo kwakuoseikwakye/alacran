@@ -131,6 +131,31 @@ describe("AC4: an answer cut off by a quit", () => {
     await started.done
   })
 
+  it("a quit after the run ends but before the answer is saved never marks a complete answer as stopped", async () => {
+    // Source chips are the work between the run's end and the save: hold them open, then quit.
+    let release = () => {}
+    let chipsAsked = false
+    const execFile = () => {
+      chipsAsked = true
+      return new Promise<{ stdout: string; stderr: string }>((r) => (release = () => r({ stdout: "# Pricing\n", stderr: "" })))
+    }
+    const started = await startChatAnswer({ companyId: "acme", chatId: CHAT, turnId: id(1), text: "Prices?" }, h.deps({ execFile }))
+    if (!started.ok) throw new Error(started.message)
+    await until(() => h.spawns.length === 1)
+    for (const line of claudeLines("From 900 cedis.\n<sources>\ndocs/decisions/2026-12-01-pricing.md\n</sources>")) h.spawns[0].child.out(line)
+    h.spawns[0].child.close(0)
+    await until(() => chipsAsked)
+
+    saveAnswersInFlight()
+    expect(await lastAnswer()).toBeUndefined()
+
+    release()
+    await started.done
+    const answers = (await readRecentTurns(REF, READ_ALL, convo())).filter((t) => t.role === "assistant")
+    expect(answers).toHaveLength(1)
+    expect(answers[0]).toMatchObject({ status: "finished", text: "From 900 cedis." })
+  })
+
   it("a lock left by a server that is gone never refuses the first message after reopening", async () => {
     await mkdir(path.dirname(chatLockFile(REF, convo())), { recursive: true })
     // A pid no process has: the server that held it is gone.

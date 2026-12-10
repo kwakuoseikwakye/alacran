@@ -20,10 +20,14 @@ import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
 export const CLEARED_NOTE = "Chat cleared. This is a new chat."
 
-/** What the confirmation says goes and what stays. `earlier`: some of the chat isn't loaded, so N is only what shows. */
+/**
+ * What the confirmation says goes and what stays. N is the person's own messages on screen, the number they
+ * can count; the replies (a summary included) are named, not counted. `earlier`: some of the chat isn't
+ * loaded, so N is only what shows.
+ */
 export function clearCopy(count: number, earlier: boolean): string {
   const n = `${count} ${count === 1 ? "message" : "messages"}`
-  const goes = earlier ? `Removes the ${n} shown here and every earlier one in this chat.` : `Removes the ${n} in this chat.`
+  const goes = earlier ? `Removes your ${n} shown here and every earlier one in this chat, with every reply.` : `Removes your ${n} and every reply in this chat.`
   return `${goes} Your company's files and anything you already kept or approved are not changed.`
 }
 
@@ -31,7 +35,7 @@ export type ChatControlsProps = {
   companyId: string
   /** "new" for a chat with no messages yet: remembered for the next launch, with nothing to clear. */
   chatId: string
-  /** The person's messages plus answers on screen. */
+  /** The person's own messages on screen (a summary's request is not one). */
   count: number
   /** More of this chat is saved than is shown. */
   earlier: boolean
@@ -97,8 +101,9 @@ export function ChatControls(p: ChatControlsProps) {
   const canClear = chatId !== "new" && p.count > 0
   const canSummarize = Boolean(p.onSummarize) && p.count > 0
   if (!canClear && !canSummarize) return null
+  // A fragment: ChatView puts these in one row with Make a skill.
   return (
-    <div className="chat-controls">
+    <>
       {canSummarize ? (
         <button
           type="button"
@@ -112,7 +117,7 @@ export function ChatControls(p: ChatControlsProps) {
       {canClear ? (
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <button type="button" disabled={p.busy || clearing}>
+            <button type="button" disabled={p.busy || clearing} title="Removes this chat's messages after you confirm. Your company's files are not changed.">
               Clear chat
             </button>
           </AlertDialogTrigger>
@@ -121,14 +126,16 @@ export function ChatControls(p: ChatControlsProps) {
               <AlertDialogTitle>Clear this chat?</AlertDialogTitle>
               <AlertDialogDescription>{clearCopy(p.count, p.earlier)}</AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter>
+            {/* pb-0.5: the primary button's 2px press halo (globals.css, data-variant="default") otherwise
+                overflows the dialog's scroll area by a pixel and shows a scrollbar track at desktop widths. */}
+            <AlertDialogFooter className="pb-0.5">
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={() => void confirmClear()}>Clear chat</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       ) : null}
-    </div>
+    </>
   )
 }
 
