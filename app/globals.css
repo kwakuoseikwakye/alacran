@@ -2292,20 +2292,12 @@ select option {
 /* The page's own heading names it until it scrolls away; then the toolbar does. */
 .app-toolbar-title {
   margin-left: 6px; color: var(--text); font-size: 13px; font-weight: 600;
-  /* "Assistant · a long chat title" must never push Search off the bar. */
+  /* "Assistant · a long chat title" ellipsises instead of widening the bar. */
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   opacity: 0; transform: translateY(4px);
   transition: opacity .18s var(--ease), transform .26s var(--spring);
 }
 .app-toolbar[data-scrolled] .app-toolbar-title { opacity: 1; transform: none; }
-.app-toolbar-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.app-toolbar-search {
-  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 9px;
-  border-radius: var(--r-control); color: var(--text-2); font-size: 13px;
-  transition: background-color .18s var(--ease), color .18s var(--ease);
-}
-.app-toolbar-search:hover { background: var(--accent-soft); color: var(--text); }
-.app-toolbar-search kbd { color: var(--text-3); font: 11px var(--typeface-body); }
 /* Mac: the toolbar is the window's drag handle, and the 34px strip keeps to
    the sidebar's top, where the traffic lights sit. The collapsed rail is
    narrower than the lights, so the toolbar steps out of their way. */

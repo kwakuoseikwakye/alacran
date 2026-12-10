@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { forMode, rankCommands, type PaletteCommand } from "@/lib/os/palette-sources"
 import { useAdvancedMode } from "@/components/advanced-only"
-import { PALETTE_OPEN_EVENT } from "@/components/os/topbar"
 
 /** True when the shortcut would be stolen from a real text field — the in-app
  *  terminal and the skill editor both live on the page, and ⌘K has to keep
@@ -42,15 +41,8 @@ export function CommandPalette({ commands }: { commands: PaletteCommand[] }) {
       }
       if (e.key === "Escape" && open) setOpen(false)
     }
-    // The toolbar's Search button asks through this event. Nothing listened
-    // for it, so clicking the button did nothing and only ⌘K worked.
-    const onOpenRequest = () => setOpen(true)
     document.addEventListener("keydown", onKeyDown)
-    window.addEventListener(PALETTE_OPEN_EVENT, onOpenRequest)
-    return () => {
-      document.removeEventListener("keydown", onKeyDown)
-      window.removeEventListener(PALETTE_OPEN_EVENT, onOpenRequest)
-    }
+    return () => document.removeEventListener("keydown", onKeyDown)
   }, [open])
 
   useEffect(() => {
