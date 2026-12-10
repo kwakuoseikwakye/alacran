@@ -44,8 +44,8 @@ export type EngineEvent =
   | { type: "text"; delta: string }
   | { type: "step"; step: Step }
   | { type: "permission"; request: PermissionRequest }
-  /** `errorCode` is the spawn error's code (ENOENT: the agent isn't installed). */
-  | { type: "done"; stop: "finished" | "stopped" | "failed"; error?: string; errorCode?: string; usage?: unknown }
+  /** `errorCode` is the spawn error's code (ENOENT: the agent isn't installed). `exited`: the process is gone, so the session is too. */
+  | { type: "done"; stop: "finished" | "stopped" | "failed"; error?: string; errorCode?: string; usage?: unknown; exited?: true }
 
 export type Selection = { agentId: string; model: string; effort?: string; level: Level }
 

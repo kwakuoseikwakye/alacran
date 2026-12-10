@@ -183,6 +183,14 @@ describe("createClaudeDriver", () => {
     expect(events.pop()).toMatchObject({ type: "done", stop: "failed", errorCode: "ENOENT" })
   })
 
+  it("a message into a process that has gone fails at once, marked exited", async () => {
+    const { driver, child, events } = await started()
+    child.emit("close", 0)
+    expect(events.pop()).toMatchObject({ type: "done", exited: true })
+    driver.send("hello?")
+    expect(events.pop()).toMatchObject({ type: "done", stop: "failed", exited: true })
+  })
+
   it("close ends stdin and the process, and nothing is emitted after it", async () => {
     const { driver, child, events } = await started()
     driver.close()

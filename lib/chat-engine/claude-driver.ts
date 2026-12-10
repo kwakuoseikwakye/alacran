@@ -231,7 +231,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     if (closed) return
     // A process that ends mid-answer is a failed answer (or a stopped one); one that ends while idle still ends the session.
     const why = stderr.trim() || (error ? error.message : `Claude Code exited (code ${code ?? "none"}).`)
-    finishTurn({ type: "done", stop: stopping ? "stopped" : "failed", ...(stopping ? {} : { error: why }), ...(error?.code ? { errorCode: error.code } : {}), usage })
+    finishTurn({ type: "done", stop: stopping ? "stopped" : "failed", ...(stopping ? {} : { error: why }), ...(error?.code ? { errorCode: error.code } : {}), usage, exited: true })
   }
 
   return {
@@ -270,8 +270,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     },
     send(message) {
       if (gone) {
-        // Started into nothing (a spawn error was already reported): the turn fails at once.
-        onExit(undefined, null)
+        // The process is gone (a spawn error, a crash, a kill after Stop): this turn fails at once, and says so.
+        if (!closed) listener({ type: "done", stop: "failed", error: stderr.trim() || "Claude Code isn't running.", usage: [], exited: true })
         return
       }
       inTurn = true

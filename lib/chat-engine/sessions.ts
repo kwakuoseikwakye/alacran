@@ -1,0 +1,835 @@
+import { randomUUID } from "node:crypto"
+import { realpath } from "node:fs/promises"
+import type { Agent } from "@/lib/adapters/types"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { dataPath } from "@/lib/data-dir"
+import { ADMITTED_CHAT_AGENTS, AI_EXECUTORS, type AiExecutor, type AiExecutorId } from "@/lib/ai-executors"
+import { readCompanySkills, type EnabledSkill } from "@/lib/assistant/skills"
+import { readAssistantSettings, type AssistantSettings } from "@/lib/assistant/settings"
+import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
+import { acquireLock, releaseLock } from "@/lib/file-lock"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
+import type { AssistantPersona } from "@/lib/assistant/persona"
+import { answerLocally, localAnswerDepsFor } from "@/lib/assistant/local-answer"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
+import { visibleAnswerText } from "@/lib/assistant/action-envelope"
+import { chatFailure, classifyAssistantFailure, type ClassifiedFailure } from "@/lib/assistant/clean-stderr"
+import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
+import { readMemory, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
+import { isInstallableId } from "@/lib/install-tool-impl"
+import { defaultExecFile } from "@/lib/default-exec-file"
+import type { ExecFileFn } from "@/lib/git-commit-file"
+import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
+import { issueRelayToken } from "@/lib/tools/relay-tokens"
+import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
+import type { ActionStoreDeps } from "@/lib/tools/actions-store"
+import {
+  appendTurn as appendTurnToFile,
+  appendTurnSync,
+  COMPANY_ID,
+  chatLockFile,
+  ensureChatDir,
+  isChatRef,
+  MAX_MESSAGE_LENGTH,
+  READ_ALL,
+  readRecentTurns,
+  type ChatRef,
+} from "@/lib/chat/conversation"
+import { chatHadOutsideText } from "@/lib/chat/skill-draft"
+import { buildCompactPrompt, skillDraftSection, SUMMARY_MAX_CHARS } from "@/lib/chat/prompt"
+import { recordAiLimits } from "@/lib/chat/chat-ai-store"
+import { windowsFromEvents } from "@/lib/chat/ai-limits"
+import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
+import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { claudeCatalog } from "./catalog"
+import { createClaudeDriver } from "./claude-driver"
+import { gateApprovalMessage, parseGateBlocks } from "./gate"
+import { decide, DENY_MESSAGE, taints } from "./policy"
+import { buildSeed } from "./seed"
+import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
+import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
+
+/**
+ * One live agent session per chat (spec §6.3). The session, not the page, owns
+ * an answer: leaving the page or losing the stream never stops one; Stop does.
+ * Every permission the agent asks for goes through `decide`, and a carded one
+ * waits for the person while the session lives. A switch of agent, model,
+ * effort or level, an idle timeout and a crash all close the session; the next
+ * message starts a fresh one from the app's own transcript (the seed).
+ *
+ * `startChat` is the front door every sender uses (the chat route, send-later,
+ * routines and an approved gate): it refuses before saving anything, saves the
+ * message, holds the chat's lock for the whole answer, answers a status
+ * question from the records with no AI, and runs Summarize earlier messages
+ * as a one-off run with no tools.
+ */
+export const IDLE_MS = 15 * 60_000
+export const MAX_SESSIONS = 4
+/** A session's tools and relay pass are issued for this long; an older session is reseeded at its next message. */
+export const SESSION_MAX_MS = 6 * 60 * 60_000
+export const BUSY_MESSAGE = "Your assistant is still answering. Wait for it, or press Stop."
+export const FULL_MESSAGE = "Four chats are already working. Wait for one to finish, or press Stop in one of them."
+export { MAX_MESSAGE_LENGTH }
+const MAX_ANSWER_CHARS = 100_000
+const LOCK_MESSAGE = "I'm still answering your last message, so wait for that to finish first."
+/** Nothing is installed to ask (no catalog): Claude Code with its own default model, so the run says it isn't installed. */
+const FALLBACK_SELECTION: Selection = { agentId: "claude-code", model: "", level: "ask" }
+
+/** What a fresh session starts from: its seed, where it runs, what it may never read, its tools, and the answer's card context. */
+export type SessionSetup = {
+  seed: Seed
+  cwd: string
+  keyPaths: string[]
+  mcp?: { configPath: string; tools: string[] }
+  agent: { id: string; rootPath: string; canSave: boolean }
+  grants: Array<{ id: string }>
+  /** Removes the session's tool config and revokes its relay pass. Never throws; safe to call twice. */
+  close: () => Promise<void>
+}
+
+export type EngineDeps = {
+  agents?: () => Promise<Agent[]>
+  driverFor?: (agentId: string) => Driver | null
+  /** The default Claude driver's spawn. */
+  spawn?: EngineSpawnFn
+  setup?: (ref: ChatRef, turnId: string, message: string, selection: Selection) => Promise<SessionSetup>
+  catalogs?: () => Promise<AgentChoice[]>
+  cards?: typeof cardsFromAnswer
+  policy?: typeof decide
+  appendTurn?: (ref: ChatRef, turn: ChatTurn) => Promise<void>
+  readTurns?: (ref: ChatRef) => Promise<ChatTurn[]>
+  /** Returns a cancel function. The idle limit runs through this, so a test drives it by hand. */
+  startTimer?: (ms: number, fire: () => void) => () => void
+  now?: () => Date
+  newId?: () => string
+  /** The chats root (conversation.ts's `chatsRoot`). */
+  dataDir?: string
+  execFile?: ExecFileFn
+  readPersona?: (rootPath: string) => Promise<AssistantPersona | null>
+  memory?: MemoryCoreDeps
+  answerLocally?: (question: string, agent: Agent) => Promise<string | null>
+  newNonce?: () => string
+  readSettings?: (rootPath: string) => Promise<AssistantSettings>
+  sharedKnowledge?: (agentId: string) => Promise<string>
+  readSkills?: (rootPath: string) => Promise<EnabledSkill[]>
+  listTools?: (rootPath: string) => Promise<ConnectedTool[]>
+  /** Where a session's temporary MCP config is written. */
+  runTmpDir?: string
+  issueRelayToken?: RelayIssuer | null
+  actions?: ActionStoreDeps
+}
+
+function resolve(deps: EngineDeps) {
+  const dataDir = deps.dataDir ?? dataPath("chats")
+  const now = deps.now ?? (() => new Date())
+  const r = {
+    agents: deps.agents ?? getEffectiveAgents,
+    driverFor:
+      deps.driverFor ??
+      ((agentId: string): Driver | null =>
+        // Membership of ADMITTED_CHAT_AGENTS is the one chat-eligibility question; a driver is what makes it answerable.
+        agentId === "claude-code" && (ADMITTED_CHAT_AGENTS as ReadonlySet<string>).has(agentId) ? createClaudeDriver({ spawn: deps.spawn, now: () => now().toISOString() }) : null),
+    catalogs:
+      deps.catalogs ??
+      (async (): Promise<AgentChoice[]> => {
+        const c = await claudeCatalog()
+        return c ? [{ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }] : []
+      }),
+    cards: deps.cards ?? cardsFromAnswer,
+    policy: deps.policy ?? decide,
+    appendTurn: deps.appendTurn ?? ((ref: ChatRef, turn: ChatTurn) => appendTurnToFile(ref, turn, { dataDir })),
+    readTurns: deps.readTurns ?? ((ref: ChatRef) => readRecentTurns(ref, READ_ALL, { dataDir })),
+    startTimer:
+      deps.startTimer ??
+      ((ms: number, fire: () => void) => {
+        const t = setTimeout(fire, ms)
+        t.unref?.()
+        return () => clearTimeout(t)
+      }),
+    now,
+    newId: deps.newId ?? randomUUID,
+    dataDir,
+    execFile: deps.execFile ?? defaultExecFile,
+    readPersona: deps.readPersona ?? readPersonaForCompany,
+    memory: deps.memory ?? {},
+    answerLocally:
+      deps.answerLocally ?? ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
+    newNonce: deps.newNonce ?? newFenceNonce,
+    readSettings: deps.readSettings ?? readAssistantSettings,
+    sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
+    readSkills: deps.readSkills ?? readCompanySkills,
+    listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
+    runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
+    issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
+    actions: deps.actions ?? {},
+  }
+  return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection) => realSetup(r, ref, turnId, message, selection)) }
+}
+type Deps = ReturnType<typeof resolve>
+
+const withoutTurn = (turns: ChatTurn[], turnId: string) => turns.filter((t) => t.id !== turnId && !(t.role === "assistant" && t.replyTo === turnId))
+const executorOf = (agentId: string): AiExecutor | undefined => (Object.hasOwn(AI_EXECUTORS, agentId) ? AI_EXECUTORS[agentId as AiExecutorId] : undefined)
+const labelOf = (agentId: string) => executorOf(agentId)?.label ?? "The AI"
+
+/** The one fixing button a failure can carry: an installer, or a sign-in command. */
+function withFixes(agentId: string, failure: ClassifiedFailure): ChatFailure {
+  const executor = executorOf(agentId)
+  return {
+    ...failure,
+    ...(failure.kind === "not-installed" && isInstallableId(agentId) ? { installId: agentId } : {}),
+    ...(failure.kind === "signed-out" && executor?.buildSignInArgs ? { canSignIn: true } : {}),
+  }
+}
+
+/** The real session setup: everything the seed needs, read once when a session starts, and the session's tools. */
+type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "issueRelayToken" | "runTmpDir" | "newNonce">
+async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection): Promise<SessionSetup> {
+  const agent = (await d.agents()).find((a) => a.id === ref.companyId)
+  if (!agent) throw new Error("I can't find that company.")
+  const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
+  const [history, memory, persona, shared, skills, settings] = await Promise.all([
+    d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
+    readMemory(agent.id, memDeps),
+    d.readPersona(agent.rootPath).catch(() => null),
+    d.sharedKnowledge(agent.id).catch(() => ""),
+    d.readSkills(agent.rootPath).catch(() => []),
+    d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
+  ])
+  const canSave = agent.kind === "command-set"
+  // Tools in chat: only an agent that enforces a tool scope AND can allowlist MCP tools by name.
+  const executor = executorOf(selection.agentId)
+  const toolsCapable = executor?.enforcesToolScope === true && executor.supportsMcpToolAllowlist === true
+  const plan =
+    toolsCapable && settings.tools.length > 0
+      ? planChatTools({ companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: SESSION_MAX_MS + IDLE_MS }, d.issueRelayToken)
+      : NO_TOOLS
+  let cleanup = async () => {}
+  let mcp: SessionSetup["mcp"]
+  try {
+    if (plan.mcpTools.length > 0) {
+      const written = await writeRunMcpConfig(plan, d.runTmpDir)
+      cleanup = written.cleanup
+      mcp = { configPath: written.path, tools: plan.mcpTools }
+    }
+  } catch (err) {
+    plan.revoke()
+    throw err
+  }
+  const seed = buildSeed({
+    companyId: agent.id,
+    companyName: agent.name,
+    persona,
+    shared,
+    memory,
+    canSave,
+    nonce: d.newNonce(),
+    skills,
+    ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
+    history,
+    message,
+  })
+  return {
+    seed,
+    cwd: agent.rootPath,
+    keyPaths: chatKeyPaths(d.runTmpDir),
+    ...(mcp ? { mcp } : {}),
+    agent: { id: agent.id, rootPath: agent.rootPath, canSave },
+    grants: plan.grants,
+    close: async () => {
+      await cleanup()
+      plan.revoke()
+    },
+  }
+}
+
+// ---------- the registry: one per process, on globalThis because each route is its own bundle ----------
+
+type Live = {
+  turn: UserTurn
+  answerId: string
+  /** The answer as the agent wrote it, blocks included. */
+  text: string
+  /** What the person sees of it. */
+  shown: string
+  steps: Step[]
+  cards: ChatCard[]
+  unattended: boolean
+  stopping: "stopped" | "too-long" | null
+  resolve: (a: AssistantTurn) => void
+}
+type Session = {
+  key: string
+  ref: ChatRef
+  selection: Selection
+  driver: Driver
+  setup: SessionSetup | null
+  /** The real path of the company root, for the policy. */
+  root: string
+  tainted: boolean
+  createdAt: number
+  lastUsed: number
+  live: Live | null
+  /** Every request id that became a card, so a second answer to one is 409 rather than 404. */
+  carded: Set<string>
+  cancelIdle: () => void
+  closed: boolean
+  d: Deps
+}
+type Listener = (e: ChatEvent) => void
+type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean }
+const REGISTRY = Symbol.for("alacran.chatEngineSessions")
+function registry(): Registry {
+  const g = globalThis as typeof globalThis & { [REGISTRY]?: Registry }
+  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
+}
+const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
+const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
+
+function emit(key: string, event: ChatEvent): void {
+  for (const listener of registry().listeners.get(key) ?? []) {
+    try {
+      listener(event)
+    } catch {
+      // A listener that went away cannot stop the answer.
+    }
+  }
+}
+
+function snapshotOf(s: Session | undefined): LiveAnswer | null {
+  const live = s?.live
+  if (!s || !live) return null
+  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
+}
+
+const expired = (cards: ChatCard[]): ChatCard[] => cards.map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
+
+function upsertStep(live: Live, step: Step): void {
+  const i = live.steps.findIndex((x) => x.id === step.id)
+  if (i === -1) live.steps.push(step)
+  else live.steps[i] = step
+}
+
+function armIdle(s: Session): void {
+  s.cancelIdle()
+  s.cancelIdle = s.d.startTimer(IDLE_MS, () => void closeSession(s))
+}
+
+/** Records the usage the CLI printed, per AI, failed answers included. */
+async function recordUsage(d: Deps, agentId: string, usage: unknown): Promise<void> {
+  if (!Array.isArray(usage) || usage.length === 0 || executorOf(agentId)?.chatUsageSource !== "claude-rate-limit-event") return
+  await recordAiLimits(agentId, windowsFromEvents(usage, d.now()), { dataDir: d.dataDir }).catch(() => {})
+}
+
+/** The answer's stored turn, however it ended. Builds cards only for a finished answer. */
+async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { type: "done" }>): Promise<AssistantTurn> {
+  const d = s.d
+  const sel = s.selection
+  const label = labelOf(sel.agentId)
+  const base = {
+    v: 1 as const,
+    id: live.answerId,
+    role: "assistant" as const,
+    replyTo: live.turn.id,
+    sources: [],
+    executorId: sel.agentId,
+    at: d.now().toISOString(),
+    ...(sel.model ? { model: sel.model } : {}),
+    ...(sel.effort ? { effort: sel.effort } : {}),
+    level: sel.level,
+    ...(live.steps.length > 0 ? { steps: live.steps } : {}),
+    ...(live.unattended ? { unattended: true as const } : {}),
+    ...(Array.isArray(e.usage) && e.usage.length > 0 ? { usage: e.usage } : {}),
+  }
+  const tainted = s.tainted ? { tainted: true as const } : {}
+  const cards = expired(live.cards)
+  const failed = (failure: ClassifiedFailure): AssistantTurn => ({ ...base, status: "failed", text: visibleAnswerText(live.text), cards, failure: withFixes(sel.agentId, failure), ...tainted })
+  if (live.stopping === "too-long") return failed(chatFailure("other", label, { detail: `The answer ran past ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
+  if (e.stop === "stopped") return { ...base, status: "stopped", text: visibleAnswerText(live.text), cards, ...tainted }
+  if (e.stop === "failed") {
+    return failed(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now()))
+  }
+  const gates = parseGateBlocks(live.text, d.newId)
+  const setup = s.setup!
+  const history = withoutTurn(await d.readTurns(s.ref).catch(() => []), live.turn.id)
+  const built = await d.cards(
+    { agentId: setup.agent.id, rootPath: setup.agent.rootPath, chatId: s.ref.chatId, turn: live.turn, history, text: gates.text, grants: setup.grants, outside: s.tainted, canSave: setup.agent.canSave },
+    { actions: d.actions, memory: { agents: d.agents, now: d.now, ...d.memory }, execFile: d.execFile }
+  )
+  // The empty-answer check: nothing to show and nothing done is a failure, as it always was.
+  if (built.empty && gates.gates.length === 0 && live.steps.length === 0) return failed(classifyAssistantFailure(e.error ?? "", label, d.now()))
+  return { ...base, status: "finished", text: built.text, sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
+}
+
+async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }>): Promise<void> {
+  const live = s.live
+  if (!live) {
+    if (e.exited) await closeSession(s)
+    return
+  }
+  let answer: AssistantTurn
+  try {
+    answer = await buildAnswer(s, live, e)
+  } catch {
+    answer = { v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "failed", text: "", sources: [], cards: expired(live.cards), failure: chatFailure("other", labelOf(s.selection.agentId)), executorId: s.selection.agentId, at: s.d.now().toISOString() }
+  }
+  await s.d.appendTurn(s.ref, answer).catch(() => {})
+  await recordUsage(s.d, s.selection.agentId, e.usage)
+  if (s.live === live) s.live = null
+  emit(s.key, { type: "end", answer })
+  live.resolve(answer)
+  if (e.exited || e.stop === "failed") await closeSession(s)
+  else if (!s.closed) armIdle(s)
+}
+
+async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
+  if (e.type === "done") return finishAnswer(s, e)
+  const live = s.live
+  // Nothing is being answered, so nobody could approve this: refused, never left waiting.
+  if (!live) return e.type === "permission" ? s.driver.answer(e.request.requestId, false, DENY_MESSAGE.floor) : undefined
+  armIdle(s)
+  if (e.type === "text") {
+    live.text += e.delta
+    if (live.text.length > MAX_ANSWER_CHARS && !live.stopping) {
+      live.stopping = "too-long"
+      s.driver.stop()
+    }
+    const shown = visibleAnswerText(live.text)
+    if (shown !== live.shown) {
+      live.shown = shown
+      emit(s.key, { type: "text", text: shown })
+    }
+    return
+  }
+  if (e.type === "step") {
+    upsertStep(live, e.step)
+    if (taints(e.step)) s.tainted = true
+    emit(s.key, { type: "step", step: e.step })
+    return
+  }
+  // A permission request: the app decides, never the agent.
+  const r = e.request
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [] }).catch(() => "deny" as const)
+  if (s.live !== live) return
+  if (verdict === "allow") return s.driver.answer(r.requestId, true)
+  if (verdict === "deny") {
+    s.driver.answer(r.requestId, false, live.unattended ? DENY_MESSAGE.unattended : DENY_MESSAGE.floor)
+    const step = live.steps.find((x) => x.id === r.stepId)
+    if (step) {
+      const denied: Step = { ...step, status: "denied", endedAt: s.d.now().toISOString() }
+      upsertStep(live, denied)
+      emit(s.key, { type: "step", step: denied })
+    }
+    return
+  }
+  const card: ChatCard = { kind: "permission", requestId: r.requestId, stepId: r.stepId, verb: r.verb, target: r.target, outcome: "pending" }
+  s.carded.add(r.requestId)
+  live.cards.push(card)
+  emit(s.key, { type: "card", card })
+}
+
+/** Closes a session: an answer still waiting is saved as stopped with its pending cards expired; its tools go with it. */
+async function closeSession(s: Session): Promise<void> {
+  if (s.closed) return
+  s.closed = true
+  const reg = registry()
+  if (reg.sessions.get(s.key) === s) reg.sessions.delete(s.key)
+  s.cancelIdle()
+  s.driver.close()
+  if (s.live) await finishAnswer(s, { type: "done", stop: "stopped" })
+  await s.setup?.close().catch(() => {})
+}
+
+type SendResult = { ok: true; done: Promise<AssistantTurn> } | { ok: false; status: 409 | 429 | 500; message: string }
+
+/** True when a new session could start in this chat now: one already lives here, or a slot is free or idle. */
+export function hasRoom(ref: ChatRef): boolean {
+  const reg = registry()
+  if (reg.sessions.has(keyOf(ref)) || reg.sessions.size < MAX_SESSIONS) return true
+  return [...reg.sessions.values()].some((s) => !s.live)
+}
+
+/**
+ * Sends one saved message to the chat's session, starting one (from the seed) when there is none or the
+ * selection changed. `message` is what the agent is sent (the turn's text plus any request section); the
+ * caller has saved the turn. Refuses with BUSY while an answer is live, FULL when every slot is working.
+ */
+export async function sendMessage(
+  ref: ChatRef,
+  turn: UserTurn,
+  opts: { selection: Selection; unattended: boolean; message?: string; answerId?: string },
+  deps: EngineDeps = {}
+): Promise<SendResult> {
+  const d = resolve(deps)
+  const reg = registry()
+  const key = keyOf(ref)
+  let s = reg.sessions.get(key)
+  if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
+  if (s && (!sameSelection(s.selection, opts.selection) || d.now().getTime() - s.createdAt > SESSION_MAX_MS)) {
+    await closeSession(s)
+    s = undefined
+  }
+  const answerId = opts.answerId ?? d.newId()
+  const message = opts.message ?? turn.text
+  let resolveDone!: (a: AssistantTurn) => void
+  const done = new Promise<AssistantTurn>((r) => (resolveDone = r))
+  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], unattended: opts.unattended, stopping: null, resolve: resolveDone }
+
+  if (s) {
+    s.live = live
+    s.lastUsed = d.now().getTime()
+    s.d = d
+    armIdle(s)
+    s.driver.send(message)
+    return { ok: true, done }
+  }
+
+  if (reg.sessions.size >= MAX_SESSIONS) {
+    const idle = [...reg.sessions.values()].filter((x) => !x.live).sort((a, b) => a.lastUsed - b.lastUsed)[0]
+    if (!idle) return { ok: false, status: 429, message: FULL_MESSAGE }
+    await closeSession(idle)
+  }
+  const driver = d.driverFor(opts.selection.agentId)
+  const at = d.now().getTime()
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  if (!driver) {
+    // Not an agent that can chat: one failed turn, no session kept.
+    session.closed = true
+    const answer: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: withFixes(opts.selection.agentId, chatFailure("unsupported", labelOf(opts.selection.agentId))), executorId: opts.selection.agentId, at: d.now().toISOString() }
+    await d.appendTurn(ref, answer).catch(() => {})
+    emit(key, { type: "end", answer })
+    return { ok: true, done: Promise.resolve(answer) }
+  }
+  // Reserved before anything is awaited, so two messages can never start two sessions for one chat.
+  reg.sessions.set(key, session)
+  if (!reg.listening) {
+    reg.listening = true
+    // Next's SIGTERM cleanup, an update's restart and Linux's `trap kill` all end in process.exit.
+    process.on("exit", closeAll)
+  }
+  driver.onEvent((e) => void onEngineEvent(session, e))
+  armIdle(session)
+  try {
+    const setup = await d.setup(ref, turn.id, message, opts.selection)
+    session.setup = setup
+    session.root = await realpath(setup.cwd).catch(() => setup.cwd)
+    session.tainted = setup.seed.tainted
+    if (session.closed) return { ok: true, done }
+    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
+    if (live.stopping) {
+      // Stop pressed while the session was starting: nothing is sent.
+      await finishAnswer(session, { type: "done", stop: "stopped" })
+      return { ok: true, done }
+    }
+    driver.send(setup.seed.firstMessage)
+  } catch (err) {
+    await finishAnswer(session, { type: "done", stop: "failed", error: `Couldn't start the assistant: ${err instanceof Error ? err.message : String(err)}`, exited: true })
+  }
+  return { ok: true, done }
+}
+
+const NO_DRIVER: Driver = { start: async () => {}, send: () => {}, answer: () => {}, stop: () => {}, close: () => {}, onEvent: () => {} }
+
+/** Live events for one chat: a snapshot first (the live answer, or null), then everything as it happens. Unsubscribing never stops an answer. */
+export function subscribe(ref: ChatRef, listener: Listener): () => void {
+  const reg = registry()
+  const key = keyOf(ref)
+  const set = reg.listeners.get(key) ?? new Set<Listener>()
+  reg.listeners.set(key, set)
+  set.add(listener)
+  try {
+    listener({ type: "snapshot", live: snapshotOf(reg.sessions.get(key)) })
+  } catch {
+    // Its own problem.
+  }
+  return () => {
+    set.delete(listener)
+    if (set.size === 0 && reg.listeners.get(key) === set) reg.listeners.delete(key)
+  }
+}
+
+/** The person's answer to a permission card. 404: no such card in this chat's live answer. 409: already answered or expired. */
+export function answerPermission(ref: ChatRef, requestId: string, allow: boolean): { ok: true } | { ok: false; status: 404 | 409 } {
+  const s = registry().sessions.get(keyOf(ref))
+  const live = s?.live
+  const i = live ? live.cards.findIndex((c) => c.kind === "permission" && c.requestId === requestId) : -1
+  if (!s || !live || i === -1) return { ok: false, status: s?.carded.has(requestId) ? 409 : 404 }
+  const card = live.cards[i] as Extract<ChatCard, { kind: "permission" }>
+  if (card.outcome !== "pending") return { ok: false, status: 409 }
+  const settled: ChatCard = { ...card, outcome: allow ? "allowed" : "denied" }
+  live.cards[i] = settled
+  s.driver.answer(requestId, allow, allow ? undefined : DENY_MESSAGE.person)
+  armIdle(s)
+  emit(s.key, { type: "card", card: settled })
+  if (!allow) {
+    const step = live.steps.find((x) => x.id === card.stepId)
+    if (step) {
+      const denied: Step = { ...step, status: "denied", endedAt: s.d.now().toISOString() }
+      upsertStep(live, denied)
+      emit(s.key, { type: "step", step: denied })
+    }
+  }
+  return { ok: true }
+}
+
+/** Stop: the answer ends and is saved as stopped. The session stays for the next message. */
+export function stopAnswer(ref: ChatRef): void {
+  const key = keyOf(ref)
+  registry().oneOffs.get(key)?.stop()
+  const s = registry().sessions.get(key)
+  if (!s?.live) return
+  s.live.stopping ??= "stopped"
+  s.driver.stop()
+}
+
+/** A gate card's answer. Approve settles it and sends the approval as the next message; Not now only settles it. */
+export async function settleGate(ref: ChatRef, cardId: string, approve: boolean, deps: EngineDeps = {}): Promise<{ ok: true } | { ok: false; status: 404 | 409; message?: string }> {
+  const d = resolve(deps)
+  if (!isChatRef(ref) || typeof cardId !== "string") return { ok: false, status: 404 }
+  const turns = await d.readTurns(ref).catch(() => [] as ChatTurn[])
+  const latest = new Map<string, AssistantTurn>()
+  for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
+  const owner = [...latest.values()].find((t) => t.cards.some((c) => c.kind === "gate" && c.id === cardId))
+  const card = owner?.cards.find((c): c is Extract<ChatCard, { kind: "gate" }> => c.kind === "gate" && c.id === cardId)
+  if (!owner || !card) return { ok: false, status: 404 }
+  if (card.outcome !== "pending") return { ok: false, status: 409 }
+  const withOutcome = (outcome: "pending" | "approved" | "not-now"): AssistantTurn => ({ ...owner, cards: owner.cards.map((c) => (c.kind === "gate" && c.id === cardId ? { ...c, outcome } : c)) })
+  // Settled first, so a fresh session's transcript already reads it as approved.
+  await d.appendTurn(ref, withOutcome(approve ? "approved" : "not-now"))
+  if (!approve) return { ok: true }
+  const started = await startChat({ companyId: ref.companyId, chatId: ref.chatId, turnId: d.newId(), text: gateApprovalMessage(card) }, deps)
+  if (started.ok) return { ok: true }
+  // Nothing was sent (another answer holds the chat): the card goes back to waiting.
+  await d.appendTurn(ref, withOutcome("pending")).catch(() => {})
+  return { ok: false, status: 409, message: started.message }
+}
+
+/** App quit: every child is killed, and an answer with anything to show is kept as stopped. Synchronous: it runs in `exit`. */
+export function closeAll(): void {
+  const reg = registry()
+  for (const s of reg.sessions.values()) {
+    s.closed = true
+    s.cancelIdle()
+    s.driver.close()
+    const live = s.live
+    if (live && (live.text || live.steps.length > 0)) {
+      appendTurnSync(
+        s.ref,
+        { v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", text: visibleAnswerText(live.text), sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString(), ...(live.steps.length > 0 ? { steps: live.steps } : {}), ...(s.tainted ? { tainted: true as const } : {}) },
+        { dataDir: s.d.dataDir }
+      )
+    }
+    // ponytail: a session's MCP config file is removed asynchronously, which `exit` can't wait for; it is 0600 and its relay pass dies with the process.
+  }
+  reg.sessions.clear()
+  for (const driver of reg.oneOffs.values()) driver.close()
+  reg.oneOffs.clear()
+}
+
+export function _resetForTests(): void {
+  const reg = registry()
+  for (const s of reg.sessions.values()) {
+    s.closed = true
+    s.cancelIdle()
+    s.driver.close()
+  }
+  reg.sessions.clear()
+  reg.listeners.clear()
+  reg.oneOffs.clear()
+}
+
+// ---------- the front door ----------
+
+export type ChatStart = { ok: true; turn: UserTurn; done: Promise<AssistantTurn> } | { ok: false; status: number; message: string }
+const refuse = (status: number, message: string): ChatStart => ({ ok: false, status, message })
+
+/** The chat's selection: its own choice, the company's chat default, or the first agent installed. */
+async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
+  const catalogs = await d.catalogs().catch(() => [])
+  return (await readSelection(ref, catalogs, { dataDir: d.dataDir }))?.selection ?? FALLBACK_SELECTION
+}
+
+/**
+ * One message in, one answer. Everything that can refuse does so BEFORE the message is saved, with a status
+ * and one plain sentence, so the text goes back in the box. After that the message is saved first, the answer
+ * is written under a per-chat lock that also spans send-later, and the answer is saved however it ends.
+ */
+export async function startChat(
+  /** `resend`: send-later's, never the route's. `unattended`: a routine or send-later; nobody is there to approve. */
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; resend?: boolean; unattended?: boolean },
+  deps: EngineDeps = {}
+): Promise<ChatStart> {
+  const d = resolve(deps)
+  const agent = COMPANY_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
+  if (!agent) return refuse(404, "I can't find that company.")
+  if (typeof input.chatId !== "string" || !TURN_ID.test(input.chatId)) return refuse(400, "That chat couldn't be found, so nothing was sent.")
+  if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
+  // The page names its answer up front, so its own "stopped" copy and the saved one are the same turn.
+  const answerId = typeof input.answerId === "string" && TURN_ID.test(input.answerId) ? input.answerId : d.newId()
+  const text = typeof input.text === "string" ? input.text.trim() : ""
+  if (!text) return refuse(400, "There's nothing to send yet.")
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
+  }
+  if (text.includes("\0")) return refuse(400, "That message has a character that can't be sent, so it's still in the box.")
+  const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
+  if (!hasRoom(ref)) return refuse(429, FULL_MESSAGE)
+  const convo = { dataDir: d.dataDir }
+  const lock = chatLockFile(ref, convo)
+  try {
+    await ensureChatDir(ref, convo)
+    if (!(await acquireLock(lock))) return refuse(409, LOCK_MESSAGE)
+  } catch {
+    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+  }
+
+  let turn: UserTurn
+  let history: ChatTurn[]
+  let saved = false
+  // "Summarize earlier messages": saved only with its finished summary, so a failure leaves the chat as it was.
+  const compact = input.request === "compact"
+  try {
+    // ponytail: one full read per message; index the latest summary's offset if a real chat ever makes this measurable.
+    const earlier = await d.readTurns(ref)
+    const existing = earlier.find((t): t is UserTurn => t.role === "user" && t.id === input.turnId)
+    // A message queued to send later whose chat was cleared: nothing to send, and nothing is recreated.
+    if (input.resend && !existing) {
+      await releaseLock(lock)
+      return refuse(410, "That message isn't in this chat any more, so it wasn't sent.")
+    }
+    if (compact && !sinceLastSummary(earlier).after.some((t) => t.role === "user" && t.request !== "compact")) {
+      await releaseLock(lock)
+      return refuse(400, "There's nothing new to summarize yet, so nothing changed.")
+    }
+    // Try again: the same message, never a second copy. A request is the app's, kept only where the company can
+    // hold what it makes (command-set); a summary is any chat's.
+    const request = compact ? ({ request: "compact" } as const) : input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
+    saved = existing !== undefined
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request }
+    if (!existing && !compact) await d.appendTurn(ref, turn)
+    history = withoutTurn(earlier, turn.id)
+  } catch {
+    await releaseLock(lock)
+    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+  }
+
+  emit(keyOf(ref), { type: "start", turn })
+  const done = (compact ? summarize(d, agent, ref, turn, saved, answerId, history) : answer(d, agent, ref, turn, answerId, input.unattended === true))
+    .catch(async () => {
+      const fallback: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: chatFailure("other", "The AI"), executorId: "unknown", at: d.now().toISOString() }
+      // A failed summary is never recorded: the chat stays as it was.
+      if (!compact) await d.appendTurn(ref, fallback).catch(() => {})
+      emit(keyOf(ref), { type: "end", answer: fallback })
+      return fallback
+    })
+    .finally(() => releaseLock(lock))
+  return { ok: true, turn, done }
+}
+
+async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answerId: string, unattended: boolean): Promise<AssistantTurn> {
+  const selection = await chatSelection(d, ref)
+  // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) always goes to the AI.
+  const local = turn.request ? null : await d.answerLocally(turn.text, agent).catch(() => null)
+  if (local) {
+    const a: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: selection.agentId, at: d.now().toISOString(), local: true }
+    await d.appendTurn(ref, a).catch(() => {})
+    emit(keyOf(ref), { type: "end", answer: a })
+    return a
+  }
+  let message = turn.text
+  if (turn.request === "skill") {
+    const persona = await d.readPersona(agent.rootPath).catch(() => null)
+    message = `${turn.text}\n\n${skillDraftSection(persona?.userName || "the person")}`
+  }
+  const sent = await sendMessage(ref, turn, { selection, unattended, message, answerId }, d)
+  if (sent.ok) return sent.done
+  const failed: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: { ...chatFailure("other", labelOf(selection.agentId)), message: sent.message }, executorId: selection.agentId, at: d.now().toISOString() }
+  await d.appendTurn(ref, failed).catch(() => {})
+  emit(keyOf(ref), { type: "end", answer: failed })
+  return failed
+}
+
+/**
+ * "Summarize earlier messages": the chat's agent writes a summary of the conversation since the last one, as a
+ * one-off run with no tools. Only a finished summary is recorded, as the request turn and its answer; a failed
+ * or stopped one is shown and never saved, so the chat is unchanged. The chat's live session is then closed, so
+ * the next message starts from the summary. Nothing in a summary becomes a card.
+ */
+async function summarize(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, saved: boolean, answerId: string, history: ChatTurn[]): Promise<AssistantTurn> {
+  const key = keyOf(ref)
+  const selection = await chatSelection(d, ref)
+  const label = labelOf(selection.agentId)
+  const at = () => d.now().toISOString()
+  const shownOnly = (a: AssistantTurn) => (emit(key, { type: "end", answer: a }), a)
+  const fail = (failure: ClassifiedFailure, text = "") => {
+    // The request was never saved, so there is nothing to send later; Try again and Switch AI instead.
+    const kept: ClassifiedFailure = { ...failure }
+    delete kept.resetAt
+    delete kept.resetLabel
+    return shownOnly({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text, sources: [], cards: [], failure: withFixes(selection.agentId, kept), executorId: selection.agentId, at: at(), ...(selection.model ? { model: selection.model } : {}) })
+  }
+  const driver = d.driverFor(selection.agentId)
+  if (!driver) return fail(chatFailure("unsupported", label))
+  const persona = await d.readPersona(agent.rootPath).catch(() => null)
+  const prompt = buildCompactPrompt({ companyName: agent.name, persona, turns: history, nonce: d.newNonce() })
+  let raw = ""
+  let shown = ""
+  const ended = new Promise<Extract<EngineEvent, { type: "done" }>>((settle) =>
+    driver.onEvent((e) => {
+      if (e.type === "done") return settle(e)
+      if (e.type === "permission") return driver.answer(e.request.requestId, false, DENY_MESSAGE.floor)
+      if (e.type !== "text") return
+      raw += e.delta
+      const next = visibleAnswerText(raw)
+      if (next !== shown) {
+        shown = next
+        emit(key, { type: "text", text: next })
+      }
+      if (raw.length > MAX_ANSWER_CHARS) driver.stop()
+    })
+  )
+  const reg = registry()
+  reg.oneOffs.set(key, driver)
+  let e: Extract<EngineEvent, { type: "done" }>
+  try {
+    await driver.start({ system: "", selection, cwd: agent.rootPath, keyPaths: chatKeyPaths(d.runTmpDir), noTools: true, supportsEffort: Boolean(selection.effort) })
+    driver.send(prompt)
+    e = await ended
+  } finally {
+    if (reg.oneOffs.get(key) === driver) reg.oneOffs.delete(key)
+    driver.close()
+  }
+  await recordUsage(d, selection.agentId, e.usage)
+  if (e.stop === "stopped") return shownOnly({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: selection.agentId, at: at() })
+  if (raw.length > MAX_ANSWER_CHARS) return fail(chatFailure("other", label, { detail: `The summary ran past ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
+  if (e.stop === "failed" || !shown) {
+    return fail(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now()))
+  }
+  // The summary carries the taint of what it summarized.
+  const { summary: previous, after } = sinceLastSummary(history)
+  const tainted = chatHadOutsideText(previous ? [previous, ...after] : after)
+  const summary: AssistantTurn = {
+    v: 1,
+    id: answerId,
+    role: "assistant",
+    replyTo: turn.id,
+    status: "finished",
+    text: shown.slice(0, SUMMARY_MAX_CHARS),
+    sources: [],
+    cards: [],
+    executorId: selection.agentId,
+    at: at(),
+    ...(selection.model ? { model: selection.model } : {}),
+    ...(Array.isArray(e.usage) && e.usage.length > 0 ? { usage: e.usage } : {}),
+    ...(tainted ? { tainted: true as const } : {}),
+  }
+  try {
+    if (!saved) await d.appendTurn(ref, turn)
+    await d.appendTurn(ref, summary)
+  } catch {
+    return fail(chatFailure("other", label, { detail: "Couldn't save the summary." }))
+  }
+  // The next message starts a fresh session from the summary.
+  const live = reg.sessions.get(key)
+  if (live) await closeSession(live)
+  return shownOnly(summary)
+}

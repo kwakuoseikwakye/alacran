@@ -1,0 +1,378 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { mkdtemp, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import type { AssistantTurn, ChatEvent, ChatTurn, UserTurn } from "@/lib/chat/thread"
+import {
+  _resetForTests,
+  answerPermission,
+  BUSY_MESSAGE,
+  FULL_MESSAGE,
+  IDLE_MS,
+  MAX_SESSIONS,
+  sendMessage,
+  settleGate,
+  stopAnswer,
+  subscribe,
+  type EngineDeps,
+  type SessionSetup,
+} from "./sessions"
+import { DENY_MESSAGE } from "./policy"
+import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
+
+class FakeDriver implements Driver {
+  started: DriverStart | null = null
+  sent: string[] = []
+  answers: Array<{ requestId: string; allow: boolean; message?: string }> = []
+  stops = 0
+  closed = false
+  private listener: (e: EngineEvent) => void = () => {}
+  onEvent(l: (e: EngineEvent) => void) {
+    this.listener = l
+  }
+  async start(input: DriverStart) {
+    this.started = input
+  }
+  send(text: string) {
+    this.sent.push(text)
+  }
+  answer(requestId: string, allow: boolean, message?: string) {
+    this.answers.push({ requestId, allow, ...(message ? { message } : {}) })
+  }
+  stop() {
+    this.stops++
+  }
+  close() {
+    this.closed = true
+  }
+  emit(e: EngineEvent) {
+    this.listener(e)
+  }
+}
+
+const CHAT = (n: number) => `cccccccc-2222-4333-8444-55555555555${n}`
+const REF = { companyId: "acme", chatId: CHAT(0) }
+const SEL: Selection = { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }
+const user = (id: string, text = "Tidy the notes"): UserTurn => ({ v: 1, id, role: "user", text, at: "2026-12-03T10:00:00Z" })
+const step = (id: string, kind: Step["kind"], status: Step["status"] = "running"): Step => ({ id, kind, title: `${kind} ${id}`, status, startedAt: "t" })
+const ask = (requestId: string, kind: Step["kind"], paths: string[], stepId = `s-${requestId}`): EngineEvent => ({
+  type: "permission",
+  request: { requestId, stepId, kind, toolName: kind === "command" ? "Bash" : "Edit", verb: kind, target: paths[0] ?? "git push", paths } satisfies PermissionRequest,
+})
+
+let drivers: FakeDriver[]
+let saved: ChatTurn[]
+let timers: Array<{ ms: number; fire: () => void; cancelled: boolean }>
+let closes: number
+let seedTainted: boolean
+let ids: number
+let cards: ReturnType<typeof vi.fn>
+
+function deps(over: Partial<EngineDeps> = {}): EngineDeps {
+  return {
+    driverFor: () => {
+      const d = new FakeDriver()
+      drivers.push(d)
+      return d
+    },
+    setup: async (_ref, _turnId, message): Promise<SessionSetup> => ({
+      seed: { system: "RULES", firstMessage: `SEED:${message}`, tainted: seedTainted },
+      cwd: "/c",
+      keyPaths: ["/data/run-tmp/"],
+      agent: { id: "acme", rootPath: "/c", canSave: true },
+      grants: [],
+      close: async () => void closes++,
+    }),
+    appendTurn: async (_ref, turn) => void saved.push(turn),
+    readTurns: async () => saved,
+    cards: cards as unknown as EngineDeps["cards"],
+    startTimer: (ms, fire) => {
+      const t = { ms, fire, cancelled: false }
+      timers.push(t)
+      return () => void (t.cancelled = true)
+    },
+    now: () => new Date("2026-12-03T10:00:00Z"),
+    newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
+    ...over,
+  }
+}
+
+async function until(check: () => boolean, ms = 2_000) {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 1))
+  if (!check()) throw new Error("timed out waiting")
+}
+const answers = () => saved.filter((t): t is AssistantTurn => t.role === "assistant")
+const listen = (ref = REF) => {
+  const events: ChatEvent[] = []
+  const off = subscribe(ref, (e) => events.push(e))
+  return { events, off }
+}
+async function send(over: { ref?: typeof REF; turnId?: string; selection?: Selection; unattended?: boolean; d?: EngineDeps } = {}) {
+  const r = await sendMessage(over.ref ?? REF, user(over.turnId ?? "u1"), { selection: over.selection ?? SEL, unattended: over.unattended ?? false }, over.d ?? deps())
+  if (!r.ok) throw new Error(r.message)
+  return { done: r.done, driver: drivers[drivers.length - 1] }
+}
+const finished = (driver: FakeDriver, text = "Done.") => {
+  driver.emit({ type: "text", delta: text })
+  driver.emit({ type: "done", stop: "finished", usage: [] })
+}
+const idleTimer = () => [...timers].reverse().find((t) => t.ms === IDLE_MS && !t.cancelled)!
+
+beforeEach(() => {
+  _resetForTests()
+  drivers = []
+  saved = []
+  timers = []
+  closes = 0
+  seedTainted = false
+  ids = 0
+  cards = vi.fn(async (input: { text: string }) => ({ text: input.text, cards: [], sources: [], empty: !input.text }))
+})
+afterEach(() => _resetForTests())
+
+describe("sessions", () => {
+  it("a carded edit waits until answered, then allow reaches the driver", async () => {
+    const { events } = listen()
+    const { driver } = await send()
+    expect(driver.sent).toEqual(["SEED:Tidy the notes"])
+    driver.emit({ type: "step", step: step("s-r1", "edit") })
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => events.some((e) => e.type === "card"))
+    expect(events.find((e) => e.type === "card")).toEqual({ type: "card", card: { kind: "permission", requestId: "r1", stepId: "s-r1", verb: "edit", target: "/c/notes/plan.md", outcome: "pending" } })
+    expect(driver.answers).toEqual([])
+    expect(answerPermission(REF, "r1", true)).toEqual({ ok: true })
+    expect(driver.answers).toEqual([{ requestId: "r1", allow: true }])
+  })
+
+  it("a second answer to the same card gets 409 and nothing more is written", async () => {
+    const { events } = listen()
+    const { driver } = await send()
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => events.some((e) => e.type === "card"))
+    answerPermission(REF, "r1", false)
+    const before = { answers: driver.answers.length, events: events.length }
+    expect(answerPermission(REF, "r1", true)).toEqual({ ok: false, status: 409 })
+    expect(driver.answers.length).toBe(before.answers)
+    expect(events.length).toBe(before.events)
+    expect(driver.answers[0]).toEqual({ requestId: "r1", allow: false, message: DENY_MESSAGE.person })
+  })
+
+  it("answering an unknown request gets 404", async () => {
+    await send()
+    expect(answerPermission(REF, "nope", true)).toEqual({ ok: false, status: 404 })
+    expect(answerPermission({ companyId: "acme", chatId: CHAT(9) }, "nope", true)).toEqual({ ok: false, status: 404 })
+  })
+
+  it("a message during an answer is refused with BUSY_MESSAGE", async () => {
+    await send()
+    expect(await sendMessage(REF, user("u2"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 409, message: BUSY_MESSAGE })
+  })
+
+  it("a fifth live session evicts the oldest idle one", async () => {
+    for (let i = 0; i < MAX_SESSIONS; i++) {
+      const { driver, done } = await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+      finished(driver)
+      await done
+    }
+    await send({ ref: { companyId: "acme", chatId: CHAT(4) } })
+    expect(drivers.map((d) => d.closed)).toEqual([true, false, false, false, false])
+    expect(closes).toBe(1)
+  })
+
+  it("with four working and none idle, a fifth is refused with FULL_MESSAGE", async () => {
+    for (let i = 0; i < MAX_SESSIONS; i++) await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+    expect(await sendMessage({ companyId: "acme", chatId: CHAT(4) }, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 429, message: FULL_MESSAGE })
+    expect(drivers).toHaveLength(MAX_SESSIONS)
+  })
+
+  it("idle for IDLE_MS closes the session and expires pending cards", async () => {
+    const { events } = listen()
+    const { driver, done } = await send()
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => events.some((e) => e.type === "card"))
+    idleTimer().fire()
+    const answer = await done
+    expect(answer).toMatchObject({ status: "stopped", cards: [{ kind: "permission", requestId: "r1", outcome: "expired" }] })
+    expect(answers()).toEqual([answer])
+    expect(driver.closed).toBe(true)
+    await until(() => closes === 1)
+  })
+
+  it("driver crash saves a failed turn, expires pending cards, and the next message starts a fresh driver with a seed", async () => {
+    const { events } = listen()
+    const { driver, done } = await send()
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => events.some((e) => e.type === "card"))
+    driver.emit({ type: "done", stop: "failed", error: "Claude Code exited (code 1).", exited: true })
+    expect(await done).toMatchObject({ status: "failed", failure: { kind: expect.any(String) }, cards: [{ outcome: "expired" }] })
+    await until(() => closes === 1)
+    const next = await send({ turnId: "u2" })
+    expect(next.driver).not.toBe(driver)
+    expect(next.driver.sent).toEqual(["SEED:Tidy the notes"])
+  })
+
+  it("unattended: every permission request is denied with DENY_MESSAGE.unattended and no card is emitted", async () => {
+    const { events } = listen()
+    const { driver } = await send({ unattended: true })
+    driver.emit({ type: "step", step: step("s-r1", "edit") })
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    driver.emit(ask("r2", "read", ["/c/notes/plan.md"]))
+    await until(() => driver.answers.length === 2)
+    expect(driver.answers).toEqual([
+      { requestId: "r1", allow: false, message: DENY_MESSAGE.unattended },
+      { requestId: "r2", allow: false, message: DENY_MESSAGE.unattended },
+    ])
+    expect(events.some((e) => e.type === "card")).toBe(false)
+    expect(events.filter((e) => e.type === "step").pop()).toMatchObject({ step: { id: "s-r1", status: "denied" } })
+  })
+
+  it("a finished command taints the session, so a later auto-edits edit is carded", async () => {
+    const { events } = listen()
+    const { driver } = await send({ selection: { ...SEL, level: "auto-edits" } })
+    driver.emit(ask("r1", "edit", ["/c/notes/a.md"]))
+    await until(() => driver.answers.length === 1)
+    expect(driver.answers[0]).toEqual({ requestId: "r1", allow: true })
+    driver.emit({ type: "step", step: step("s-r2", "command") })
+    driver.emit(ask("r2", "command", []))
+    await until(() => events.some((e) => e.type === "card"))
+    answerPermission(REF, "r2", true)
+    driver.emit({ type: "step", step: step("s-r2", "command", "done") })
+    driver.emit(ask("r3", "edit", ["/c/notes/b.md"]))
+    await until(() => events.filter((e) => e.type === "card").length === 3)
+    expect(events.filter((e) => e.type === "card").pop()).toMatchObject({ card: { requestId: "r3", outcome: "pending" } })
+    expect(driver.answers).toHaveLength(2)
+  })
+
+  it("a changed selection closes the session and the next message reseeds", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    const second = await send({ turnId: "u2", selection: { ...SEL, model: "sonnet" } })
+    expect(first.driver.closed).toBe(true)
+    expect(second.driver.sent).toEqual(["SEED:Tidy the notes"])
+    // Same selection: the same session, and the plain message.
+    finished(second.driver)
+    await second.done
+    const third = await sendMessage(REF, user("u3", "And again"), { selection: { ...SEL, model: "sonnet" } , unattended: false }, deps())
+    expect(third.ok).toBe(true)
+    expect(second.driver.sent).toEqual(["SEED:Tidy the notes", "And again"])
+  })
+
+  it("subscribe mid-answer gets a snapshot with text, steps and pending cards", async () => {
+    const { events } = listen()
+    const { driver } = await send()
+    driver.emit({ type: "text", delta: "Hel" })
+    driver.emit({ type: "step", step: step("s-r1", "edit") })
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => events.some((e) => e.type === "card"))
+    const late: ChatEvent[] = []
+    subscribe(REF, (e) => late.push(e))
+    expect(late).toEqual([
+      {
+        type: "snapshot",
+        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high" },
+      },
+    ])
+    const idle: ChatEvent[] = []
+    subscribe({ companyId: "acme", chatId: CHAT(7) }, (e) => idle.push(e))
+    expect(idle).toEqual([{ type: "snapshot", live: null }])
+  })
+
+  it("unsubscribing every listener does not stop the answer", async () => {
+    const { off } = listen()
+    const { driver, done } = await send()
+    off()
+    expect(driver.stops).toBe(0)
+    finished(driver, "Still here.")
+    expect(await done).toMatchObject({ status: "finished", text: "Still here." })
+    expect(answers()).toHaveLength(1)
+  })
+
+  it("stopAnswer stops the driver and saves the turn as stopped", async () => {
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: "partial" })
+    stopAnswer(REF)
+    expect(driver.stops).toBe(1)
+    driver.emit({ type: "done", stop: "stopped" })
+    expect(await done).toMatchObject({ status: "stopped", text: "partial", level: "ask", model: "opus", effort: "high" })
+    expect(driver.closed).toBe(false)
+  })
+
+  it("a gate block becomes a pending gate card on the saved turn", async () => {
+    const { driver, done } = await send()
+    finished(driver, 'Drafted.\n<gate>\n{"row":"publication","title":"Email Ama","draft":"Hi Ama","next":"Send it"}\n</gate>')
+    const answer = await done
+    expect(answer.text).toBe("Drafted.")
+    expect(answer.cards).toEqual([{ kind: "gate", id: expect.any(String), row: "publication", title: "Email Ama", draft: "Hi Ama", next: "Send it", outcome: "pending" }])
+    expect(JSON.stringify(answer)).not.toContain("<gate>")
+  })
+
+  it("settleGate approve sends the approval message as the next turn; not-now sends nothing", async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "alacran-sessions-"))
+    try {
+      const d = deps({ dataDir, agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never], catalogs: async () => [], answerLocally: async () => null })
+      const gate = (id: string, title: string) => ({ kind: "gate" as const, id, row: "publication" as const, title, draft: "Hi", next: "Send", outcome: "pending" as const })
+      saved.push(user("u1"), { v: 1, id: "a1", role: "assistant", replyTo: "u1", status: "finished", text: "Drafted.", sources: [], cards: [gate("g1", "Email Ama"), gate("g2", "Post it")], executorId: "claude-code", at: "t" })
+      expect(await settleGate(REF, "g2", false, d)).toEqual({ ok: true })
+      expect(drivers).toHaveLength(0)
+      expect(await settleGate(REF, "g2", true, d)).toEqual({ ok: false, status: 409 })
+      expect(await settleGate(REF, "nope", true, d)).toEqual({ ok: false, status: 404 })
+      expect(await settleGate(REF, "g1", true, d)).toEqual({ ok: true })
+      await until(() => drivers.length === 1 && drivers[0].sent.length === 1)
+      expect(drivers[0].sent[0]).toBe("SEED:Approved: Email Ama. Go ahead with what you said happens next.")
+      const latest = answers().filter((a) => a.id === "a1").pop()!
+      expect(latest.cards.map((c) => (c as { outcome: string }).outcome)).toEqual(["approved", "not-now"])
+      expect(saved.filter((t) => t.role === "user").pop()).toMatchObject({ text: "Approved: Email Ama. Go ahead with what you said happens next." })
+    } finally {
+      await rm(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it("a fact proposed after a command ran is labelled outside", async () => {
+    const { events } = listen()
+    const { driver, done } = await send()
+    driver.emit({ type: "step", step: step("s-r1", "command") })
+    driver.emit(ask("r1", "command", []))
+    await until(() => events.some((e) => e.type === "card"))
+    answerPermission(REF, "r1", true)
+    driver.emit({ type: "step", step: step("s-r1", "command", "done") })
+    finished(driver, '<fact_proposal>{"field":"x","value":"y","reason":"z"}</fact_proposal>')
+    const answer = await done
+    expect(cards).toHaveBeenCalledWith(expect.objectContaining({ outside: true }), expect.anything())
+    expect(answer.tainted).toBe(true)
+  })
+
+  it("a tainted seed taints the session from its first message", async () => {
+    seedTainted = true
+    const { driver, done } = await send()
+    finished(driver, "Hi")
+    await done
+    expect(cards).toHaveBeenCalledWith(expect.objectContaining({ outside: true }), expect.anything())
+  })
+
+  it("closing a session removes its MCP config and revokes its relay pass", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    expect(closes).toBe(0)
+    idleTimer().fire()
+    await until(() => closes === 1)
+    expect(first.driver.closed).toBe(true)
+    // A crash closes it too.
+    const second = await send({ turnId: "u2" })
+    second.driver.emit({ type: "done", stop: "failed", error: "boom", exited: true })
+    await second.done
+    await until(() => closes === 2)
+  })
+
+  it("an empty finished answer with no steps is a failure; one that only took steps is not", async () => {
+    const first = await send()
+    first.driver.emit({ type: "done", stop: "finished", usage: [] })
+    expect(await first.done).toMatchObject({ status: "failed" })
+    const second = await send({ turnId: "u2" })
+    second.driver.emit({ type: "step", step: step("s1", "edit", "done") })
+    second.driver.emit({ type: "done", stop: "finished", usage: [] })
+    expect(await second.done).toMatchObject({ status: "finished", steps: [expect.objectContaining({ id: "s1" })] })
+  })
+})
