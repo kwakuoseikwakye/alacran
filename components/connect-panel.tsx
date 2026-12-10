@@ -712,7 +712,7 @@ export function InstallButton({ id, onDone }: { id: InstallableId; onDone: () =>
  *  `guidance.command`/`link`, both empty for the installed-but-signed-out state,
  *  and never the `steps` text that says "Press Sign in". The button the step
  *  gates on has to be on the step. */
-export function SignInButton({ executorId }: { executorId: string }) {
+export function SignInButton({ executorId, label = "Sign in" }: { executorId: string; label?: string }) {
   // Read off the executor rather than checking its id: Kiro drops the address
   // (no prefill flag), so asking for one would be a field that does nothing.
   const acceptsEmail = Boolean(getAiExecutor(executorId).signInAcceptsEmail)
@@ -748,7 +748,7 @@ export function SignInButton({ executorId }: { executorId: string }) {
       )}
       <Button size="sm" onClick={run} disabled={busy}>
         {busy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
-        Sign in
+        {label}
       </Button>
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
     </div>

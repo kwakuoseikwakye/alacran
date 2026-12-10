@@ -68,4 +68,38 @@ describe("saveSkillContentImpl on a shared skill", () => {
 
     await expect(stat(path.join(root, ".agents"))).rejects.toThrow()
   })
+
+  // AC22: any file in an owned skill, not only SKILL.md, reaches every agent's copy in the same commit.
+  it("editing a reference file updates and commits its mirrors", async () => {
+    await put(".agents/skills/probe/SKILL.md", "---\nname: probe\n---\n")
+    const file = await put(".agents/skills/probe/references/x.md", "old\n")
+    allow(file)
+    const calls: string[][] = []
+
+    const result = await saveSkillContentImpl(file, "new\n", async (_c, args) => (calls.push(args), { stdout: "", stderr: "" }))
+
+    expect(result.saved).toBe(true)
+    expect(await readFile(path.join(root, ".claude/skills/probe/references/x.md"), "utf-8")).toBe("new\n")
+    expect(await readFile(path.join(root, ".kiro/skills/probe/references/x.md"), "utf-8")).toBe("new\n")
+    const commit = calls.find((args) => args.includes("commit"))!
+    for (const expected of [".agents/skills/probe/references/x.md", ".claude/skills/probe", ".kiro/skills/probe", ".agents/mirror.json"]) {
+      expect(commit).toContain(expected)
+    }
+  })
+
+  // AC23: a file that isn't text would be corrupted by a round trip through the editor.
+  it("refuses a file holding a NUL byte and leaves it byte-identical", async () => {
+    const bytes = Buffer.from([0x50, 0x4e, 0x47, 0x00, 0xff, 0x0a])
+    const file = path.join(root, ".agents/skills/probe/image.png")
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, bytes)
+    allow(file)
+    const calls: string[][] = []
+
+    const result = await saveSkillContentImpl(file, "text\n", async (_c, args) => (calls.push(args), { stdout: "", stderr: "" }))
+
+    expect(result).toEqual({ saved: false, message: "This file isn't text, so it can't be edited here." })
+    expect(Buffer.compare(await readFile(file), bytes)).toBe(0)
+    expect(calls).toEqual([])
+  })
 })

@@ -11,13 +11,12 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force"
-import { ASSISTANT_OPEN_EVENT } from "@/components/os/assistant-dock"
+import { useRouter } from "next/navigation"
 import { HUB_FOLDERS } from "@/lib/os/brain/memory-hubs"
 import type { KnowledgeState, MemoryGraph, MemoryNode, MemoryNodeType } from "@/lib/os/brain/memory-graph-types"
 import { buildLinkIndex } from "@/lib/os/brain/memory-links"
 import {
   TYPE_COLOR,
-  confirmFactPrompt,
   fitTransform,
   isLandmark,
   labelSize,
@@ -85,6 +84,11 @@ function TypeDot({ type }: { type: MemoryNodeType }) {
   return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: TYPE_COLOR[type] }} />
 }
 
+/** The question a "Confirm this fact" click puts in the chat box; short enough for any chat's limit. */
+export function confirmDraft(node: Pick<MemoryNode, "label" | "summary">): string {
+  return Array.from(`Is this right? ${node.label}${node.summary ? `: ${node.summary}` : ""}`).slice(0, 500).join("")
+}
+
 export function MemoryMap({
   companyId,
   graph,
@@ -103,6 +107,7 @@ export function MemoryMap({
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? initialNote?.id ?? null)
   const [focusState, setFocusState] = useState<KnowledgeState | null>(null)
+  const router = useRouter()
   const [full, setFull] = useState(false)
   const [note, setNote] = useState<{ id: string; text: string | null; failed: boolean } | null>(
     initialNote ? { ...initialNote, failed: false } : null
@@ -143,10 +148,9 @@ export function MemoryMap({
       return next
     })
 
-  const confirmFact = (node: MemoryNode) => {
-    // The assistant docks beside the page, so leave full page or it opens out of sight.
-    setFull(false)
-    window.dispatchEvent(new CustomEvent(ASSISTANT_OPEN_EVENT, { detail: { companyId, prompt: confirmFactPrompt(node) } }))
+  const confirmFact = () => {
+    if (!selected) return
+    router.push(`/c/${companyId}/chat/new?draft=${encodeURIComponent(confirmDraft(selected))}`)
   }
 
   // Selecting a node and focusing a stat clear each other, so whichever the person did last is what lights up.
@@ -203,7 +207,7 @@ export function MemoryMap({
   }, [noteOpen, selectedId])
 
   return (
-    // Full page lifts the map (and any note opened from it) over the whole window, above the assistant dock.
+    // Full page lifts the map (and any note opened from it) over the whole window.
     <div className={full ? "fixed inset-0 z-[55] flex flex-col bg-os-bg" : "contents"}>
       {noteNode && note && (
         <MemoryNoteView
@@ -381,7 +385,7 @@ function SidePanel({
         {unsure && (
           <button
             type="button"
-            title="Open a chat to settle this fact and update company.yaml"
+            title="Open the Home chat to settle this fact and update company.yaml"
             onClick={() => onConfirm(node)}
             className="rounded-lg bg-os-accent px-3 py-2 text-os-accent-foreground"
           >

@@ -89,6 +89,9 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
     const cleanedJson = cleanJsonString(rawProposalContent)
     const parsed = JSON.parse(cleanedJson)
 
+    // A drafted tool call is a different thing (its arguments are an object, not strings): never read it as a command.
+    if (parsed?.kind === "tool_call") return { speech: cleanSpeech, proposal: null }
+
     if (
       typeof parsed === "object" &&
       parsed !== null &&
@@ -119,4 +122,131 @@ export function parseActionProposal(text: string): ParsedActionEnvelope {
   }
 
   return { speech: cleanSpeech, proposal: null }
+}
+
+/**
+ * A fact the chat's AI suggests saving to the company file. The core reads the
+ * current value from disk itself; nothing here is trusted as "what the file says".
+ */
+export type FactProposalBlock = { field: string; value: string; reason: string; quote?: string; source?: string }
+
+/** An action the assistant drafted for a connected tool. Nothing here has run; the app validates the grant before keeping it. */
+export type ToolCallDraft = { tool: string; name: string; arguments: Record<string, unknown>; summary: string }
+
+export const MAX_TOOL_ARGS_BYTES = 20_000
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/
+const TOOL_ID = /^(mcp|composio):[A-Za-z0-9_-]{1,64}$/
+
+/** `{kind:"tool_call", fields:{tool,name,arguments,summary}}`; null when it is not well formed. */
+function toolCallBlock(o: Record<string, unknown>): ToolCallDraft | null {
+  const f = o.fields as Record<string, unknown> | null
+  if (!f || typeof f !== "object") return null
+  const args = f.arguments
+  if (typeof f.tool !== "string" || !TOOL_ID.test(f.tool) || typeof f.name !== "string" || !TOOL_NAME.test(f.name)) return null
+  if (!args || typeof args !== "object" || Array.isArray(args) || Buffer.byteLength(JSON.stringify(args), "utf8") > MAX_TOOL_ARGS_BYTES) return null
+  const summary = typeof f.summary === "string" ? f.summary.trim().slice(0, 300) : ""
+  if (!summary) return null
+  return { tool: f.tool, name: f.name, arguments: args as Record<string, unknown>, summary }
+}
+
+export type ParsedChatAnswer = {
+  /** Drafted tool calls (valid shape only, at most 3) and how many tool_call blocks were dropped as malformed. */
+  toolCalls: ToolCallDraft[]
+  /** More than three valid drafts were written; only the first three are in `toolCalls`. */
+  droppedToolCalls: number
+  malformedToolCalls: number
+  /** What the person reads: every block removed. */
+  text: string
+  action: ActionProposal | null
+  facts: FactProposalBlock[]
+  /** Repo-relative paths the answer says it used, one per line in a <sources> block. */
+  sources: string[]
+  /** The first <skill_draft> block's raw body. The app decides whether a draft is wanted; the model never does. */
+  skillDraft?: string
+}
+
+const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources", "skill_draft"]
+const BLOCK = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi")
+const ANY_BLOCK = /<(action_proposal|fact_proposal|sources|skill_draft)>[\s\S]*?<\/\1>/gi
+const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources|skill_draft)>/i
+const MAX_FACTS = 3
+
+/**
+ * The answer as the person sees it, at any point while it streams.
+ *
+ * Complete blocks go, an unterminated block goes from its opening tag on, and
+ * a trailing fragment that could still become a tag (`<`, `<fact_pro`,
+ * `</sour`) is held back. The result for any prefix of an answer is a prefix of
+ * the result for the whole answer, so a tag split across two chunks never shows
+ * for a moment and then vanishes.
+ */
+export function visibleAnswerText(raw: string): string {
+  let text = raw.replace(ANY_BLOCK, "")
+  const open = OPEN_OR_CLOSE.exec(text)
+  if (open) text = text.slice(0, open.index)
+  const lt = text.lastIndexOf("<")
+  if (lt !== -1) {
+    const tail = text.slice(lt).toLowerCase()
+    if (CHAT_TAGS.some((tag) => `<${tag}>`.startsWith(tail) || `</${tag}>`.startsWith(tail))) text = text.slice(0, lt)
+  }
+  return text.replace(/\n{3,}/g, "\n\n").trim()
+}
+
+function factBlock(body: string): FactProposalBlock | null {
+  try {
+    const o = JSON.parse(cleanJsonString(body)) as Record<string, unknown>
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined)
+    const field = str(o.field)
+    const value = str(o.value)
+    if (!field || !value) return null
+    return {
+      field,
+      value,
+      reason: str(o.reason) ?? "",
+      ...(str(o.quote) ? { quote: str(o.quote) } : {}),
+      ...(str(o.source) ? { source: str(o.source) } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Splits a finished chat answer into what the person reads and what the app acts on. Malformed blocks are dropped. */
+export function parseChatAnswer(full: string): ParsedChatAnswer {
+  // A skill's files are its own text: nothing inside a <skill_draft> is ever read as a card or a source.
+  const skillDraft = BLOCK("skill_draft").exec(full)?.[1]
+  const raw = full.replace(BLOCK("skill_draft"), "")
+  const toolBlocks = [...raw.matchAll(BLOCK("action_proposal"))].flatMap((m) => {
+    try {
+      const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null
+      return o && typeof o === "object" && o.kind === "tool_call" ? [toolCallBlock(o)] : []
+    } catch {
+      return []
+    }
+  })
+  const validCalls = toolBlocks.filter((t): t is ToolCallDraft => t !== null)
+  const toolCalls = validCalls.slice(0, 3)
+  const malformedToolCalls = toolBlocks.length - toolBlocks.filter(Boolean).length
+  const action = [...raw.matchAll(BLOCK("action_proposal"))].map((m) => parseActionProposal(m[0]).proposal).find(Boolean) ?? null
+  const facts = [...raw.matchAll(BLOCK("fact_proposal"))]
+    .map((m) => factBlock(m[1]))
+    .filter((f): f is FactProposalBlock => f !== null)
+    .slice(0, MAX_FACTS)
+  const sources = [
+    ...new Set(
+      [...raw.matchAll(BLOCK("sources"))].flatMap((m) =>
+        m[1].split("\n").map((line) => line.trim().replace(/^[-*]\s+/, "").replace(/^`|`$/g, "").trim()).filter(Boolean)
+      )
+    ),
+  ]
+  return {
+    text: visibleAnswerText(full),
+    action,
+    toolCalls,
+    droppedToolCalls: validCalls.length - toolCalls.length,
+    malformedToolCalls,
+    facts,
+    sources,
+    ...(skillDraft !== undefined ? { skillDraft } : {}),
+  }
 }

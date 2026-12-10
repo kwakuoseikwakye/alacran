@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { MIRROR_MANIFEST, readGeneratedMirrors, syncAgentSkills } from "./sync-agent-skills"
+import { MIRROR_MANIFEST, foldName, readGeneratedMirrors, syncAgentSkills, writeTree } from "./sync-agent-skills"
 
 let root: string
 beforeEach(async () => {
@@ -239,9 +239,66 @@ describe("syncAgentSkills", () => {
     }
   })
 
+  it("never writes the manifest through a link that points outside the company", async () => {
+    await put(".agents/skills/probe/SKILL.md", SKILL)
+    const outside = await mkdtemp(path.join(tmpdir(), "outside-"))
+    try {
+      const victim = path.join(outside, "victim.txt")
+      await writeFile(victim, "keep me")
+      await symlink(victim, path.join(root, ".agents", "mirror.json"))
+
+      const report = await syncAgentSkills(root)
+
+      expect(await readFile(victim, "utf-8")).toBe("keep me")
+      expect(report.written).toEqual([])
+      expect(report.conflicts).toEqual([{ path: MIRROR_MANIFEST, reason: "outside-company" }])
+      await expect(stat(path.join(root, ".claude"))).rejects.toThrow()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it("leaves a manifest that isn't a plain file alone, and writes a plain one by rename with no temp left", async () => {
+    await put(".agents/skills/probe/SKILL.md", SKILL)
+    await put(".agents/elsewhere.json", "{}")
+    await symlink("elsewhere.json", path.join(root, ".agents", "mirror.json"))
+    const linked = await syncAgentSkills(root)
+    expect(linked.conflicts).toEqual([{ path: MIRROR_MANIFEST, reason: "not-generated" }])
+    expect(await get(".agents/elsewhere.json")).toBe("{}")
+
+    await rm(path.join(root, ".agents", "mirror.json"))
+    await syncAgentSkills(root)
+    expect(JSON.parse(await get(MIRROR_MANIFEST)).skills.probe).toBeDefined()
+    expect((await readdir(path.join(root, ".agents"))).filter((n) => n.endsWith(".tmp"))).toEqual([])
+  })
+
   it("handles skill folders with spaces and accents", async () => {
     await put(".agents/skills/café notes/SKILL.md", "---\nname: café notes\n---\nBody\n")
     await syncAgentSkills(root)
     expect(await get(".kiro/skills/café notes/SKILL.md")).toContain("Body")
+  })
+})
+
+// A name the disk folds into another (SKILL.md and ſKILL.md on APFS) must fail, never land one file over the other.
+describe("writeTree", () => {
+  it("refuses to overwrite a file that is already there", async () => {
+    await put("dest/SKILL.md", "mine")
+    const tree = new Map([["SKILL.md", { data: Buffer.from("theirs"), mode: 0o644 }]])
+    await expect(writeTree(path.join(root, "dest"), tree)).rejects.toMatchObject({ code: "EEXIST" })
+    expect(await get("dest/SKILL.md")).toBe("mine")
+  })
+
+  it("says which file collided in a plain sentence, never the folder's absolute path", async () => {
+    await put("dest/SKILL.md", "mine")
+    const tree = new Map([["SKILL.md", { data: Buffer.from("theirs"), mode: 0o644 }]])
+    const err = await writeTree(path.join(root, "dest"), tree).catch((e: Error) => e)
+    expect((err as Error).message).toBe("SKILL.md has the same name as another of its files on this disk")
+    expect((err as Error).message).not.toContain(root)
+  })
+})
+
+describe("foldName", () => {
+  it.each([["\u017fKILL.md", "SKILL.md"], ["straße", "STRASSE"], ["\u03c2", "\u03a3"], ["\ufb01le", "file"], ["e\u0301", "\u00e9"], ["\u1e9e", "\u00df"], ["\u1e9e", "ss"], ["\u0390", "\u0399\u0308\u0301"], ["ss/a", "\u1e9e/a"]])("folds %s and %s to one name", (a, b) => {
+    expect(foldName(a)).toBe(foldName(b))
   })
 })

@@ -17,16 +17,57 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("never sends")
   })
 
+  // AC17/AC18: the Approvals page is gone; what waits is in the chat, and Company profile opens from the switcher.
+  it("names no Approvals page and says where waiting things are", () => {
+    const block = buildAppMapBlock()
+    expect(block).not.toContain("Approvals")
+    expect(block).toContain("A draft waits for your OK in the chat")
+    expect(block).toContain("Waiting for your OK")
+    expect(block).toContain("Company profile, opened from the company switcher")
+  })
+
+  // One assistant: its chat is the front door, and there is no separate Ask page or bot list to send anyone to.
+  it("describes the assistant's chat, names no bots and no Ask page", () => {
+    const block = buildAppMapBlock()
+    expect(block).not.toContain("Ask Alacrán")
+    expect(block).not.toMatch(/\bbots?\b/i)
+    expect(block).toContain("the company's assistant, with its chats at /c/<id>/chat")
+    expect(buildAppMapBlock("/c/acme/chat/x", "Acme")).toContain("on the Chat page of Acme")
+    expect(block).toContain("nothing reaches the company file until they press Keep")
+    expect(buildAppMapBlock("/c/acme", "Acme")).toContain("on the Chat page of Acme")
+  })
+
   it("says which page the person asked from", () => {
-    expect(buildAppMapBlock("/c/acme/comms", "Acme")).toContain("on the Communications & inquiries page of Acme")
+    expect(buildAppMapBlock("/c/acme/records", "Acme")).toContain("on the Records page of Acme")
     expect(buildAppMapBlock()).not.toContain("Right now")
+  })
+})
+
+describe("buildAppMapBlock removed pages", () => {
+  it("names no page that no longer exists", () => {
+    const block = buildAppMapBlock()
+    for (const gone of ["Departments:", "Automations", "Analytics", "Diagnostics", "Money in & out", "Leads & customers", "Content & social", "Communications & inquiries", "(money, leads"]) {
+      expect(block).not.toContain(gone)
+    }
+  })
+})
+
+describe("buildAppMapBlock preferences", () => {
+  it("describes Preferences by its groups", () => {
+    const line = buildAppMapBlock().split("\n").find((l) => l.includes("Preferences")) ?? ""
+    const at = ["You:", "AI:", "Your data:", "App:"].map((g) => line.indexOf(g))
+    expect(at.every((i) => i > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    for (const s of ["AI agents", "skills library", "Connected tools", "where Alacrán keeps", "backup to GitHub", "advanced mode"]) {
+      expect(line).toContain(s)
+    }
   })
 })
 
 describe("pageSlugFromPath", () => {
   it("reads company and machine-wide routes", () => {
-    expect(pageSlugFromPath("/c/acme/finances")).toBe("finances")
-    expect(pageSlugFromPath("/c/acme")).toBe("dashboard")
+    expect(pageSlugFromPath("/c/acme/records")).toBe("records")
+    expect(pageSlugFromPath("/c/acme")).toBe("chat")
     expect(pageSlugFromPath("/settings?x=1")).toBe("settings")
     expect(pageSlugFromPath(undefined)).toBeNull()
   })

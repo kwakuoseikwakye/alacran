@@ -1,8 +1,9 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
-import { MemoryMap } from "./memory-map"
+import { MemoryMap, confirmDraft } from "./memory-map"
 import { MemoryNoteView } from "./memory-note-view"
 import { buildLinkIndex } from "@/lib/os/brain/memory-links"
 import type { MemoryGraph } from "@/lib/os/brain/memory-graph-types"
@@ -18,6 +19,16 @@ const graph: MemoryGraph = {
 }
 const render = (g: MemoryGraph, initialSelectedId?: string) =>
   renderToStaticMarkup(React.createElement(MemoryMap, { companyId: "acme", graph: g, initialSelectedId }))
+
+describe("confirmDraft", () => {
+  it("asks about the node, with its summary, capped", () => {
+    expect(confirmDraft({ label: "Release bottleneck", summary: "Unconfirmed." })).toBe("Is this right? Release bottleneck: Unconfirmed.")
+    expect(confirmDraft({ label: "Pricing", summary: "" })).toBe("Is this right? Pricing")
+    expect(confirmDraft({ label: "x", summary: "y".repeat(2000) }).length).toBe(500)
+    expect(Array.from(confirmDraft({ label: "x", summary: "🍰".repeat(1000) })).length).toBe(500)
+    expect(confirmDraft({ label: "x", summary: "🍰".repeat(1000) })).not.toMatch(/[\uD800-\uDBFF]$/)
+  })
+})
 
 describe("MemoryMap", () => {
   it("summarises what the AI always knows, can look up and is unsure about", () => {

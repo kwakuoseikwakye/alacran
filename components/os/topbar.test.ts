@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-const route = { pathname: "/c/c1/dashboard" }
+const route = { pathname: "/c/c1/chat" }
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {} }),
@@ -13,9 +13,34 @@ import {
   resolveTopbarBreadcrumbs,
   Topbar,
   PALETTE_OPEN_EVENT,
-  CONDUCTOR_TOGGLE_EVENT,
 } from "./topbar"
 import { NAV_ICONS } from "./icons"
+import { setAssistantNav } from "./assistant-nav-store"
+
+const CHAT = "00000000-0000-4000-8000-000000000001"
+const ASSISTANT = { name: "Ama", chats: [{ chatId: CHAT, title: "Pricing for the new plan", updatedAt: "2026-11-08T00:00:00.000Z" }], more: false }
+
+describe("Topbar on chat routes", () => {
+  const companies = [{ id: "c1", name: "Acme Corp" }]
+  it("titles a chat route with the assistant's name, and the chat's title when one is open", () => {
+    expect(resolveTopbarBreadcrumbs("/c/c1/chat", "c1", companies, ASSISTANT).sectionLabel).toBe("Ama")
+    expect(resolveTopbarBreadcrumbs("/c/c1/chat/new", "c1", companies, ASSISTANT).sectionLabel).toBe("Ama")
+    expect(resolveTopbarBreadcrumbs(`/c/c1/chat/${CHAT}`, "c1", companies, ASSISTANT).sectionLabel).toBe("Ama · Pricing for the new plan")
+    expect(resolveTopbarBreadcrumbs(`/c/c1/chat/${CHAT}`, "c1", companies).sectionLabel).toBe("Chat")
+  })
+
+  it("switching company from a chat lands on the other company's chat, never this chat's id", () => {
+    expect(resolveTopbarBreadcrumbs(`/c/a/chat/${CHAT}`, "a", companies, ASSISTANT).targetPathForCompany("b")).toBe("/c/b/chat")
+  })
+
+  it("the toolbar reads the assistant the company's shell published", () => {
+    route.pathname = `/c/c1/chat/${CHAT}`
+    setAssistantNav(ASSISTANT)
+    const html = renderToStaticMarkup(React.createElement(Topbar, { companies, activeCompanyId: "c1" }))
+    setAssistantNav(null)
+    expect(html).toContain(">Ama · Pricing for the new plan<")
+  })
+})
 
 describe("Topbar Breadcrumbs", () => {
   // The label beside the company switcher used to fall back to the URL slug,
@@ -23,47 +48,15 @@ describe("Topbar Breadcrumbs", () => {
   it("names every page the way the menu does, never by its URL slug", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
     const label = (pathname: string) => resolveTopbarBreadcrumbs(pathname, "c1", companies).sectionLabel
-    expect(label("/c/c1/dashboard")).toBe("Home")
-    expect(label("/c/c1/ask")).toBe("Ask Alacrán")
-    expect(label("/c/c1/tasks")).toBe("Approvals")
+    expect(label("/c/c1/chat")).toBe("Chat")
     expect(label("/c/c1/records")).toBe("Records")
-    expect(label("/c/c1/workflows")).toBe("Automations")
-    expect(label("/c/c1/finances")).toBe("Money in & out")
-    expect(label("/c/c1/content-social")).toBe("Content & social")
+    expect(label("/c/c1/skills")).toBe("Skills")
   })
 
-  it("resolves org and workflows section breadcrumbs", () => {
+  it("resolves brain and agents breadcrumb labels", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
-    expect(resolveTopbarBreadcrumbs("/c/c1/org", "c1", companies).sectionLabel).toBe("Departments")
-    expect(resolveTopbarBreadcrumbs("/c/c1/workflows", "c1", companies).sectionLabel).toBe("Automations")
-  })
-
-  it("resolves operational pipeline, distribution, brain, and agents breadcrumb labels", () => {
-    const companies = [{ id: "c1", name: "Acme Corp" }]
-    expect(resolveTopbarBreadcrumbs("/c/c1/funnel", "c1", companies).sectionLabel).toBe("Leads & customers")
-    expect(resolveTopbarBreadcrumbs("/c/c1/social", "c1", companies).sectionLabel).toBe("Distribution")
     expect(resolveTopbarBreadcrumbs("/c/c1/brain", "c1", companies).sectionLabel).toBe("What Alacrán knows")
     expect(resolveTopbarBreadcrumbs("/c/c1/agents", "c1", companies).sectionLabel).toBe("Company profile")
-  })
-
-  it("has icon components for org and workflows in NAV_ICONS", () => {
-    expect(NAV_ICONS.Users).toBeDefined()
-    expect(NAV_ICONS.Workflow).toBeDefined()
-  })
-
-  it("resolves doctor subroute to System Doctor label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/doctor", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Diagnostics")
-  })
-
-  it("resolves roadmap subroute to Roadmap label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/roadmap", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Roadmap")
-  })
-
-  it("resolves analytics subroute to Analytics label", () => {
-    const breadcrumbs = resolveTopbarBreadcrumbs("/c/acme/analytics", "acme", [{ id: "acme", name: "Acme Corp" }])
-    expect(breadcrumbs.section).toBe("Analytics")
   })
 
   it("resolves skills subroute to Skills label", () => {
@@ -87,50 +80,48 @@ describe("Topbar Breadcrumbs", () => {
     const crumb = resolveTopbarBreadcrumbs("/", null, [{ id: "c1", name: "Acme" }])
     expect(crumb.companyLabel).toBe("All companies")
     expect(crumb.sectionLabel).toBe("")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/dashboard")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/chat")
   })
 
   it("resolves company scoped section breadcrumb", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/c1/finances", "c1", [{ id: "c1", name: "Acme Corp" }])
+    const crumb = resolveTopbarBreadcrumbs("/c/c1/records", "c1", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("Acme Corp")
-    expect(crumb.sectionLabel).toBe("Money in & out")
+    expect(crumb.sectionLabel).toBe("Records")
   })
 
   it("computes target route when switching company", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/c1/finances", "c1", [{ id: "c1", name: "Acme Corp" }])
-    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/finances")
+    const crumb = resolveTopbarBreadcrumbs("/c/c1/records", "c1", [{ id: "c1", name: "Acme Corp" }])
+    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/records")
   })
 
   it("falls back to company id when name is not found in companies list", () => {
-    const crumb = resolveTopbarBreadcrumbs("/c/unknown-co/tasks", "unknown-co", [{ id: "c1", name: "Acme Corp" }])
+    const crumb = resolveTopbarBreadcrumbs("/c/unknown-co/records", "unknown-co", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("unknown-co")
-    expect(crumb.sectionLabel).toBe("Approvals")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/tasks")
+    expect(crumb.sectionLabel).toBe("Records")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/records")
   })
 
-  it("defaults to dashboard section when company route has no subpath", () => {
+  it("defaults to the chat when company route has no subpath", () => {
     const crumb = resolveTopbarBreadcrumbs("/c/c1", "c1", [{ id: "c1", name: "Acme Corp" }])
     expect(crumb.companyLabel).toBe("Acme Corp")
-    expect(crumb.sectionLabel).toBe("Home")
-    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
+    expect(crumb.sectionLabel).toBe("Chat")
+    expect(crumb.targetPathForCompany("c2")).toBe("/c/c2/chat")
   })
 
-  it("resolves system paths and resets target company navigation to dashboard", () => {
+  it("resolves system paths and resets target company navigation to the chat", () => {
     const crumb = resolveTopbarBreadcrumbs("/system/connectors", null, [{ id: "c1", name: "Acme" }])
     expect(crumb.companyLabel).toBe("All companies")
     expect(crumb.sectionLabel).toBe("Connected tools")
-    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/dashboard")
+    expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/chat")
 
-    const crumb2 = resolveTopbarBreadcrumbs("/system/network", "c1", [{ id: "c1", name: "Acme" }])
+    const crumb2 = resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }])
     expect(crumb2.companyLabel).toBe("Acme")
-    expect(crumb2.sectionLabel).toBe("Network")
     expect(resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }]).sectionLabel).toBe("Preferences")
-    expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/dashboard")
+    expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/chat")
   })
 
-  it("exports custom event constants for command palette and conductor", () => {
+  it("exports the command palette event constant", () => {
     expect(PALETTE_OPEN_EVENT).toBe("alacran:palette")
-    expect(CONDUCTOR_TOGGLE_EVENT).toBe("alacran:conductor-toggle")
   })
 
   // The Search button dispatched this event for a release with nothing
@@ -152,16 +143,17 @@ describe("Topbar (the toolbar)", () => {
     renderToStaticMarkup(React.createElement(Topbar, { companies: [{ id: "c1", name: "Acme" }], activeCompanyId }))
 
   // The sidebar holds the destinations and the company switcher now; the
-  // toolbar is history, the page's name, search and the assistant.
-  it("is one slim row: back, forward, the page name, search and the assistant", () => {
-    route.pathname = "/c/c1/tasks"
+  // toolbar is history, the page's name, and search.
+  it("is one slim row: back, forward, the page name and search", () => {
+    route.pathname = "/c/c1/records"
     const html = render()
     expect(html).toContain('class="app-toolbar"')
     expect(html).toContain('aria-label="Back"')
     expect(html).toContain('aria-label="Forward"')
-    expect(html).toContain(">Approvals<")
+    expect(html).toContain(">Records<")
+    expect(html).not.toContain("Approvals")
     expect(html).toContain('aria-label="Search"')
-    expect(html).toContain('aria-label="Open the assistant"')
+    expect(html).not.toContain("assistant")
   })
 
   it("carries no shortcut strip and no second company switcher", () => {
@@ -171,10 +163,6 @@ describe("Topbar (the toolbar)", () => {
     expect(html).not.toContain(">More<")
   })
 
-  it("offers the assistant only when there is a company for it to talk about", () => {
-    route.pathname = "/"
-    expect(render(null)).not.toContain('aria-label="Open the assistant"')
-  })
 })
 
 describe("Topbar as the Mac window's drag handle", () => {

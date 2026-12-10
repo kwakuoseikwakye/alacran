@@ -11,7 +11,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * A copy of the approved card shrinks into the sidebar's Approvals count,
+ * A copy of the approved card shrinks into the sidebar's waiting count,
  * which pops as it lands. Plays after the approval is saved; resolves at once
  * with no card, no count on screen, or reduced motion.
  */

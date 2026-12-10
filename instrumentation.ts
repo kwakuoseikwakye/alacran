@@ -23,38 +23,66 @@ export async function register(): Promise<void> {
   // code before webpack complains.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { runDueSchedulesImpl } = await import("./lib/schedules/schedules-impl")
-    const { catchUpSessionNotes } = await import("./lib/terminal/auto-session-note")
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
-    const { runDueJobsImpl } = await import("./lib/jobs/sweep")
+    const { runDueChatSends } = await import("./lib/chat/send-later")
+    const { runDueRoutines } = await import("./lib/routines/run")
     // Once per launch: points `alacran-outlook` at THIS install's node and
     // script, so an app update or move never leaves every AI a dead command.
     // Writes nothing when it is already right, and never replaces a file that
     // is not ours (lib/outlook/outlook.ts).
     void ensureOutlookLauncher().catch(() => {})
     // Never let a bad tick take the server down: this runs unattended, forever.
-    //
-    // Session notes ride the SAME ticker rather than an onExit hook, and that
-    // is the whole reason they work: a pty's exit handler covers closing a tab,
-    // but not quitting Alacrán — the server dies with it, and a conversation
-    // that ended that way would never be written down. That is the case this
-    // exists for. A tick catches both, and the launch tick below catches up on
-    // whatever happened while the app was closed.
     const tick = () => {
       void runDueSchedulesImpl().catch(() => {})
-      void catchUpSessionNotes().catch(() => {})
       // What one company shares reaches the terminal assistants of the companies
       // it shares with (lib/sharing/shared-file.ts). File reads and, only on a
       // change, one write: no AI run.
       void syncAllSharedKnowledge().catch(() => {})
-      // Unattended jobs (lib/jobs/sweep.ts): the company's own scripts, no AI. A send needs a
-      // policy approved in THIS install's data, so a second server on another data dir sends nothing.
-      void runDueJobsImpl().catch(() => {})
+      // "Send it at 3:00 pm" chat messages whose time has come (lib/chat/send-later.ts). Each is taken
+      // out of the queue before its AI starts, so a tick can never send one twice.
+      void runDueChatSends().catch(() => {})
+      // The assistant's routines whose time has come (lib/routines/run.ts): each is stamped as taken before its
+      // answer starts, one at a time under one runner lock, so an overlapping tick never fires one twice.
+      void runDueRoutines().catch(() => {})
+    }
+    // 1.0: move app-created companies from ~/Alacran into ~/.alacran/companies,
+    // once, BEFORE the first tick — a schedule firing mid-move would run in a
+    // folder that is about to disappear. Production's real home only; a dev
+    // server or an ALACRAN_DATA_DIR test run must never move real folders.
+    // A failure here must never stop the server. Every git call in it is
+    // bounded (15 s) and so is the whole step (60 s): a user's commit hook must
+    // not hold the first launch of the update hostage.
+    let stripGuides: (() => Promise<unknown>) | null = null
+    if (process.env.NODE_ENV === "production" && !process.env.ALACRAN_DATA_DIR?.trim()) {
+      try {
+        const { runCompanyMoveOnce, runGuideStripOnce, defaultMoveDeps } = await import("./lib/migrate/move-companies")
+        const { dataPath } = await import("./lib/data-dir")
+        const deps = await defaultMoveDeps()
+        const marker = dataPath("migration-1.0.json")
+        await runCompanyMoveOnce(deps, marker)
+        stripGuides = () => runGuideStripOnce(deps, marker)
+      } catch {
+        // Every company stays where it was, registered and working.
+      }
+      try {
+        const { migrateLegacyChatsOnce } = await import("./lib/migrate/chats")
+        const { dataPath } = await import("./lib/data-dir")
+        // Each company's old single conversation becomes one of its assistant's
+        // chats, and queued "send later" messages follow. Awaited BEFORE the first
+        // tick so send-later never fires on a not-yet-migrated queue.
+        await migrateLegacyChatsOnce({ dataDir: dataPath("."), markerPath: dataPath("migration-chats-1.0.json") })
+      } catch {
+        // Old chats stay where they are; the next launch retries.
+      }
     }
     // unref so the timer alone never keeps the process alive.
     setInterval(tick, 60_000).unref()
     // Catch up immediately on launch, so opening the laptop at 09:00 still
     // gets you the 07:00 run rather than making you wait for the next tick.
     tick()
+    // Removing the old operating guide commits in the user's repo, which runs
+    // their hooks: never awaited, so it can't delay the server.
+    if (stripGuides) void stripGuides().catch(() => {})
   }
 }

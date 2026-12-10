@@ -8,11 +8,8 @@ import { Input } from "@/components/ui/input"
 import { MAX_NAME, MAX_PURPOSE } from "@/lib/os/departments/rules"
 import { editDepartmentAction, planRemovalAction, removeDepartmentAction } from "@/lib/os/departments/actions"
 import type { RemovalPlan } from "@/lib/os/departments/mutations"
-import type { GuideRefresh } from "@/lib/guide/refresh"
-import { GuideNote, guideNoteText } from "@/components/os/guide/guide-note"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
-import { OfficeSign } from "./office-sign"
 
 export function EditDepartmentDialog({
   companyId, slug, initial, revision,
@@ -25,7 +22,7 @@ export function EditDepartmentDialog({
   const [error, setError] = useState<string | null>(null)
   const [removal, setRemoval] = useState<{ plan: RemovalPlan; revision: string } | null>(null)
   const [pending, start] = useTransition()
-  const [unsaved, setUnsaved] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; guide?: GuideRefresh; next: () => void } | null>(null)
+  const [unsaved, setUnsaved] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; next: () => void } | null>(null)
 
   const keepRef = useRef<HTMLButtonElement>(null)
   const removeRef = useRef<HTMLButtonElement>(null)
@@ -42,7 +39,7 @@ export function EditDepartmentDialog({
       const res = await editDepartmentAction(companyId, { slug, name, purpose, color, expectedRevision: revision })
       if (!res.ok) return setError(res.error)
       const done = () => { setOpen(false); router.refresh() }
-      if (!res.committed || guideNoteText(res.guide)) return setUnsaved({ ...res, next: done })
+      if (!res.committed) return setUnsaved({ ...res, next: done })
       done()
     })
   }
@@ -62,7 +59,7 @@ export function EditDepartmentDialog({
       const res = await removeDepartmentAction(companyId, { slug, expectedRevision: removal.revision, confirm: removal.plan })
       if (!res.ok) return setError(res.error)
       const done = () => { setOpen(false); router.push(`/c/${companyId}/records`) }
-      if (!res.committed || guideNoteText(res.guide)) return setUnsaved({ ...res, next: done })
+      if (!res.committed) return setUnsaved({ ...res, next: done })
       done()
     })
   }
@@ -77,7 +74,6 @@ export function EditDepartmentDialog({
         </DialogHeader>
         {unsaved ? (
           <div className="grid gap-3">
-            <GuideNote guide={unsaved.guide} />
             {unsaved.committed ? (
               <div className="flex justify-end"><Button onClick={unsaved.next}>Continue</Button></div>
             ) : (
@@ -91,7 +87,7 @@ export function EditDepartmentDialog({
             ) : (
               <p>
                 {initial.name} has {removal.plan.fileCount} {removal.plan.fileCount === 1 ? "file" : "files"}. They are not deleted: the whole folder moves to
-                {" "}<code>{removal.plan.archiveTarget}</code> and the department disappears from Records and your office.
+                {" "}<code>{removal.plan.archiveTarget}</code> and the department disappears from Records.
               </p>
             )}
             {error && <p role="alert" className="text-destructive">{error}</p>}
@@ -105,7 +101,6 @@ export function EditDepartmentDialog({
             <label className="grid gap-1 text-sm"><span className="font-medium">Name</span><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME} required /></label>
             <label className="grid gap-1 text-sm"><span className="font-medium">What is it for?</span><Input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={MAX_PURPOSE} required /></label>
             <div className="grid gap-2 text-sm"><span id="edit-color-label" className="mb-1 font-medium">Colour</span><ColorPicker value={color} onChange={setColor} name="edit-color" labelledBy="edit-color-label" /></div>
-            <div className="grid gap-1 text-sm"><span className="font-medium">Office sign</span><OfficeSign slug={slug} name={name} color={color} /></div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
               <Button ref={removeRef} type="button" variant="ghost" className="text-destructive" onClick={askToRemove} disabled={pending}>Remove department…</Button>

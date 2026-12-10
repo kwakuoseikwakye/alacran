@@ -6,11 +6,10 @@ import { DepartmentProposalCard } from "./department-proposal-card"
 import { EditDepartmentProposalCard } from "./edit-department-proposal-card"
 import { RemoveDepartmentProposalCard } from "./remove-department-proposal-card"
 import { DelegateTaskCard } from "./delegate-task-card"
-import { PendingDispatchStrip } from "./pending-dispatch-strip"
 import { VerifyProposalCard } from "./verify-proposal-card"
 
 /**
- * One place that picks the card for a proposal, so the dock, the voice stage and the old stage never disagree.
+ * One place that picks the card for a proposal, so every surface that shows a proposal agrees.
  * onActed fires the moment the owner presses the card's action (not when it finishes), so a host can refuse to offer it twice.
  */
 export function ProposalCard({ proposal, companyName, onActed }: { proposal: ActionProposal; companyName?: string; onActed?: () => void }) {
@@ -24,11 +23,9 @@ export function ProposalCard({ proposal, companyName, onActed }: { proposal: Act
     case "verify":
       return <VerifyProposalCard proposal={proposal} onActed={onActed} />
     case "delegate_task":
-      return proposal.fields.auto === "1" ? (
-        <PendingDispatchStrip proposal={proposal} companyName={companyName} onActed={onActed} />
-      ) : (
-        <DelegateTaskCard proposal={proposal} companyName={companyName} onActed={onActed} />
-      )
+      // Always the card: the spoken auto-dispatch strip went with the voice assistant, so an
+      // `auto` flag on a proposal is ignored rather than trusted.
+      return <DelegateTaskCard proposal={proposal} companyName={companyName} onActed={onActed} />
     default:
       return <ActionProposalCard proposal={proposal} onActed={onActed} />
   }

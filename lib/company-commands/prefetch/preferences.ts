@@ -17,7 +17,7 @@ const NOTHING = "There's no new feedback to learn from yet."
 export async function buildPreferencesPrefetch(ctx: PrefetchContext): Promise<PrefetchResult> {
   if (!ctx.dataDir) return { ok: false, message: NOTHING }
   const dataDir = ctx.dataDir
-  if (await hasPendingPreferenceReview(dataDir, ctx.agentRootPath)) return { ok: false, message: "Your last suggestions are still waiting in Approvals." }
+  if (await hasPendingPreferenceReview(dataDir, ctx.agentRootPath)) return { ok: false, message: "Your last suggestions are still waiting for your OK in the chat." }
   const cursor = await readCursor(dataDir)
   const { entries, offset } = await readOutcomes(dataDir, cursor)
   if (!offerFrom(entries)) return { ok: false, message: NOTHING }

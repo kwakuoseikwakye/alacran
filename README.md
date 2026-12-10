@@ -17,7 +17,7 @@ Free and open source. No account, no cloud, no telemetry.
 
 <br />
 
-<img src="landing/screens/office-dark-1200.webp" alt="Alacrán's home screen: a greeting, a live map of the AI team at work, and one change waiting for approval" width="880" />
+<img src="landing/screens/home-1200.webp" alt="Alacrán's home screen: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" width="880" />
 
 <sub>Sample company, sample data.</sub>
 
@@ -54,7 +54,7 @@ sudo apt install ./Alacran.deb
 
 Then open **Alacrán** from your applications menu.
 
-**First launch:** a short checklist makes sure you have Git and one AI tool (Claude Code is the default and installs from a button). Then you add your company and answer four questions. [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
+**First launch:** three short screens: check your AI tool (Claude Code is the default and installs from a button), name your company, then chat with its assistant. [Your first run](#your-first-run-and-bringing-things-in-from-your-mac) covers it and [Quick start](#quick-start) walks through it. Prefer to build it yourself? See [Development](#development).
 
 ## A look inside
 
@@ -62,16 +62,11 @@ Every screenshot is a made-up sample company, not real data.
 
 <table>
   <tr>
-    <td width="50%"><img src="landing/screens/home-1200.webp" alt="Home: ask anything about your company, and see what is waiting for you" /><br /><sub><b>Home.</b> Ask anything about your company. When nothing is waiting, it says so.</sub></td>
-    <td width="50%"><img src="landing/screens/approvals-1200.webp" alt="Approvals: a drafted weekly summary waiting for your yes, with a plain-language preview" /><br /><sub><b>Approvals.</b> Every change the AI proposes waits for your yes, with a plain-language preview.</sub></td>
+    <td colspan="2"><img src="landing/screens/home-1200.webp" alt="Home: the company's chat, with an answer citing the files it used and a Save card waiting for Keep" /><br /><sub><b>Home.</b> Your company's chat. Ask about the business, or tell it something new and keep what matters with a Save card. Nothing is saved until you press Keep.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="landing/screens/memory-1200.webp" alt="Brain: a map of what the AI knows about the company, from its facts, decisions, notes, past sessions and skills" /><br /><sub><b>Brain.</b> A map of what the AI knows: the company's facts, decisions, notes, past sessions and skills, and which of them it is unsure about.</sub></td>
-    <td width="50%"><img src="landing/screens/departments-1200.webp" alt="Departments: seven departments and the people who sign off" /><br /><sub><b>Departments.</b> Each department's records, and who signs off on what.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="landing/screens/workflows-1200.webp" alt="Workflows: ready-made jobs grouped by track, each with a draft or terminal option" /><br /><sub><b>Workflows.</b> Ready-made jobs, grouped by track. Prepare a draft, or run one in a terminal.</sub></td>
-    <td width="50%"><img src="landing/screens/finances-1200.webp" alt="Finances: cash on hand, monthly burn and estimated runway" /><br /><sub><b>Finances.</b> Cash on hand, monthly burn and runway, kept as plain records.</sub></td>
+    <td width="50%"><img src="landing/screens/preferences-1200.webp" alt="Preferences: the settings screen" /><br /><sub><b>Preferences.</b> Your settings, in plain language.</sub></td>
   </tr>
 </table>
 
@@ -95,14 +90,51 @@ no address bar.
 
 ## What it actually does
 
+- **Chat with your company's assistant on Home.** Each company has one
+  assistant, and Home is its chats. It runs on the AI you pick for the
+  company, knows every skill the company has, and always stops to ask before
+  anything involving money, a promise, deleting something, publishing, or
+  giving someone access. Conversations from before the update were carried
+  over into it. Ask about the business and get a written answer from its own files, with a chip
+  for each file it used that opens the file read-only. Tell it something new
+  and it offers a **Save card**: what your company file says now, what it would
+  say, and why. Nothing is written until you press **Keep** (or change the
+  wording first), and each save is one commit to one file. A card stays where
+  it was drafted, and anything else waiting for your OK sits in a tray at the
+  top of the chat. What Alacrán knows, Records and Company profile open from
+  the company switcher, or from the menu on the assistant's name above the chat. With Claude Code the words appear as they are written;
+  Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
+  Antigravity can't answer in the chat yet. If your AI's allowance runs out,
+  the chat can send your message for you when it resets. The AI chip above the
+  chat opens a menu: switch the company's AI (and, on Claude Code, its model)
+  without leaving the chat, and the conversation carries on with the new one.
+  Each answer says which AI wrote it. With Claude Code the menu also shows how
+  much of its usage limits you've used, read only from what Claude Code itself
+  printed during your last chat answer, so nothing extra is sent anywhere.
+  Chats come back as you left them after you quit and reopen Alacrán: it opens
+  on the chat you had open, with anything you had typed but not sent still in
+  the box. An answer cut off by the quit keeps the words already written,
+  marked Stopped, with **Try again** beside it, and a long chat offers **Show
+  earlier messages** at the top. Under the message box, **Summarize earlier
+  messages** has your AI write a short summary of the conversation so far; the
+  messages stay on screen, a note marks the spot (open it to read the
+  summary), and from then on the assistant works from the summary plus what
+  came after. **Clear chat** asks first, then moves that chat to Alacrán's own
+  trash (in its data folder, so it can be recovered by hand) and opens a new
+  one; your company's files and anything you already kept or approved are not
+  changed.
 - **Create a company.** One folder holding everything an AI should know
-  about a business, scaffolded from one of 7 starter packs (General,
-  Software engineering, Sales, Marketing, Customer support, HR & People,
-  Leadership).
+  about a business. By default it starts with company memory, scaffolded from
+  one of 7 starter packs (General, Software engineering, Sales, Marketing,
+  Customer support, HR & People, Leadership). With **Advanced mode** on you can
+  choose **Start empty** instead: a private git folder with nothing else in it.
+  A company with no company memory yet (one that started empty, or an existing
+  folder added as it is) offers **Add company memory** in its chat, which adds
+  only what's missing and never changes a file you already have.
 - **Guided setup.** A plain-language wizard asks about the business domain,
   the stakeholders, how value flows, and where the bottleneck is, then
   writes a structured ontology file for you. On the last step, click "Let
-  Alacrán write it up" and your AI drafts it for you to read in Approvals, or
+  Alacrán write it up" and your AI drafts it; the draft waits for your OK at the top of the chat, or
   "Save my answers as they are" to keep your own words with no AI at all.
 - **A "Get Started" button for when you don't know where to start.** Your
   AI reads whatever skills and context you've actually built for this
@@ -118,7 +150,7 @@ no address bar.
   `check-messages` (writes down what your chats said in the last 24 hours),
   `check-inbox` (writes down the unread mail waiting in your connected Google
   account), `handoff` (updates HANDOFF.md for whoever opens the folder next),
-  `session-note` (writes up a finished AI conversation), and `orientation` and
+  `session-note` (writes up a finished AI conversation when you ask it to), and `orientation` and
   `define-company`, which back Get Started and the setup wizard. The company
   template still ships `check-notion`, `triage-email` and `triage-issue` as
   real commands you can run in a terminal — they're just not one-click jobs in
@@ -131,41 +163,77 @@ no address bar.
   normal outcome, and it says so rather than inventing an edit.
 - **Let it run while you're not there.** Any job that doesn't need you to
   type something first — `digest`, `refresh`, `check-inbox`, `handoff`, `orientation` — can be set to
-  run once a day at a time you pick. By default the result waits for you as a diff, with a dot on the
+  run once a day at a time you pick. By default the result waits for you as a diff, with a count on the
   sidebar so you know something's there. Tick **"commit the result for me,
   without asking"** on a schedule and that one runs end to end unattended,
   landing as a real commit you read afterwards instead of before. It's off
   unless you turn it on, one schedule at a time, and it's refused outright on
   any job that reads text written by people outside your company — today
   that's `refresh`, `check-messages` and `check-inbox`, which always wait for you. Turn on **Advanced mode** in Settings to see the control.
-- **Edit and version skills.** Browse every skill and slash command across
-  all your companies, edit them right in the app, and get real git history
-  with per-commit diffs and one-click revert. Every write is its own
-  single-file-scoped commit in that company's own repo.
+- **Your company's skills, beside the chat.** Choose **Skills** under the
+  message box (or in the company menu, in both modes) to see every skill in
+  the company's `.agents/skills`. Open one to read, edit, rename, move or
+  delete its files; each change is a commit in that company's own repo,
+  scoped to what it touched, with every AI's copy brought up to date. Make a
+  **New skill** from a name and one sentence, take **Make my own copy** of a
+  skill Alacrán ships (those stay read-only, because Alacrán keeps them up to
+  date), or **Add a skill** from Alacrán's packs or your library — never over
+  one you already have. Regrouping skills changes only this computer's view.
+  **Make a skill from this chat**, under the message box, asks your assistant to
+  write up what you worked out together as a skill: you see every file in full,
+  nothing is written until you press Approve, and the draft says so if the chat
+  held text from outside your company. In **Advanced mode**, **Add a skill**
+  also takes the address of one skill's folder on github.com: nothing is read
+  from GitHub until you press **Show files**, every file is then listed with
+  anything that is code, can run or isn't text marked and any setting that
+  lets an AI do more named, and nothing is added until you press **Install**.
+  A skill that hides text, holds something that looks like a key, links
+  outside itself, or shares a name with one you have is refused, with the
+  reason.
 - **Connect your tools.** Detect-and-guide setup for Claude Code, Google
   (Gmail and Calendar, more than one account if you need it), GitHub, and
   Notion. Alacrán never
   holds a credential of its own; it just checks whether *your* CLI or
   account is already signed in.
-- **Connect MCP tools per company.** Point a company at Canva, Figma,
-  Lovable, Docusign, Vercel or freee (accounting/HR) — no CLI to install, no
-  key to paste. Alacrán writes the company's own `.mcp.json`; you approve
-  and sign in once inside a real session, and the token stays in Claude
-  Code's own store. These tools are available in **Open in Terminal** and
-  **Get Started** sessions, deliberately *not* to the scoped jobs above,
-  which keep their own fixed narrow permissions.
-- **See the whole network at a glance.** A visual map of every company on
-  your machine and exactly what it's plugged into (which AI runs it, and
-  whether Google, GitHub, or Notion are actually connected), so it's
-  obvious what's live and what isn't without opening every card.
+- **Connected tools.** Point a company at Canva, Figma, Lovable, Docusign,
+  Vercel or freee (accounting/HR) — no CLI to install, no key to paste.
+  Alacrán writes the company's own `.mcp.json`; you approve and sign in once
+  inside a real session, and the token stays in Claude Code's own store.
+  Then, on the company's **Company profile › Tools**, choose which tools its
+  assistant may use.
+  A granted tool can be **read from in chat** (today only Figma has tools
+  Alacrán knows are read-only). Anything that would change something — post a
+  comment, send, create — is **drafted as a card in the chat** with the exact
+  arguments, and runs once, only when you press Approve. The scoped jobs
+  above keep their own fixed narrow permissions and never see these tools.
+- **Composio (optional).** Switch it on in Connected tools with your own
+  Composio key to reach many more apps. It is off by default and sends
+  nothing until you turn it on; the key stays on your computer and is never
+  given to the AI.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
-  Onboarding sets up Claude Code, which is the default, and each company can
-  switch to another tool later. Whichever one runs a job, what it proposes
+  Onboarding sets up Claude Code, which is the default. A company's AI is also
+  its assistant's, so only the ones that can answer in chat — Claude Code, Kiro
+  and Codex — can be picked for a company (one already using another keeps
+  it). Whichever one runs a job, what it proposes
   still comes back to you as a diff before anything is saved.
-- **Settings.** Switch between dark and light themes, check for updates
-  on demand instead of waiting for the daily check, and reset a couple of
-  one-time local hints if you want to see them again.
+- **Routines.** On the company's **Company profile › Routines**, give the
+  assistant a message to answer at a set time on the days you pick (up to 5
+  per company), or press **Run now**. The answer arrives as a new chat named
+  after the routine, with a dot on the chat until you open it, and the
+  routine's row says how its last run went. A routine only answers: it never writes, sends
+  or commits anything, and facts it finds come back as Save cards like any
+  chat. The routine itself is saved in the company folder, so it travels with
+  the company, but it is **paused until you switch it on, on each computer**
+  (a company you restore, clone or create from a template arrives with its
+  routines paused). Each run uses the company's AI and counts toward your plan's
+  usage. Switching one on after today's time has passed starts it tomorrow.
+- **Preferences.** One page in four groups: **You** (profile and language,
+  appearance, voice), **AI** (each AI agent's real state with install and
+  sign-in buttons, your skills library, a link to connected tools), **Your
+  data** (where Alacrán keeps things, your companies with Open and Remove from
+  Alacrán, and backup to GitHub per company) and **App** (updates, help and
+  about, advanced).
 
 ## Install
 
@@ -240,14 +308,22 @@ Set `ALACRAN_NO_UPDATE_CHECK=1` if you'd rather turn the check off entirely.
 ## Uninstalling
 
 - **Linux**: `sudo apt remove alacran` keeps your data.
-  `sudo apt purge alacran` also removes Alacrán's own registry and settings
-  at `~/.local/share/Alacrán`. Either way, your companies' actual files
-  (wherever you put them, by default in `~/Alacran/`) are left untouched.
-- **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout, or do it
-  by hand: drag `/Applications/Alacran.app` to the Trash, and delete
-  `~/Library/Application Support/Alacrán` too if you want its registry gone.
-  (The app bundle is unaccented and the data folder accented — that really is
-  the spelling of each, not a typo in one of them.)
+  `sudo apt purge alacran` also removes Alacrán's own registry, settings,
+  chat conversations and waiting saves from `~/.alacran`, but **keeps your
+  companies** in `~/.alacran/companies` and says so. Delete that folder
+  yourself if you want them gone. Companies you registered from elsewhere are
+  never touched.
+- **macOS**: run `bash scripts/uninstall-macos.sh` from a checkout. It removes
+  the app and everything in `~/.alacran` except `~/.alacran/companies`, which
+  holds your companies and is kept. By hand: drag `/Applications/Alacran.app`
+  to the Trash and delete what you want from `~/.alacran`, leaving `companies`
+  unless you mean to delete your companies too. (Older versions kept this data in
+  `~/Library/Application Support/Alacrán`; it is copied to `~/.alacran` once
+  on first launch and the old folder is left in place, so delete it too if
+  you want no trace.)
+  On first launch, companies registered from directly inside `~/Alacran/`
+  are moved to `~/.alacran/companies`; one that is unsafe to move (it has git
+  worktrees, a run in progress, or is on another disk) stays where it is.
 
 ## Prerequisites
 
@@ -287,28 +363,73 @@ once-a-day version check you can turn off.
 
 ## Quick start
 
-1. **Open Alacrán.** A fresh install starts empty and walks you through a
-   short onboarding screen with a dependency checklist.
-2. **Add a company.** Type a path that doesn't exist yet and Alacrán offers
-   to scaffold it from a starter pack. Type a path to an existing directory
-   (with `.git` already in it) and it simply registers it.
-3. **Answer four questions.** The setup wizard asks what the business does,
-   who it serves, how value flows through it, and what's eating up your
-   time, then writes `definitions/ontology/company.yaml` for you. Or click
-   **Let Alacrán write it up** and your AI drafts it: you read it in
-   **Approvals** and nothing is saved until you approve it.
+1. **Check your AI tool.** A fresh install opens on a welcome screen that
+   checks which AI tools you have and whether you are signed in, and installs
+   Claude Code from a button if you need it.
+2. **Name your company.** Give it a name and a kind of business, which picks
+   the starter skills. Already have a company folder or a GitHub backup? Use
+   that instead.
+3. **Chat.** Your company's assistant opens by asking what you sell and who
+   to. Nothing is saved until you press **Keep**. See
+   [Your first run](#your-first-run-and-bringing-things-in-from-your-mac).
 4. **Not sure what's next? Click Get Started.** Your AI reads what's
    actually been set up for this company and tells you, in plain language,
    what it can help with.
-5. **Run a job.** Open **Skills**, pick a command, and hit **Run**. The
-   agent runs headlessly, scoped to a single output directory. When it's
-   done, you get a diff, and nothing is written to git until you approve
-   it.
+5. **Look at your skills.** Choose **Skills** under the message box. Your
+   company's skills open beside the chat, which stays where it was; open one
+   to read or change its files. Every change you save is a commit in your
+   company's own history.
 
 A longer, step-by-step walkthrough (including what to do when macOS blocks
 the first launch) lives in
 [`landing/how-to-use/`](landing/how-to-use/index.html), which also happens
 to be the source for the site's How-to-use page.
+
+## Your first run, and bringing things in from your Mac
+
+A new install opens a short first run, two screens, and then your first chat:
+
+1. **Welcome.** Alacrán checks which AI tools you already have and whether you
+   are signed in. "Skip for now" lets you look around without an AI.
+2. **Your company.** Its name and what kind of business it is (that picks the
+   starter skills). Already have a company folder, or a backup on GitHub? Use
+   those instead.
+3. **Chat.** The company's assistant opens by asking what you sell and who to.
+   Nothing is saved until you press **Keep**.
+
+**Bringing in skills and tools from this Mac** (offered on screen 1 and under
+**Add a skill** in Skills). Alacrán looks in the places other AI apps
+keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
+places they keep tool connections, and shows you what it found. You choose.
+
+- Your originals are never changed. Alacrán only reads them, and imported
+  skills are copies kept in Alacrán's own library.
+- Shortcuts (symlinks) inside those folders are never followed.
+- Anything that looks like a password or key is blocked, with the reason shown.
+- Tool connections come in as the plain web address only. Keys are never
+  copied: you add them yourself in **Connected tools**.
+- Programs that run on your computer (rather than at a web address) are listed
+  but not supported yet.
+
+**Skills.** Your assistant knows every skill in the company's `.agents/skills`
+folder, where every AI finds it; there is no switch per skill. Skills you bring
+in from this Mac go into Alacrán's own library first. **Add a skill** in Skills
+copies one from the library, or from one of Alacrán's packs, into the company,
+and never overwrites a skill of the same name. **Make a skill from this chat**
+drafts one from the conversation. The draft waits in the chat with every file
+shown in full and is kept only in Alacrán's own data until you press Approve;
+Alacrán, not the AI, writes the skill's name and description, and Not now
+leaves the company exactly as it was. In **Advanced mode** a skill can also come
+from a public repository on github.com, and only there: paste the address of
+one skill's folder and press **Show files**, which is the first moment anything
+is read from GitHub. You see every file it would add, with code, files that can
+run and files that aren't text marked, and the names of any settings in its
+`SKILL.md` that let an AI do more (such as `allowed-tools` or `hooks`). Nothing
+is written until **Install**, which reads exactly the same commit again and
+checks every file against what was listed. Scripts are flagged, not removed:
+the skill is installed as published. A skill that hides text, looks like it
+holds a password or key, contains a link or another repository, holds a skill
+inside itself, or shares a name with one you have is refused, with the reason.
 
 ## How it works
 
@@ -364,7 +485,7 @@ committed without you unless you asked for that too. Walked through in words:
    accompli. Approve it and it becomes a real git commit. Reject it and
    nothing on disk ever changes. If you weren't at the machine — because it
    ran at 07:00 and you got up at 09:00 — the diff simply waits, and the
-   sidebar carries a dot until you've dealt with it. The one exception is a
+   sidebar carries a count until you've dealt with it. The one exception is a
    schedule you explicitly told to commit for itself: Alacrán still computes
    the diff and still makes the commit, it just doesn't wait for you to read
    it first.
@@ -373,17 +494,20 @@ A few design decisions worth knowing, because they constrain everything
 else:
 
 - **Your data is plain files in your own git repos.** Alacrán stores only
-  its own registry (`~/Library/Application Support/Alacrán` on macOS,
-  `$XDG_DATA_HOME` on Linux). Delete the app and every company you made is
-  still sitting there, readable without it.
+  its own registry and settings, each company's chat conversation, and any
+  saves waiting for your Keep (`~/.alacran` on
+  macOS and Linux), never inside a company folder. Delete
+  the app and every company you made is still sitting there, readable
+  without it.
 - **Every write is a single-file-scoped commit.** `git add -- <file> && git
   commit -- <file>`, never a bare `git commit` that could sweep up
   unrelated changes in your repo.
 - **Two independent gates on every write path:** containment
   (`lib/path-guard.ts`, the resolved real path has to be inside a known
   company's root) and membership (`lib/resolve-known-skill.ts`, it has to
-  correspond to an actual known skill file). Both, always, on every read
-  and every write.
+  correspond to an actual known skill file — or, for a write, be any file
+  inside one of the company's own skills in `.agents/skills`). Both, always,
+  on every read and every write. Skills Alacrán ships stay read-only.
 - **Spawned agents are scoped, not trusted.** Each command's session gets
   `--allowedTools Read,Grep,Glob,Edit(<one directory>)`, plus
   narrowly-pattern-matched `Bash(...)` access only where a command
@@ -447,7 +571,7 @@ everyone else, sooner or later.
 **Layout:**
 
 ```
-app/          Next.js routes (/, /network, /activity, /skills, /connect)
+app/          Next.js routes (/, /c/<company>/…, /connect, /settings)
 components/   React components; components/ui/* are shadcn-style primitives
 lib/          All logic. *-impl.ts holds the injectable seam, the sibling
               file is the thin "use server" Server Action wrapper.
@@ -468,60 +592,40 @@ this app. Not disabled by default; simply not present. Here's the complete
 list of what actually leaves your machine:
 
 1. **Your prompts**, to whichever AI a company is pointed at, whenever you
-   press Run. That's just the agent CLI doing its job.
+   press Run or send a chat message. Each chat message also carries that
+   company's recent conversation and what the app read from its files for
+   the answer. That's just the agent CLI doing its job.
 2. **A version number check** against the public releases page, at most
    once a day, so the app can tell you when an update exists. An anonymous
    read of a public URL, and you can dismiss or disable it.
 3. **Your files to your own private GitHub repo**, only if you press
    Back up.
-4. **Your voice**, but only while you are actually speaking to the
-   Assistant — never in the background, and never unless you press the
-   orb, hold space, or have turned on **Wake with a double clap** (off by
-   default, and only available once the microphone is on). With that
-   switch on, after you stop the microphone the Assistant keeps it open
-   while its window is visible, and only measures how loud the room is to
-   hear two claps: nothing is recorded or sent anywhere until you clap,
-   and your computer's own microphone light stays on the whole time.
-   Where it goes depends on which engine you pick in
-   **Settings › Voice**, and the page tells you before you choose:
-   - **This computer's browser engine** (the default). Despite the name,
-     this is *not* on-device: Chromium's speech API streams your
-     microphone to **Google's** speech service. It needs no account,
-     which is why it is the default — but it is a third party you didn't
-     pick, and that is why it is written down here.
-   - **Deepgram, with your own account.** Your voice goes to Deepgram,
-     billed to you. Your API key never leaves this computer — the app
-     swaps it for a short-lived pass each time you speak, and the audio
-     goes from your window straight to Deepgram without passing through
-     Alacrán.
-   - **ElevenLabs agent, with your own account.** Your voice and the
-     conversation go to ElevenLabs and to the AI model you let their agent
-     use. When you ask about your company, the answer from your own AI on
-     this computer is sent to ElevenLabs so it can be spoken. Your key goes
-     only to ElevenLabs, sent from this computer's own server to set up your
-     agent and start each call — it is never put in the app window. The
-     window only receives a call link made for each call. The agent
-     lives in your ElevenLabs account and keeps the assistant's name, your
-     name, the languages you chose and the assistant's behaviour
-     instructions there; your first name is spoken in its greeting. ElevenLabs
-     bills your own account by the minute. A call ends by itself after 2
-     minutes of silence or at the longest call length you set (10 minutes
-     unless you change it), and closing the assistant panel ends it too.
+4. **Your voice, in two optional ways.**
+   - **Dictation** (the microphone button in a chat or the Brain) works in the
+     Mac app only and happens **on your Mac**, through Apple's on-device speech
+     recognition. No audio leaves the computer. If your Mac can't recognise
+     your language on-device yet, the button names the language and tells you
+     to add it in System Settings › Keyboard › Dictation — it never falls back
+     to sending audio to Apple's servers. In a browser or on Linux there is no
+     microphone button.
+   - **Reading replies aloud** is off by default (Preferences › Voice). The default voice is **this Mac's own, free and
+     offline**; voices the browser marks as network voices are never used. If you choose **ElevenLabs** and add **your own key**, the
+     text of each reply is sent to ElevenLabs to make the audio, billed to
+     your account; the key stays on this computer.
 
-   Unless you choose the ElevenLabs agent, spoken replies are made by your
-   own computer's built-in voice and go nowhere. Typing your question
-   instead sends no audio at all.
+   Typing instead sends no audio at all.
+5. **A skill you choose to import from GitHub** (Advanced mode). When you
+   press Show files, Alacrán reads that public repository from api.github.com
+   and raw.githubusercontent.com: the commit, the file list and the files.
+   Install reads them again. It sends no account, key or anything about you;
+   GitHub sees the repository you asked for and your IP address, as with the
+   version check.
+6. **Connected tools you switch on.** A tool you connect (an MCP server, or
+   Composio with your own key) is reached by your AI, or by Alacrán reading
+   on its behalf, under your own account. Composio passes those apps' data
+   through Composio; see [SECURITY.md](SECURITY.md).
 
-That's the whole list.
-
-**The names you give the assistant.** The first time you open the Assistant
-page it asks four things — what to call it, what it should call you, the
-language you'll speak, and the language it should answer in. They are stored
-in one owner-only file in your own data directory, alongside the voice
-setting, and are editable afterwards under **Settings › Assistant**. They are
-not a separate thing that leaves your machine: they ride along inside item 1,
-because your name is part of the prompt the assistant is answering with. Leave
-either name blank if you'd rather it didn't have one. The source is right here, so verify it yourself
+That's the whole list. The source is right here, so verify it yourself
 rather than taking our word for it.
 
 ## Status and honest caveats
@@ -547,9 +651,29 @@ plainly:
   Minimise the window instead if you want a schedule to keep firing.) A run that was missed fires when the app next
   starts, rather than being skipped for the day. Once a day at a set time is
   all it does; there's no cron expression and no sub-daily interval.
+- **Routines need Alacrán to be running, and a missed one is not caught up.**
+  A routine more than 3 hours late (the app was closed) is marked missed for
+  the day instead of running late. Routines run one at a time, so **Run now**
+  is refused while another routine is running. The sidebar only lists the
+  newest 8 chats, and a routine that finishes while its chat is open stays
+  marked unread until you open the chat again.
+- **GitHub import reads public repositories only, one skill folder at a time.**
+  A branch whose name contains `/` needs the address of a commit instead, very
+  large repositories are refused, and GitHub allows about 60 reads an hour
+  without an account (each import uses up to three, shared with the version
+  check). An address that names a commit by its id says so in the preview,
+  because GitHub shows commits from anyone's copy of a repository under that
+  repository's name.
 - **MCP tools are remote-only.** Only remote (`https://`) servers can be
   added from the app — a local, command-launched server is still
   `claude mcp add` in a terminal.
+- **Tools in chat work only when the company's AI is Claude Code.** An
+  assistant on another AI can't use connected tools in chat. Custom tools you add yourself can't read in chat
+  at all (Alacrán can't know they're safe to read); they can only be drafted
+  for your approval. Canva, Lovable, Docusign, Vercel and freee can't read in
+  chat yet either.
+- **Composio sends those apps' data through Composio**, under your own
+  account and key, once you switch it on. Alacrán has no account with them.
 - **`refresh` proposes; it can't verify.** It reads your repo (and Notion, if
   connected) and edits only what it found evidence for, marking anything
   uncertain inline. It cannot check any of that against reality — the diff is

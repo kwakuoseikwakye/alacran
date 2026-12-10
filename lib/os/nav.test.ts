@@ -1,60 +1,58 @@
 import { describe, expect, it } from "vitest"
-import { NAV_GROUPS, activeItem, hrefFor, mobileNavItems, visibleGroups } from "./nav"
+import { CHAT_ITEM, NAV_GROUPS, activeItem, companyPageLinks, hrefFor, mobileNavItems, visibleGroups } from "./nav"
 
 const find = (slug: string) => {
   const item = NAV_GROUPS.flatMap((group) => group.items).find((candidate) => candidate.slug === slug)
   if (!item) throw new Error(`no nav item ${slug}`)
   return item
 }
+const slugs = (advanced: boolean) => visibleGroups(advanced).flatMap((group) => group.items).map((item) => item.slug)
 
+// The assistant's chats are rendered from data above these; the static list is
+// the company's pages and the pinned foot.
 describe("NAV_GROUPS", () => {
-  it("organizes the product around the owner's work", () => {
-    expect(NAV_GROUPS.map((group) => group.id)).toEqual(["primary", "company", "advanced"])
-    expect(NAV_GROUPS[0].items.map((item) => item.label)).toEqual(["Home", "Ask Alacrán", "Approvals"])
+  it("is the company's pages, then the foot", () => {
+    expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
+    expect(NAV_GROUPS[0].label).toBe("Company")
+    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["brain", "records", "agents", "skills"])
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "settings"])
   })
 
   it("uses unique slugs", () => {
-    const slugs = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
-    expect(new Set(slugs).size).toBe(slugs.length)
+    const all = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
+    expect(new Set(all).size).toBe(all.length)
   })
 
-  // The sidebar replaced the advanced top strip and its More menu, and this
-  // group is now the only way to them — so it holds every page they held.
-  it("keeps every technical page in the Developer group, for advanced mode only", () => {
-    const developer = NAV_GROUPS.find((group) => group.id === "advanced")!
-    expect(developer.label).toBe("Developer")
-    expect(developer.items.map((item) => item.label)).toEqual([
-      "Terminal", "Departments", "Automations", "Unattended jobs", "Skills", "Analytics", "Diagnostics",
-    ])
-    expect(developer.items.map((item) => item.slug)).toEqual([
-      "terminal", "org", "workflows", "jobs", "skills", "analytics", "doctor",
-    ])
-    expect(developer.items.every((item) => item.advancedOnly)).toBe(true)
+  // AC20: the skills list is in both modes; Terminal keeps its rule.
+  it("keeps Terminal for advanced mode only, and Skills in both", () => {
+    expect(find("terminal").advancedOnly).toBe(true)
+    expect(find("skills").advancedOnly).toBeUndefined()
+    expect(find("brain").advancedOnly).toBeUndefined()
   })
 
-  // A non-technical person has no Developer group, so what Alacrán knows must
-  // live where they can see it.
-  it("puts what Alacrán knows in the Company group, visible in simple mode", () => {
-    const company = NAV_GROUPS.find((group) => group.id === "company")!
-    expect(company.items.map((item) => item.slug)).toEqual(["records", "brain", "agents", "connectors", "settings"])
-    const brain = find("brain")
-    expect(brain.label).toBe("What Alacrán knows")
-    expect(brain.advancedOnly).toBeUndefined()
+  // Home is the assistant's chat, reached from the Chats section.
+  it("has no Home or Ask item", () => {
+    const all = NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)
+    expect(all).not.toContain("dashboard")
+    expect(all).not.toContain("chat")
+    expect(all).not.toContain("ask")
+  })
+
+  // AC17: the Approvals page is gone; what waits shows in the chat.
+  it("has no Approvals item", () => {
+    expect(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.slug)).not.toContain("tasks")
   })
 })
 
 describe("hrefFor", () => {
   it("scopes company destinations to the active company", () => {
-    expect(hrefFor(find("dashboard"), "acme")).toBe("/c/acme/dashboard")
-    expect(hrefFor(find("workflows"), "acme")).toBe("/c/acme/workflows")
-  })
-
-  it("opens Ask Alacrán in the company workspace", () => {
-    expect(hrefFor(find("ask"), "acme")).toBe("/c/acme/ask")
+    expect(hrefFor(find("records"), "acme")).toBe("/c/acme/records")
+    expect(hrefFor(find("skills"), "acme")).toBe("/c/acme/skills")
+    expect(hrefFor(CHAT_ITEM, "acme")).toBe("/c/acme/chat")
   })
 
   it("sends a company destination to the picker without an active company", () => {
-    expect(hrefFor(find("dashboard"), null)).toBe("/")
+    expect(hrefFor(find("records"), null)).toBe("/")
   })
 
   it("keeps system destinations global", () => {
@@ -64,12 +62,10 @@ describe("hrefFor", () => {
 })
 
 describe("activeItem", () => {
-  it("matches primary, company, advanced, and system routes", () => {
-    expect(activeItem("/c/acme/dashboard")?.slug).toBe("dashboard")
-    expect(activeItem("/c/acme/tasks")?.slug).toBe("tasks")
+  it("matches company, advanced, and system routes", () => {
     expect(activeItem("/c/acme/agents")?.slug).toBe("agents")
     expect(activeItem("/c/acme/brain")?.slug).toBe("brain")
-    expect(activeItem("/c/acme/workflows")?.slug).toBe("workflows")
+    expect(activeItem("/c/acme/skills")?.slug).toBe("skills")
     expect(activeItem("/system/settings")?.slug).toBe("settings")
   })
 
@@ -77,45 +73,45 @@ describe("activeItem", () => {
     expect(activeItem("/c/acme/skills/some-skill")?.slug).toBe("skills")
   })
 
-  it("marks Ask active on its dedicated route", () => {
-    expect(activeItem("/c/acme/ask")?.slug).toBe("ask")
-    expect(activeItem("/c/acme/dashboard")?.slug).toBe("dashboard")
+  it("lights the phone's Chat tab on every chat route", () => {
+    expect(activeItem("/c/acme/chat")).toBe(CHAT_ITEM)
+    expect(activeItem("/c/acme/chat/new")).toBe(CHAT_ITEM)
+  })
+
+  it("no longer maps removed department slugs onto Records", () => {
+    for (const slug of ["funnel", "finances", "content"]) expect(activeItem(`/c/acme/${slug}`)).toBeNull()
   })
 })
 
 describe("mobileNavItems", () => {
-  it("keeps the three primary actions directly reachable", () => {
-    expect(mobileNavItems(false).map((item) => item.slug)).toEqual([
-      "dashboard", "ask", "tasks", "records",
+  // The shell adds Menu, which opens the whole sidebar (Terminal included in advanced mode).
+  it("is Chat and Connected tools in both modes", () => {
+    expect(mobileNavItems().map((item) => item.slug)).toEqual(["chat", "connectors"])
+  })
+})
+
+// AC18: the company's pages open from the switcher and the chat's name menu.
+describe("companyPageLinks", () => {
+  it("is What Alacrán knows, Records, Company profile and Skills in simple mode", () => {
+    expect(companyPageLinks("acme", false)).toEqual([
+      { label: "What Alacrán knows", href: "/c/acme/brain" },
+      { label: "Records", href: "/c/acme/records" },
+      { label: "Company profile", href: "/c/acme/agents" },
+      { label: "Skills", href: "/c/acme/skills" },
     ])
-    expect(mobileNavItems(true).map((item) => item.slug)).toEqual([
-      "dashboard", "ask", "tasks", "records", "terminal",
-    ])
+  })
+
+  it("lists Skills in advanced mode too", () => {
+    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["What Alacrán knows", "Records", "Company profile", "Skills"])
   })
 })
 
 describe("visibleGroups", () => {
-  it("keeps simple mode to eight plain-language destinations", () => {
-    expect(visibleGroups(false).flatMap((group) => group.items).map((item) => item.slug)).toEqual([
-      "dashboard",
-      "ask",
-      "tasks",
-      "records",
-      "brain",
-      "agents",
-      "connectors",
-      "settings",
-    ])
+  it("keeps simple mode to plain-language destinations, never a technical page", () => {
+    expect(slugs(false)).toEqual(["brain", "records", "agents", "skills", "connectors", "settings"])
   })
 
-  it("advanced mode adds technical tools without changing the primary navigation", () => {
-    expect(visibleGroups(true).flatMap((group) => group.items)).toHaveLength(
-      NAV_GROUPS.flatMap((group) => group.items).length
-    )
-    expect(visibleGroups(true).find((group) => group.id === "advanced")?.items).toHaveLength(7)
-  })
-
-  it("drops groups that would render empty", () => {
-    expect(visibleGroups(false).every((group) => group.items.length > 0)).toBe(true)
+  it("advanced mode adds Terminal to the foot", () => {
+    expect(slugs(true)).toEqual(["brain", "records", "agents", "skills", "connectors", "terminal", "settings"])
   })
 })

@@ -1,8 +1,8 @@
 "use server"
 
-import { getConnectStatusImpl } from "./connect-status-impl"
+import { aiExecutorStatusesImpl, getConnectStatusImpl } from "./connect-status-impl"
 import { clearExecMemo } from "../exec-memo"
-import type { ConnectStatus } from "./connect-status-impl"
+import type { ConnectStatus, ToolStatus } from "./connect-status-impl"
 
 export async function getConnectStatus(): Promise<ConnectStatus> {
   return getConnectStatusImpl()
@@ -15,6 +15,15 @@ export async function getConnectStatus(): Promise<ConnectStatus> {
 export async function recheckConnectStatus(): Promise<ConnectStatus> {
   clearExecMemo()
   return getConnectStatusImpl()
+}
+
+/**
+ * The AI agents only, fresh: what the welcome screen asks. The full status also waits on every other probe,
+ * including `gh api user` (a network call, ~20s measured on a real machine), for answers that screen never shows.
+ */
+export async function recheckAiExecutors(): Promise<ToolStatus[]> {
+  clearExecMemo()
+  return aiExecutorStatusesImpl()
 }
 
 /**

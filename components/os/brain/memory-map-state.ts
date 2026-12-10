@@ -50,13 +50,6 @@ export function litNodes(
   return null
 }
 
-/** The yaml key path and current text make the fact unambiguous: labels like "bottleneck" repeat. */
-export function confirmFactPrompt(node: MemoryNode): string {
-  const key = node.id.startsWith("yaml:") ? ` (key ${node.id.slice("yaml:".length)})` : ""
-  const says = node.summary ? `, which currently says "${node.summary}"` : ""
-  return `Let's settle this unconfirmed fact in ${node.path}: ${node.label}${key}${says}. Ask me what's true, then propose the edit for approval.`
-}
-
 export type View = { x: number; y: number; k: number }
 
 /** The view that centres these points in a w x h canvas, padded for labels, scale clamped to 0.3..2. */

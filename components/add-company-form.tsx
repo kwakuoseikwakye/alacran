@@ -23,24 +23,19 @@ import { listHomeFolders, type FolderListing } from "@/lib/list-home-folders"
 import { chooseFolder, desktopFolderPicker, type DesktopFolderPicker } from "@/lib/desktop-folder-picker"
 import { TEMPLATE_MANIFEST } from "@/lib/company-template-manifest"
 import { getCompanyPathStatus } from "@/lib/get-company-path-status"
-import { createCompanyFromTemplate } from "@/lib/create-company-from-template"
+import { createCompanyFromTemplate, createEmptyCompany } from "@/lib/create-company-from-template"
 import { restoreCompany } from "@/lib/github/github-actions"
 import { COMPANY_STARTER_PACKS, DEFAULT_COMPANY_STARTER_PACK_ID, getCompanyStarterPack } from "@/lib/company-starter-packs"
-import { COMPANIES_DIR_NAME } from "@/lib/branding"
+import { COMPANIES_SUBPATH } from "@/lib/branding"
 import type { RegisteredCompany } from "@/lib/companies-registry"
+import { slugifyCompanyName } from "@/lib/welcome/steps"
+import { ROOM_FOR_BUTTON } from "@/components/file-actions"
 
 /** The top-level names adoption can add, straight from the manifest so the
  *  confirmation can't claim something the copy doesn't do. */
 const STARTER_ENTRIES = [...new Set(TEMPLATE_MANIFEST.map((p) => p.split("/")[0]))].join(", ")
 
-/** Turns a company name into a directory-safe leaf, e.g. "Second Co!" -> "second-co". */
-function slugify(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-}
+const slugify = slugifyCompanyName
 
 export type OnboardingTab = "new" | "adopt" | "restore"
 
@@ -98,7 +93,13 @@ export type AddCompanyFormProps = {
   initialPackId?: string
   /** Keep first-run creation focused after onboarding already chose an outcome. */
   guided?: boolean
+  /** Which tab opens first; the welcome screen's links open "adopt" or "restore". */
+  initialTab?: OnboardingTab
+  /** False when `onSuccess` navigates: a refresh queued behind the push has nothing to add. */
+  refreshOnSuccess?: boolean
 }
+
+const COMPANIES_DIR = COMPANIES_SUBPATH.join("/")
 
 export function AddCompanyForm({
   prominent = false,
@@ -108,10 +109,12 @@ export function AddCompanyForm({
   defaultOpen,
   initialPackId,
   guided = false,
+  initialTab = "new",
+  refreshOnSuccess = true,
 }: AddCompanyFormProps = {}) {
   const router = useRouter()
   const [open, setOpen] = useState(defaultOpen ?? Boolean(onSuccess || onCancel))
-  const [activeTab, setActiveTab] = useState<OnboardingTab>("new")
+  const [activeTab, setActiveTab] = useState<OnboardingTab>(initialTab)
   const [name, setName] = useState("")
   const [rootPath, setRootPath] = useState("")
   // False until the user edits the path field directly. This keeps the suggested
@@ -128,10 +131,13 @@ export function AddCompanyForm({
   const [confirmAdoptOpen, setConfirmAdoptOpen] = useState(false)
   const [nativePicker, setNativePicker] = useState<DesktopFolderPicker | null>(null)
   const [picking, setPicking] = useState(false)
+  // How a new company starts: company memory (the starter) unless Advanced picks "Start empty".
+  const [start, setStart] = useState<"memory" | "empty">("memory")
+  const advanced = useAdvancedMode()
   useEffect(() => setNativePicker(desktopFolderPicker()), [])
 
   const suggestedPath = homeDir
-    ? `${homeDir}/${COMPANIES_DIR_NAME}${name.trim() ? `/${slugify(name)}` : ""}`
+    ? `${homeDir}/${COMPANIES_DIR}${name.trim() ? `/${slugify(name)}` : ""}`
     : ""
   if (!pathTouched && activeTab !== "adopt" && suggestedPath && suggestedPath !== rootPath) {
     setRootPath(suggestedPath)
@@ -168,7 +174,7 @@ export function AddCompanyForm({
       setMessage(`Registered "${result.company.name}"`)
       setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -211,7 +217,7 @@ export function AddCompanyForm({
       )
       setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -228,13 +234,8 @@ export function AddCompanyForm({
       setPathTouched(false)
       setRestoreUrl("")
       setOpen(false)
-      const registeredCompany: RegisteredCompany = (result as { company?: RegisteredCompany }).company ?? {
-        id: slugify(name),
-        name,
-        rootPath,
-      }
-      onSuccess?.(registeredCompany)
-      router.refresh()
+      onSuccess?.(result.company)
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -244,19 +245,22 @@ export function AddCompanyForm({
     setConfirmCreateOpen(false)
     setPending(true)
     setMessage(null)
-    const result = await createCompanyFromTemplate(name, rootPath, packId)
+    // "Start empty" exists only where the choice was shown (Advanced, not first-run setup).
+    const empty = start === "empty" && advanced && !guided
+    const result = empty ? await createEmptyCompany(name, rootPath) : await createCompanyFromTemplate(name, rootPath, packId)
     setPending(false)
     if (result.ok) {
       setName("")
       setRootPath("")
       setPathTouched(false)
       setPackId(DEFAULT_COMPANY_STARTER_PACK_ID)
+      setStart("memory")
       // In setup the next page takes a moment to open; collapsing the form
       // left the screen looking as if nothing had happened.
       setMessage(guided ? "Created. Opening your company…" : `Created "${result.company.name}"`)
       if (!guided) setOpen(false)
       onSuccess?.(result.company)
-      router.refresh()
+      if (refreshOnSuccess) router.refresh()
     } else {
       setMessage(result.message)
     }
@@ -266,8 +270,6 @@ export function AddCompanyForm({
     setOpen(false)
     onCancel?.()
   }
-
-  const advanced = useAdvancedMode()
 
   // 3-tab Segment Control
   const tabControl = (
@@ -486,7 +488,7 @@ export function AddCompanyForm({
               setRootPath(e.target.value)
               setPathTouched(true)
             }}
-            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR_NAME}/restored-co` : `~/${COMPANIES_DIR_NAME}/restored-co`}
+            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR}/restored-co` : `~/${COMPANIES_DIR}/restored-co`}
           />
         </div>
       )}
@@ -528,17 +530,17 @@ export function AddCompanyForm({
               setRootPath(e.target.value)
               setPathTouched(true)
             }}
-            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR_NAME}/second-co` : `~/${COMPANIES_DIR_NAME}/second-co`}
+            placeholder={homeDir ? `${homeDir}/${COMPANIES_DIR}/second-co` : `~/${COMPANIES_DIR}/second-co`}
           />
           <p className="text-xs text-muted-foreground">
             {pathTouched
               ? "Using your custom path. Please make sure it's a real location on this machine."
-              : `Created in an ${COMPANIES_DIR_NAME} folder in your home directory, next to your other companies.`}
+              : "Saved privately on this computer, in Alacrán's own folder, next to your other companies."}
           </p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Saved in your {COMPANIES_DIR_NAME} folder, in your home folder. Everything stays on this computer.
+          Saved privately on this computer, in Alacrán&apos;s own folder.
         </p>
       )}
 
@@ -569,7 +571,27 @@ export function AddCompanyForm({
         </div>
       )}
 
-      {!external && !guided && (
+      {advanced && !external && !guided && (
+        <fieldset className="space-y-2">
+          <legend className="text-xs text-muted-foreground font-medium">How to start</legend>
+          {(
+            [
+              ["memory", "Start with company memory (recommended)", "Folders for its facts, decisions and notes, plus starter skills."],
+              ["empty", "Start empty", "A private folder with its own history and nothing else. You can add company memory later."],
+            ] as const
+          ).map(([value, label, detail]) => (
+            <label key={value} className="flex cursor-pointer gap-2.5 rounded-md border border-border p-2.5 text-xs bg-card/30 hover:bg-card/60 transition-colors">
+              <input type="radio" name="company-start" value={value} checked={start === value} onChange={() => setStart(value)} className="mt-0.5 shrink-0" />
+              <span>
+                <span className="block font-medium text-foreground">{label}</span>
+                <span className="mt-0.5 block text-muted-foreground">{detail}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {!external && !guided && (start === "memory" || !advanced) && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs text-muted-foreground font-medium">Starter template</label>
@@ -679,7 +701,7 @@ export function AddCompanyForm({
   const confirmDialog = (
     <>
       <AlertDialog open={confirmAdoptOpen} onOpenChange={setConfirmAdoptOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className={ROOM_FOR_BUTTON}>
           <AlertDialogHeader>
             <AlertDialogTitle>Use this folder as &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -695,12 +717,20 @@ export function AddCompanyForm({
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={confirmCreateOpen} onOpenChange={setConfirmCreateOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className={ROOM_FOR_BUTTON}>
           <AlertDialogHeader>
             <AlertDialogTitle>Create &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
-              It starts from the <strong>{getCompanyStarterPack(packId).label}</strong> starter and is saved in{" "}
-              <code>{rootPath}</code>.
+              {start === "empty" && advanced && !guided ? (
+                <>
+                  It starts empty, with its own history and nothing else, and is saved in <code>{rootPath}</code>.
+                </>
+              ) : (
+                <>
+                  It starts from the <strong>{getCompanyStarterPack(packId).label}</strong> starter and is saved in{" "}
+                  <code>{rootPath}</code>.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -726,7 +756,7 @@ export function AddCompanyForm({
       )
     }
     return (
-      <div className="a-rise w-full space-y-3 rounded-lg border border-border bg-card p-4 max-h-[85vh] overflow-y-auto pr-1 pb-4">
+      <div className="a-rise w-full space-y-3 rounded-lg border border-border bg-card p-4 max-h-[85vh] overflow-y-auto pb-4">
         <h2 className="text-sm font-medium">Add a company</h2>
         {formBody}
         {confirmDialog}
@@ -749,7 +779,8 @@ export function AddCompanyForm({
           <SheetHeader>
             <SheetTitle>Add a company</SheetTitle>
           </SheetHeader>
-          <div className="flex-1 max-h-[85vh] overflow-y-auto pr-1 pb-4 px-4 space-y-3">
+          {/* px-4 both sides: a `pr-1` after it left the inputs 4px from the right edge against 16px on the left. */}
+          <div className="flex-1 max-h-[85vh] overflow-y-auto pb-4 px-4 space-y-3">
             {formBody}
           </div>
         </SheetContent>

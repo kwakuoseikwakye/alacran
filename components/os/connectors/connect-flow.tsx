@@ -12,24 +12,32 @@ function useSafeState<T>(initial: T | (() => T)): [T, React.Dispatch<React.SetSt
   }
 }
 
+/** The three places a row puts this flow's pieces: status under the name, action on the right edge, form below. */
+export type FlowParts = { status: React.ReactNode; action: React.ReactNode; form: React.ReactNode }
+
 export function ConnectFlow({
   slug,
   connected,
   keySaved,
   keys,
   guidance,
+  row,
 }: {
   slug: string
   connected: boolean
   keySaved: boolean
   keys: string[]
   guidance?: string
+  /** Lays the pieces into the same two-line row every other tool uses. */
+  row: (parts: FlowParts) => React.ReactNode
 }) {
   const router = useRouter()
   const [open, setOpen] = useSafeState(false)
   const [values, setValues] = useSafeState<Record<string, string>>({})
   const [busy, setBusy] = useSafeState(false)
   const [error, setError] = useSafeState<string | null>(null)
+  // A saved key shows Manage; Manage reveals Disconnect.
+  const [managing, setManaging] = useSafeState(false)
 
   const save = async () => {
     setBusy(true)
@@ -67,24 +75,12 @@ export function ConnectFlow({
     }
   }
 
-  const statusChip = connected ? (
-    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-os-ok">
-      <span className="h-1.5 w-1.5 rounded-full bg-os-ok" />
-      Connected
-    </span>
-  ) : keySaved ? (
-    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-os-warn">
-      <span className="h-1.5 w-1.5 rounded-full bg-os-warn" />
-      Key saved
-    </span>
-  ) : (
-    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-os-dim">
-      Not connected
-    </span>
-  )
+  const statusChip = <span>{connected ? "Connected" : keySaved ? "Key saved" : "Not connected"}</span>
+  const BUTTON =
+    "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 disabled:opacity-40"
 
   if (open) {
-    return (
+    return row({ status: statusChip, action: null, form: (
       <div className="mt-3">
         {keys.map((k) => (
           <input
@@ -119,46 +115,41 @@ export function ConnectFlow({
           </button>
         </div>
       </div>
-    )
+    ) })
   }
 
-  return (
-    <div className="mt-3 flex items-center justify-between">
-      {statusChip}
-      {connected || keySaved ? (
-        keySaved ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void disconnect()}
-            className="rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-dim transition-colors hover:text-os-text disabled:opacity-40"
-          >
+  const action =
+    connected || keySaved ? (
+      keySaved ? (
+        managing ? (
+          <button type="button" disabled={busy} onClick={() => void disconnect()} className={BUTTON}>
             Disconnect
           </button>
         ) : (
-          <span
-            title="Credentials managed outside OS (canonical machine files)"
-            className="cursor-default rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-dim/60"
-          >
-            Managed
-          </span>
+          <button type="button" onClick={() => setManaging(true)} className={BUTTON}>
+            Manage
+          </button>
         )
-      ) : keys.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="rounded-full border border-os-border-strong px-3 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-text transition-colors hover:bg-os-text hover:text-os-bg"
-        >
-          + Connect
-        </button>
       ) : (
         <span
-          title={guidance ?? "Connects through local setup, not a pasted key"}
-          className="cursor-help rounded-full border border-os-border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-os-dim"
+          title="Set up on this computer, outside Alacrán, so there is nothing to manage here"
+          className="shrink-0 cursor-default px-3 py-1 text-xs text-os-muted"
         >
-          Setup
+          Managed
         </span>
-      )}
-    </div>
-  )
+      )
+    ) : keys.length > 0 ? (
+      <button type="button" onClick={() => setOpen(true)} className={BUTTON}>
+        Set up
+      </button>
+    ) : (
+      <span
+        title={guidance ?? "Connects through local setup, not a pasted key"}
+        className="shrink-0 cursor-help rounded-full border border-os-border px-3 py-1 text-xs text-os-muted"
+      >
+        Setup
+      </span>
+    )
+
+  return row({ status: statusChip, action, form: null })
 }

@@ -1,7 +1,7 @@
 /**
  * The nine languages the assistant listens in, from the design.
  *
- * `code` is a BCP-47 tag handed to SpeechRecognition; `name` is the English
+ * `code` is a BCP-47 tag handed to on-device dictation; `name` is the English
  * name handed to the model so it knows what it is translating FROM; `label` is
  * the endonym shown in the picker, because someone looking for Japanese scans
  * for 日本語, not for "Japanese".

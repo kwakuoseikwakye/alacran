@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest"
 import {
   INTEGRATIONS,
-  INTEGRATION_CATEGORIES,
   connectKeysFor,
-  integrationsByCategory,
   integrationsByMechanism,
+  assistantUse,
+  ASSISTANT_USE_LABEL,
   connectionCatalog,
 } from "./integrations-catalog"
 
@@ -16,8 +16,8 @@ describe("integrations-catalog.ts", () => {
     const whatsapp = INTEGRATIONS.find((i) => i.slug === "whatsapp")!
     expect(connectKeysFor(whatsapp)).toEqual([]) // Guidance only
 
-    const discord = INTEGRATIONS.find((i) => i.slug === "discord")!
-    expect(connectKeysFor(discord)).toEqual(["DISCORD_API_KEY"])
+    const attio = INTEGRATIONS.find((i) => i.slug === "attio")!
+    expect(connectKeysFor(attio)).toEqual(["ATTIO_API_KEY"])
   })
 
   test("MCP tools return empty envKeys because they connect via .mcp.json directly", () => {
@@ -63,19 +63,18 @@ describe("integrations-catalog.ts", () => {
 
     const apiKeyTools = integrationsByMechanism("api-key")
     expect(apiKeyTools.map((t) => t.slug)).toEqual(
-      expect.arrayContaining(["stripe", "notion", "attio", "hubspot", "beehiiv"])
+      expect.arrayContaining(["stripe", "notion", "attio", "beehiiv"])
     )
   })
 
-  test("integrationsByCategory organizes entries into canonical category buckets", () => {
-    const categories = integrationsByCategory()
-    for (const cat of INTEGRATION_CATEGORIES) {
-      const items = categories.get(cat)
-      if (items) {
-        expect(items.length).toBeGreaterThan(0)
-        items.forEach((item) => expect(item.category).toBe(cat))
-      }
-    }
+  test("assistantUse: a granted company tool, an ungranted one, the company's AI, and everything else", () => {
+    expect(assistantUse("mcp:figma", ["mcp:figma"], "claude-code")).toBe("may-use")
+    expect(assistantUse("composio:gmail", ["composio:gmail"], null)).toBe("may-use")
+    expect(assistantUse("mcp:canva", ["mcp:figma"], "claude-code")).toBe("not-yet")
+    expect(assistantUse("claude-code", [], "claude-code")).toBe("runs-on")
+    expect(assistantUse("kiro", [], "claude-code")).toBe("not-in-chat")
+    expect(assistantUse("stripe", ["stripe"], "claude-code")).toBe("not-in-chat")
+    expect(ASSISTANT_USE_LABEL["not-yet"]).toBe("Your assistant may not use it yet")
   })
 
   test("connectionCatalog merges real connector statuses and stored keys honestly", () => {
@@ -85,7 +84,7 @@ describe("integrations-catalog.ts", () => {
     ]
     const savedEnv = {
       NOTION_API_KEY: "secret_val",
-      DISCORD_API_KEY: "disc_val",
+      ATTIO_API_KEY: "attio_val",
     }
     const mcpServers = [{ name: "figma", url: "https://mcp.figma.com/mcp" }]
 
@@ -101,10 +100,10 @@ describe("integrations-catalog.ts", () => {
     expect(slack.connected).toBe(false)
     expect(slack.keySaved).toBe(false)
 
-    // Discord has no connectorId, so connected must be false, but keySaved is true
-    const discord = catalog.find((c) => c.slug === "discord")!
-    expect(discord.connected).toBe(false)
-    expect(discord.keySaved).toBe(true)
+    // Attio reports no live status here, so connected must be false, but keySaved is true
+    const attio = catalog.find((c) => c.slug === "attio")!
+    expect(attio.connected).toBe(false)
+    expect(attio.keySaved).toBe(true)
 
     // Figma is in mcpServers, so connected is true
     const figma = catalog.find((c) => c.slug === "figma")!

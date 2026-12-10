@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 
-export type SectionTab = { id: string; label: string; icon?: ReactNode }
+/** `group` is an optional heading shown above the first tab of each run of the same group. */
+export type SectionTab = { id: string; label: string; icon?: ReactNode; group?: string }
 
 /** Scroll-aware in-page navigation. Hash links still work without JS; the
  * active treatment follows the section the user is actually reading. */
@@ -38,8 +39,11 @@ export function SectionTabs({
   return (
     <nav className={className} aria-label="Page sections">
       <ul>
-        {items.map((item) => (
+        {items.map((item, i) => (
           <li key={item.id}>
+            {item.group && item.group !== items[i - 1]?.group && (
+              <span className="section-tabs-group">{item.group}</span>
+            )}
             <a
               href={`#${item.id}`}
               aria-current={active === item.id ? "location" : undefined}

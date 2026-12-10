@@ -1,225 +1,88 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { parseSkillFrontmatter, inferSkillCategory, readSkillsCatalog } from './catalog';
+import { listSkillFiles, readSkillsCatalog } from './catalog';
+import { DEPARTMENT_ORDER } from '@/lib/skills/departments';
 
-describe('Skills Catalog Engine', () => {
-  it('parses frontmatter correctly with scalar and multiline descriptions', () => {
-    const md = `---
-name: verify-deploy
-description: Runs verification and checks health
-category: Engineering
-status: live
----
-# Instructions
-Run the command`;
+const REAL_PACKS = path.resolve(__dirname, '../../../templates/packs');
+const dirs: string[] = [];
+const tmp = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'alacran-catalog-'));
+  dirs.push(d);
+  return d;
+};
+const put = (root: string, rel: string, text: string) => {
+  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), text);
+};
+afterEach(() => {
+  vi.unstubAllEnvs();
+  while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+});
 
-    const parsed = parseSkillFrontmatter(md);
-    expect(parsed.name).toBe('verify-deploy');
-    expect(parsed.description).toBe('Runs verification and checks health');
-    expect(parsed.category).toBe('Engineering');
-    expect(parsed.status).toBe('live');
+// AC20: only this company's `.agents/skills/*/SKILL.md` — never the mirrors, commands, packs or the machine's skills.
+describe('readSkillsCatalog', () => {
+  it('lists only .agents/skills, with the frontmatter description', async () => {
+    const root = tmp();
+    put(root, '.agents/skills/a/SKILL.md', '---\nname: a\ndescription: Does A.\n---\nBody');
+    put(root, '.agents/skills/stray/README.md', 'not a skill');
+    put(root, '.claude/skills/b/SKILL.md', '---\ndescription: B.\n---\n');
+    put(root, '.claude/commands/c.md', '---\ndescription: C.\n---\n');
+    const packs = tmp();
+    put(packs, 'marketing/.agents/skills/p/SKILL.md', '---\ndescription: P.\n---\n');
+    const global = tmp();
+    put(global, 'g/SKILL.md', '---\ndescription: G.\n---\n');
+    vi.stubEnv('FOUNDER_OS_SKILLS_DIR', global);
 
-    const multilineMd = `---
-name: multiline-skill
-description: >
-  This is a multiline description
-  that wraps across several lines.
-category: Operations
-status: learning
----
-Body`;
-    const parsedMulti = parseSkillFrontmatter(multilineMd);
-    expect(parsedMulti.name).toBe('multiline-skill');
-    expect(parsedMulti.description).toBe('This is a multiline description that wraps across several lines.');
-    expect(parsedMulti.category).toBe('Operations');
-    expect(parsedMulti.status).toBe('learning');
+    const catalog = await readSkillsCatalog(root, 'Acme', { packsRoot: packs });
+    expect(catalog.map((s) => s.id)).toEqual(['a']);
+    expect(catalog[0]).toMatchObject({ name: 'a', description: 'Does A.', filePath: '.agents/skills/a/SKILL.md', isEditable: true, provenance: 'company' });
   });
 
-  it('infers categories accurately based on naming heuristics', () => {
-    expect(inferSkillCategory('run-tests', 'tests/SKILL.md')).toBe('Engineering');
-    expect(inferSkillCategory('lead-scoring', 'sales/SKILL.md')).toBe('Sales');
-    expect(inferSkillCategory('blog-writer', 'content/SKILL.md')).toBe('Content');
-    expect(inferSkillCategory('sync-crm', 'ops/SKILL.md')).toBe('Operations');
-    expect(inferSkillCategory('verify', '.claude/commands/verify.md')).toBe('Commands');
-    expect(inferSkillCategory('random-tool', 'custom/SKILL.md', 'CustomCat')).toBe('CustomCat');
+  it("marks a stamped pack's skill read-only under its department, a user's own editable under General, in DEPARTMENT_ORDER", async () => {
+    const root = tmp();
+    put(root, '.claude/commands/draft-campaign.md', 'x');
+    put(root, '.agents/vendored/UPSTREAM-marketing.md', fs.readFileSync(path.join(REAL_PACKS, 'marketing/.agents/vendored/UPSTREAM-marketing.md'), 'utf8'));
+    put(root, '.agents/skills/copywriting/SKILL.md', fs.readFileSync(path.join(REAL_PACKS, 'marketing/.agents/skills/copywriting/SKILL.md'), 'utf8'));
+    put(root, '.agents/skills/zz-mine/SKILL.md', '---\ndescription: Mine.\n---\n');
+
+    const catalog = await readSkillsCatalog(root, 'Acme', { packsRoot: REAL_PACKS });
+    expect(catalog.map((s) => [s.id, s.category, s.isEditable])).toEqual([
+      ['zz-mine', 'General', true],
+      ['copywriting', 'Marketing', false],
+    ]);
+    expect(DEPARTMENT_ORDER.indexOf('General')).toBeLessThan(DEPARTMENT_ORDER.indexOf('Marketing'));
   });
 
-  it('scans company skills, commands, and global skills with correct editability', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alacran-skills-test-'));
-    const companySkillsDir = path.join(tempDir, '.claude', 'skills', 'code-review');
-    const companyCommandsDir = path.join(tempDir, '.claude', 'commands');
-    fs.mkdirSync(companySkillsDir, { recursive: true });
-    fs.mkdirSync(companyCommandsDir, { recursive: true });
+  it('a company with no shared folder has no skills', async () => {
+    expect(await readSkillsCatalog(tmp(), 'Acme')).toEqual([]);
+  });
+});
 
-    fs.writeFileSync(
-      path.join(companySkillsDir, 'SKILL.md'),
-      '---\nname: Code Review\ndescription: Automated PR review\n---\nBody',
-    );
-    fs.writeFileSync(
-      path.join(companyCommandsDir, 'digest.md'),
-      '---\nname: Daily Digest\ndescription: Generate morning brief\n---\nPrompt',
-    );
+describe('listSkillFiles', () => {
+  it('nests folders first, hides .git and .DS_Store, and skips links', async () => {
+    const dir = tmp();
+    put(dir, 'SKILL.md', 'x');
+    put(dir, 'references/b.md', 'x');
+    put(dir, 'references/deep/c.md', 'x');
+    put(dir, '.git/HEAD', 'x');
+    put(dir, '.DS_Store', 'x');
+    fs.symlinkSync('/etc/hosts', path.join(dir, 'hosts'));
+    fs.symlinkSync(os.tmpdir(), path.join(dir, 'outside'));
 
-    const globalSkillsDir = path.join(tempDir, 'global-skills', 'tavily');
-    fs.mkdirSync(globalSkillsDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(globalSkillsDir, 'SKILL.md'),
-      '---\nname: Tavily Search\ndescription: Web search tool\n---\nGlobal body',
-    );
-
-    const catalog = await readSkillsCatalog(tempDir, 'Test Co', {
-      skillsDir: path.join(tempDir, 'global-skills'),
-    });
-
-    expect(catalog.length).toBe(3);
-
-    const reviewSkill = catalog.find((s) => s.id === 'code-review');
-    expect(reviewSkill).toBeDefined();
-    expect(reviewSkill?.isEditable).toBe(true);
-    expect(reviewSkill?.provenance).toBe('company');
-    expect(reviewSkill?.provenanceLabel).toBe('Test Co');
-
-    const digestCmd = catalog.find((s) => s.id === 'digest');
-    expect(digestCmd).toBeDefined();
-    expect(digestCmd?.isEditable).toBe(true);
-    expect(digestCmd?.provenance).toBe('command');
-
-    const globalSkill = catalog.find((s) => s.id === 'tavily');
-    expect(globalSkill).toBeDefined();
-    expect(globalSkill?.isEditable).toBe(false);
-    expect(globalSkill?.provenance).toBe('global');
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    const { nodes, truncated } = await listSkillFiles(dir);
+    expect(truncated).toBe(false);
+    const shape = (ns: typeof nodes): unknown => ns.map((n) => (n.kind === 'folder' ? { [n.name]: shape(n.children ?? []) } : n.name));
+    expect(shape(nodes)).toEqual([{ references: [{ deep: ['c.md'] }, 'b.md'] }, 'SKILL.md']);
+    expect(nodes[1].path).toBe(path.join(dir, 'SKILL.md'));
   });
 
-  it('handles frontmatter edge cases gracefully', () => {
-    expect(parseSkillFrontmatter('')).toEqual({});
-    expect(parseSkillFrontmatter('No frontmatter here')).toEqual({});
-
-    const quotedMd = `---
-name: "Quoted Name"
-description: 'Single Quoted Description'
-category: "Sales"
-status: invalid-status
----
-content`;
-    const parsed = parseSkillFrontmatter(quotedMd);
-    expect(parsed.name).toBe('Quoted Name');
-    expect(parsed.description).toBe('Single Quoted Description');
-    expect(parsed.category).toBe('Sales');
-    expect(parsed.status).toBeUndefined();
-  });
-
-  it('deduplicates skills prioritizing company over global and sorts by CATEGORY_ORDER', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alacran-skills-test-'));
-    const companySkillsDir = path.join(tempDir, '.claude', 'skills');
-    const globalSkillsDir = path.join(tempDir, 'global-skills');
-
-    // Create company skill "search"
-    fs.mkdirSync(path.join(companySkillsDir, 'search'), { recursive: true });
-    fs.writeFileSync(
-      path.join(companySkillsDir, 'search', 'SKILL.md'),
-      '---\nname: Alpha Company Search\ncategory: Content\n---\nBody',
-    );
-
-    // Create company skill "deploy" in Engineering
-    fs.mkdirSync(path.join(companySkillsDir, 'deploy'), { recursive: true });
-    fs.writeFileSync(
-      path.join(companySkillsDir, 'deploy', 'SKILL.md'),
-      '---\nname: Deploy App\ncategory: Engineering\n---\nBody',
-    );
-
-    // Create global skill with duplicate id "search" and new skill "zebra"
-    fs.mkdirSync(path.join(globalSkillsDir, 'search'), { recursive: true });
-    fs.writeFileSync(
-      path.join(globalSkillsDir, 'search', 'SKILL.md'),
-      '---\nname: Global Search\ncategory: Operations\n---\nBody',
-    );
-
-    fs.mkdirSync(path.join(globalSkillsDir, 'zebra'), { recursive: true });
-    fs.writeFileSync(
-      path.join(globalSkillsDir, 'zebra', 'SKILL.md'),
-      '---\nname: Zebra Tool\ncategory: Engineering\n---\nBody',
-    );
-
-    const catalog = await readSkillsCatalog(tempDir, 'Acme', {
-      skillsDir: globalSkillsDir,
-    });
-
-    // "search" should not be duplicated, and should be the company one
-    const searchSkills = catalog.filter((s) => s.id === 'search');
-    expect(searchSkills.length).toBe(1);
-    expect(searchSkills[0].provenance).toBe('company');
-    expect(searchSkills[0].name).toBe('Alpha Company Search');
-
-    // Engineering skills should come before Content skills
-    expect(catalog[0].category).toBe('Engineering');
-    expect(catalog[0].name).toBe('Deploy App');
-    expect(catalog[1].category).toBe('Engineering');
-    expect(catalog[1].name).toBe('Zebra Tool');
-    expect(catalog[2].category).toBe('Content');
-    expect(catalog[2].name).toBe('Alpha Company Search');
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  });
-
-  it('parses status case-insensitively (e.g. Live, LEARNING, planned)', () => {
-    const liveMd = `---
-name: live-skill
-status: Live
----`;
-    expect(parseSkillFrontmatter(liveMd).status).toBe('live');
-
-    const learningMd = `---
-name: learning-skill
-status: LEARNING
----`;
-    expect(parseSkillFrontmatter(learningMd).status).toBe('learning');
-
-    const plannedMd = `---
-name: planned-skill
-status: Planned
----`;
-    expect(parseSkillFrontmatter(plannedMd).status).toBe('planned');
-  });
-
-  it('resiliently continues indexing when an individual skill or command file throws an error', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alacran-skills-resilience-'));
-    const companySkillsDir = path.join(tempDir, '.claude', 'skills');
-    fs.mkdirSync(path.join(companySkillsDir, 'valid-skill'), { recursive: true });
-    fs.mkdirSync(path.join(companySkillsDir, 'error-skill'), { recursive: true });
-
-    fs.writeFileSync(
-      path.join(companySkillsDir, 'valid-skill', 'SKILL.md'),
-      '---\nname: Valid Skill\nstatus: live\n---\nBody',
-    );
-    const badSkillFile = path.join(companySkillsDir, 'error-skill', 'SKILL.md');
-    fs.writeFileSync(badSkillFile, '---\nname: Bad Skill\n---\nBody');
-
-    const originalReadFileSync = fs.readFileSync;
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const mockRead = vi.spyOn(fs, 'readFileSync').mockImplementation((filePath, options) => {
-      if (typeof filePath === 'string' && filePath.includes('error-skill')) {
-        throw new Error('EACCES: permission denied');
-      }
-      return originalReadFileSync(filePath, options);
-    });
-
-    try {
-      const catalog = await readSkillsCatalog(tempDir, 'Test Co');
-      expect(catalog.some((s) => s.id === 'valid-skill')).toBe(true);
-      expect(catalog.some((s) => s.id === 'error-skill')).toBe(false);
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[readSkillsCatalog] Failed reading company skill in error-skill:'),
-        expect.any(Error),
-      );
-    } finally {
-      mockRead.mockRestore();
-      warnSpy.mockRestore();
-      fs.rmSync(tempDir, { recursive: true, force: true });
-    }
+  it('stops at the cap and says so', async () => {
+    const dir = tmp();
+    for (let i = 0; i < 5; i++) put(dir, `f${i}.md`, 'x');
+    const { nodes, truncated } = await listSkillFiles(dir, 3);
+    expect(nodes).toHaveLength(3);
+    expect(truncated).toBe(true);
   });
 });

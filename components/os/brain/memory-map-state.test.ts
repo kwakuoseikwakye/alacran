@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { confirmFactPrompt, fitTransform, labelSize, linkify, litNodes, neighbours, panInto, shouldLabel, visibleNodes } from "./memory-map-state"
+import { fitTransform, labelSize, linkify, litNodes, neighbours, panInto, shouldLabel, visibleNodes } from "./memory-map-state"
 import { buildLinkIndex } from "@/lib/os/brain/memory-links"
 import type { MemoryNode } from "@/lib/os/brain/memory-graph-types"
 
@@ -53,24 +53,6 @@ describe("litNodes", () => {
 
   it("lets an active node's neighbourhood win over a stat focus", () => {
     expect(litNodes(nodes, edges, "a", "unsure")).toEqual(new Set(["a", "c"]))
-  })
-})
-
-describe("confirmFactPrompt", () => {
-  it("names the fact, its yaml key and what it says now", () => {
-    expect(
-      confirmFactPrompt(
-        node({ id: "yaml:product.bottleneck", label: "bottleneck", path: "definitions/ontology/company.yaml", summary: "Oven capacity" })
-      )
-    ).toBe(
-      "Let's settle this unconfirmed fact in definitions/ontology/company.yaml: bottleneck (key product.bottleneck), which currently says \"Oven capacity\". Ask me what's true, then propose the edit for approval."
-    )
-  })
-
-  it("leaves out an empty summary", () => {
-    expect(confirmFactPrompt(node({ id: "yaml:a.b", label: "b", path: "definitions/ontology/company.yaml" }))).toBe(
-      "Let's settle this unconfirmed fact in definitions/ontology/company.yaml: b (key a.b). Ask me what's true, then propose the edit for approval."
-    )
   })
 })
 

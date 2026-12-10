@@ -129,7 +129,7 @@ describe("Connected Tools board re-check", () => {
   it("opens the board's selected modal from a tool card without mounting a second dialog", async () => {
     const onOpenMachineSetup = vi.fn()
     const view = mount(ConnectionCard, { entry: entry(), connectStatus: status(), onOpenMachineSetup })
-    await click(button(view, "+ Connect"))
+    await click(button(view, "Set up"))
     expect(onOpenMachineSetup).toHaveBeenCalledWith("github")
     expect(view.nodes().some((node) => node.type === MachineSetupModal)).toBe(false)
   })
@@ -140,14 +140,14 @@ describe("Connected Tools board re-check", () => {
     for (const slug of ["claude-code", "codex", "kiro", "kimi", "antigravity"]) {
       const onOpenMachineSetup = vi.fn()
       const view = mount(ConnectionCard, { entry: { ...entry(), slug, name: slug }, connectStatus: status(), onOpenMachineSetup })
-      await click(button(view, "+ Connect"))
+      await click(button(view, "Set up"))
       expect(onOpenMachineSetup).toHaveBeenCalledWith(slug)
     }
   })
 
   it("keeps a selected tool's modal open and updates its status when it moves into Your tools", async () => {
     vi.mocked(recheckAllConnectionsState).mockResolvedValue({ connectStatus: status(true), catalog: [entry(true)] })
-    const view = mount(UnifiedConnectionsBoard, { initialConnectStatus: status(), initialCatalog: [entry()] })
+    const view = mount(UnifiedConnectionsBoard, { initialConnectStatus: status(), initialCatalog: [entry()], company: null })
     const card = view.nodes().find((node) => node.type === ConnectionCard && (node.props.entry as CatalogEntry).slug === "github")!
     expect(card.props.onOpenMachineSetup).toBeTypeOf("function")
     ;(card.props.onOpenMachineSetup as (slug: string) => void)("github")
@@ -161,7 +161,7 @@ describe("Connected Tools board re-check", () => {
 
   it("propagates a failed modal check and retains the board error for its own check button", async () => {
     vi.mocked(recheckAllConnectionsState).mockRejectedValue(new Error("Probe failed"))
-    const view = mount(UnifiedConnectionsBoard, { initialConnectStatus: status(), initialCatalog: [entry()] })
+    const view = mount(UnifiedConnectionsBoard, { initialConnectStatus: status(), initialCatalog: [entry()], company: null })
     const card = view.nodes().find((node) => node.type === ConnectionCard)!
     await expect((card.props.onRecheck as () => Promise<void>)()).rejects.toThrow("Probe failed")
     expect(view.nodes().some((node) => text(node).includes("Failed to re-check connections"))).toBe(true)

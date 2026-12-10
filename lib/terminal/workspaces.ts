@@ -13,8 +13,8 @@ import {
 
 /**
  * A company's terminal workspaces, kept in their own file in the data directory
- * (one writer, never a field in another registry — the same split
- * `session-note-status.ts` explains). Which workspace a live terminal sits in is
+ * (one writer, never a field in another registry — the same one-writer split
+ * every data-dir file here uses). Which workspace a live terminal sits in is
  * NOT stored here: it rides on the session itself (`sessions.ts`), so it lives
  * and dies with the process.
  *

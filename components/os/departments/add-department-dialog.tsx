@@ -8,11 +8,8 @@ import { Input } from "@/components/ui/input"
 import { DEPARTMENT_PALETTE } from "@/lib/os/departments/palette"
 import { MAX_NAME, MAX_PURPOSE, slugify } from "@/lib/os/departments/rules"
 import { createDepartmentAction } from "@/lib/os/departments/actions"
-import type { GuideRefresh } from "@/lib/guide/refresh"
-import { GuideNote, guideNoteText } from "@/components/os/guide/guide-note"
 import { HistoryNotice } from "./history-notice"
 import { ColorPicker } from "./color-picker"
-import { OfficeSign } from "./office-sign"
 
 export function AddDepartmentDialog({
   companyId,
@@ -33,7 +30,7 @@ export function AddDepartmentDialog({
   const [color, setColor] = useState<string>(DEPARTMENT_PALETTE[2].hex)
   const [adopt, setAdopt] = useState(adoptExisting)
   const [error, setError] = useState<{ code: string; text: string } | null>(null)
-  const [notice, setNotice] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; slug: string; guide?: GuideRefresh } | null>(null)
+  const [notice, setNotice] = useState<{ committed: boolean; commitError?: string; commitPaths: string[]; commitMessage: string; slug: string } | null>(null)
   const [pending, start] = useTransition()
   // One id per dialog session: a double click or retry can never create two departments.
   const operationId = useRef(crypto.randomUUID())
@@ -55,7 +52,7 @@ export function AddDepartmentDialog({
         if (res.code !== "folder-exists") operationId.current = crypto.randomUUID()
         return
       }
-      if (!res.committed || guideNoteText(res.guide)) {
+      if (!res.committed) {
         setNotice(res)
         return
       }
@@ -72,11 +69,10 @@ export function AddDepartmentDialog({
       <DialogContent aria-describedby="add-dept-desc">
         <DialogHeader>
           <DialogTitle>Add a department</DialogTitle>
-          <DialogDescription id="add-dept-desc">A place to keep one kind of record, with a room in your office once it holds records.</DialogDescription>
+          <DialogDescription id="add-dept-desc">A place to keep one kind of record.</DialogDescription>
         </DialogHeader>
         {notice ? (
           <div className="grid gap-3">
-            <GuideNote guide={notice.guide} />
             {notice.committed ? (
               <div className="flex justify-end"><Button onClick={() => { setOpen(false); router.push(`/c/${companyId}/records/${notice.slug}`) }}>Continue</Button></div>
             ) : (
@@ -98,7 +94,6 @@ export function AddDepartmentDialog({
               <span id="add-color-label" className="mb-1 font-medium">Colour</span>
               <ColorPicker value={color} onChange={setColor} labelledBy="add-color-label" />
             </div>
-            <div className="grid gap-1 text-sm"><span className="font-medium">Office sign</span><OfficeSign slug={slugPreview || "department"} name={name} color={color} /></div>
             {error?.code === "folder-exists" && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" checked={adopt} onChange={(e) => setAdopt(e.target.checked)} className="mt-1" />

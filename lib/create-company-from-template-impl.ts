@@ -32,7 +32,7 @@ export async function createCompanyFromTemplateImpl(
     return { ok: false, message: "This path already exists" }
   }
   // Deliberately NOT requiring the immediate parent to exist — the default
-  // suggested path is ~/Alacran/<company>, and ~/Alacran itself doesn't exist
+  // suggested path is ~/.alacran/companies/<company>, and that folder itself doesn't exist
   // until the first company is created. The recursive mkdir below handles any
   // missing intermediate directories; what still has to be rejected is a
   // parent path that exists but isn't a directory, since mkdir -p can't
@@ -118,5 +118,33 @@ export async function createCompanyFromTemplateImpl(
     }
   }
 
-  return registerCompanyImpl(name, rootPath, registryPath)
+  return registerCompanyImpl(name, rootPath, registryPath, undefined, { createdByApp: true })
+}
+
+/** The first commit of a company that starts empty: HEAD exists, so a later pathspec commit never meets an unborn branch. */
+export const EMPTY_COMPANY_COMMIT_MESSAGE = "Start an empty company with Alacrán"
+
+/**
+ * "Start empty": a private folder with its own history and nothing else — `git init` and one empty commit, then
+ * registered as made by the app. No starter files, and NO Claude Code workspace trust: v101's reason for trusting
+ * a scaffold is that every file in it is the app's own, and an empty company is about to be filled from elsewhere.
+ * "Add company memory" (adopt-folder-impl.ts) can add the starter later.
+ */
+export async function createEmptyCompanyImpl(
+  name: string,
+  rootPath: string,
+  registryPath?: string,
+  execFn: ExecFileFn = defaultExecFile
+): Promise<{ ok: true; company: RegisteredCompany } | { ok: false; message: string }> {
+  if (await pathExists(rootPath)) return { ok: false, message: "This path already exists" }
+  const parent = path.dirname(rootPath)
+  if ((await pathExists(parent)) && !(await isDirectory(parent))) return { ok: false, message: "That location isn't a folder" }
+  try {
+    await mkdir(rootPath, { recursive: true })
+    await execFn("git", ["-C", rootPath, "init"])
+    await gitCommit(rootPath, ["commit", "--allow-empty", "-m", EMPTY_COMPANY_COMMIT_MESSAGE], execFn)
+  } catch (err) {
+    return { ok: false, message: `Couldn't start the company: ${err instanceof Error ? err.message : String(err)}` }
+  }
+  return registerCompanyImpl(name, rootPath, registryPath, undefined, { createdByApp: true })
 }

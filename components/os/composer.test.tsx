@@ -1,15 +1,26 @@
-import { describe, it, expect, vi, afterEach } from "vitest"
+import { describe, it, expect } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
-import { Composer, COMPOSER_MAX_H, composerHeight, sendToAssistant } from "./composer"
-import { ASSISTANT_OPEN_EVENT } from "./assistant-dock"
+import { Composer, COMPOSER_MAX_H, composerHeight, composerKeyAction } from "./composer"
+
+const props = (over: Partial<React.ComponentProps<typeof Composer>> = {}) => ({
+  value: "",
+  onChange: () => {},
+  onSend: () => {},
+  onStop: () => {},
+  busy: false,
+  placeholder: "Message Acme…",
+  label: "Message Acme",
+  ...over,
+})
 
 describe("Composer", () => {
   it("is one growing text box and a send button that waits for words", () => {
-    const html = renderToStaticMarkup(React.createElement(Composer, { companyId: "acme", placeholder: "Ask anything" }))
+    const html = renderToStaticMarkup(React.createElement(Composer, props()))
     expect(html).toContain("<textarea")
-    expect(html).toContain('placeholder="Ask anything"')
+    expect(html).toContain('placeholder="Message Acme…"')
+    expect(html).toContain('aria-label="Message Acme"')
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/)
   })
 
@@ -18,22 +29,28 @@ describe("Composer", () => {
     expect(composerHeight(90)).toBe(90)
     expect(composerHeight(900)).toBe(COMPOSER_MAX_H)
   })
+
+  it("is Stop while an answer is being written (AC24)", () => {
+    const html = renderToStaticMarkup(React.createElement(Composer, props({ busy: true, value: "next question" })))
+    expect(html).toContain('aria-label="Stop the answer"')
+    expect(html).not.toContain('type="submit"')
+  })
 })
 
-describe("sendToAssistant", () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe("composerKeyAction (AC24, AC39)", () => {
+  const key = (k: string, over: Partial<{ shiftKey: boolean; isComposing: boolean; keyCode: number }> = {}) => ({ key: k, shiftKey: false, isComposing: false, keyCode: 13, ...over })
 
-  it("opens the assistant on this company with the question, trimmed", () => {
-    const sent: Array<{ type: string; detail: unknown }> = []
-    vi.stubGlobal("window", { dispatchEvent: (event: CustomEvent) => sent.push({ type: event.type, detail: event.detail }) })
-    expect(sendToAssistant("  who needs a follow-up?  ", "acme")).toBe(true)
-    expect(sent).toEqual([{ type: ASSISTANT_OPEN_EVENT, detail: { prompt: "who needs a follow-up?", companyId: "acme" } }])
+  it("Enter sends, Shift+Enter is a new line, and an input-method Enter is not a send", () => {
+    expect(composerKeyAction(key("Enter"), false)).toBe("send")
+    expect(composerKeyAction(key("Enter", { shiftKey: true }), false)).toBeNull()
+    expect(composerKeyAction(key("Enter", { isComposing: true }), false)).toBeNull()
+    expect(composerKeyAction(key("Enter", { keyCode: 229 }), false)).toBeNull()
   })
 
-  it("sends nothing for an empty box", () => {
-    const dispatchEvent = vi.fn()
-    vi.stubGlobal("window", { dispatchEvent })
-    expect(sendToAssistant("   ", "acme")).toBe(false)
-    expect(dispatchEvent).not.toHaveBeenCalled()
+  it("Escape stops an answer being written; nothing sends while one is", () => {
+    expect(composerKeyAction(key("Escape", { keyCode: 27 }), true)).toBe("stop")
+    expect(composerKeyAction(key("Escape", { keyCode: 27 }), false)).toBeNull()
+    expect(composerKeyAction(key("Enter"), true)).toBeNull()
+    expect(composerKeyAction(key("a", { keyCode: 65 }), false)).toBeNull()
   })
 })

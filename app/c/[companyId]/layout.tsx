@@ -1,14 +1,13 @@
 import { notFound } from "next/navigation"
 import { Shell } from "@/components/os/shell"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
-import { guidePendingCount } from "@/lib/guide/observe"
-import { openFlagCount } from "@/lib/jobs/view"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { buildCommands } from "@/lib/os/palette-sources"
-import { buildShellAssistant } from "@/lib/os/shell-assistant"
-import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
-import { resolvePersona } from "@/lib/assistant/resolve-persona"
 import { TerminalPersist } from "@/components/terminal-persist"
+import { assistantDisplayName } from "@/lib/assistant/basics"
+import { listChats } from "@/lib/chat/conversation"
+import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
+import { SIDEBAR_CHATS, type SidebarAssistant } from "@/lib/os/nav"
 
 export const dynamic = "force-dynamic"
 
@@ -30,25 +29,18 @@ export default async function CompanyLayout({
   params: Promise<{ companyId: string }>
 }) {
   const { companyId } = await params
-  const [agents, voice] = await Promise.all([getEffectiveAgents(), readVoiceSettingsViewImpl()])
+  const agents = await getEffectiveAgents()
   const agent = agents.find((a) => a.id === companyId)
   if (!agent) notFound()
 
-  // `readVoiceSettingsViewImpl()` above only ever answers with the machine
-  // persona — this route knows which company it's rendering, so it resolves
-  // company-first itself rather than teaching settings-impl.ts about
-  // company-persona.ts (that back-reference is exactly the cycle removed
-  // from those two files; resolve-persona.ts is the one place allowed to
-  // know both exist). `notFound()` above is typed `never`, so `agent` is
-  // guaranteed here — the `null` fallback is defensive, not reachable.
-  const persona = (await resolvePersona(agent?.rootPath ?? null)).persona
+  // Everything waiting for the owner's OK: reviews, facts and tool actions. File reads only.
+  const pendingReviews = (await countWaitingApprovals(agent)) ?? 0
 
-  // A stale guide waiting in Approvals counts too: a file read, no scan (see lib/guide/observe.ts).
-  // So do flags unattended jobs raised for a person (lib/jobs/view.ts): two small file reads.
-  const pendingReviews =
-    (await listPendingReviews(agents)).filter((p) => p.agentId === companyId).length +
-    (await guidePendingCount(companyId)) +
-    (await openFlagCount(companyId))
+  // The sidebar's chats: the assistant's newest eight — nine are asked for,
+  // which is how "more" is known — so a render opens at most nine files for
+  // titles. "All chats" fetches the rest on demand. Plain file reads, no git, no CLI.
+  const [chats, persona] = await Promise.all([listChats(companyId, {}, SIDEBAR_CHATS + 1), readPersonaForCompany(agent.rootPath).catch(() => null)])
+  const assistant: SidebarAssistant = { name: assistantDisplayName(persona), chats: chats.slice(0, SIDEBAR_CHATS), more: chats.length > SIDEBAR_CHATS }
 
   // "agents" in the palette sense (a sub-agent WITHIN a company) has no data
   // source yet — `getEffectiveAgents()` here is the company list, not that.
@@ -60,18 +52,14 @@ export default async function CompanyLayout({
     agents: [],
   })
 
-  // Same read the old full-page /assistant route did (see git history) —
-  // moved here now that the stage docks into the shell instead.
-  const assistant = buildShellAssistant(agents, voice, persona)
-
   return (
     <>
       <Shell
         companyId={companyId}
         pendingReviews={pendingReviews}
         commands={commands}
-        assistant={assistant}
         companies={agents.map((a) => ({ id: a.id, name: a.name }))}
+        assistant={assistant}
       />
       <TerminalPersist companyId={companyId} companyName={agent.name} />
       {children}

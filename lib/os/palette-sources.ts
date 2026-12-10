@@ -27,7 +27,7 @@ export function buildCommands(input: {
     id: `company-${c.id}`,
     label: c.name,
     hint: "company",
-    href: `/c/${c.id}/dashboard`,
+    href: `/c/${c.id}/chat`,
     keywords: `switch open ${c.id}`,
   }))
 
@@ -41,7 +41,11 @@ export function buildCommands(input: {
       }))
     : []
 
-  return [...nav, ...companies, ...agents]
+  const newChat: PaletteCommand[] = input.companyId
+    ? [{ id: "new-chat", label: "New chat", hint: "chat", href: `/c/${input.companyId}/chat/new`, keywords: "chat assistant ask new" }]
+    : []
+
+  return [...nav, ...newChat, ...companies, ...agents]
 }
 
 /**

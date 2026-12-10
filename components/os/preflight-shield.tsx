@@ -5,12 +5,13 @@ import { ShieldAlert, AlertTriangle, ShieldCheck, Copy, Check } from "lucide-rea
 import { useState } from "react"
 import type { PreflightReport, PreflightCheckResult } from "@/lib/os/doctor/preflight"
 import { Button } from "@/components/ui/button"
+import { copyText } from "@/lib/copy-text"
 
 function RemediationCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
 
-  function copyToClipboard() {
-    void navigator.clipboard.writeText(code)
+  async function copyToClipboard() {
+    if (!(await copyText(code))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

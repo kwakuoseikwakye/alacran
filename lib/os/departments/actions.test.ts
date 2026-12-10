@@ -11,7 +11,7 @@ describe("department actions", () => {
     expect(create).toHaveBeenCalledWith("/tmp/acme", { name: "Legal", purpose: "p", color: "#0369a1" })
     expect(res).toMatchObject({ ok: true, slug: "legal" })
     expect(revalidate).toHaveBeenCalledWith("/c/acme/records")
-    expect(revalidate).toHaveBeenCalledWith("/c/acme/dashboard")
+    expect(revalidate).toHaveBeenCalledWith("/c/acme/chat")
   })
   it("an unknown company never reaches the service", async () => {
     const create = vi.fn()

@@ -22,5 +22,5 @@ export async function enterCompany(companyId: string) {
     sameSite: "lax",
     maxAge: COOKIE_MAX_AGE_SECONDS,
   })
-  redirect(`/c/${companyId}/dashboard`)
+  redirect(`/c/${companyId}/chat`)
 }

@@ -37,7 +37,11 @@ Within that model, the things that count as vulnerabilities are:
   land outside a registered company's directory. Both
   `lib/path-guard.ts` (containment, via resolved real paths) and
   `lib/resolve-known-skill.ts` (membership) must be defeated for this to be
-  benign; defeating either one alone is a finding.
+  benign; defeating either one alone is a finding. That includes a link
+  inside the company folder: Add company memory, using an existing folder as a
+  company, and adding a starter pack refuse before writing anything when a
+  file they would add (or the folder's `.git`) sits behind a link that leads
+  out of the folder, a dangling one included.
 - **Argument injection.** Every Server Action parameter is a public,
   attacker-controllable HTTP input. Anything that reaches an argv token,
   a shell, or a git ref without shape validation is a finding — a real one of
@@ -51,9 +55,18 @@ Within that model, the things that count as vulnerabilities are:
   commits into a specific company's own repository. Anything that causes a
   commit in a different repository, or sweeps unrelated files into one, is a
   finding.
-- **Anything that transmits user data off the machine** beyond the three
+- **A skill landing without Approve.** A skill drafted in chat reaching a
+  company without Approve, or with content other than what the card showed,
+  is a finding.
+- **A GitHub import doing more than it says.** Requesting any host but
+  `api.github.com` and `raw.githubusercontent.com`, following a redirect,
+  sending a credential or anything identifying, fetching anything before Show
+  files, writing anything before Install, or installing anything other than
+  the listed commit's files are each a finding.
+- **Anything that transmits user data off the machine** beyond the four
   documented cases (prompts to the configured AI CLI, an anonymous version
-  check, an explicit Back up to your own private repo).
+  check, an explicit Back up to your own private repo, and a GitHub import you
+  start) and the opt-in cases below (voice, Composio).
 
 Explicitly **not** vulnerabilities:
 
@@ -67,9 +80,133 @@ Explicitly **not** vulnerabilities:
   tracked in the README.
 - Findings from automated scanners with no demonstrated impact.
 
+## Voice
+
+Dictation (Mac app only) runs on-device through Apple's speech recognition in a
+small helper app; the helper requires on-device recognition and refuses to run
+otherwise, so no audio leaves the Mac. The Web Speech API is never used, since
+it streams audio to Google. Reading replies aloud is off by default and uses
+the Mac's own voice. Only if you choose ElevenLabs and save **your own key**
+is the reply text (never audio, never your files) sent to ElevenLabs. The key
+is stored in `voice.json` on your computer (mode 0600), used only by the local
+server, and never sent to the page.
+
+## Connected tools and Composio
+
+Tools only ever talk to the services you connected, from the AI on your
+machine. Nothing goes to Alacrán or any server of ours. **Composio is the one
+exception you can opt into:** it is off by default and makes no request until
+you save your own key and switch it on; then the apps you connect there send
+their data through Composio, under your account. Disconnecting asks Composio
+to revoke the app's credentials.
+
+- **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
+  ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
+  and read only by the local server, never shown back, and never put in an
+  agent's arguments, environment or tool config (a company whose assistant
+  runs on Codex can still read it from disk; see below). Every Claude Code chat is denied reading both files (and their
+  temporary copies) and the per-run temp directory; a Kiro chat's agent file
+  lists the same paths, plus Alacrán's chat and tool-action records, as
+  denied reads.
+- **The relay.** Reading through Composio goes via a local endpoint on
+  `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
+  pass that is revoked when the run ends. It lists and runs only the granted
+  read tools, rechecks read-only on every call, and caps sizes.
+- **Fail-closed reads.** A tool counts as readable only if it is on the app's
+  read-only list (or Composio flags it read-only and nothing else); unknown is
+  a write. Every Claude Code chat runs with `--restricted`, so a settings file
+  cannot widen what the agent may call and its file tools stay inside the
+  company folder.
+- **Writes** are only drafted in chat. They run after you press Approve, one
+  call each, with the arguments shown to you (including the warning that they
+  contain text from outside), and a second press does nothing.
+- **Skills drafted in chat** are held in Alacrán's own data as a pending
+  action until you press Approve; nothing is written to the company before
+  then, and Not now writes nothing. Alacrán writes the skill's frontmatter
+  itself (the AI's is dropped), accepts Markdown files only, at most 6 files
+  and 32,000 bytes, and refuses a draft holding credential-looking text or
+  invisible or control characters. All of it is checked again when you
+  approve, under the company's lock, and the card warns when the chat held
+  text from outside the company.
+
+A company whose assistant runs on Codex can read any file you can read on this
+Mac, including Alacrán's saved keys. Use Claude Code or Kiro for companies whose
+chats contain messages from outside.
+
+## Importing a skill from GitHub
+
+In Advanced mode, Add a skill can read one skill folder from a public
+repository on github.com. It is the app's only fetcher of third-party content
+(`lib/import/github.ts`).
+
+- **Nothing is fetched until you press Show files**, and only then; the panel
+  never reads GitHub on its own. Show files writes nothing anywhere and takes
+  no lock.
+- **Two hosts, as constants:** `https://api.github.com` and
+  `https://raw.githubusercontent.com`. Only a `https://github.com/` address is
+  accepted, and the URL that is requested is built from those constants plus
+  the address's checked and encoded parts, never from the pasted text.
+- **Anonymous.** Each request is a GET on which the app sets only an `Accept`
+  header: no account, token (not `GITHUB_TOKEN`, not gh's), cookie or custom
+  User-Agent. Node adds its own defaults (`user-agent: node`,
+  `accept-language`, `accept-encoding`, `sec-fetch-mode`), which carry nothing
+  about you. GitHub sees the repository asked for and your IP address.
+- **No redirects.** A redirect is refused ("That repository has moved")
+  without reading where it points. One 60-second timeout covers the whole
+  read, and every body is read with a size cap.
+- **Pinned and verified.** Show files resolves the address to one commit.
+  Install reads exactly that commit again and checks every file against its
+  listed size and git blob SHA, and writes each file only into a fresh folder
+  that refuses to overwrite, so what is installed is byte for byte what was
+  listed.
+- **A commit named by its id may be a fork's.** GitHub serves a commit from
+  any copy of a repository under the original's name, so an address with a
+  commit id (4 to 40 hex characters, since GitHub resolves short ids) is shown
+  with a line saying exactly that. A branch name or no ref
+  reads the repository's own branch.
+- **Refused:** links, submodules, a `SKILL.md` inside the skill, two names
+  a Mac or Windows disk would store as one (capitals, and look-alikes such as
+  `ſ` for `s`, `ß` or `ẞ` for `ss`), more than 200 files or folders or 2 MB, a
+  truncated or oversized listing, `.` or `..` in the address, a skill name
+  outside the Agent Skills shape (lowercase letters and digits joined by single
+  hyphens, so no space, look-alike letter or trailing dot can make a second
+  `pdf`), paths with any invisible character, text with hidden characters
+  (`lib/hidden-text.ts`; a NUL byte in UTF-8 text is one of them), UTF-16 and
+  UTF-32 text (which can't be checked as text), any file that isn't valid
+  UTF-8 unless its extension is one Claude Code won't read as text (images,
+  PDFs, fonts, `.zip`, `.gz`, `.so`, `.dylib`, `.bin`: Claude Code's Read
+  shows every other file as text, with only the bad bytes replaced, so hidden
+  characters beside one bad byte would reach it), a `SKILL.md` whose
+  settings block can't be read or is over 8 KB, and anything that
+  looks like a password or key. Refusals made from the listing happen before any file is
+  read.
+- **Flagged, not stripped.** Scripts, executable files and files that aren't
+  text (not valid UTF-8, under one of those extensions) are marked
+  in the list, and settings in its `SKILL.md` that can let an
+  AI do more (`allowed-tools`, `hooks`) are named. The settings block is cut
+  with Claude Code's own fence and read as YAML with merge keys, so a quoted
+  key, a flow map, a `? key` or a key carried in by `<<:` is named too; a
+  second `<<:` is refused. They are installed as published.
+- **A known residual channel.** Text may keep the joining and direction marks
+  real writing needs (ZWNJ, ZWJ, LRM, RLM, ALM, VS15, VS16). Those can still
+  encode bits between visible characters; using them needs a visible "decode
+  this" instruction in the same text, and runs of three or more are refused.
+  Names and paths allow none of them.
+- **Install** runs under the company's lock, refuses a name the company or a
+  pack already has, writes through the same path every skill copy uses, and
+  makes one commit naming the repository and commit. It cannot stop visible
+  but malicious instructions, which is why it is Advanced-only and the panel
+  says to add only a skill you have read and trust. A file marked Not
+  text can't be shown or checked here, and an AI can still read instructions in
+  it: a PDF's text, words in an image, or the file itself through a shell
+  command, which Claude Code suggests when an image file isn't a real image.
+
 ## What Alacrán never does
 
-It never stores an API key, never proxies a request to a model provider, and
-never holds an OAuth credential. Every external service is reached through a
-CLI **you** installed and authenticated yourself. If you find code doing
-otherwise, that itself is the bug — report it.
+It never proxies a request to a model provider and never holds an OAuth
+credential. The only secrets it stores are the optional ElevenLabs key and the optional
+Composio key above, each in a 0600 file on your computer.
+Every other external service is reached through a CLI **you** installed and
+authenticated yourself. The two exceptions are anonymous reads of public
+GitHub data: the version check, and a skill import you start. If you find code doing otherwise, that itself is the
+bug — report it.

@@ -4,17 +4,18 @@ import type { ConnectStatus } from "./connect-status-impl"
 
 const mocks = vi.hoisted(() => ({
   getConnectStatusImpl: vi.fn(),
+  aiExecutorStatusesImpl: vi.fn(),
   allConnectorStatuses: vi.fn(),
   readEnvLocal: vi.fn(),
   readMcpPool: vi.fn(),
 }))
 
-vi.mock("./connect-status-impl", () => ({ getConnectStatusImpl: mocks.getConnectStatusImpl }))
+vi.mock("./connect-status-impl", () => ({ getConnectStatusImpl: mocks.getConnectStatusImpl, aiExecutorStatusesImpl: mocks.aiExecutorStatusesImpl }))
 vi.mock("@/lib/os/connectors/statuses", () => ({ allConnectorStatuses: mocks.allConnectorStatuses }))
 vi.mock("@/lib/os/connectors/creds", () => ({ readEnvLocal: mocks.readEnvLocal }))
 vi.mock("@/lib/mcp-pool", () => ({ readMcpPool: mocks.readMcpPool }))
 
-import { recheckAllConnectionsState } from "./connect-actions"
+import { recheckAiExecutors, recheckAllConnectionsState } from "./connect-actions"
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -50,5 +51,20 @@ describe("recheckAllConnectionsState", () => {
     expect(refreshed.catalog.find((entry) => entry.slug === "google")?.connected).toBe(true)
     expect(refreshed.catalog.find((entry) => entry.slug === "stripe")?.keySaved).toBe(true)
     expect(refreshed.catalog.find((entry) => entry.slug === "figma")?.connected).toBe(true)
+  })
+})
+
+// The welcome screen's spinner waited on every probe (gh's network call took ~20s) to show only the AI agents.
+describe("recheckAiExecutors", () => {
+  it("probes the AI agents fresh and nothing else", async () => {
+    const execProbe = vi.fn().mockResolvedValue({ stdout: "x", stderr: "" })
+    await memoizedExecFile("claude", ["--version"], execProbe, () => 1_000)
+    mocks.aiExecutorStatusesImpl.mockImplementation(async () => {
+      await memoizedExecFile("claude", ["--version"], execProbe, () => 1_000)
+      return [{ id: "claude-code", connected: true }]
+    })
+    expect(await recheckAiExecutors()).toEqual([{ id: "claude-code", connected: true }])
+    expect(execProbe).toHaveBeenCalledTimes(2)
+    expect(mocks.getConnectStatusImpl).not.toHaveBeenCalled()
   })
 })

@@ -2,9 +2,7 @@ import { describe, it, expect } from "vitest"
 import type { CompanyOntologyAnswers } from "@/lib/build-company-ontology"
 import {
   firstRunStage,
-  homeHeadline,
   attentionRowsShow,
-  homeFocus,
   profileAnsweredFrom,
   runEndedEmpty,
   savedRecently,
@@ -51,50 +49,11 @@ describe("firstRunStage", () => {
   })
 })
 
-describe("homeHeadline", () => {
-  it("counts what needs attention, singular and plural, at any stage", () => {
-    expect(homeHeadline("done", 1)).toBe("One thing needs your attention.")
-    expect(homeHeadline("review", 3)).toBe("3 things need your attention.")
-  })
-
-  it("says something true and plain for each stage with nothing waiting", () => {
-    expect(homeHeadline("done", 0)).toBe("Everything is clear.")
-    expect(homeHeadline("describe", 0)).toBe("Let's set up your business.")
-    expect(homeHeadline("first-draft", 0)).toBe("Ready when you are.")
-    expect(homeHeadline("review", 0)).toBe("Alacrán is preparing your draft.")
-    expect(homeHeadline("connect-ai", 0)).toBe("One step left before Alacrán can work.")
-  })
-
-  it("never claims everything is clear before anything has happened", () => {
-    const stages: FirstRunStage[] = ["connect-ai", "describe", "review", "first-draft"]
-    for (const stage of stages) expect(homeHeadline(stage, 0)).not.toMatch(/clear|caught up/i)
-  })
-})
-
 describe("attentionRowsShow", () => {
   it("is true only where Home shows its plain rows, never while the first-run hero leads", () => {
     expect(attentionRowsShow("done")).toBe(true)
     expect(attentionRowsShow("connect-ai")).toBe(true)
     for (const stage of ["describe", "review", "first-draft"] as const) expect(attentionRowsShow(stage)).toBe(false)
-  })
-})
-
-describe("homeFocus", () => {
-  it("shows a waiting approval in the steady state and when the AI has disconnected, so it is never swallowed", () => {
-    expect(homeFocus("done", 1)).toBe("review")
-    expect(homeFocus("connect-ai", 2)).toBe("review")
-  })
-
-  it("shows the caught-up card only when the guide is done and nothing is waiting", () => {
-    expect(homeFocus("done", 0)).toBe("caught-up")
-    expect(homeFocus("connect-ai", 0)).toBe("none")
-  })
-
-  it("shows neither while the hero is leading", () => {
-    for (const stage of ["describe", "review", "first-draft"] as const) {
-      expect(homeFocus(stage, 0)).toBe("none")
-      expect(homeFocus(stage, 1)).toBe("none")
-    }
   })
 })
 
@@ -111,6 +70,12 @@ describe("profileAnsweredFrom", () => {
   it("is false for a pack's example file with no saved answers, and for an unreadable file", () => {
     expect(profileAnsweredFrom({ ok: false, message: "no saved company.yaml yet", nothingSaved: true })).toBe(false)
     expect(profileAnsweredFrom({ ok: false, message: "could not read" })).toBe(false)
+  })
+
+  // The chat writes the starter shape, every field <<TODO>>, when a first fact is kept (v252).
+  it("is false for a <<TODO>> description, so a file the chat created does not skip describing the business", () => {
+    expect(profileAnsweredFrom({ ok: true, answers: answers("<<TODO>>") })).toBe(false)
+    expect(profileAnsweredFrom({ ok: true, answers: answers("<<TODO: what you do>>") })).toBe(false)
   })
 })
 

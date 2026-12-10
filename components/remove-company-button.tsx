@@ -18,7 +18,7 @@ import { removeCompany } from "@/lib/remove-company"
 
 export const REMOVE_BLURB = "Removes this company from the dashboard. Your files stay right where they are."
 
-export function RemoveCompanyButton({ id, name }: { id: string; name: string }) {
+export function RemoveCompanyButton({ id, name, label = "Remove" }: { id: string; name: string; label?: string }) {
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -39,15 +39,14 @@ export function RemoveCompanyButton({ id, name }: { id: string; name: string }) 
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button size="sm" variant="outline" disabled={pending}>
-            Remove
+            {label}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove &quot;{name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
-              This only un-registers it from the dashboard; the actual directory and its git history are
-              never touched.
+              Alacrán stops showing this company. Its folder and everything in it stay on your computer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

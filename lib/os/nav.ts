@@ -15,65 +15,49 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
  *  route is what a destination means unless it is explicitly machine-wide. */
 
 /**
- * `advancedOnly` has existed on this type since simple mode shipped and was
- * never set on a single item, so simple mode still rendered all 21
- * destinations — the mechanism was built and left unwired.
+ * `advancedOnly` hides an item in simple mode. What stays in simple mode is
+ * what a business owner has a word for. Terminal assumes terminal literacy, so
+ * only advanced mode lists it. Skills is in both modes: it opens the skills list
+ * beside the chat (`/c/<c>/skills` redirects to `chat?skills=1`).
  *
- * What stays in simple mode is what a business owner has a word for: their
- * companies, a dashboard, their company's own details, the things waiting on
- * their approval, the tools they connect, and settings. Everything hidden
- * assumes either terminal literacy (Terminal, Workflows, Skills, System
- * Doctor) or a vocabulary the app invented (Knowledge Core, Org & Gate,
- * Value Pipeline, Distribution).
- *
- * The five departments are hidden here and NOT hidden from the product: every
- * one of them is a tile on the dashboard that links straight through. That is
- * what keeps this inside the standing rule — hiding a card must never remove
- * the only control that reaches it. When records can be written from the UI
- * rather than only by an agent, this should become dynamic (show a department
- * once it holds anything) rather than a static flag.
+ * The sidebar renders the assistant's chats from data and then only the foot;
+ * there is no Home item, because Home is the chat. The company's own pages are
+ * not in the sidebar: they open from the company switcher and the chat's name
+ * menu (`companyPageLinks`), two clicks from the chat at every width.
  */
 export const NAV_GROUPS: NavGroup[] = [
-  {
-    id: "primary",
-    label: "Workspace",
-    items: [
-      { slug: "dashboard", label: "Home", icon: "Home", scope: "company" },
-      { slug: "ask", label: "Ask Alacrán", icon: "Search", scope: "company" },
-      { slug: "tasks", label: "Approvals", icon: "CircleCheck", scope: "company" },
-    ],
-  },
   {
     id: "company",
     label: "Company",
     items: [
-      { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
+      { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
+      { slug: "skills", label: "Skills", icon: "Sparkles", scope: "company" },
+    ],
+  },
+  // Pinned to the sidebar's foot.
+  {
+    id: "foot",
+    label: "Tools and preferences",
+    items: [
       { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
+      { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
     ],
   },
-  // Advanced mode's pages, shown in the sidebar under "Developer". The sidebar
-  // replaced the advanced top strip and its More menu (2026-09-28), so this
-  // group holds every page those two reached — hiding one here removes the
-  // only way to it. Terminal is first: the phone nav takes this group's first
-  // item as its "More" tab. Files has no entry here (removed on request); its
-  // route still exists.
-  {
-    id: "advanced",
-    label: "Developer",
-    items: [
-      { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
-      { slug: "org", advancedOnly: true, label: "Departments", icon: "Users", scope: "company" },
-      { slug: "workflows", advancedOnly: true, label: "Automations", icon: "Workflow", scope: "company" },
-      { slug: "jobs", advancedOnly: true, label: "Unattended jobs", icon: "CalendarClock", scope: "company" },
-      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
-      { slug: "analytics", advancedOnly: true, label: "Analytics", icon: "BarChart3", scope: "company" },
-      { slug: "doctor", advancedOnly: true, label: "Diagnostics", icon: "Activity", scope: "company" },
-    ],
-  },
 ]
+
+/** The phone's first tab: the assistant's newest chat, through /chat's redirect. */
+export const CHAT_ITEM: NavItem = { slug: "chat", label: "Chat", icon: "MessageCircle", scope: "company" }
+
+/** The assistant as the sidebar shows it: at most eight of its newest chats, and whether it has more. */
+export type SidebarAssistant = {
+  name: string
+  chats: Array<{ chatId: string; title: string; updatedAt: string; unread?: boolean }>
+  more: boolean
+}
+export const SIDEBAR_CHATS = 8
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items)
 
@@ -96,18 +80,23 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
   if (segments[0] === "c") slug = segments[2]
   else if (segments[0] === "system") slug = segments[1]
   if (!slug) return null
-  if (["funnel", "finances", "content"].includes(slug)) slug = "records"
+  if (segments[0] === "c" && slug === "chat") return CHAT_ITEM
   return ALL_ITEMS.find((i) => i.slug === slug) ?? null
 }
 
-/** Keep the owner's three daily actions reachable on phones. Collapsing each
- * desktop group to one tab made Ask and Approvals disappear from mobile. */
-export function mobileNavItems(advanced: boolean): NavItem[] {
-  const groups = visibleGroups(advanced)
-  const primary = groups.find((group) => group.id === "primary")?.items ?? []
-  const company = groups.find((group) => group.id === "company")?.items.slice(0, 1) ?? []
-  const more = groups.find((group) => group.id === "advanced")?.items.slice(0, 1) ?? []
-  return [...primary, ...company, ...more]
+/**
+ * The phone strip's links: Chat and Connected tools. The shell adds Menu,
+ * which opens the whole sidebar (and the switcher with the company's pages),
+ * so the strip itself is the same in both modes.
+ */
+export function mobileNavItems(): NavItem[] {
+  return [CHAT_ITEM, ALL_ITEMS.find((item) => item.slug === "connectors")!]
+}
+
+/** The company's own pages, for the switcher and the chat's name menu, in both modes. */
+export function companyPageLinks(companyId: string, advanced: boolean): Array<{ label: string; href: string }> {
+  const company = visibleGroups(advanced).find((g) => g.id === "company")?.items ?? []
+  return company.map((item) => ({ label: item.label, href: hrefFor(item, companyId) }))
 }
 
 export function visibleGroups(advanced: boolean): NavGroup[] {

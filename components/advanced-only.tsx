@@ -4,15 +4,15 @@ import { useEffect, useState, type ReactNode } from "react"
 import { ADVANCED_MODE_EVENT, ADVANCED_MODE_KEY } from "@/lib/advanced-mode"
 
 /**
- * Advanced mode is ON unless the user has explicitly turned it off.
+ * Advanced mode is ON unless the user has turned it off: nothing stored means on,
+ * and only a stored "0" means off, so the choice persists in both directions.
+ * The welcome screens (see `lib/advanced-mode.ts`) store "0" on a fresh install,
+ * so a new person starts with it off and anyone who never saw them has it on.
  *
- * It shipped OFF by default in v71-v72, on the reasoning that a new surface
- * should be hidden from the simple mode and opt in. That reasoning produced a
- * real cost the other way: a fresh install hid the Network map, the terminal
- * escape hatch, MCP connectors, and the executor picker from someone who had
- * no idea a toggle existed, and v72 is itself a slice spent undoing "features
- * were removed" reports caused by it. Absent means on; only a stored "0" is
- * off, so the setting still persists in both directions.
+ * It once shipped off for everyone (v71-v72). A fresh install then hid the
+ * Network map, the terminal and the MCP connectors from people who had no idea a
+ * switch existed, and v72 was a slice spent undoing "features were removed"
+ * reports. Hence the default on.
  */
 export function readAdvancedMode(): boolean {
   if (typeof window === "undefined") return true

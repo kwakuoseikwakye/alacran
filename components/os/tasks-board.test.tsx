@@ -54,19 +54,9 @@ describe("TasksBoard", () => {
     }
   })
 
-  it("renders empty state when visible reviews is empty", () => {
-    const el = TasksBoard({ reviews: [] })
-    expect(el).not.toBeNull()
-    const str = JSON.stringify(el)
-    expect(str).toContain("Nothing waiting on you.")
-  })
-
-  it("leaves the empty message out when something else on the page is waiting (suppressEmpty)", () => {
-    const str = JSON.stringify(TasksBoard({ reviews: [], companyId: "acme", suppressEmpty: true }))
-    expect(str).not.toContain("Nothing waiting on you.")
-    expect(str).not.toContain("Ask Alacrán to prepare something")
-    // The default is unchanged: with nothing at all waiting, it still says so.
-    expect(JSON.stringify(TasksBoard({ reviews: [], companyId: "acme" }))).toContain("Ask Alacrán to prepare something")
+  // The tray hides when nothing waits, so the board's empty branch says nothing (AC16).
+  it("renders nothing when no reviews are waiting", () => {
+    expect(TasksBoard({ reviews: [] })).toBeNull()
   })
 
   it("renders pending review cards and summary banner when reviews exist", () => {
@@ -88,25 +78,9 @@ describe("TasksBoard", () => {
     expect(str).toContain("session-note")
   })
 
-  it("teaches what Approvals is when nothing is waiting, and offers Ask", () => {
-    const str = JSON.stringify(TasksBoard({ reviews: [], companyId: "test-co" }))
-    expect(str).toContain("Nothing waiting on you.")
-    expect(str).toContain("it waits here until you say yes")
-    expect(str).toContain("/c/test-co/ask")
-  })
-
-  it("omits the Ask link when it does not know which company", () => {
-    const str = JSON.stringify(TasksBoard({ reviews: [] }))
-    expect(str).toContain("it waits here until you say yes")
-    expect(str).not.toContain("/ask")
-  })
-
-  it("says the draft is saved, in the empty state, right after a first approval", () => {
-    expect(JSON.stringify(TasksBoard({ reviews: [], companyId: "test-co", justSaved: true }))).toContain(
-      "Saved. Alacrán keeps it in your company"
-    )
-    expect(JSON.stringify(TasksBoard({ reviews: [], companyId: "test-co" }))).not.toContain("Saved. Alacrán keeps it")
-    // Only true for some drafts (a getting-started note is never read back), so it is not promised.
-    expect(JSON.stringify(TasksBoard({ reviews: [], companyId: "test-co", justSaved: true }))).not.toContain("from now on")
+  it("has no fake Waiting/History tabs", () => {
+    const str = JSON.stringify(TasksBoard({ reviews: [{ agentId: "test-co", commandId: "digest" }] }))
+    expect(str).not.toContain("History")
+    expect(str).not.toContain("native-approvals-tabs")
   })
 })

@@ -18,7 +18,7 @@ const crashed = (err: unknown): Failure => ({ ok: false, code: "failed", error: 
 function refresh(revalidate: (p: string) => void, companyId: string, slug?: string) {
   revalidate(`/c/${companyId}/records`)
   if (slug) revalidate(`/c/${companyId}/records/${slug}`)
-  revalidate(`/c/${companyId}/dashboard`)
+  revalidate(`/c/${companyId}/chat`)
 }
 
 type CreateInput = { name: string; purpose: string; color: string; adopt?: boolean; operationId?: string }

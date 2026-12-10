@@ -1,9 +1,8 @@
 "use client"
 
-import { useRef, useState } from "react"
-import type { FormEvent, KeyboardEvent } from "react"
-import { ArrowUp } from "lucide-react"
-import { ASSISTANT_OPEN_EVENT } from "@/components/os/assistant-dock"
+import { useEffect, useRef } from "react"
+import type { FormEvent, KeyboardEvent, ReactNode } from "react"
+import { ArrowUp, Square, VolumeX } from "lucide-react"
 
 /** Past this the box scrolls instead of growing. */
 export const COMPOSER_MAX_H = 168
@@ -12,83 +11,108 @@ export function composerHeight(scrollHeight: number): number {
   return Math.min(scrollHeight, COMPOSER_MAX_H)
 }
 
-/** Opens the assistant on this company with the question. The dock listens. */
-export function sendToAssistant(text: string, companyId: string): boolean {
-  const prompt = text.trim()
-  if (!prompt) return false
-  window.dispatchEvent(new CustomEvent(ASSISTANT_OPEN_EVENT, { detail: { prompt, companyId } }))
-  return true
+/**
+ * What a key does in the box. Enter sends (not with Shift, which is a new
+ * line, and not while an input method is composing — that Enter picks a
+ * candidate); Escape stops an answer being written. Nothing sends while one is.
+ */
+export function composerKeyAction(
+  e: { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number },
+  busy: boolean
+): "send" | "stop" | null {
+  if (e.key === "Escape") return busy ? "stop" : null
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return null
+  return busy ? null : "send"
 }
 
 /**
- * The ask box on Home and Ask: glass, one line that grows as you type, Enter
- * to send (Shift+Enter for a new line), and a send button that waits for
- * words. The answer arrives in the assistant beside the page.
+ * The chat box on Home: glass (one of the four places it is allowed), one line
+ * that grows as you type, and a button that sends — or, while an answer is
+ * being written, stops it. Controlled, so the chat owns the text and can put
+ * a refused message back.
  */
 export function Composer({
-  companyId,
-  placeholder = "Ask anything",
-  initial = "",
+  value,
+  onChange,
+  onSend,
+  onStop,
+  busy,
+  placeholder,
+  label,
+  dictation,
+  onStopReading,
+  attach,
 }: {
-  companyId: string
-  placeholder?: string
-  initial?: string
+  value: string
+  onChange: (value: string) => void
+  onSend: () => void
+  onStop: () => void
+  busy: boolean
+  placeholder: string
+  label: string
+  /** The mic, when the chat has one; it sits just before Send/Stop. */
+  dictation?: ReactNode
+  /** Present only while a reply is being read aloud: shows "Stop reading". */
+  onStopReading?: () => void
+  /** The paperclip, when the chat has one; it sits before the text field. */
+  attach?: ReactNode
 }) {
-  const [prompt, setPrompt] = useState(initial)
   const field = useRef<HTMLTextAreaElement>(null)
 
-  function grow() {
+  useEffect(() => {
     const el = field.current
     if (!el) return
     el.style.height = "auto"
     el.style.height = `${composerHeight(el.scrollHeight)}px`
-  }
+  }, [value])
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (!sendToAssistant(prompt, companyId)) return
-    setPrompt("")
-    requestAnimationFrame(grow)
+    if (busy || !value.trim()) return
+    onSend()
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // isComposing: Enter that confirms an input-method candidate is not a send.
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    const action = composerKeyAction(
+      { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode },
+      busy
+    )
+    if (action === "send") {
       event.preventDefault()
       submit()
+    } else if (action === "stop") {
+      event.preventDefault()
+      onStop()
     }
   }
 
   return (
     <form className="composer" onSubmit={submit}>
+      {attach}
       <textarea
         ref={field}
         rows={1}
-        value={prompt}
+        value={value}
         placeholder={placeholder}
-        aria-label="Ask Alacrán"
-        onChange={(event) => {
-          setPrompt(event.target.value)
-          grow()
-        }}
+        aria-label={label}
+        onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      <button type="submit" disabled={!prompt.trim()} aria-label="Ask">
-        <ArrowUp aria-hidden />
-      </button>
-    </form>
-  )
-}
-
-/** Suggested first questions, sent straight to the assistant. */
-export function ComposerSuggestions({ companyId, items }: { companyId: string; items: string[] }) {
-  return (
-    <div className="composer-suggestions" role="group" aria-label="Suggested questions">
-      {items.map((item) => (
-        <button key={item} type="button" onClick={() => sendToAssistant(item, companyId)}>
-          {item}
+      {onStopReading ? (
+        <button type="button" onClick={onStopReading} aria-label="Stop reading" title="Stop reading">
+          <VolumeX aria-hidden />
         </button>
-      ))}
-    </div>
+      ) : null}
+      {dictation}
+      {busy ? (
+        <button type="button" onClick={onStop} aria-label="Stop the answer">
+          <Square aria-hidden />
+        </button>
+      ) : (
+        <button type="submit" disabled={!value.trim()} aria-label="Send">
+          <ArrowUp aria-hidden />
+        </button>
+      )}
+    </form>
   )
 }

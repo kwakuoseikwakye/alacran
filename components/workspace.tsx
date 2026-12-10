@@ -32,34 +32,10 @@ import { ReorderableGrid } from "@/components/reorderable-grid"
 import { COMPANY_COMMANDS } from "@/lib/company-commands/registry"
 import { commandFileNameOf } from "@/lib/company-commands/command-file-name"
 import { DEPARTMENT_ORDER, GENERAL_DEPARTMENT } from "@/lib/company-starter-packs"
-import { DEPARTMENTS_KEY, nextOverrides, type DepartmentOverrides } from "@/lib/skills/department-overrides"
+import { loadOverrides, nextOverrides, saveOverrides, type DepartmentOverrides } from "@/lib/skills/department-overrides"
 import { CompanyCommandRunner } from "@/components/company-command-runner"
 import { CompanyStrings, ShareHandle } from "@/components/os/company-strings"
 import type { ShareLink } from "@/lib/sharing/model"
-
-/**
- * Filing is per browser and touches no file — the same shape
- * components/reorderable-grid.tsx uses for card order. Inline here because
- * this is the only component that reads or writes it; the rule that decides
- * WHAT to store lives in department-overrides.ts, where its test can reach it.
- */
-function loadOverrides(): DepartmentOverrides {
-  try {
-    // A hand-edited or half-written value must not take the page down with it.
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(DEPARTMENTS_KEY) ?? "{}")
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as DepartmentOverrides) : {}
-  } catch {
-    return {}
-  }
-}
-
-function saveOverrides(overrides: DepartmentOverrides): void {
-  try {
-    window.localStorage.setItem(DEPARTMENTS_KEY, JSON.stringify(overrides))
-  } catch {
-    // Private mode, or a full quota. The move still applies for this session.
-  }
-}
 
 /**
  * One folder's children, recursively for whatever is open.

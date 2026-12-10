@@ -9,7 +9,7 @@ export type ExecResult = { stdout: string; stderr: string }
  * Process-wide memo for the read-only probes this dashboard re-runs on EVERY
  * page render (`which gog`, `gog auth list -j`, `gog auth status -j`,
  * `gh api user`). Every page is `force-dynamic`, so before this each render —
- * Agents, Network, Connect, the Ownership sheet, and OnboardingWelcome's
+ * Agents, Network, Connect, the Ownership sheet, and the welcome screen's
  * refresh-on-window-focus — spawned them again.
  *
  * The cost is not CPU, it's a macOS dialog. Homebrew ships `gog` ad-hoc /

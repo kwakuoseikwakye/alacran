@@ -1,4 +1,3 @@
-import path from "node:path"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import {
   closeSession,
@@ -19,11 +18,6 @@ import { getAiExecutorIdForAgent } from "@/lib/ai-executor-registry"
 import { saveSessionNoteImpl } from "@/lib/terminal/save-session-note-impl"
 import { delegateTaskImpl } from "@/lib/terminal/delegate-task-impl"
 import { pickLiveAiSession } from "@/lib/terminal/pick-ai-session"
-import { isGatedTask } from "@/lib/terminal/gated-task"
-import { getCompanyCommand } from "@/lib/company-commands/registry"
-import { COMPANY_COMMANDS_DATA_DIR } from "@/lib/company-commands/paths"
-import { getCompanyCommandResultImpl } from "@/lib/company-commands/company-command-result-impl"
-import { readVoiceSettingsImpl } from "@/lib/voice/settings-impl"
 import { refuseNonLocal } from "@/lib/http/local-request"
 import { ackStream, companyStreamResponse } from "@/lib/terminal/company-stream"
 import {
@@ -240,32 +234,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ age
   if (body.type === "delegate-task") {
     const agent = await resolveAgent(agentId)
     if (!agent) return new Response("Unknown company", { status: 404 })
-    // The spoken auto-dispatch path. The card never sets `auto`; the client's word is not taken for
-    // either half: this company must be switched on, and the task must still be one the gate lets by.
-    if (body.auto === true) {
-      const settings = await readVoiceSettingsImpl()
-      if (!settings.autoDispatchCompanies?.includes(agentId) || isGatedTask(body.task)) {
-        return refused("This needs your approval on screen.", 409)
-      }
-      // An earlier task may still be running and waiting on a permission prompt; the Enter this types
-      // would answer it. Same signal delegateTaskImpl uses for "an earlier task is unreviewed".
-      // Fail-closed: a throw refuses. (`strays: null` is "no record yet", the normal first run.)
-      // ponytail: an earlier task that has edited nothing and written no summary yet is not seen here.
-      try {
-        const command = getCompanyCommand("delegate-task")
-        if (!command) throw new Error("no delegate-task command")
-        const pending = await getCompanyCommandResultImpl(
-          command.id,
-          path.join(COMPANY_COMMANDS_DATA_DIR, agent.id),
-          agent.rootPath
-        )
-        if (pending.changed || (pending.strays !== null && pending.strays.length > 0)) {
-          return refused("This needs your approval on screen.", 409)
-        }
-      } catch {
-        return refused("This needs your approval on screen.", 409)
-      }
-    }
+    // The card never sets `auto`; only the removed spoken auto-dispatch did. An `auto` request is a
+    // dispatch nobody approved on screen, so it is refused and never reaches the agent.
+    if (body.auto === true) return refused("This needs your approval on screen.", 409)
     const picked = pickLiveAiSession(listSessions(agentId))
     const live = picked && getSession(agentId, picked.id)
     // `label` is the tab's own name, so the reply can say which agent received the task.

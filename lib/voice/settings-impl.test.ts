@@ -4,12 +4,12 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import {
   readVoiceSettingsImpl,
-  saveVoiceSettingsImpl,
-  saveAssistantPersonaImpl,
-  saveAssistantExecutorImpl,
   readVoiceSettingsViewImpl,
-  readAssistantExecutorIdImpl,
-  saveAutoDispatchImpl,
+  saveAssistantPersonaImpl,
+  saveReadAloudImpl,
+  saveSpeakerImpl,
+  saveSystemVoiceImpl,
+  removeElevenLabsKeyImpl,
 } from "./settings-impl"
 
 let dir: string
@@ -23,177 +23,162 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-describe("readVoiceSettingsImpl", () => {
-  it("defaults to the browser provider when nothing is saved", async () => {
-    expect(await readVoiceSettingsImpl(file)).toEqual({ providerId: "browser" })
-  })
+const PERSONA = { assistantName: "Jarvis", userName: "Sam", spokenLanguage: "ja-JP", replyLanguage: "en-US", voiceURI: "urn:Samantha" }
+const onDisk = async () => JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>
+const mode = async () => (await stat(file)).mode & 0o777
 
-  it("falls back to the default for an unknown provider rather than throwing", async () => {
-    // A settings file written by a newer version must never brick an older one
-    // — the same rule getAiExecutorIdForAgent follows for retired executors.
-    await writeFile(file, JSON.stringify({ providerId: "whisper-9000" }), "utf-8")
-    expect(await readVoiceSettingsImpl(file)).toEqual({ providerId: "browser" })
+describe("readVoiceSettingsImpl", () => {
+  it("defaults to read-aloud off and this Mac's voice", async () => {
+    expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: false, speaker: "system" })
   })
 
   it("survives a corrupt file", async () => {
-    await writeFile(file, "{not json", "utf-8")
-    expect(await readVoiceSettingsImpl(file)).toEqual({ providerId: "browser" })
+    await writeFile(file, "{not json")
+    expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: false, speaker: "system" })
+  })
+
+  it("falls back to the system voice when ElevenLabs is chosen but no key is stored", async () => {
+    await writeFile(file, JSON.stringify({ readAloud: true, speaker: "elevenlabs" }))
+    expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: true, speaker: "system" })
+  })
+
+  it("treats a key that fails the write-time check as absent, for both the new and the migrated field", async () => {
+    for (const bad of ["two words here", "short", "line\nbreak-key-1234", 42]) {
+      await writeFile(file, JSON.stringify({ speaker: "elevenlabs", elevenlabsKey: bad }))
+      expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: false, speaker: "system" })
+      await writeFile(file, JSON.stringify({ providerId: "elevenlabs", apiKey: bad }))
+      expect((await readVoiceSettingsImpl(file)).elevenlabsKey).toBeUndefined()
+    }
+    expect((await readVoiceSettingsViewImpl(file)).hasElevenLabsKey).toBe(false)
+  })
+
+  it("ignores a voice id that could not be a voice id", async () => {
+    await writeFile(file, JSON.stringify({ elevenlabsKey: "sk_1234567890", elevenlabsVoiceId: "../../x" }))
+    expect((await readVoiceSettingsImpl(file)).elevenlabsVoiceId).toBeUndefined()
   })
 })
 
-describe("saveVoiceSettingsImpl", () => {
-  it("refuses an unknown provider", async () => {
-    const result = await saveVoiceSettingsImpl({ providerId: "nope" }, file)
-    expect(result).toEqual({ ok: false, message: "Unknown voice provider" })
+describe("migration from the pre-1.0 shape", () => {
+  const OLD = {
+    persona: PERSONA,
+    assistantExecutorId: "claude-code",
+    elevenlabs: { agentId: "a", toolId: "t", voiceId: "v" },
+    autoDispatchCompanies: ["acme"],
+  }
+
+  it("keeps an ElevenLabs key, and drops every assistant-era field on the next write, owner-only", async () => {
+    await writeFile(file, JSON.stringify({ ...OLD, providerId: "elevenlabs", apiKey: "sk_eleven_secret" }))
+    expect(await readVoiceSettingsImpl(file)).toEqual({
+      readAloud: false,
+      speaker: "system",
+      elevenlabsKey: "sk_eleven_secret",
+      persona: PERSONA,
+    })
+
+    await saveReadAloudImpl(true, file)
+    expect(await onDisk()).toEqual({ readAloud: true, speaker: "system", elevenlabsKey: "sk_eleven_secret", persona: PERSONA })
+    expect(await mode()).toBe(0o600)
   })
 
-  it("writes the key owner-only, never world-readable", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
-    const mode = (await stat(file)).mode & 0o777
-    expect(mode).toBe(0o600)
-  })
+  it("drops a Deepgram key on the next write", async () => {
+    await writeFile(file, JSON.stringify({ ...OLD, providerId: "deepgram", apiKey: "dg-secret" }))
+    expect((await readVoiceSettingsImpl(file)).elevenlabsKey).toBeUndefined()
 
-  it("keeps an existing key when apiKey is omitted", async () => {
-    // The Settings form re-saves the provider without re-sending the stored
-    // key; if omission cleared it, changing the dropdown would wipe the key.
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
-    await saveVoiceSettingsImpl({ providerId: "deepgram" }, file)
-    expect((await readVoiceSettingsImpl(file)).apiKey).toBe("dg-secret")
-  })
-
-  it("clears the key when given an explicitly empty string", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "  " }, file)
-    expect((await readVoiceSettingsImpl(file)).apiKey).toBeUndefined()
-  })
-
-  it("round-trips the provider choice", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "k" }, file)
-    expect((await readVoiceSettingsImpl(file)).providerId).toBe("deepgram")
+    await saveReadAloudImpl(false, file)
+    const raw = await readFile(file, "utf-8")
+    expect(raw).not.toContain("dg-secret")
+    expect(raw).not.toMatch(/providerId|apiKey|assistantExecutorId|autoDispatchCompanies|agentId/)
+    expect(await mode()).toBe(0o600)
   })
 })
 
-describe("saveAssistantPersonaImpl", () => {
-  const PERSONA = { assistantName: "Jarvis", userName: "Sam", spokenLanguage: "ja-JP", replyLanguage: "en-US", voiceURI: "" }
-
-  it("round-trips through the view", async () => {
-    expect(await saveAssistantPersonaImpl(PERSONA, file)).toEqual({ ok: true, persona: PERSONA })
-    expect((await readVoiceSettingsViewImpl(file)).persona).toEqual(PERSONA)
+describe("saveSpeakerImpl", () => {
+  it("refuses ElevenLabs with no key, and an unknown speaker", async () => {
+    expect(await saveSpeakerImpl("elevenlabs", undefined, undefined, file)).toEqual({
+      ok: false,
+      message: "Paste your ElevenLabs key first.",
+    })
+    expect((await saveSpeakerImpl("deepgram", undefined, undefined, file)).ok).toBe(false)
   })
 
-  it("refuses a form with neither name, so setup cannot be dismissed by an empty save", async () => {
-    const result = await saveAssistantPersonaImpl({ assistantName: "", userName: " " }, file)
-    expect(result.ok).toBe(false)
-    expect((await readVoiceSettingsViewImpl(file)).persona).toBeNull()
-  })
-
-  /**
-   * Both directions, because one file now holds two independent things and
-   * the failure only appears on the SECOND save — the shape a live pass walks
-   * straight past.
-   */
-  it("keeps the key when the persona is saved, and the persona when the provider is", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
+  it("stores the key owner-only, keeps it when switching without one, and keeps the persona", async () => {
     await saveAssistantPersonaImpl(PERSONA, file)
-    expect((await readVoiceSettingsImpl(file)).apiKey).toBe("dg-secret")
+    expect(await saveSpeakerImpl("elevenlabs", "  sk_eleven_secret ", "abc123", file)).toEqual({ ok: true })
+    expect(await mode()).toBe(0o600)
 
-    await saveVoiceSettingsImpl({ providerId: "browser" }, file)
-    expect((await readVoiceSettingsImpl(file)).persona).toEqual(PERSONA)
-  })
-})
-
-describe("saveAssistantExecutorImpl", () => {
-  it("saves the chosen executor and round-trips through view and reader", async () => {
-    const result = await saveAssistantExecutorImpl("google-antigravity", file)
-    expect(result).toEqual({ ok: true })
-    expect(await readAssistantExecutorIdImpl(file)).toBe("google-antigravity")
-    const view = await readVoiceSettingsViewImpl(file)
-    expect(view.assistantExecutorId).toBe("google-antigravity")
+    await saveSpeakerImpl("system", undefined, undefined, file)
+    await saveSpeakerImpl("elevenlabs", undefined, undefined, file)
+    expect(await readVoiceSettingsImpl(file)).toEqual({
+      readAloud: false,
+      speaker: "elevenlabs",
+      elevenlabsKey: "sk_eleven_secret",
+      elevenlabsVoiceId: "abc123",
+      persona: PERSONA,
+    })
   })
 
-  it("refuses an unknown executor ID", async () => {
-    const result = await saveAssistantExecutorImpl("unknown-executor", file)
-    expect(result).toEqual({ ok: false, message: "Unknown AI executor" })
+  it("clears the voice id on an empty one, and refuses a malformed key or voice id", async () => {
+    await saveSpeakerImpl("elevenlabs", "sk_eleven_secret", "abc123", file)
+    await saveSpeakerImpl("elevenlabs", undefined, "", file)
+    expect((await readVoiceSettingsImpl(file)).elevenlabsVoiceId).toBeUndefined()
+    expect((await saveSpeakerImpl("elevenlabs", "two words here", undefined, file)).ok).toBe(false)
+    expect((await saveSpeakerImpl("elevenlabs", undefined, "a/b", file)).ok).toBe(false)
   })
 
-  it("preserves provider, apiKey, and persona when executor is saved", async () => {
-    const PERSONA = { assistantName: "Jarvis", userName: "Sam", spokenLanguage: "en-US", replyLanguage: "en-US", voiceURI: "" }
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "secret-key" }, file)
-    await saveAssistantPersonaImpl(PERSONA, file)
-    await saveAssistantExecutorImpl("kiro", file)
-
-    const settings = await readVoiceSettingsImpl(file)
-    expect(settings.providerId).toBe("deepgram")
-    expect(settings.apiKey).toBe("secret-key")
-    expect(settings.persona).toEqual(PERSONA)
-    expect(settings.assistantExecutorId).toBe("kiro")
+  it("Remove forgets the key and goes back to this Mac's voice", async () => {
+    await saveSpeakerImpl("elevenlabs", "sk_eleven_secret", undefined, file)
+    await removeElevenLabsKeyImpl(file)
+    expect(await readVoiceSettingsImpl(file)).toEqual({ readAloud: false, speaker: "system" })
+    expect(await readFile(file, "utf-8")).not.toContain("sk_eleven_secret")
   })
 })
 
 describe("readVoiceSettingsViewImpl", () => {
   it("reports that a key exists without ever returning it", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
+    await saveSpeakerImpl("elevenlabs", "sk_eleven_secret", "abc123", file)
     const view = await readVoiceSettingsViewImpl(file)
-    expect(view).toEqual({ providerId: "deepgram", hasKey: true, persona: null, assistantExecutorId: "claude-code", elevenlabsAgentReady: false, elevenlabsAgentOutdated: false, elevenlabsVoiceId: null, autoDispatchCompanies: [] })
-    // The whole point: a secret rendered back into the DOM is a secret in
-    // every screenshot and every screen-share.
-    expect(JSON.stringify(view)).not.toContain("dg-secret")
-  })
-
-  it("reports no key when none is set", async () => {
-    expect(await readVoiceSettingsViewImpl(file)).toEqual({
-      providerId: "browser",
-      hasKey: false,
+    expect(view).toEqual({
+      readAloud: false,
+      speaker: "elevenlabs",
+      hasElevenLabsKey: true,
+      elevenlabsVoiceId: "abc123",
       persona: null,
-      assistantExecutorId: "claude-code",
-      elevenlabsAgentReady: false,
-      elevenlabsAgentOutdated: false,
-      elevenlabsVoiceId: null,
-      autoDispatchCompanies: [],
     })
-  })
-
-  it("never writes the key into the file in plaintext alongside anything else unexpected", async () => {
-    await saveVoiceSettingsImpl({ providerId: "deepgram", apiKey: "dg-secret" }, file)
-    const parsed = JSON.parse(await readFile(file, "utf-8"))
-    expect(Object.keys(parsed).sort()).toEqual(["apiKey", "providerId"])
+    expect(JSON.stringify(view)).not.toContain("sk_eleven_secret")
   })
 })
 
-describe("saveAutoDispatchImpl", () => {
-  it("is empty by default, in the file and in the view", async () => {
-    expect((await readVoiceSettingsImpl(file)).autoDispatchCompanies).toBeUndefined()
-    expect((await readVoiceSettingsViewImpl(file)).autoDispatchCompanies).toEqual([])
+describe("the persona and the voice share one writer", () => {
+  it("round-trips the persona through the view, and refuses an empty one", async () => {
+    expect(await saveAssistantPersonaImpl(PERSONA, file)).toEqual({ ok: true, persona: PERSONA })
+    expect((await readVoiceSettingsViewImpl(file)).persona).toEqual(PERSONA)
+    expect((await saveAssistantPersonaImpl({ assistantName: "", userName: " " }, file)).ok).toBe(false)
   })
 
-  it("turns a company on and off, and a later save of something else keeps the list", async () => {
-    expect(await saveAutoDispatchImpl("acme", true, file)).toEqual({ ok: true })
-    expect(await saveAutoDispatchImpl("acme", true, file)).toEqual({ ok: true })
-    expect((await readVoiceSettingsImpl(file)).autoDispatchCompanies).toEqual(["acme"])
-    await saveAutoDispatchImpl("beta", true, file)
-    await saveAssistantExecutorImpl("claude-code", file)
-    await saveVoiceSettingsImpl({ providerId: "browser" }, file)
-    expect((await readVoiceSettingsViewImpl(file)).autoDispatchCompanies).toEqual(["acme", "beta"])
-    await saveAutoDispatchImpl("acme", false, file)
-    expect((await readVoiceSettingsViewImpl(file)).autoDispatchCompanies).toEqual(["beta"])
-    await saveAutoDispatchImpl("beta", false, file)
-    expect((await readVoiceSettingsViewImpl(file)).autoDispatchCompanies).toEqual([])
-    expect("autoDispatchCompanies" in JSON.parse(await readFile(file, "utf-8"))).toBe(false)
+  /** Both directions: the failure only appears on the SECOND save. */
+  it("keeps the key and read-aloud when the persona is saved, and the persona when the voice is", async () => {
+    await saveSpeakerImpl("elevenlabs", "sk_eleven_secret", undefined, file)
+    await saveReadAloudImpl(true, file)
+    await saveAssistantPersonaImpl(PERSONA, file)
+    const after = await readVoiceSettingsImpl(file)
+    expect(after.elevenlabsKey).toBe("sk_eleven_secret")
+    expect(after.readAloud).toBe(true)
+
+    await saveSpeakerImpl("system", undefined, undefined, file)
+    expect((await readVoiceSettingsImpl(file)).persona).toEqual(PERSONA)
   })
 
-  it("refuses an empty, oversized or control-character id", async () => {
-    for (const id of ["", "x".repeat(129), "a\nb"]) {
-      expect(await saveAutoDispatchImpl(id, true, file)).toEqual({ ok: false, message: "Unknown company" })
-    }
-    expect((await readVoiceSettingsImpl(file)).autoDispatchCompanies).toBeUndefined()
+  it("a names-only save keeps the chosen system voice", async () => {
+    await saveAssistantPersonaImpl(PERSONA, file)
+    const { voiceURI: _v, ...namesOnly } = PERSONA
+    await saveAssistantPersonaImpl({ ...namesOnly, assistantName: "Friday" }, file)
+    expect((await readVoiceSettingsImpl(file)).persona).toEqual({ ...PERSONA, assistantName: "Friday" })
   })
 
-  it("ignores junk in the saved list when reading", async () => {
-    await writeFile(
-      file,
-      JSON.stringify({ providerId: "browser", autoDispatchCompanies: ["a", 3, "", null, "a", "b"] }),
-      "utf-8"
-    )
-    expect((await readVoiceSettingsImpl(file)).autoDispatchCompanies).toEqual(["a", "b"])
+  it("saves the system voice into the persona, and refuses before there is one", async () => {
+    expect((await saveSystemVoiceImpl("urn:Daniel", file)).ok).toBe(false)
+    await saveAssistantPersonaImpl(PERSONA, file)
+    expect(await saveSystemVoiceImpl("urn:Daniel", file)).toEqual({ ok: true })
+    expect((await readVoiceSettingsImpl(file)).persona?.voiceURI).toBe("urn:Daniel")
   })
 })

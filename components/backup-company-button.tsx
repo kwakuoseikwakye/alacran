@@ -25,14 +25,28 @@ export const BACKUP_BLURB =
  * and that the repo is private, matching how every other outward-facing action
  * in this app is gated.
  */
-export function BackupCompanyButton({ agentId, companyName }: { agentId: string; companyName: string }) {
-  const [remoteUrl, setRemoteUrl] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState(false)
+export function BackupCompanyButton({
+  agentId,
+  companyName,
+  initialRemoteUrl,
+  onBackedUp,
+}: {
+  agentId: string
+  companyName: string
+  /** Already known (Preferences checks every company in one call): skip this button's own git check. */
+  initialRemoteUrl?: string | null
+  /** Told after a backup succeeds, so a list showing "Not backed up yet" can update in place. */
+  onBackedUp?: (remoteUrl: string | null) => void
+}) {
+  const known = initialRemoteUrl !== undefined
+  const [remoteUrl, setRemoteUrl] = useState<string | null>(initialRemoteUrl ?? null)
+  const [loaded, setLoaded] = useState(known)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
+    if (known) return
     let cancelled = false
     getCompanyRemote(agentId).then((r) => {
       if (cancelled) return
@@ -42,7 +56,7 @@ export function BackupCompanyButton({ agentId, companyName }: { agentId: string;
     return () => {
       cancelled = true
     }
-  }, [agentId])
+  }, [agentId, known])
 
   async function handleConfirm() {
     setConfirmOpen(false)
@@ -53,6 +67,7 @@ export function BackupCompanyButton({ agentId, companyName }: { agentId: string;
     if (result.ok) {
       setRemoteUrl(result.remoteUrl)
       setMessage(result.remoteUrl ? "Backed up" : "Pushed")
+      onBackedUp?.(result.remoteUrl)
     } else {
       setMessage(result.message)
     }

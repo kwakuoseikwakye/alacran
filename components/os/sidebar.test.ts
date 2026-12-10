@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-const route = { pathname: "/c/acme/dashboard", advanced: false }
+const route = { pathname: "/c/acme/chat", advanced: false }
 
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
@@ -19,6 +19,7 @@ vi.mock("next/link", () => ({
 // object, so next/image's dev-mode size check throws. Only fires when
 // NODE_ENV isn't "production" — CI, not a shell that exports it.
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
+vi.mock("@/lib/assistant/actions", () => ({ listAssistantChats: async () => ({ ok: true, chats: [] }) }))
 
 import {
   clampSidebarWidth,
@@ -29,6 +30,8 @@ import {
   SIDEBAR_WIDTH_KEY,
   SIDEBAR_COLLAPSED_KEY,
   Sidebar,
+  visibleChats,
+  chatRowKey,
 } from "./sidebar"
 
 const render = (props: Partial<React.ComponentProps<typeof Sidebar>> = {}) =>
@@ -63,50 +66,174 @@ describe("Sidebar Geometry & Constants", () => {
   })
 })
 
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+const chats = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ chatId: uuid(i + 1), title: `Chat ${i + 1}`, updatedAt: "2026-11-08T00:00:00.000Z" }))
+const ASSISTANT = { name: "Assistant", chats: chats(8), more: true }
+
 describe("Sidebar", () => {
   beforeEach(() => {
-    route.pathname = "/c/acme/dashboard"
+    route.pathname = "/c/acme/chat/new"
     route.advanced = false
   })
 
   it("opens with the company you're in", () => {
-    expect(render()).toContain("Acme Catering")
+    expect(render({ assistant: ASSISTANT })).toContain("Acme Catering")
   })
 
-  it("shows simple mode's eight destinations and nothing technical", () => {
-    const html = render()
-    for (const label of ["Home", "Ask Alacrán", "Approvals", "Records", "What Alacrán knows", "Company profile", "Connected tools", "Preferences"]) {
+  // AC18: one assistant's chats, then the foot. The company's pages open from the switcher.
+  it("shows only the assistant's chats above the foot, and nothing about bots", () => {
+    const html = render({ assistant: ASSISTANT })
+    for (const label of ["Chats", "New chat", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
-    expect(html).not.toContain("Developer")
+    for (const label of ["What Alacrán knows", "Records", "Approvals", "Company profile"]) expect(html).not.toContain(`>${label}<`)
+    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    expect(html).not.toMatch(/>Bots<|New bot|\/bots\/|app-sidebar-bot|settings" aria-label/)
+    expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")
+    expect(html).not.toContain(">Skills<")
+    expect(html).not.toContain("Developer")
   })
 
-  // The strip and its More menu are gone, so advanced mode reaches every
-  // technical page from here or not at all.
-  it("adds the Developer group in advanced mode", () => {
+  it("adds Terminal to the foot in advanced mode, and only there", () => {
     route.advanced = true
-    const html = render()
-    for (const label of ["Developer", "Terminal", "Departments", "Automations", "Skills", "Analytics", "Diagnostics"]) {
-      expect(html).toContain(`>${label}<`)
-    }
+    const html = render({ assistant: ASSISTANT })
+    const foot = html.slice(html.indexOf("app-sidebar-foot"))
+    for (const label of ["Connected tools", "Terminal", "Preferences"]) expect(foot).toContain(`>${label}<`)
+    expect(html).not.toContain(">Skills<")
+    route.advanced = false
+    expect(render({ assistant: ASSISTANT })).not.toContain(">Terminal<")
   })
 
-  it("marks the current page", () => {
-    route.pathname = "/c/acme/tasks"
-    expect(render()).toMatch(/href="\/c\/acme\/tasks"[^>]*aria-current="page"/)
+  it("lists the newest chats, at most eight, then New chat and All chats", () => {
+    const html = render({ assistant: ASSISTANT })
+    expect(html).toContain(`href="/c/acme/chat/${uuid(1)}"`)
+    expect(html).toContain(`href="/c/acme/chat/${uuid(8)}"`)
+    expect(html.match(/data-slug="chat:/g)).toHaveLength(8)
+    expect(html).toMatch(/href="\/c\/acme\/chat\/new"[^>]*>.*New chat</)
+    expect(html).toContain(">All chats<")
   })
 
-  it("counts what is waiting on Approvals, where an approved item can fly to", () => {
+  it("lists the chats on every company page, not only on a chat", () => {
+    route.pathname = "/c/acme/records"
+    expect(render({ assistant: ASSISTANT }).match(/data-slug="chat:/g)).toHaveLength(8)
+  })
+
+  it("never lists more than eight even if handed more", () => {
+    const html = render({ assistant: { ...ASSISTANT, chats: chats(12) } })
+    expect(html.match(/data-slug="chat:/g)).toHaveLength(8)
+  })
+
+  it("offers no All chats when there are eight or fewer", () => {
+    expect(render({ assistant: { ...ASSISTANT, more: false } })).not.toContain(">All chats<")
+  })
+
+  it("marks the open chat, keyed chat:<id>", () => {
+    route.pathname = `/c/acme/chat/${uuid(3)}`
+    expect(render({ assistant: ASSISTANT })).toMatch(new RegExp(`data-slug="chat:${uuid(3)}"[^>]*aria-current="page"`))
+  })
+
+  it("marks New chat on /new", () => {
+    expect(render({ assistant: ASSISTANT })).toMatch(/data-slug="new"[^>]*aria-current="page"/)
+  })
+
+  it("groups the chats and gives New chat a plus, not a bullet", () => {
+    const html = render({ assistant: { ...ASSISTANT, name: "Ama" } })
+    expect(html).toMatch(/class="app-sidebar-chats" role="group" aria-label="Ama chats"/)
+    expect(html).toMatch(/data-slug="new"[^>]*class="app-sidebar-link app-sidebar-chat"><svg/)
+  })
+
+  it("All chats is a toggle, collapsed to begin with", () => {
+    expect(render({ assistant: ASSISTANT })).toMatch(/aria-expanded="false"[^>]*><span class="app-sidebar-label">All chats</)
+  })
+
+  it("keeps the foot outside the scrolling middle, so it stays pinned", () => {
+    const html = render({ assistant: ASSISTANT })
+    const scroll = html.indexOf('class="app-sidebar-scroll"')
+    const foot = html.indexOf('class="app-sidebar-foot"')
+    expect(scroll).toBeGreaterThan(-1)
+    expect(html.slice(scroll, foot)).toContain(">New chat<")
+    expect(html.slice(scroll, foot)).not.toContain(">Preferences<")
+    expect(html.slice(foot)).toContain(">Preferences<")
+  })
+
+  it("as the phone drawer: a modal dialog with a close button and no rail controls", () => {
+    const html = render({ assistant: ASSISTANT, drawerOpen: true })
+    expect(html).toMatch(/<aside[^>]*aria-label="Menu"[^>]*role="dialog"[^>]*aria-modal="true"/)
+    expect(html).toContain('aria-label="Close menu"')
+    expect(html).not.toContain("Hide labels")
+    expect(html).not.toContain("Resize sidebar")
+    expect(html).toContain(">Preferences<")
+    expect(html).toContain(">Connected tools<")
+  })
+
+  it("marks the current foot page", () => {
+    route.pathname = "/system/connectors"
+    const html = render({ assistant: ASSISTANT })
+    expect(html).toMatch(/href="\/system\/connectors"[^>]*aria-current="page"/)
+    expect(html).not.toMatch(/data-slug="chat:[^"]*"[^>]*aria-current/)
+  })
+
+  // AC17: one red count of everything waiting, on "Chats", opening the chat's tray.
+  it("counts what is waiting on Chats, with a name, opening the tray", () => {
+    const html = render({ assistant: ASSISTANT, pendingReviews: 3 })
+    const badge = html.match(/<a[^>]*data-approvals-badge[^>]*>3<\/a>/)?.[0] ?? ""
+    expect(badge).toContain('aria-label="3 waiting for your OK"')
+    expect(badge).toContain('href="/c/acme/chat?waiting=1"')
+    expect(html.match(/data-approvals-badge/g)).toHaveLength(1)
+  })
+
+  it("shows no count when nothing waits", () => {
+    expect(render({ assistant: ASSISTANT, pendingReviews: 0 })).not.toContain("data-approvals-badge")
+  })
+
+  it("names the count on the rail's Chat row", () => {
+    // The rail is the collapsed state, which only the client effect sets; the root fallback draws the same single row.
     const html = render({ pendingReviews: 3 })
-    expect(html).toMatch(/data-approvals-badge[^>]*>3</)
+    expect(html).toMatch(/data-slug="chat"[^>]*aria-label="Chat, 3 waiting for your OK"/)
   })
 
-  it("shows no company pages on the picker when no company is active", () => {
+  it("the root fallback (no assistant data) shows the Chat row and the count", () => {
+    route.pathname = "/system/settings"
+    const html = render({ pendingReviews: 2 })
+    expect(html).toMatch(/href="\/c\/acme\/chat"[^>]*data-slug="chat"/)
+    expect(html).toContain("data-approvals-badge")
+    expect(html).toMatch(/data-approvals-badge[^>]*>2</)
+  })
+
+  it("shows no company pages and no chats on the picker when no company is active", () => {
     route.pathname = "/"
     const html = render({ companyId: null })
     expect(html).not.toContain('href="/c/')
+    expect(html).not.toContain(">Chats<")
     expect(html).toContain(">Connected tools<")
     expect(html).toContain(">Preferences<")
+  })
+})
+
+describe("visibleChats", () => {
+  const c = (n: number) => ({ chatId: uuid(n), title: `Chat ${n}`, updatedAt: "x" })
+  it("is the fresh eight until All chats is expanded", () => {
+    expect(visibleChats([c(1), c(2)], null)).toEqual([c(1), c(2)])
+  })
+  // A chat made after expanding is in the layout's fresh list, not the snapshot.
+  it("puts fresh chats first and adds the expanded snapshot's others once each", () => {
+    const fresh = [c(0), ...Array.from({ length: 7 }, (_, i) => c(i + 1))]
+    const snapshot = Array.from({ length: 10 }, (_, i) => c(i + 1))
+    const list = visibleChats(fresh, snapshot)
+    expect(list[0]).toEqual(c(0))
+    expect(list.map((chat) => chat.chatId)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(uuid))
+    expect(chatRowKey({ chat: uuid(0) }, list, false)).toBe(`chat:${uuid(0)}`)
+  })
+})
+
+describe("chatRowKey", () => {
+  const chats = [{ chatId: uuid(1), title: "t", updatedAt: "x" }]
+  it("keys /new, an unlisted chat, a listed chat and the rail's single Chat row", () => {
+    expect(chatRowKey({ chat: "new" }, chats, false)).toBe("new")
+    expect(chatRowKey({ chat: uuid(9) }, chats, false)).toBe("chat")
+    expect(chatRowKey({ chat: uuid(1) }, chats, false)).toBe(`chat:${uuid(1)}`)
+    expect(chatRowKey({ chat: uuid(1) }, chats, true)).toBe("chat")
   })
 })

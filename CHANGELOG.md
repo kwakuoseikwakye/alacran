@@ -14113,3 +14113,1941 @@ Decided: the getting-started guide now carries the Mac install steps in the page
 Still open: the macOS minimum version is `<<TODO>>`; the home "Morning briefing" screenshot is cropped at phone width and needs a retake from the app; Why and Benefits on the home page overlap in message; `og.png` shows a picture of a red Download button; Slack, Stripe, QuickBooks and Codex stay text-only until a vetted mark source is given; `build-md.py` drops step numbers in the `.md` and `llms` mirrors (pre-existing); the hamburger has a tooltip but no visible phrase; at 375 px the Buy Me a Coffee widget can touch the border of "Read the setup guide" with the menu open (predates this change). Deploy and the Facebook and LinkedIn re-scrape are the owner's.
 
 Verified: `python3 landing/test_landing.py` passes (21 checks); the generators rerun with no diff. `lib/updates/parse-changelog.test.ts` was not run because node is not installed here; the entry copies the format of v245, which has no `### What's new for you` block either.
+
+## v252 (2026-11-05): Home is the company's chat, on a shared memory core
+
+### What's new for you (feature)
+Home is now your company's chat: ask about your business, and save what you tell it with one press.
+- Write a question and get a proper written answer from your company's own files, with a small chip for each file it used. Press a chip to read that file.
+- Tell it something new about your business and it offers to save it to your company file, showing what the file says now, what it would say, and why. Nothing is saved until you press Keep, and you can change the wording first.
+- Saves that are waiting also appear in Approvals, and the number in the sidebar counts them.
+- Your conversation, and anything you had typed but not sent, are still there after you switch pages or close the app. Each company keeps its own.
+- When something goes wrong, the chat says what happened in one sentence and offers one button to fix it. If your AI has used up its allowance, it can send your message for you when the allowance comes back.
+- With Claude Code the words appear as they are written. Kimi Code and Google Antigravity can't answer in the chat yet, and the chat offers to switch AI.
+- The old Ask page now opens Home.
+
+Why: the people the owner sets up could not use Alacrán without him. The last tester had to be taught a slash command, other commands and a terminal before Alacrán knew anything about their business. The owner asked for a chatbot that is a full page and the main thing on Home, helps people add to and improve what their company knows by talking, never saves anything without their yes, and does not crash. This is slice 1 of four (the memory core and the company chat page); the company-list shell, first run in the chat and the usage meter come later. Spec: `docs/superpowers/specs/2026-11-04-chat-front-door-design.md` (local).
+
+Engineering notes, in the eight commits:
+
+1. **Memory core** (`lib/memory-core/`): no UI and no chat assumptions, so the chat, Approvals and a later outside bot call the same functions with a company id and a change. `readMemory` returns data (every scalar fact of `definitions/ontology/company.yaml` with its field path and full value, plus the newest decisions and notes) and never throws. A proposal is stored in `<data>/memory-proposals/<company>/proposals.json` (owner-only, temp file plus rename, a `.lock`, an unreadable file moved aside), with `was` read from disk, never from the AI, and `changes` as a list so slice 3 can keep several fields together. Keep is a **range edit of exactly the target line**, never a YAML re-serialise: `yaml`'s `Document.toString()` re-folds every line over 80 characters, measured against the real sales pack file. The new value is written as a JSON string (YAML's double-quoted scalar is a superset of JSON, so `:`, `#`, quotes and a leading `-` stay literal) followed by `# source: chat, <date>`, which `findSources` counts; the result is re-parsed and every fact compared with what was intended before anything is written. Keep takes the store lock, then the company's run lock, and refuses while `pendingClaimedPaths` says a define-company, refresh, apply-session-facts or session-note review claims the company file; without that, discarding that review would restore the old file and silently drop the kept fact. It then commits exactly the one file through `commitFile`. A failed commit is not a failed save (the `saveCompanyOntologyImpl` precedent) and is recorded as `committed: false`.
+2. **Executors**: `AiExecutor` gains two required, nullable fields, `chatArgs` and `chatStream`, so a new executor fails `tsc` until someone answers. Claude Code gets Ask's measured allowlist plus `--output-format stream-json --verbose --include-partial-messages --no-session-persistence`; Kiro runs under its own `alacran-chat` agent whose file holds `fs_read` and no write tool at all, written by `prepareChatScope` before every run, with nothing spawned if the write fails; Codex is `--sandbox read-only`; Kimi Code and Google Antigravity are `null`. No chat argv carries `--dangerously-skip-permissions` or any resume flag (pinned by a test).
+3. **Parsing and wording**: `parseChatAnswer` and `visibleAnswerText` (in `action-envelope.ts`) read `<fact_proposal>`, `<sources>` and `<action_proposal>` blocks. The visible text is prefix-monotonic, tested at every split point of an answer carrying all three tags, so a tag split across chunks never shows. `lib/chat/stream.ts` reads Claude's stream-json and keeps usage and rate-limit events for slice 4. `classifyAssistantFailure` returns a failure kind and the approved sentence; it shares `explainAssistantFailure`'s patterns, whose output is unchanged. `buildPersonaBlock` was split into shared rule builders and stays byte-identical to a golden file recorded before the refactor (`lib/assistant/__snapshots__/`); `buildWrittenPersonaBlock` keeps every hard rule without the spoken style.
+4. **Conversation and prompt**: each company's conversation is `<data>/chat/<company>/conversation.jsonl` (owner-only, append-only). A file whose last line was torn gets a newline before the next record. Only the last 256 KiB and 200 records are read. `buildChatPrompt` is one shape for every AI: the written persona, the company file's facts read at send time (so a fact kept a moment ago is in the next prompt, summary or not), the gathered company context with sections from the messages and email folders inside the nonced fence, the last 12 turns (6,000 characters, 1,500 each, newest kept) also fenced, the fact and sources formats, the app map and the new message outside the fence.
+5. **Engine and route**: `lib/chat/answer.ts` refuses before anything is saved (unknown company, bad id, empty, over 4,000 characters, NUL, a run already in flight), saves the message first, and answers under a per-company file lock that also spans send-later (an in-memory set would not, because Next bundles server modules per route and send-later runs in `instrumentation.ts`). Claude Code runs in the company folder; every other AI runs in its own empty folder for that company, so an AI without a scope never has the company's files under it. Stop, closing the page, 120 seconds with no output and 300 seconds in total each end the process (SIGTERM, then SIGKILL after 5 seconds), and the answer is saved however it ends. A quote is shown as the person's words only if it appears in one of their own messages; job cards are forced to this company. `app/api/chat/[companyId]/route.ts` calls `refuseNonLocal` first and streams events. Chips reuse the brain viewer's path check (moved to `lib/os/brain/readable-path.ts`, route behaviour unchanged) and its exact git argv, so a chip never offers a file the viewer refuses. Send-later takes a due entry out of its queue before the AI starts, so it is never sent twice or retried by itself.
+6. **UI**: Home leads with a top bar (company name, headline, AI chip), then the AI setup card and the first-run hero exactly when they lead today, then the chat, then every other Home card under "At a glance". The chat's state survives the 15-second refresh: server turns merge in add-only while nothing streams, and the draft and any open Change editor are local. The page names its answer id up front, so its own "stopped" copy and the saved answer are one turn. `PureMarkdown` moved to `components/os/pure-markdown.tsx` with a `reading` variant (React text nodes only, no `dangerouslySetInnerHTML`); the skill viewer's output is unchanged. Approvals gains "Facts to save"; pending facts count at all three sum sites and never sit inside "Approve All Safe". `profileAnsweredFrom` now treats a `<<TODO>>` domain as unanswered, because a file the chat creates from the starter shape must not skip the describe stage. The Ask route redirects to Home, and `ask-workspace.tsx`, its test and its CSS are deleted (moved from commit 7 so every commit builds).
+7. **Navigation**: the nav loses its Ask item (sidebar, phone nav and palette), the Approvals empty state and the morning briefing link to Home, and the app map describes Home as the chat. The quick-add forms stay on the department pages through `CreateRecordButton`.
+8. **Docs**: this entry, `AGENTS.md`'s line on the simple-mode exception, and `README.md` (what it does, Quick start, the Home caption, privacy item 1, storage and uninstall).
+
+Decided on the brief's `<<TODO>>`s: a fact that matches no field goes to a top-level `other_facts:` list, created at the end of the file when absent, never to another field. Conversation reads are bounded at 256 KiB and 200 records; prompt history at 12 turns and 6,000 characters. The time limits are 120 seconds idle and 300 seconds in total. Codex chats as `exec --skip-git-repo-check --sandbox read-only` in a per-company folder. Kiro's chat runs in `<data>/chat/<company>/kiro` under its own agent name, so its runs cannot change the company folder's `chat --list-sessions` fingerprint whatever that listing turns out to show, and they no longer race command runs on `alacran.json`.
+
+Investigated: Claude Code `-p` transcripts are `sdk-cli` and already never count as a conversation to write up (pinned in `last-conversation.test.ts`); `--no-session-persistence` keeps them out of the transcript store as well. Starting a dev server from a worktree runs `instrumentation.ts`, which rewrites `~/.local/bin/alacran-outlook` to point at that worktree, so any live check needs a scratch `HOME` as well as a scratch data folder.
+
+Left open, parked for the owner, so the pull request stays a draft until they are done: a real Claude chat answer and a real streamed reply, to confirm the partial-message event shape the parser reads; a Keep that commits, in a disposable company; real out-of-usage and signed-out output from each CLI, including the reset-time format; the Kiro session listing, and whether Kiro's read-only agent can read the company folder by its absolute path from outside it; a Codex read-only run; Stop really ending the process through the request's abort; and the Home screenshot in the README, retaken from a made-up company by the live pass (the caption already describes the chat).
+
+Not fixed here: the setup wizard rewrites the whole company file and so drops `# source:` comments and `other_facts`; credentials typed into the chat are stored and re-sent in later prompts (only proposals are refused); digests can quote outside chats unfenced; a Keep commits any uncommitted hand edit already in the company file (still only that one file); the dock keeps its own history, timeouts and scope as before. The conversation file grows without bound (reads stay cheap because only the tail is read).
+
+Verified: `tsc`, the full test suite, lint (no new warnings) and a production build, each with `NODE_ENV` unset. No test spawns a real process, reads the real clock for its logic, or writes to the developer's data folder; the chat route's tests drive a fake process and fire its timers by hand.
+
+## v253 (2026-11-08): 1.0.0 phase A, one data folder and a memory the app no longer rewrites
+
+First of the 1.0.0 redesign's phases (design: `2026-11-08-alacran-1-0-design.md`,
+decision: `docs/decisions/2026-11-08-alacran-1-0-redesign.md` in the company
+repo). Nothing here ships until 1.0.0; the user-facing block is written in the
+last phase. Phase A makes the chat branch safe to build on and moves storage.
+
+- **Chat foundation fixes.** Card provenance is decided by the app, not by the
+  model's own text. Claude chat denies write, exec and network tools and loads
+  no MCP servers. Codex chat is also started with no MCP servers, but that flag
+  was not checked against a real binary, so treat it as unverified.
+- **One data folder, `~/.alacran`, on every platform.** The old
+  `~/Library/Application Support/Alacrán` and `$XDG_DATA_HOME/Alacrán` are
+  copied once (never overwriting a file already in `~/.alacran`) and left in
+  place as a fallback. New companies go to `~/.alacran/companies/<slug>` and the
+  registry records `createdByApp`. `ALACRAN_DATA_DIR` and the dev `.data` are
+  unchanged. Uninstall and purge remove `~/.alacran`.
+- **Companies in `~/Alacran` move on first production launch.** A registered
+  company that is a direct child of `~/Alacran` is moved to
+  `~/.alacran/companies` by same-disk `rename`, never copy-then-delete.
+  Skipped, left registered and named in a notice: repos with linked worktrees,
+  a held run lock, a target that already exists, a different disk (`EXDEV`),
+  and every company when `~/Alacran` is itself a git repo (the maintainer's
+  checkout). The registry is rewritten only after a successful rename, and a
+  half-done move is finished on the next launch, so launching twice is safe.
+- **The app stops writing into AGENTS.md.** The "operating guide" block is no
+  longer appended, and is stripped once per company in a single-file commit,
+  skipped when AGENTS.md has uncommitted edits.
+- **Memory budget warning.** "What Alacrán knows" warns when the files an AI
+  always reads (CLAUDE.md and AGENTS.md in the company and its parent folders,
+  plus one level of `@imports`) exceed 200 lines or 24 KB. The cause it
+  targets: Claude Code loads CLAUDE.md from every parent folder, and a 189 KB
+  one in `~/Alacran` sat above every company.
+
+Final-review fixes:
+
+- **Uninstall and purge keep `~/.alacran/companies`.** Both scripts had
+  `rm -rf ~/.alacran`, which became every app-created company once A3/A4 put
+  them there. They now remove everything else in `~/.alacran` and print where
+  the companies were kept; `~/.alacran` goes entirely only when `companies/` is
+  empty or absent. `lib/uninstall-scripts.test.ts` runs both scripts against a
+  fake HOME (with `/Applications` rewritten into the temp dir).
+- **The legacy data copy runs once.** `migrateDataDir` ran on every launch with
+  no marker and restored files the app had deleted on purpose (approved
+  `.run.json`s, forgotten runs). It now writes `~/.alacran/.legacy-copied` last,
+  only after every copy succeeded, and skips when it exists.
+- **Startup git is bounded and non-interactive.** Migration git runs through
+  `lib/migrate/git-exec.ts`: stdin closed, `GIT_TERMINAL_PROMPT=0`, SIGTERM at
+  15 s, and a race so a hook's grandchild holding the pipes can't stall the
+  promise. The awaited move has a 60 s cap; a company past it is `out-of-time`
+  and no marker is written; a hung `worktree list` is `git-timeout`. The
+  AGENTS.md strip moved out of the awaited path into `runGuideStripOnce`, run
+  after the first tick, writing its results into the marker's `guide`.
+- **A failed strip commit leaves nothing behind.** The original bytes are
+  written back and the index entry reset, reported as `commit-failed`; a held
+  run lock or an in-progress merge/rebase/`index.lock` is `busy`. Both are
+  retried on a later launch; nothing else is, and companies registered after the
+  first strip are never added.
+- **An unreadable registry writes no move marker**, so a transient read failure
+  on first launch retries instead of never moving anything. A missing registry
+  is still a fresh install.
+
+Not done here: the live pass against a real old install, and a real Claude or
+Codex chat to confirm the tool denials end to end.
+
+## v254 (2026-11-08): 1.0.0 phase B, removing the departments-era surface
+
+Phase B of the 1.0.0 redesign (spec §4.11) is a deletion pass. Nothing here
+ships on its own; it lands with 1.0.0, so there is no What's-new block. The
+app had grown a second set of screens (an office scene, department pages,
+analytics, a voice assistant dock) that the Home chat (v252) replaces, and
+each one kept code, tests, CSS and a spend path alive for a surface nobody
+was being taught to use.
+
+**Removed.** The office scene and the "room in your office" preview in the
+department dialogs; the org, personas, workflows, jobs, analytics, roadmap,
+doctor (diagnostics), content, social, funnel, finances and comms pages and
+their dead modules (210 files in one step); post approvals and unattended
+jobs; the background session-note writer that spent usage (v148/v149's
+ticker path); the assistant dock, voice orb and old Ask code, plus the
+toolbar assistant button (Home is already first in the sidebar, so it
+pointed at nothing); 34 decorative connector tiles with neither a
+`connectorId` nor an `mcpUrl`; the `three` and `@types/three` dependencies
+(no import remained); and the dead CSS each of those left.
+
+**The redirect rule.** Removed company pages never 404. One `redirects()`
+entry in `next.config` sends `/c/:id/<removed slug>` and any nested path
+below it (`/c/acme/social/instagram`) to `/c/:id/dashboard`, the company's
+Home chat, with `permanent: false`. Top-level legacy pages still go through
+`legacyRedirect`, with removed slugs repointed at `dashboard`. The `ask`
+redirect page stays.
+
+**What stays, deliberately.** Records (it now lists only custom and
+discovered departments; the three built-in tiles are gone, their YAML stays
+on disk and Home still reads it); the departments core
+(`lib/os/departments/*`); the `lib/company-commands/registry.ts` entries for
+the removed departments, still runnable because chat proposals and users'
+schedules call them (revisit with templates in Phase E); the preflight
+check; sharing and its ticker; Preferences' Voice section (Phase G replaces
+it). The Brain map's "confirm this fact" now links to the Home chat.
+
+**User data is never deleted.** `records/*`, `notes/*`, `definitions/*`,
+`~/.alacran/jobs/…`, `session-notes.json`, `voice.json` and the
+session-note status files stay on disk; only app code went. A company with
+leftover unattended-job flags or status files starts normally, badges count
+without them, and the files are untouched. Keys saved for the removed
+connector tiles stay in `.env.local` and are no longer shown.
+
+**One-time migration notice.** The welcome screen tells the user once what
+the update moved (Phase A's marker). A user whose companies were never under
+the old folder (only `not-under-old-folder` outcomes) sees nothing. Two
+layout fixes landed with it (grid squashing the text; the dismiss button on
+phones).
+
+**Carried forward.** Preferences' "Wake with a double clap" toggle now does
+nothing; Phase G replaces it. Shared knowledge from other companies reaches
+only the terminal, not the chat; decide in Phase C. Fold-ins here: the
+unused `AssistantSetup` export and its CSS are gone, and
+`changelog-route.test.ts` gets a 30 s timeout because it parses this whole
+file and flaked at 5 s under full-suite load.
+
+## v255 (2026-11-08): 1.0.0 phase C, bots
+
+Home stops being one chat per company and becomes bots and chats: a company
+has bots, a bot has chats, and each bot carries its own instructions and AI.
+
+**Bots (C1, C2).** A bot is `bots/<slug>/bot.yaml` plus `soul.md` in the
+company repo (`lib/bots`). The slug must match `SLUG_PATTERN` and be at most
+40 characters; a hand-edited or GitHub-sourced `bot.yaml` with a bad slug
+(`../x`), a symlink out of the folder, control characters or a huge soul is
+skipped or capped (soul 8,000 characters), never followed. A company with no
+`bots/` folder gets an implicit **Assistant**, written to disk only the first
+time it is edited or the first bot is created. Every write resolves the
+registered company root, checks containment, takes the shared repo lock,
+refuses over uncommitted changes, and is one `commitFile`; a failed commit
+reads "Saved locally". Nothing is ever written into an external company.
+Colour is stored as the palette hex, not an id (the Ruling 5 wording was
+superseded).
+
+**Chats (C3, C5).** Conversations live in `~/.alacran/chats/<company>/<bot>/
+<chat>.jsonl` (dir 0700, file 0600, append-only, tail-read). Titles are
+derived from the first message. Executor scratch folders moved to
+`chat-scratch/<company>/<executor>` so a bot slug cannot collide with an
+executor id. The lock is now per chat: two chats answer at once, and a
+send-later that fires while its chat is answering is taken off the queue and saved as a failed turn the person can retry; it is not retried automatically. The read-only chat contract
+is unchanged (`chatArgs`, `CHAT_DENIED`, `--strict-mcp-config`, Kiro's scope
+file, non-scoped agents never run in the company folder, app-decided card
+provenance), and a per-bot agent goes through the same `answer()` path. The
+prompt order is bot identity line, soul, persona and hard rules (stated as not
+overridable), then the rest; shared knowledge enters inside the nonce fence
+and counts toward the budget. The implicit Assistant keeps a persona's
+`assistantName`; explicit bots use their own name. A bot whose agent is gone
+gets the normal not-installed failure; the AI tab shows the fallback note.
+
+**Migration (C4).** Old `chat/<company>/conversation.jsonl` and
+`send-later.json` are merged into Assistant, per company (one failing company
+no longer blocks the rest), progress recorded atomically, carried-over sends
+recorded after a successful merge. Old files stay in place.
+
+**Pages and navigation (C6, C7).** `/c/:id/bots/:bot` redirects to the newest
+chat or `/new`; chats are `/c/:id/bots/:bot/:chatId`; `/c/:id/dashboard`
+redirects to the first bot, so removed-page redirects chain. The chat API is
+`POST /api/chat/[companyId]/[botSlug]/[chatId]`. The URL changes when the
+first answer ends, not right after the POST, because an early change
+remounts the page and stops the answer. Sidebar: bots, the selected bot's
+newest chats, company pages, then tools. On a phone the Menu opens the full
+sidebar as a drawer.
+
+**Bot settings (C8).** Six tabs; Instructions and AI work, the rest show
+stored values read-only. Delete is `git rm` of `bots/<slug>/` plus a commit
+(chats stay on disk); the last bot cannot be deleted. Only agents that can
+chat and are ready are offered.
+
+**Carried (C9).** The Brain map's "Confirm this fact" opens the first bot's
+new chat with `?draft=` prefilled ("Is this right? ..."); the chat never
+auto-sends. The unused Home dashboard pieces (saved notice, memory card,
+preferences offer, AI chip component, `offer-load`, `plainActivityTitle`,
+`homeFocus`) were removed.
+
+**Left open.** The skills, tools,
+routines and voice tabs are read-only until Phase D/E. Advanced mode
+defaulting on contradicts the Settings copy (Phase F).
+
+**Final review fixes.** A git-cloned skill used to import with its `.git` and land in the company as an empty gitlink; both walks now skip `.git` (folder or file) and `.DS_Store` through one helper, and skipped entries do not count toward the caps. A skill without frontmatter now lists under its folder name, names over 100 characters are refused ("name too long"), names with control characters are blocked ("unsafe name"), and the copy says "this computer".
+
+**Not done here.** A QA live pass did run (dashboard redirect and sidebar,
+creating a bot, bot settings save/AI list/unsaved/remove, Brain confirm
+prefill, removed-route redirects, phone drawer, an external company left
+untouched; no app console errors). But no real chat answer was sent in any
+live pass: the per-bot answer path is covered by unit tests with stubbed
+spawns. A real chat on a per-bot Codex or Kiro agent has never run, so their
+read-only denials are unverified end to end, and Codex's MCP flag is
+unverified against a binary. The legacy-chat migration ran only in unit
+tests, not on a real old install.
+
+**Open ledger items.** Retrying a failed save can sweep a hand-made,
+uncommitted `bots/assistant` into the commit; the per-render stat cost grows
+with chat history (one stat per chat file per bot); renaming a bot re-sorts
+it in the sidebar; the New bot dialog title is centred on a phone.
+
+## v256 (2026-11-09): 1.0.0 phase D, first run and import
+
+**D1 scan.** Read-only scans (injectable `home`, `readFile`, `readdir`, `lstat`)
+of skill folders (`~/.claude/skills` and its synced subfolders, Codex skills
+and prompts, `~/.agents`, Kiro, Kimi) and MCP configs (`~/.claude.json`, Claude
+Desktop, Cursor, Gemini, Codex TOML). Duplicates keep the first source and list
+the rest. A symlinked source root is followed one level; nothing below a root
+is. Skills are checked with `looksLikeCredential`; a hit blocks that skill with
+a plain reason. **Security rounds:** review found URL path and userinfo secrets
+kept, TOML header misattribution, binary files and symlinked buckets, and then
+four contrived bypasses of the pattern checks. The ruling that ended it: an MCP
+address is importable only if the original string is plain (printable ASCII,
+simple host, no `%25`), an allow-list instead of an arms race. An unusual but
+legitimate address is added by hand.
+
+**D2 import.** Skills copy into `dataPath("skills")/<name>/` with a
+`.source.json`; at most 200 files and 2 MB per skill; copy-time re-checks of
+symlinks and credentials, so a file that changed after the scan is still
+caught. MCP imports add the URL to the app pool and nothing else (a boolean
+"needs your key" flag; values are never read into state); stdio entries are
+listed as not supported yet. `importMcpImpl` also returns `notes` for the
+needs-key lines.
+
+**D5 dialog.** One import dialog serves welcome, the bot Skills tab and the Skills page; stuck
+scanning/busy states on rejected actions were fixed.
+
+**D3 per-bot skills.** Skills land in `.agents/skills/<name>` then
+`syncAgentSkills` (ruling: the code's canonical folder wins over the spec's
+`.claude/skills`). Switching on copies once and never overwrites a same-name
+company skill, edits `bot.yaml` through `parseDocument` only, and commits
+exactly what sync wrote or removed plus `mirror.json`, so HEAD stays
+self-consistent; gitignored agent folders are handled via `committablePaths`.
+Switching off only removes the name from `bot.yaml`. The prompt gets a "Skills
+you can use" block after the soul (30 skills / 4 KB cap, inside the budget);
+agents with file access get the `SKILL.md` path, Codex names only. No chat argv
+gains a tool.
+
+**D4 first run.** `/welcome?step=1..3` then the chat; shown only when there are
+no companies, so existing users are never re-onboarded. Type chips map to packs
+(Software to `software-engineering`, else default). Screen 3 renames the
+template's Assistant via `updateBot`. The static opening line shows only on a
+company's first bot while its file has no description, never for external
+companies, and is hidden while the old hero shows. Non-Latin names get a
+generated folder slug; a restore uses the company `restoreCompanyImpl` returns.
+`OnboardingWelcome` is deleted. Welcome renders full-screen, with the shell's
+check now exact (`/welcome` or `/welcome/...`).
+
+**Not done here.** No real chat answer with skills sent: the prompt block is
+covered by unit tests only. The Antigravity MCP config is not scanned. Inline
+TOML tables are not parsed (ponytail). The live pass ran, 9/9: welcome, import (including the blocked symlink and key skills), a needs-key tool stored URL-only with no secret in the data dir, company creation, rename, the opening line, the sign-in banner at 390px, and a skill switch-on commit.
+The parent-directory swap race at copy time is accepted (ponytail). Deferred
+minors: `writeTree` uses `w` not `wx` in the library temp dir; a pre-existing
+loose-mode or symlinked library dir is not hardened; special files are skipped
+rather than refused (wrong reason on an fstat mismatch); `readFile` runs before
+the length check; the Skills tab calls `isAppManagedSkillPath` per skill; the
+import dialog does not re-scan on reopen without remount; the same non-Latin
+name twice creates two companies; the toolbar still shows on `/welcome`.
+
+## v257 (2026-11-09): 1.0.0 phase E, ready-made bot templates
+
+**E1, templates.** One bot template per starter pack, under
+`templates/packs/<pack>/bots/<role>/{bot.yaml,soul.md}`: Sales follow-up,
+Campaign planner, Support desk, Hiring helper, Weekly briefing, Code reviewer,
+each switched on with that pack's commands and skills (verified against the real
+template after the portable-skill move). `bot.yaml` carries
+`template: { id, purpose, try }` for the gallery; a created bot gets `from: <id>`
+(kept on later edits, shown in the settings header). Both keys are read as plain
+sanitised text and never used as a path. Template files are bundled but still
+validated on read (slug rules, skills exist in the pack, soul at most 8000).
+
+**E2, creating from a template.** One action installs the pack if missing, then
+creates the bot, then switches each skill on. The pack install and the bot
+writes each take the company lock in sequence, never nested. Existing company
+files are never overwritten; adding the same template twice gives a distinct
+slug (folder `sales-follow-up-2`; the review step prefills the display name "Sales follow-up 2") without reinstalling the pack; a skill missing after
+install (pack changed, user deleted it) yields a bot with the skills that exist
+and a plain note naming the rest. Failure at any step leaves what was done
+(pack, bot) and says what remains.
+
+**E3, the gallery.** Replaces the New bot dialog's first step. Categories: All,
+the six pack categories, Imported (a card per library skill, creating a bot whose instructions only name the skill, with that skill on), Blank bot (the old name-and-colour flow).
+A review step (name, colour, instructions, skills, agent) comes before anything
+is written, and `onCreated` fires as soon as a create succeeds (before navigation), and a
+partial result shows "The bot was added." with what remains. Welcome screen 3 gains "Or start from a template instead",
+and creating from it retires the old welcome guide like screen 3 does.
+
+**Rulings.** Templates apply at creation only; a later template change never
+rewrites an existing bot, and pack skills keep their app-managed update path.
+The chat's lead/transaction/content action types and the department registry
+commands stay as they are for 1.0: still runnable, not promoted.
+
+### Not done here
+
+The live pass ran (8 of 9 steps; step 5, repeated names, is fixed below). The
+dialog's behaviour is tested through a hook harness, not a DOM, so double-submit,
+keyboard and the 390 layout are only checkable live. Deferred minors: an empty
+skills list is accepted by the template reader; the dialog title is "New bot"
+with no company name.
+
+### Final-review fix wave
+
+- A repeated name gets its own: the review step prefills "<Name> 2", "3", ...
+  (case-insensitive, trimmed) from the company's bot names, which
+  `loadBotGallery` now returns.
+- An imported skill's bot gets "You help using the <skill> skill. Keep answers
+  short, and draft rather than act." and never the skill's own description
+  (third-party text); the review step shows it.
+- The six template souls no longer open "You are <name>": the prompt already
+  states the bot's name.
+
+## v258 (2026-11-09): 1.0.0 phase F, Preferences and routines
+
+**F1/F2, Preferences.** One page at `/system/settings`, grouped **You**
+(Profile & language `#profile`, Appearance, Voice), **AI** (AI agents `#ai`,
+Skills library `#skills`, Connected tools `#tools`), **Your data** (Companies &
+storage `#companies`, Backup to GitHub `#backup`) and **App** (Updates, Help &
+about, Advanced). `#assistant` and `#local` still land, on Profile and Advanced.
+AI agents shows each agent's real state from the memoized statuses with the
+existing install and sign-in buttons; in simple mode it lists the default agent
+and any installed one, in Advanced every agent. The library gains "Remove from
+library" (name checked like import, refuses a symlink or a non-directory,
+removes only that folder; bots keep their copies). Companies & storage is a
+light list with Open and "Remove from Alacrán" — no AgentCards. Backup states
+are checked only once the section is in view or Check is pressed, one company at
+a time, capped at 50. `isRemovableAgent`/`canBackUpAgent` are the one source of
+both rules for the card and the page. The voice controls ("AI for the Assistant",
+"Send spoken tasks without asking") are unchanged until Phase G. Unset Advanced
+mode still means ON (v72); only its copy changed.
+
+**F3, routine definitions.** `bot.yaml` gains `routines:` — `{ id, name, prompt,
+time: "HH:MM", days: [0..6] }`, at most 5 per bot, written only through the bot
+chokepoint (`locked`, `refuseUnsafe`, `parseDocument`, `replaceFile`, pathspec
+commit). Every field from a Server Action is validated; an invalid entry on read
+is skipped and counted ("1 routine couldn't be read"), never thrown. An edit
+that leaves out `days` keeps the stored ones; the cap counts raw entries, so
+unreadable ones can't be used to slip a sixth past it. The definition half lives
+in `lib/bots/routine-def.ts` to keep `bots.ts` and `routines.ts` out of a cycle.
+
+**F3/F4, per-computer state and the runner.** ON is per computer in app data,
+`routines-on.json` (`true | { skipDate }`, absent = paused). A routine that
+arrives inside a company — restored, cloned, from a template — is paused here
+until switched on. `routines-last-run.json` has one writer, the runner.
+`runDueRoutines` runs on the minute tick beside `runDueChatSends`, under one
+runner lock: claim (stamp) first, then a new chat with the prompt as a
+`routine`-tagged user turn, then `startChatAnswer` unchanged (same read-only
+argv, executor and fences), await, mark the chat unread, stamp `done` or
+`failed`. One at a time, at most 10 per tick; more than 3 hours late is stamped
+`missed`, not run; a gone bot or company, or an external one, is stamped
+`skipped`; a failure is not retried that day. Switching on (or retiming to)
+a time already passed today writes `skipDate` (v84's rule), so it starts
+tomorrow. **Run now** goes through the same path, ignores the switch, time and
+`skipDate`, counts as today's run, and is refused while another routine runs.
+Facts from a routine carry origin `routine` on their Remember-this card.
+
+**F5, the Routines tab and unread.** The bot's Routines tab lists name, time
+and days with an "On this computer" switch, Run now (opens the chat), Edit,
+Delete (an inline confirm) and Add routine, and says plainly that each run uses
+the bot's AI and counts toward the plan's usage. A routine's chat is titled
+with its name and marked unread (`<chatId>.unread`, read from `listChats`'s
+existing `readdir`); the sidebar shows a dot on the chat row and on a bot row
+that isn't open. Only opening the chat clears it, from a Strict-Mode-guarded
+client effect through `markChatRead` — a hover prefetch never does.
+
+**F6, gate and live pass.** Build, `tsc`, vitest twice (376 files, 3766
+passed, 1 skipped, both runs) and eslint (0 errors) are clean. Two defects were
+found and fixed:
+
+- **`next build` failed.** The routine form (a client component) imported
+  `MAX_MESSAGE_LENGTH` from `lib/chat/conversation.ts`, which pulls `node:fs`
+  into the client bundle. `tsc` and vitest were green throughout. The constant
+  now lives in the node-free `lib/chat/limits.ts`, and a test pins that the
+  routine form's import chain stays free of Node modules.
+- **Every Preferences anchor hid its heading under the toolbar at desktop
+  width.** The 52px app toolbar floats over the scroll container, so F2's 16px
+  scroll margin was measured against the wrong edge; it is 68px now.
+
+The live pass ran with a scratch `HOME` and `ALACRAN_DATA_DIR` and a `PATH`
+on which no agent could be found (checked first), so no AI was ever reached:
+every group and anchor at 1280 and 390, light and dark, no horizontal scroll;
+removing a scratch library skill; the companies list; a routine two minutes
+ahead fired once on its tick into a new "Evening check" chat with a failed
+"not installed" turn, stamped `failed`, dotted on the bot and chat rows, not
+re-run on the next ticks, kept unread on hover and cleared on open; a routine
+switched on after its time wrote `skipDate` and did not fire; Run now on it
+opened a new chat and stamped today's run.
+
+**Final review fixes.**
+- "Reset microphone permission" now only clears the records (the shell answers
+  `{ status: "reset" }`) and says "Done. macOS will ask again for Alacran Speech
+  the next time you press the microphone." It used to ask for the microphone for
+  Alacrán itself, which no longer uses it, and could open System Settings at the
+  wrong entry. Older shells' answers still get their old messages.
+- A language with no on-device model (`on-device-unavailable`,
+  `recognizer-unavailable`) is named: "Japanese dictation isn't set up on this
+  Mac yet. Add it in System Settings › Keyboard › Dictation, then try again." It
+  no longer suggests Fn-Fn, which for such a language sends audio to Apple.
+  Fn-Fn stays only for no bridge and a failed helper.
+- Read-aloud never uses a network voice (`localService === false`, e.g. Chrome's
+  "Google US English"): dropped from the automatic choice and the picker, and a
+  saved one counts as unset.
+- The Fn fallback mic shows only when `data-shell` is `mac`; any other shell
+  without `dictation` gets no mic. Preferences' Dictation row says what is true
+  here: dictation, "Update the Alacrán app to dictate here…" for a Mac shell
+  without it, or "Dictation works in the Mac app."
+- The dictation message no longer floats over the suggestion chips or the
+  Brain's Upload and Save: it sits on its own surface, in flow, under the box.
+  It clears when you type, on the next press, or after 8 seconds.
+- `/system/settings#voice` (and every other Preferences anchor) scrolls to the
+  section on load and on a hash change, honouring reduced motion.
+- The Brain's hint says "speak" only where there is a mic.
+- Removed the unused `speak()` in `lib/speech.ts`. `mic.ask` stays optional in
+  the bridge type for old shells; nothing calls it.
+
+### Not done here
+
+- No "What's new for you" block — Phase H writes the user-facing 1.0 notes.
+- No routine has run against a real AI; the live pass only proved the path up
+  to a failed start, by design.
+- A bot row's dot only reflects its newest 8 chats, and only for bots that
+  aren't open; an older unread chat is found through All chats.
+- A routine that finishes while its chat is open stays unread until reopened.
+- Run now is refused while a scheduled batch holds the runner lock (up to 10
+  runs); marked `ponytail:` in the source.
+- The narrow Preferences section strip does not scroll to the active section.
+- A first routine written into a `routines: []` line keeps that line's flow
+  style, so `bot.yaml` shows the routine as one inline map — valid, but harder
+  to hand-edit.
+- Deferred minors: the AI agents list shows the simple-mode filter for one
+  frame to Advanced users; a backed-up-without-URL state uses a `""` sentinel;
+  `clear-unread.test`'s server-render case is vacuous.
+
+## v259 (2026-11-09): 1.0.0 phase G, voice
+
+**G1/G2, on-device dictation (Mac shell repo, `feat/voice-dictation`).** A small
+Swift helper, `Alacran Speech.app` (own bundle id, usage strings and audio-input
+entitlement, so macOS asks mic and speech permission for it by name), runs
+Apple's recognizer with `requiresOnDeviceRecognition = true`; if the locale
+can't be done on-device it ends with `on-device-unavailable`, never a server
+fallback. The app reaches it through `window.alacran.dictation` (`start`, `stop`,
+`cancel`, `onTranscript`, `onEnd`), feature-detected, trusted-sender checked.
+
+**G3, Voice settings.** `voice.json` is now `{ readAloud, speaker, elevenlabsKey?,
+elevenlabsVoiceId?, persona? }`; the old Deepgram, provider, executor, convai
+agent and auto-dispatch fields are migrated away on the next write. Preferences
+› Voice has the read-aloud switch, "This Mac's voice" or ElevenLabs (own key,
+write-only), and a Dictation row. Removed: the microphone and double-clap
+preferences, the provider select, ElevenLabs agent setup, "AI for the Assistant"
+and spoken auto-dispatch (an `auto` body on the terminal route is now refused).
+
+**G4, per bot.** `bot.yaml` `voice: { readAloud }` (absent follows Preferences),
+a three-way choice in the bot's Voice tab.
+
+**G5, the mic button** in the composer and the Brain, replacing the Brain's
+Web Speech recognizer. Dictated text is appended after what was typed; Send
+cancels it. An old shell without `dictation` explains "press Fn twice"; no shell
+means no button.
+
+**G6, read aloud.** Only a finished answer is read, as plain text (code is
+"(code)", links their label, capped at 4000 characters). System voice uses the
+v147 ranking; ElevenLabs goes through `POST /api/voice/speak` (local-only,
+Origin and JSON checked, key never logged) and falls back to the system voice
+with one note. Stops on send, Stop, dictation, leaving the chat or "Stop reading".
+
+**G7, docs.** README, SECURITY.md, website copy and AGENTS.md no longer mention
+Deepgram or browser speech; the dead `.asst-setup-foot` rule is gone.
+
+### Not done here
+
+- No "What's new for you" block — Phase H writes the user-facing 1.0 notes.
+- No real dictation session has been run (it triggers mic and speech prompts);
+  the owner hand-test is carried into Phase H.
+- Dev mode (`electron .`) has no helper, so dictation reports a helper failure.
+- A corrupt `voice.json` reads as defaults and the next save overwrites it.
+- A pre-existing ElevenLabs user starts on this Mac's voice and must choose
+  ElevenLabs once.
+
+## v260 (2026-11-10): 1.0.0 phase H, connected tools
+
+**H1, per-bot grants.** Bot settings › Tools lists the company's connected tools
+and lets you grant each to one bot (`bot.yaml` `tools:`). A grant is only
+usable while the tool is still connected; a stale grant can always be removed.
+Each row says whether it can read in chat ("Reads in chat") or is "Custom tool"
+(cannot).
+
+**H2, this company's tools** sit at the top of Connected tools: the presets and
+any machine-wide tools can be added to the current company (written through
+`saveMcpServers`, the same `.mcp.json` as before).
+
+**H3, reads in chat, Claude Code bots only.** A granted, connected tool can be
+read from during a chat when the bot runs on Claude Code. The app owns a
+**read-only allowlist** (`lib/tools/read-tools.ts`): a tool not on it is a
+write, so **unknown = write**. Only **Figma** has read tools listed today
+(nine, from Figma's tool docs); Canva, Lovable, Docusign, Vercel and freee list
+none, so they show as custom and cannot read in chat. A custom server is
+granted (so the bot can draft calls to it) but never loaded into a chat. The
+run gets a per-run `--mcp-config` (0600, deleted afterwards, including on
+abort or throw), the allowed `mcp__<server>__<tool>` names, and a prompt block
+that says tool output is untrusted. A run with no grants is byte-identical to
+before.
+
+**Tools chats run with Claude Code's `--restricted` (with `--permission-prompts
+none`).** The review found the real bypass: Claude Code reads settings files
+(user, project, local) that can allow tools, so a chat agent's scope could be
+widened by a file the app does not control. `--restricted` drops those; the
+company's `Read(./secrets/**)` deny is restated because it goes with them.
+**Never let a settings file decide what a chat agent may call.**
+**Key files are denied on every chat run**, tools or not: absolute
+`Read(//…)` denies for `composio.json`, `voice.json` and the run-tmp directory.
+
+**H4, writes are drafted, then run once.** A write the bot wants becomes an
+`<action_proposal>` with `kind: "tool_call"`, kept only if its tool is in the
+run's grants (else "This bot can't use that tool, so the drafted action wasn't kept"; an unreadable draft gets "A drafted action couldn't be read, so it wasn't kept"). It
+waits in Approvals, "Actions to approve" (not in Approve All Safe), with a
+warning that the arguments contain text from outside. **Approve** re-checks the
+grant and connection, flips pending to running under a lock before executing,
+and runs that one call (`--max-turns 3`, only that tool allowed, arguments
+fenced as untrusted data). A second press says already running or done; a
+running record older than 10 minutes reads as failed and is never re-run. Exit 0
+means the agent finished, not that the tool succeeded; its own report is stored.
+
+**H5, Composio, optional, your own key.** Off by default; makes no request
+until switched on, and cannot be switched on without a saved key. The key is
+stored in `~/.alacran/composio.json` (0600), written only by the app, never
+shown back, and never given to the agent. Switching on shows the data
+statement: those apps' data goes through Composio under your account. Chat
+reads reach Composio through a **local relay** (`/api/tools/relay`): loopback
+Host only, POST only, a per-run bearer pass (32 random bytes, in the run's 0600
+MCP config, revoked at the end), `tools/list` shows only the granted read
+tools, every `tools/call` re-checks "read-only" (tags must include
+`readOnlyHint` and none of create/update/destructive; fail closed), results
+capped at 50 KB, body at 1 MB, pass checked before the body is read.
+Disconnect sends `revoke_on_delete=true`. Writes through Composio go through
+the same Approve path.
+
+### Decisions and limits worth not re-deriving
+
+- Read-only status comes from an app-owned list (Figma) or Composio's
+  best-effort hint tags; the safe failure is "nothing reads in chat".
+- Write tools are denied by omission from `--allowedTools` plus manual
+  permission mode, not by a deny list of MCP writes.
+- No keychain in 1.0.0: the Composio and ElevenLabs keys sit in 0600 files in
+  `~/.alacran`. Disconnect revokes upstream credentials in a background job
+  Composio gives no public way to check.
+- Connect can create a Composio-managed auth config in the user's own Composio
+  project; a deleted-on-Composio account stays usable here until the next
+  refresh; a `tool_call` block with unparseable JSON is dropped silently.
+- Tools in chat are Claude Code only; Kiro and Kimi get none.
+
+### Unverified, waiting for the owner hand-test (H7)
+
+- Nothing here has run against a real Claude Code, Figma or Composio account.
+- That the `Read(//abs)` deny rules really block a read on the installed CLI,
+  and that `--restricted` chats still answer normally.
+- That `--mcp-config` servers reuse the user's OAuth sign-in.
+- That a Figma tool off the allowlist is refused, and that Composio's
+  `readOnlyHint` tags appear on a real account (a known read tool shows in
+  chat, a send tool does not).
+
+### v260 security fixes
+
+A dedicated security review of the phase found six things; all six were fixed
+before merge, one commit each.
+
+1. **DNS rebinding.** Server actions only compared Origin with Host, which a
+   page on a rebound `evil.com` satisfies, so it could have called Approve,
+   saved a Composio key or changed a bot's tools. A root `middleware.ts` now
+   refuses any request whose Host is not `127.0.0.1`, `localhost` or `[::1]`
+   (any port) with a plain 403, on every path including static files. Both
+   shells load `http://127.0.0.1:<port>/`; checked against a real standalone
+   server (loopback 200, `evil.com` and `127.0.0.1.evil.com` 403).
+2. **Approve runs exactly the approved call, once.** Prevention: the run gets
+   a PreToolUse hook through `--settings` (kept under `--restricted`) that
+   allows only the approved tool with deep-equal arguments, once, using an
+   O_EXCL marker; the hook source ships inside the server bundle and is
+   written per run, so packaging needed no change, and it is set to block if
+   it fails. Detection: the run is now `stream-json`; a second call, or a call
+   with another tool or other arguments, marks the action failed whatever the
+   agent reports. The hook contract was read from the installed Claude Code
+   2.1.321's own schema, not run against a real `claude`.
+3. **Key files' temp copies** are denied too (`composio.json*`, `voice.json*`).
+4. **Relay port.** If `PORT` isn't a valid port, no relay pass is issued and
+   the chat runs without Composio reads, instead of guessing 3000.
+5. **Every Claude Code chat** now runs `--restricted --permission-prompts none`
+   with the `Read(./secrets/**)` deny, tools or not. `--restricted` also
+   confines the file tools to the company folder.
+6. **Kiro and Codex.** Kiro's chat agent file lists the key files, the run
+   temp folder and Alacrán's chat and tool-action records as denied reads
+   (Kiro CLI 2.x `toolsSettings.read.deniedPaths`, from
+   https://kiro.dev/docs/reference/built-in-tools/; not verified against an
+   installed `kiro-cli`). Codex is unchanged and SECURITY.md now says a Codex
+   bot can read the saved keys; whether to go further is the owner's call.
+
+## v261 (2026-11-10): 1.0.0
+
+### What's new for you (feature, v1.0.0)
+Alacrán 1.0 is built around chat: each company has one assistant you talk to, and everything else got simpler.
+- Each company has one assistant. It keeps its own list of chats, knows every skill the company has, and runs on the AI you pick for the company.
+- Your assistant can run small routines on a schedule, such as a morning briefing. Routines start paused, and you switch each one on, on each computer.
+- The first time you open Alacrán it walks you through choosing your AI and creating or adding your first company, and it can bring in skills and connected tools you already use on this Mac. Nothing is changed where it came from.
+- Your data now lives in one hidden Alacrán folder inside your home folder, the same on every computer. Companies Alacrán created for you are moved there once, the first time 1.0 opens; anything it isn't sure about stays where it was and keeps working, and Home tells you what happened.
+- Many screens were removed so the chat is the front door: departments, personas, automations, analytics, the roadmap, diagnostics, the content, social, funnel, finances and comms pages, the network map and the old assistant page with its voice orb. Your company's files are untouched.
+- Preferences is one page, grouped into You, AI, Your data and App.
+- Talk instead of type on the Mac app: dictation happens on your Mac and nothing is sent to anyone. Replies can be read aloud with this Mac's voice, or with ElevenLabs using your own key.
+- Your assistant can use the tools you connect, such as Figma. It only reads from a tool in chat; anything that would send, post, pay, delete or change access is drafted and waits in Approvals until you press Approve, and runs exactly once.
+- If you want more apps, you can switch on Composio with your own Composio key. It stays off until you do, and while it is on those apps' data and sign-ins go through Composio's service under your own account.
+
+### Known limits in 1.0.0
+
+- **Hand-test pending.** The items under v260 "Unverified, waiting for the
+  owner hand-test (H7)" and v259's hand-test list (dictation, permissions,
+  read-aloud) have not run against real accounts. Each agent in
+  `ADMITTED_CHAT_AGENTS` (`lib/ai-executors.ts`) stays admitted to chat
+  only if its real chat run passes; a failure removes it there (one line),
+  and the AI picker then stops offering it.
+- **Codex** chat starts with `-c mcp_servers={}`, never checked against a real
+  binary (A1 F3), and a company whose assistant runs on Codex can read the
+  saved key files (SECURITY.md).
+- **Tools in chat** read only when the company's AI is Claude Code, and only Figma has read
+  tools on the allowlist today; other presets can draft actions for
+  Approvals but not read in chat.
+- **Digests can quote chat messages unfenced** (A1 minor): a digest that
+  quotes a message someone sent is read back as the company's own text.
+- **Mac dictation** needs the language's on-device model; only English (US)
+  was on-device on the build machine. Other languages are added once in
+  System Settings › Keyboard › Dictation.
+- **The move runs once.** A company skipped for a temporary reason (a git
+  call that timed out, a run in progress) is not retried; it stays
+  registered and working at its old path.
+
+### Release-pass fixes (H7)
+
+- **Move journal.** Each move records `{id, from, to}` in
+  `migration-1.0-journal.json` before the rename, and a half-done move is only
+  finished for a folder the journal says was moved — so an unrelated folder
+  of the same name in `~/.alacran/companies` is never adopted (and never
+  gets the company's trusted-folder key).
+- **Strip race.** The operating-guide strip's outer limit is the git call
+  limit plus 2 s, so its restore never races a dying git for `index.lock`.
+  A rejected commit was already verified to restore the original bytes.
+- **Retry sweep.** "Try saving to history again" only commits the Assistant
+  beside a bot when its files are byte-for-byte what the app wrote, never a
+  person's own uncommitted Assistant (a content check instead of passing
+  `retrySlugs` from the page, so nothing the client sends decides it).
+- **Outside text.** The card for something that may have come from outside
+  text now says "This may have come from a message someone sent" — the app
+  sets it conservatively, so "came from" overclaimed.
+- **`ADMITTED_CHAT_AGENTS`** (Ruling 9) gates the AI picker, the bot's
+  effective AI and the chat's refusal through one `canChat`.
+
+## v262 (2026-12-03): one assistant per company, part 1 of 5
+
+### What's new for you (feature, v1.0.0)
+Each company now has one assistant instead of a list of bots.
+- Your assistant knows every skill your company has. There is nothing to switch on.
+- It runs on the AI you pick for the company. Only Claude Code, Kiro and Codex can be picked, because they are the ones that can answer in chat.
+- The tools it may use and its routines are set on the company profile, under Tools and Routines.
+- It always stops and asks before anything involving money, a promise, deleting something, publishing, or giving someone access, even in a brand-new empty company.
+- Old addresses for bots and Home open the assistant's chat instead.
+- The first-run check for which AI is on your computer now finishes quickly instead of waiting on a slow GitHub check.
+- Routine switches say "Paused" or "On this computer", and last runs read "yesterday" instead of a raw date.
+
+The first of five parts from the 2026-12-02 decision (one assistant plus a
+skills library, in place of bots). This part removes bots and gives each
+company one assistant; the chat-first layout, the skills list and file
+operations, "make a skill from this chat" with the three creation paths, and
+GitHub import follow as parts 2–5. Bots were never released, so nothing is
+migrated.
+
+**Where the assistant's settings live: `definitions/integrations/assistant.yaml`.**
+That file was already "this company's assistant" (`COMPANY_PERSONA_RELATIVE_PATH`);
+it gains `tools:` and `routines:`. One file for persona, grants and routines,
+committed, outside `.claude/`, never `AGENTS.md`/`CLAUDE.md`, never `bots/`.
+`readCompanyPersona` ignores the new keys, so a file holding only grants still
+falls back to the machine persona. Writers (`lib/assistant/mutations.ts`) use
+`yaml.parseDocument` + `doc.set`, under the company lock, refuse a dirty or
+symlinked file, write temp-then-rename and commit exactly that one path.
+`saveCompanyPersonaImpl` had no callers and rewrote the whole file, which would
+now wipe grants and routines, so it was deleted rather than left as a trap.
+Rejected: a second file (`.alacran/assistant.yaml`), which makes "one
+settings file" false; app data, which fails "travels with the company".
+
+**Old chats are found by keeping the folder name.** `ChatRef` is
+`{ companyId, chatId }` and every chat lives at
+`chats/<company>/assistant/<chatId>.jsonl` — the folder 1.0's default bot
+already used, so every chat saved before is already at its new address with no
+move, no fallback read and no race with a live answer's lock. Drafts keep their
+`…assistant…` key. Rejected: flattening to `chats/<company>/` (a migration that
+races live locks) and reading two places.
+
+**What was dropped, on the owner's hand-test machine only.** Chats under other
+bot folders stay on disk and are not listed. Routine definitions that lived in
+`bots/*/bot.yaml` are not carried over (the `bots/` folder is never read,
+changed or deleted). Routine on-switches are now keyed `<company>:<routine>`;
+an old `<company>:<bot>:<routine>` key reads as paused and is left in the file
+untouched — the writers update the raw map one key at a time. Per-bot
+instructions (`soul.md`) are gone; their two standing rules ("never send
+anything to anyone without asking", "offer to remember") and the five gate rows
+from the template's `AGENTS.md` §6 are now the app's own text
+(`lib/assistant/gate.ts`), placed after skills and tools and before the persona
+and every fence, so an empty company is gated too. A test keeps the rows
+word-for-word equal to the template.
+
+**AI choice.** The company's setting is the only source; `botExecutor` and the
+per-bot override are gone. The AI picker shows `chatPickerExecutors` — every
+`canChat` agent plus the one a company already uses — and `setAiExecutorImpl`
+refuses a non-chat agent with a sentence. The company's AI also runs its jobs,
+so Kimi Code and Google Antigravity can no longer be newly chosen for a
+company; one already on them stays visible.
+
+**Tool actions.** `ToolAction` no longer stores a bot; a row stored with
+`botSlug` is the assistant's, approved under the same grant-and-connected check
+and the same run-once compare-and-set. `GONE` lost the word "bot".
+
+**Redirects** (`next.config.ts`, in order): `/dashboard` → `/chat`;
+`/bots/:bot/settings` → `/chat`; `/bots/:bot/:chatId` → `/chat/:chatId`;
+`/bots/:rest*` → `/chat`. The settings rule must precede `:chatId`, and a test
+pins the order. A chat id that isn't one redirects to `/chat/new`.
+
+**`send-later`.** `readQueue`'s filter no longer requires `botSlug` — leaving it
+would have silently dropped every newly queued send. A legacy entry that still
+carries one is kept and sent.
+
+**Library skills.** `setBotSkillImpl`'s library-to-company copy survives as
+`addLibrarySkillImpl` (lock, dirty check, `copyLibrarySkill`, sync, scoped
+commit, refuses a same-named skill). Part 1 gives it no UI; part 3 wires it, so
+Preferences no longer promises switching a skill on per bot.
+
+**Review rework.** The containment guard on the settings file (a symlinked
+`assistant.yaml` or `definitions/` never supplies grants or routines) is pinned by
+tests, the persona reader shares it, and a settings write refuses a linked
+`definitions/` or `integrations/`. The welcome screen probes only the AI agents.
+Open for the owner: whether grants in `assistant.yaml` should be honoured for
+`external` folders, which show no Tools section to see or revoke them.
+
+**Not done here, on purpose.** `docs/website-copy.md` still says "bots"; it is
+not in this part's scope. Read-aloud follows Preferences (`lib/voice/read-aloud.ts`
+deleted).
+
+## v263 (2026-12-03): one assistant per company, part 2 of 5
+
+### What's new for you (feature, v1.0.0)
+The chat is now the whole screen, and everything waiting for your OK shows up in it.
+- Above the chat there is only your assistant's name and the AI it runs on. Click the name to open What Alacrán knows, Records or Company profile.
+- The suggestions in an empty chat now fill the message box instead of sending, so you can change the words first.
+- Anything your assistant drafts for you to approve stays in the chat where it was drafted. Anything else waiting for your OK sits in a folded tray at the top of the chat.
+- There is no separate Approvals page any more. Old links to it open the chat with that tray open.
+- A red count beside Chats in the sidebar tells you how many things are waiting for your OK.
+- Under the message box, a line shows which connected tools your assistant may use, with a link to switch more on.
+- A paperclip in the message box adds a document to what Alacrán knows about your company.
+- Connected tools is one list you can search: what is connected, what is ready to connect, and every other tool folded away underneath. Each row says whether your assistant may use it.
+- Connected tools now shows each tool's real logo wherever one is available, and opening it from a company tells you which tools that company's assistant may use.
+- On a phone, the bottom bar has three buttons with short names: Chat, Tools and Menu. A red dot on Chat means something is waiting for you.
+
+Part 2 of the five from the 2026-12-02 decision. This part makes the chat the
+front door: AC13–AC19 and the part-2 slice of AC32.
+
+**Nothing waiting has a page of its own.** `app/c/[companyId]/tasks/` is
+deleted. `next.config.ts` sends `/c/:companyId/tasks/:rest*` to
+`/c/:companyId/chat?waiting=1` (temporary, after the `/dashboard` rule), and
+`/c/<c>/chat` forwards `waiting=1` and nothing else to the newest chat. Every
+`/dashboard` link and `revalidatePath` now targets `/chat`, every `/tasks` push
+targets `/chat?waiting=1`, and `lib/os/active-company.ts` maps both when the
+company changes. Brain and Records pages stay; a test pins that their four
+`page.tsx` files exist and that no redirect rule matches them.
+
+**The count has one source.** `countWaitingApprovals(agent)` is that company's
+pending reviews plus its pending fact proposals plus its pending tool actions,
+and `null` when the review read fails. The root layout computes it for the
+active company only (the old loop over every company is gone); the company
+layout uses it for the same number. The sidebar puts it on the "Chats" label as
+a link to `chat?waiting=1` labelled "N waiting for your OK"; the phone strip
+puts it in the Chat icon's accessible name.
+
+**`trayFor` (`lib/os/waiting.ts`)** decides where each pending item shows,
+from the open chat's id and its loaded turns. A card already in those turns
+stays inline. An item from another chat whose id has the chat-id shape becomes
+a link row ("Open its chat"). Everything else is a card in the tray: facts with
+no chat (routines, legacy records), items of this chat older than the loaded
+turns, and every pending review. `count` covers all of it, inline cards
+included, so it equals the sidebar's number. Fact proposals now record the chat
+they came from (`chatId`, stored only when it matches `CHAT_ID`, a copy of
+`TURN_ID` kept in the memory core because the core imports nothing from the
+chat; a test keeps the two equal). The `chatId:` field sits in the
+`proposeFactChange` call in `lib/chat/answer.ts`, where the chat engine's Task
+7b will move it into `cardsFromAnswer`. A drafted action's card is built from
+the app's own store (`actionView`), never from the model's turn; with no store
+entry it is a plain line with no buttons. A settled save or action card stays
+as a one-line record.
+
+**The chat screen.** `ChatHeader` is an `h1` holding a menu button with the
+assistant's name; its content is `CompanyPagesMenu`, the same list the company
+switcher now shows above "All companies" (built from `companyPageLinks`, so
+Skills and Terminal stay advanced-only). The status headline (`homeHeadline`)
+and the glyph in the header are gone; the glyph moved to the centred empty
+state. The chip reads the AI's name only. Starters call `draft`, never `send`,
+and lead with "What's waiting for my OK?" when something waits. The paperclip
+reuses the brain-dump route through `ingestDocs` (extracted from
+`brain-dump.tsx` verbatim); it is a file picker only, and drag-and-drop stays
+on the Brain page. The tools line says `TOOLS_IN_CHAT_RULE` only where the
+company's AI enforces a tool scope and supports an MCP allowlist; elsewhere it
+says the existing `TERMINAL_ONLY_NOTE`. `botName` is `assistantName`
+throughout.
+
+**Connected tools.** `UnifiedConnectionsBoard` is one list: header, search
+(name, tagline, label, in the client), "Add by address" (the old CompanyTools
+preset quick-adds and form, moved; their state is `useCompanyServers`, shared
+with the rows), then Connected, Ready to connect, "More tools (N)" folded, and
+Composio last. Each row is `BrandLogo` at 28, the name, its status, an
+assistant-use line with an icon and words (`assistantUse` in
+`integrations-catalog.ts`), and one button. The raw-colour mechanism badges and
+pills, `initialViewMode` and the `?view=` parsing are gone; a stale `?view=` is
+ignored. `integration-category.tsx` and `integrationsByCategory` had no other
+consumer (`/usr/bin/grep`) and are deleted. The board still uses only
+`useState`/`useRef`, so the interaction harness drives it unchanged.
+`ConnectionCard` calls `ToolRow` as a plain function so its button stays in its
+own tree.
+
+**No network per render.** The page reads `listConnectedToolsCached`, which
+asks Composio with `cacheOnly`: on a cold cache it returns the slug as the label
+and makes no request. `toolkitTools` never caches a failure, so the live list
+would have turned an outage into a request every 15-second refresh.
+
+**Marks.** BrandLogo's hand-pasted `HANDMADE` SVGs are deleted (they broke the
+real-marks rule). Every `LETTERMARK` key and every catalog slug was then looked
+up in simple-icons 16.39.0 by slug and title (installed `--no-save` outside the
+repo, symlinked in for the one generator run, removed after; `package.json`,
+the lockfile and `node_modules` are as they were). The hits joined `SPEC` in
+`scripts/generate-brand-icons.mjs` and `lib/brand-icons.ts`/`landing/brands.js`
+were regenerated: **Stripe, Airtable, Jira, Sentry, Meta (Meta Ads), Obsidian
+(Notes Vault) and Miro**. Linear, Anthropic and Vercel were already real marks,
+so their lettermark entries were dead and are gone. **Still lettermarks, because
+the dataset has no entry:** Slack (withdrawn), OpenAI/Codex CLI (withdrawn),
+Outlook, OneDrive, Salesforce, Canva, Docusign, Lovable, freee, Attio, beehiiv,
+Plaid, ManyChat, GoHighLevel, Zernio, Arcads, WebinarJam, Trakyo, Ledger,
+Fanbasis, Pava, Postly, Adsmith, PayKit, FlexPay, DMflow, Skool, and gbrain
+(Alacrán's own). A test pins exactly which catalog tools letter, so a new mark
+must move one off the list on purpose. In the light theme a mark now fills with
+the vendor's own hex (`--logo-light`) instead of the lightened dark-ground
+`onDark`, which had made GitHub, Vercel and Notion read as disabled grey tiles.
+
+**Phone strip.** Chat, Connected tools ("Tools") and Menu, each an icon over a
+short visible word, with the full name as the tooltip (`title`) and the
+accessible name (sr-only; the visible word is `aria-hidden`). Chat's waiting
+dot is the red `--marker` "needs you" marker with a ring, not the neutral
+primary. Measured at a 390px window in both themes: 59.3 + 66.4 + 61.5 =
+187.2px of items plus 32px of padding = 219.2px against a 320px handset, items
+50px tall, no overflow. The note beside `.bottom-nav-item` carries the numbers
+and keeps v104's 11px-scrollbar caveat.
+
+**Review fixes (round 1).**
+- *Connected tools rows.* Key-based and managed tools (Slack Bot, G-Brain)
+  dropped their status to a second line under the icon. `ConnectFlow` now takes
+  a `row` render prop and lays its status, its button (or "Managed", same right
+  edge) and its key form into the same `ToolRow` as every other tool.
+- *Which company the tools page speaks for.* The company shell now writes the
+  active-company cookie whenever you are in a company (`rememberCompany`), so
+  arriving there by a link counts, not only a switcher pick; the root shell
+  re-reads it after a soft navigation, which stops the switcher saying "All
+  companies" over a page speaking for one only when the cookie was empty at
+  load (a known gap, carried to part 3). The page resolves through
+  `resolveToolsCompany`: the remembered company, else the only one. With
+  several and none remembered it says plainly that the use line is per company
+  and to pick one, rather than dropping the line silently.
+- *Tray.* A pending fact with no `chatId` (every record proposed before this
+  part) whose card is in the loaded turns stayed in the tray as well; it is now
+  inline only. The header counts what opening it lists ("· 2 here, 1 in this
+  chat") and, when every waiting card is already inline, is one plain line with
+  nothing to open. Open, the tray drops over the conversation instead of
+  pushing it down, so there is no second scroller and no sideways page shift.
+  `pending-approvals.test.ts` feeds the same fixtures to
+  `countWaitingApprovals` and `trayFor` and asserts the same number; the chat
+  engine's gate and permission cards must be counted in both (noted in both
+  files).
+- *Main landmark.* `#home-title` is a span around the assistant's name, so the
+  page's main landmark is named "Ama", not "Ama, company pages".
+- *Phone empty chat.* At ≤640px the sign-in card is its title and its button;
+  a new company's empty chat at 390×844 now shows the glyph, name, greeting and
+  all three starters with nothing to scroll.
+- *Tools line.* With no tools granted it now also carries "It reads freely and
+  asks before it sends or changes anything": AC14 makes that sentence part of
+  the line, and it describes the assistant, not a tool.
+- *Welcome screen.* A behavioural test runs `AgentsScreen`'s own effects and
+  pins that it calls `recheckAiExecutors` and never `recheckConnectStatus`
+  (the full re-check runs the gog Keychain probes), replacing the source-grep
+  test deleted earlier in this part.
+
+**Live pass** (production build, throwaway `ALACRAN_DATA_DIR`,
+`ALACRAN_DISABLE_BUILTINS=1`, port 3197, a disposable company under `/tmp`,
+1280 and 390, dark and light): `/c/<c>/tasks` lands on the chat with the tray
+open; the tray reads "Waiting for your OK · 3" with an inline card, a link to
+another chat and a chat-less fact; the sidebar link reads "3 waiting for your
+OK"; the name menu lists What Alacrán knows, Records and Company profile; a
+starter fills the box and sends nothing; Connected tools filters on search; no
+horizontal overflow; no console errors. No message was sent, so no AI answer
+ran.
+
+**Left open.** README's Approvals screenshot is removed rather than replaced,
+and the landing site's `approvals-1200.webp` and its copy still say Approvals;
+that is outside this part. A legacy action from a non-default bot folder links
+to a chat that is not listed, and opening it shows the card there. The layout
+test mocks the actions store instead of using a throwaway data dir, because
+`DATA_DIR` is fixed when the module loads.
+
+## v264 (2026-12-03): one assistant per company, part 3 of 5
+
+### What's new for you (feature, v1.0.0)
+Your company's skills now open beside the chat, and you can change them there.
+- Choose Skills under the message box, or in the company menu, to see what your assistant knows how to do. The chat stays open next to it, and anything you were typing is still there.
+- Open a skill to see its files and folders. In your own skills you can open, edit, rename, move or delete any file. Each change is saved to your company's history and given to every AI the company uses.
+- New skill makes a skill from a name and one short sentence saying when it gets used.
+- Skills that come with Alacrán stay as they are, because Alacrán keeps them up to date. Make my own copy gives you one under a new name that you can change.
+- Add a skill brings one in from Alacrán's packs or from your library on this computer. It never replaces a skill you already have.
+- Grouping your skills changes only how this computer shows them. Nothing in your company changes.
+- Skills is in the company menu whether or not Advanced mode is on.
+
+Part 3 of the five from the 2026-12-02 decision: AC20–AC26, AC28 and the
+part-3 slice of AC32.
+
+**The rules live at the shared file functions.** `createEntryImpl`,
+`moveEntryImpl` and `deleteEntryImpl` now apply a skill rule set whenever a
+REAL path is inside `<root>/.agents/skills`, or is `.agents` or
+`.agents/skills` itself (`skillSegments` in `lib/resolve-known-skill.ts`).
+Keying on real paths means a folder elsewhere that links into a skill is caught
+as well. A write must land inside an existing skill (a folder holding a
+`SKILL.md`). Nothing may be written into an app-managed skill
+(`APP_MANAGED_MESSAGE`, shared with `saveSkillContentImpl`). Nothing below a
+skill's top level may be called `SKILL.md` in any case, a skill folder never
+moves, a moved folder may not hold a `SKILL.md`, and the top-level `SKILL.md`
+is removed only with its skill. A move must stay inside the same skill, checked
+on the destination parent's real path. Every refusal is a sentence. After a
+permitted change, `syncAgentSkills` runs and the change, the regenerated
+`.claude/skills`/`.kiro/skills` copies and `.agents/mirror.json` are committed
+together through `committablePaths`. Paths outside the skills folder are
+untouched: the same single-path commit as before. The old Files page goes
+through the same functions, so it lost the ability to remove an app-managed
+skill, to create loose folders in `.agents/skills` and to rename a skill folder
+— all three are sentences now. `resolveWritableSkillPath` was widened through
+`resolveSkillPlace`, which accepts any existing file inside an existing skill.
+`resolveKnownSkillPath` is unchanged, so reads behave as before.
+`saveSkillContentImpl` refuses a file whose content holds a NUL byte. The bare
+`return impl(...)` actions in `lib/file-ops.ts` and `lib/save-skill-content.ts`
+now catch and return a sentence.
+
+**One list reader.** `readSkillsCatalog` stopped scanning anything itself. It
+calls `readCompanySkills(root, Infinity)` — the function that names skills in
+the chat prompt, which gained a `max` argument defaulting to the prompt's cap.
+The list and the prompt therefore cannot disagree. The `.claude/skills`,
+`.claude/commands`, pack and `~/.claude/skills` scans, `parseSkillFrontmatter`,
+`inferSkillCategory` and `CATEGORY_ORDER` are deleted. Each skill carries its
+department (`departmentsByPath`) and `isEditable`
+(`!isAppManagedSkillPath`). The memory map shares the catalog, so an old-layout
+company's map loses its command nodes; the panel offers the existing move
+button when its list is empty. `readCompanySkills` now decodes a JSON-style
+double-quoted description, which is how New skill writes one.
+
+**A stable tree.** The chat page always returns
+`<div class="chat-split"><main>…</main>{panel}</div>`. `<main>` and its
+`CompanyChat` keep the same position and key whether `?skills=1` is set or
+not, so opening Skills never remounts the chat. The panel's data
+(`readSkillsPanel`) is read only while it is open. Files come from
+`listSkillFiles`, which is recursive, skips links and caps each skill at 500
+entries. A new chat moving to its own address keeps `?skills=1` through a pure
+`keptQuery`. Grouping writes only `localStorage[DEPARTMENTS_KEY]`.
+`loadOverrides`, `saveOverrides` and `groupSkills` moved into
+`lib/skills/department-overrides.ts`, shared with the old workspace.
+
+**New skill, Make my own copy, Add a skill.** `installSkillTree` was extracted
+from `copyLibrarySkill`. `createSkillImpl`, `copySkillImpl` and
+`addPackSkillImpl` use it under the company lock, behind `refuseUnsafe`, with
+one scoped commit. A new or copied name is refused when the company holds it in
+any agent's folder or `.claude/commands`, or when a vendored pack ships it
+(`shipsSkill`), since a stamped pack update replaces pack skills by name. A
+description is one line of at most 160 characters, written as
+`JSON.stringify`, which cannot break the frontmatter. Pack and same-company
+sources go through `readUntrusted` with its credential check off. That is a new
+option: five software-engineering pack skills show `password: …` in example
+code and the check refused them. Neither source brings anything in from outside
+the app or the company. Links, size caps and `O_NOFOLLOW` still apply, and a
+test reads every bundled pack skill through it.
+
+**The empty-pathspec fix.** `commitFile(root, [])` used to run
+`git commit -m msg --` with no pathspec, which commits whatever was already
+staged. `committablePaths` can return `[]` (a repo that ignores `.agents/`), so
+`commitFile` now runs nothing when it is given no paths. Callers that could
+pass an empty list and so behave differently: `assistant/mutations.ts`'s
+`commit` (library, pack, new and copied skills),
+`add-company-pack.ts` and `update-company-skills-impl.ts` (both through
+`committablePaths`), and the new skill branch of `file-ops-impl.ts`. Each now
+commits nothing where it used to sweep up someone's staged work.
+
+**Deleted:** `app/c/[companyId]/skills/`, `app/api/skills/[slug]/` (its only
+caller was the skill modal, and its PUT wrote a generated mirror directly with
+no commit, sync or app-managed check) and the skills canvas, card and modal
+with their tests. `/c/<c>/skills/*` redirects to `/c/<c>/chat?skills=1`, the
+legacy `/skills` goes there too, and `/c/<c>/chat` forwards `skills=1`. Skills
+is no longer advanced-only in the nav, so the name menu, the company switcher
+and the palette list it in both modes — an exception to the hidden-by-default
+rule, recorded in `AGENTS.md` beside the chat's.
+
+**Carry-overs.** `rememberedCompany` returns null for a malformed cookie
+instead of throwing. The root shell re-reads the cookie on every page, and a
+pure `activeCompanyId` prefers it once it has been read, so the first render
+still matches the server's. `welcome-screens.test.tsx` says why it reaches into
+React's internals and what that costs. **Deferred to part 4:** the phone
+first-run card height and the tray's inner scroll with four cards. Both need a
+live measurement of the first-run and tray states that part 4's creation paths
+exercise.
+
+**Round-1 review fixes.** (1) The panel's flex wrapper had made the closed chat
+full-bleed: `.chat-split > main` grew to the whole row, which resolves
+`.native-home`'s auto margins to 0. It no longer grows unless the panel is open
+(then with 24px gutters), so the closed chat is part 2's centred 920px column
+again — measured live at 1280 (x=296, w=920) and 390 (w=342). jsdom cannot
+measure layout, so `skills-panel.test.tsx` pins the rules as CSS text.
+(2) `syncAgentSkills` wrote `.agents/mirror.json` with a plain `writeFile`, so
+a committed link there sent the write outside the company (older than this
+part, but part 3 added three triggers). It now refuses, with a conflict and
+nothing written, when the manifest escapes the company or isn't a plain file,
+and otherwise writes a temp file and renames it over the manifest. Only
+`portable-skills.ts` reads the conflict report, so for a manifest that is an
+in-company link or a folder the other callers still save the change but leave
+the `.claude`/`.kiro` copies stale without saying so (listed in the PR as a
+follow-up). (3) `addLibrarySkillImpl` refuses a name a
+pack ships, as New skill and Make my own copy do, with its own sentence since a
+library skill can't be renamed there. (4) `installSkillTree` refuses any
+`SKILL.md` (any case) below a tree's top level, so no source — library, copy,
+pack, or a later import — can install a skill inside a skill. (5)
+`skillSegments` (now async) and `isAppManagedSkillPath` compare against the
+real path of `.agents` / `.agents/skills`, so the rules and the read-only rule
+still hold when that folder is itself a link. (6) A library skill holding a
+password is pinned as refused, with nothing written. (7) A move to where the
+thing already is says so instead of "Something is already there." The panel's
+status line says what was done ("File added.", "Moved.", "Deleted.", …) and
+clears on any new view; an empty file says "This file is empty."; Delete and
+Remove skill use the destructive tone; the dialog keeps its title while it
+closes. The thin bar seen under the file dialogs' buttons is attributed to the primary
+button's invisible liquid layer reaching 2px past its edge inside the dialog's
+scrolling body; the dialogs give it that room from their own className. QA could
+not reproduce the bar in headless Chromium, so the fix is measured, not seen.
+
+## v265 (2026-12-03): one assistant per company, part 4 of 5
+
+### What's new for you (feature, v1.0.0)
+Turn a conversation into a skill, and choose how a new company starts.
+- Make a skill from this chat, under the message box, asks your assistant to write what you worked out together as a skill. You see every file it would add, in full, before anything is saved. Approve adds it to your company and gives it to every AI the company uses; Not now leaves your company as it was.
+- If the chat included text from someone outside your company, such as a message or an email, the draft says so, so you can check it carefully first.
+- A new company starts with company memory by default: folders for its facts, decisions and notes, plus starter skills. In Advanced mode you can choose Start empty instead, which makes a private folder with its own history and nothing else.
+- A company with no company memory yet offers Add company memory in its chat. It only adds what's missing and never changes a file you already have.
+- Your assistant still asks before anything risky, even in a company that started empty.
+
+Part 4 of the five from the 2026-12-02 decision: AC27, AC30, AC31, the part-4
+slice of AC32, the two layout fixes deferred from part 3, and part 3's notes
+(b) and (d). AC29 and AC33 (GitHub import) are part 5.
+
+**A chat-drafted skill is a pending tool action the model cannot produce.**
+"Make a skill from this chat" sends a user turn carrying `request: "skill"`
+(kept by `isChatTurn` only with that exact value, and only stored for a
+`command-set` company). Only that turn gets the "Making a skill from this
+conversation" prompt section, after `ASSISTANT_RULES`, and only that turn's
+answer is read for a `<skill_draft>` block (`lib/chat/skill-draft.ts`). The
+same block in an ordinary answer is stripped from the text and ignored, and
+nothing inside a draft becomes a fact, action or source card. A request turn
+is never answered from the records. The block is validated when it arrives —
+Markdown only, a top-level `SKILL.md`, at most 6 files and 32,000 UTF-8 bytes,
+paths at most one folder deep, no nested `SKILL.md` in any case, no
+case-insensitive duplicate names (macOS folders are case-insensitive), no
+invisible or control characters (by Unicode category, see the review round
+below), no credential-looking text — and the
+model's own frontmatter is dropped. `composeSkillDraft` picks a free slug
+(`-2`, `-3`… past the company's skills and every pack's names), writes the
+frontmatter itself through the same `skillFrontmatter` New skill uses (its
+output with no body is byte-identical to before), re-validates the result and
+returns it without writing. The draft is then stored as a pending
+`alacran:skill` action in app data. Nothing touches the company until Approve.
+The tool id is the store's own and no prompt section offers it, so a
+`tool_call` in an answer cannot name it.
+
+**Approve re-checks everything, under the company lock.**
+`installDraftedSkillImpl` re-validates the stored record (`storedSkillDraft`:
+the name, the files, the frontmatter exactly as the app wrote it, credentials),
+checks the name is still free, refuses unsafe paths, then claims the action
+(pending → running) and only then writes through `installSkillTree` and
+commits the canonical files, the `.claude/skills`/`.kiro/skills` copies and
+`.agents/mirror.json` pathspec-scoped ("Add skill <name>, drafted in chat"). A
+refusal before the claim leaves the draft pending; a second Approve says
+"Already done" and makes no second commit. Not now is the existing discard and
+writes nothing. The card (`actionView` → `files`) shows every file in full, as
+added lines, `SKILL.md` first, with no "Show exact data" fold. A skill draft is
+one more pending action to `trayFor` and `countWaitingApprovals`, and the
+parity test now includes them.
+
+**"Outside" for a skill is the whole chat, not one run.** A draft is marked
+outside when this run may have read outside text (`mayHaveReadOutside`) or any
+earlier turn in the chat did. For that, a finished or stopped answer that may
+have read outside text (the same `mayHaveReadOutside` rule either way) is now
+saved with `tainted: true`, and `chatHadOutsideText`
+also counts any card the app already marked outside. Turns saved before this
+change carry no flag (only their cards do); a failed turn after an MCP read is
+not flagged; text the person pastes in themselves can't be detected.
+
+**Three ways to start a company.** "Start with company memory" is the default
+and unchanged. "Start empty" (`createEmptyCompanyImpl`) makes the folder, runs
+`git init`, makes one empty commit (through `gitCommit`, so a machine with no
+git identity still works) and registers it as made by the app. It is
+Advanced-only, per the standing rule for new features. "Add company memory"
+(`addCompanyMemoryImpl`) runs the adopt flow's additive copy — extracted as
+`addStarterFiles`, so `adoptFolderImpl`'s tests pass unchanged — under the
+company lock, never overwriting a file and never re-registering. The chat shows
+it in place of the first-run card whenever a company has neither `AGENTS.md`
+nor `CLAUDE.md`, in both modes, because that is state, not a feature. **Neither
+new path writes Claude Code workspace trust** (v101's boundary: trust only for
+a scaffold from the bundled template). The cost is one trust prompt in a
+terminal; chat is unaffected. The gate rows are in the app's own prompt, so a
+chat in an empty company is gated too, and a route test pins every row.
+
+**The two layout fixes, measured live** (headless Chromium, both themes, with
+the rules removed for "before"):
+
+- Phone first-run card. At 390x844 in the describe stage it was 267.5 tall and
+  pushed the starters down; folded to its title, its button and "I know how
+  this works" it is 123 tall, and all three starters show with the waiting tray
+  open above them. Status lines keep their role and stay visible.
+- Tray cap. The open tray was capped at 70% of the window, which ignores where
+  the tray starts. With the first-run card above it, its line ends 325 down at
+  1280x898, so the body ran to 953 (55 past the window) and the last card's
+  buttons ended at 923, off screen. At 390x844 it ran to 873, under the
+  bottom strip that starts at 772. The design asked for a fixed offset from a
+  measurement; the measurement showed the line moves with whatever is above it
+  (the first-run card, the AI setup card), so no fixed number is right. A small
+  client measurer (`TrayFit`) sets `--tray-top` to where the line ends, on open
+  and on resize, and the body stops 16 above the window, or 16 above the strip
+  on a phone (128 stands in until it has measured). After: the body ends at 882
+  of 898 and the last buttons at 851; at 390 it ends at 756 and the buttons at
+  726. Three full skill drafts still need the tray's own scroll; ordinary cards
+  fit. (Superseded in review round 1, below: the body now stops above the
+  message box.)
+
+**Part 3's notes.** (b) A move into a folder that doesn't exist yet now says
+"That folder doesn't exist yet. Create it first." instead of blaming
+containment; a real escape keeps the old sentence. (d) A folder that holds the
+real `.agents` or skills folder (reached through a link, say `vault/skills`)
+counts as the skills folder, so moving or deleting it is refused like moving or
+deleting every skill. (a) and (c) are left, for the reasons in part 3.
+
+**Rejected.** Detecting "empty" by `AGENTS.md` alone (a pre-v86 company with
+only `CLAUDE.md` would be offered a second, conflicting agreement); letting the
+model write frontmatter (it could add `allowed-tools`); writing the draft into
+the company and asking for a revert (Not now must write nothing); and a fixed
+tray offset, for the reason above.
+
+**Left open.** Mirror conflicts stay silent here as in every other sync caller.
+Two drafts made back to back can pick the same free slug; the second Approve is
+refused with "already has a skill called…" and the card offers no rename. A
+draft is written from the prompt's recent-turns window, so a long chat is
+drafted from its recent part. A discarded draft's text stays in app data (the
+store keeps 50 decided entries, mode 0600), never in the company. `TrayFit`
+re-measures on open and resize only, so a card above (or the message box)
+changing height while the tray is open keeps the old figure until the next
+toggle.
+
+**Review, round 1.** Code and security review asked for changes; design
+approved with notes. Every finding is fixed:
+
+- **Invisible text in drafts.** The hidden-character check listed BMP ranges
+  with no `u` flag, so Unicode tag characters (U+E0000–E007F, invisible copies
+  of ASCII letters), U+2060–2064, the soft hyphen, U+061C, U+2028/2029, U+0085,
+  variation selectors and the Hangul fillers all got through, in the files and
+  in the description. It now refuses by Unicode category (`Cc`, `Cf`, `Co`,
+  `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`), letting tab, LF and CR
+  back in, at draft time and on Approve (`storedSkillDraft` shares it). One
+  test per class. Emoji written with a variation selector (⚠️) are refused
+  too, so the drafting prompt now asks for no emoji. No other part-3 or part-4
+  text path reused the narrow check; `memory-core/proposals.ts`'s `CONTROL`
+  (facts, older than this slice) has its own, also narrower, list and is left
+  for its own slice.
+- **"Add company memory" followed links out of the company.** A linked
+  `notes`, a `.claude` linked to a home folder's own (which wrote the user's
+  global Claude Code settings) and a dangling `HANDOFF.md` all wrote outside.
+  `addStarterFiles`, shared with adopt, now checks every path the template
+  could write (each file under each manifest entry, the commands' landing
+  places in `.agents/skills`, `HANDOFF.md`) with `contained` before writing
+  any, and refuses with a sentence naming the path. The security reviewer's
+  three probes now write nothing; a link that stays inside the company still
+  works. `add-company-pack.ts` copies with the same `copyNew` and the same
+  exposure; it predates this slice and is left for its own.
+- **A move's "doesn't exist yet" told whether a folder outside existed.** It
+  is said only when the nearest existing folder resolves inside the company;
+  `link/missing/a.md` through an outside link now gets the outside sentence.
+- **A stopped turn** is marked `tainted` by the same `mayHaveReadOutside` rule
+  as a finished one (a stopped Kiro turn in a company holding messages used to
+  go unmarked).
+- **The chat page sent every stored action's full text.** It now builds views
+  only for the tray's cards and the cards inline in the loaded turns
+  (`actionViews`), and a settled draft carries no files. Another chat's drafts
+  and the 50 decided ones no longer reach the browser.
+- **"<Company> started empty"** was untrue for an existing folder registered
+  as is. The card now says the company "has no company memory yet".
+- **The final done/failed write** is retried once when the store lock is busy
+  past its own ~3 seconds, so an installed, committed skill is not left
+  "running" (which reads as "Didn't finish" ten minutes later). Both the skill
+  and the MCP paths use it.
+- **Design notes.** Tooltips on "Make a skill from this chat", Approve, Not now
+  and "Add company memory"; the skill button's hit area is 34 tall (8px
+  padding); added-line text is one step darker in the light theme; the phone
+  "Add company memory" card keeps "Nothing you already have is changed." The
+  Add-a-company form's 4px right padding (a `pr-1` after `px-4`, and the same
+  on the onboarding variant) and the empty scrollbar rail in both confirm
+  dialogs (the primary button's 2px layer overflowing the dialog's scroll
+  body, fixed with the `ROOM_FOR_BUTTON` className `file-actions.tsx` already
+  uses) both predate part 4; both are consumer-className fixes.
+- **The open tray stops above the message box.** `TrayFit` also sets
+  `--tray-room`, the space from the tray's line down to the message box less
+  12, when that is at least 200; on a shorter window the old rule stands. With
+  the first-run card above it and four drafts open, measured live: at 1280x800
+  the body ends at 648 against the message box's text field at 671 (it used to
+  end at 784, over it), and the last card's buttons reach 554–586 once the tray
+  is scrolled; at 1280x898 it ends at 746 (field at 769, buttons 652–684); at
+  390x844 at 578 (field at 601, buttons 485–517), above the bottom strip. A cap
+  at 60% of the height was tried on paper first and dropped: with the first-run
+  card above, the tray starts at 325, so 60% (480) is never the binding limit
+  and the box stays covered.
+
+**Review, round 2.** Code, security and design approved. What round 2 found
+that is not fixed here:
+
+- **The hidden-character rule is broader than emoji.** Besides emoji written
+  with a variation selector or joiner, it also refuses Persian text that uses
+  the zero-width non-joiner, the zero-width joiner in Indic scripts and
+  Malayalam, and the left-to-right and right-to-left direction marks in
+  mixed-direction text. A skill in one of those languages is refused on every
+  try, and the note gives no reason. Not changed in this slice; the review's
+  suggestion is to allow the two joiners only between letters, or to name the
+  reason in the note.
+- **`addStarterFiles` does not check `.git`.** Every other path it could write
+  is checked; a linked or dangling `.git` on the adopt path is not, so `git
+  init` can create its files where the link points. It is not reachable from
+  Add company memory, whose company must already have a `.git` that resolves.
+  One token and one test would close it; `AGENTS.md` now says what it checks.
+- **Also left open, older than this slice.** `add-company-pack.ts`'s `copyNew`
+  follows a linked `.claude/commands` or `.agents/skills` out of the company.
+  `memory-core/proposals.ts`'s `CONTROL` lets invisible tag characters into
+  `company.yaml` through a fact proposal; it needs a shared hidden-character
+  rule with its own decision on ZWJ, ZWNJ and VS16.
+- **A company holding a link to an existing outside file it would never write**
+  (say `AGENTS.md` linked from a parent folder) is still refused by Add company
+  memory. That is the safe direction.
+
+## v266 (2026-12-03): one assistant per company, part 5 of 5
+
+### What's new for you (feature, v1.0.0)
+Bring in a skill from GitHub in Advanced mode, and see every file before it is added.
+- In Advanced mode, Add a skill in Skills also takes the address of a skill's folder on github.com. Nothing is read from GitHub until you press Show files.
+- You then see every file the skill would add. Anything that is code, can run on your computer, or isn't text is marked, and anything in its instructions that changes what your AI may do is named. Nothing is added to your company until you press Install.
+- Only public repositories on github.com work. Alacrán sends no account, key or anything about you; GitHub sees which repository you asked for and your internet address.
+- A skill that hides text, holds something that looks like a password or key, links outside itself, or shares a name with a skill you have is refused, with the reason.
+- Facts your assistant suggests now refuse invisible characters that could hide words, while languages that need joining marks, and emoji, still work.
+- Adding a starter pack to a company now refuses a shortcut that leads outside the company instead of following it.
+
+Part 5 of the five from the 2026-12-02 decision, and the last: AC29, AC33, the
+part-5 slice of AC32, and three gaps carried from part 4's review.
+
+**GitHub import is a fourth source in Add a skill, Advanced only.** It is the
+app's only fetcher of third-party content, `lib/import/github.ts`, and it is two
+steps the person triggers, each one server action:
+
+- **Show files** (`previewGithubSkillImpl`) takes no lock and writes nothing. It
+  refuses an unknown or external company, an address that isn't a skill folder
+  on github.com, and a name the company already holds or a pack ships, all
+  before any request. Only then does it read GitHub. The fetched bytes are not
+  returned to the page; nothing is held between the steps.
+- **Install** (`installGithubSkillImpl`) refuses a commit that isn't 40 hex,
+  re-checks the company, address and name, reads the same commit again outside
+  the lock, then under the company lock checks the name again, refuses unsafe
+  or dirty paths and installs through `installSkillTree`, with one scoped commit
+  ("Add skill <name> from github.com/<owner>/<repo> at <short sha>").
+
+The panel reads GitHub only in its submit handler, never in an effect, so
+rendering fetches nothing. Advanced is a UI gate, the same as every Advanced
+feature: the server cannot read a localStorage preference.
+
+**Addresses.** Only `https:` with hostname exactly `github.com`, no userinfo or
+port, at most 500 characters. Three shapes: a repository root, `tree/<ref>/<dir>`
+and `blob/<ref>/<dir>/SKILL.md`. A `.`, `..` or `%2e` segment is refused in the
+pasted text itself, before `new URL` would collapse it into a different address.
+Every decoded segment is also refused if it holds a separator, a control
+character or any invisible character: a segment is an identifier, so it takes
+the strict rule, so `pdf` with a zero-width non-joiner inside it, an RLM
+before it or an emoji marker after it can't pass as `pdf`. The owner, repo
+and ref have fixed patterns; a ref is one segment, so a branch with `/` needs a
+commit address.
+
+**Network.** Exactly two host constants, `https://api.github.com` and
+`https://raw.githubusercontent.com`. Every URL is built from them plus validated,
+encoded segments; the pasted text is never sent. Every request is a GET on
+which the app sets only `Accept` (no Authorization, Cookie or custom
+User-Agent; `GITHUB_TOKEN` and gh's token are never read; Node adds its own
+`user-agent: node`, `accept-language`, `accept-encoding` and `sec-fetch-mode`,
+none about the person), `redirect: "manual"`, and one
+`AbortSignal.timeout(60_000)` for the whole read. A 3xx (or status 0) is
+refused without reading `Location`. Bodies are read through a capped stream
+reader that also checks `content-length`: 256 KB for metadata, 8 MB for the
+listing, and each file at its listed size. 404 and 451, rate limits (429, or
+403 with no remaining reads), any other 403, other errors, a timeout and an
+unreachable network each have their own sentence (undici's 10-second connect
+timeout is "couldn't reach", a 404 is "no public skill"). Two API calls on
+Show files (the ref's commit as a bare SHA, read as `HEAD` when no ref was
+given so a default branch named like `release/1` works; then the recursive
+listing at that commit), one on Install, then one raw read per file.
+
+**Integrity.** Each file must equal its listed size and git blob SHA
+(`sha1("blob <n>\0" + data)`), so the bytes are provably the listed ones, and
+Install re-reads the pinned commit, which is immutable. From the listing alone,
+before any file is read: `.git` and `.DS_Store` skipped; submodules, links and
+any other non-file mode refused; more than 200 folders, 200 files or 2 MB
+refused; bad path segments refused; two paths equal after NFKC and a full case
+fold (upper then lower, applied twice, so `ſ`/`s`, `ß`/`ẞ`/`ss` and `ς`/`σ`
+meet) refused, because
+macOS would land one over the other; a missing top-level `SKILL.md`
+refused, naming up to five skill folders below it so a pasted collection gets
+"paste one of these" (never an empty list); a nested `skill.md` under the same
+fold refused. On each file: credential-looking text refused, a file starting
+with a UTF-16 byte-order mark refused (its NULs would otherwise pass it as "not
+text" past both checks; a UTF-32LE mark is named as UTF-32), and a file that is
+valid UTF-8 is text and refused if, after a leading BOM, it hides text (a NUL
+in it counts; review round 2 below). `writeTree` opens every file
+with `wx` into a fresh folder, so a fold the listing misses still fails rather
+than overwriting. Scripts (a list of
+extensions, `Makefile`, `justfile`, or a `#!` first line), executables (mode
+100755) and binaries are flagged, never stripped: the installed bytes and modes
+equal the listing. `SKILL.md`'s frontmatter is cut with Claude Code's own fence
+(`/^---\s*\n([\s\S]*?)---\s*\n?/`) and parsed with `yaml`; every top-level
+key beyond name, description, license, metadata and version is named, which is
+how `allowed-tools` and `hooks` surface, quoted, in a flow map or as `? key`.
+A block that won't parse is refused with a sentence. A commit named by its id
+gets a preview line saying GitHub shows commits from anyone's copy of a
+repository under its name (an unmerged fork's PR head was served under
+`anthropics/skills`); the cheaper honest fix was chosen over an extra API call
+to prove the commit is on the default branch.
+
+**One hidden-text rule for imports and facts (`lib/hidden-text.ts`).** It
+refuses `Cc`, `Cf`, `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`, except
+tab, LF, CR, ZWNJ, ZWJ, LRM, RLM, ALM, VS15 and VS16. That refuses tag
+characters, bidi embeddings, overrides and isolates, zero-width spaces and word
+joiners, a mid-text BOM, the soft hyphen, VS1 to VS14 and VS17 to VS256, Hangul
+fillers, the other controls and the line and paragraph separators, and lets
+through Persian, Indic scripts, emoji sequences, mixed-direction text and the
+difference between the two warning signs. Private-use characters render and are
+left alone. Part 4's category rule would have refused ⚠️ and Persian, common in
+real skills, which would make an import useless. **Residual channel:** those
+allowed marks can still encode bits between visible characters; that needs a
+visible "decode this" instruction in the same text, and runs of three or more
+are refused, which no writing system or emoji sequence needs.
+
+**Drafts keep part 4's stricter rule**, now `HIDDEN` in the same file, which
+also covers skill names and path segments. That trade-off is on the owner's
+list; adopting the prose rule for drafts is a one-line swap in
+`skill-draft.ts`. A test walks every code point and pins that `HIDDEN` refuses
+whatever `hidesText` refuses.
+
+**Gaps carried from part 4, all folded in.**
+
+- (a) Fact proposals: `checkValue` is now `CONTROL.test(v) || hidesText(v)`. It
+  runs on propose and on every Keep, edited or not, so a pending proposal stored
+  before this change is re-checked and refused; Discard still works. Soft hyphens, Mongolian vowel separators
+  and flags built from tag characters (such as England's) are now refused in
+  facts and imports.
+- (b) `addCompanyPackImpl` checks every path it could write with `contained`,
+  inside the lock and before any write: `.agents/skills` and each pack skill
+  under it, `.agents/vendored` and the stamp, and either `.claude/commands` and
+  each command (not portable) or each command's shared skill (portable). The
+  commands folder is checked only when it would be written. A link out of the
+  company, a dangling one included, gets one sentence and nothing is added.
+- (c) `firstWriteOutside` (adopt and Add company memory) now checks `.git`: a
+  linked or dangling `.git` is refused before `git init` or a commit can act
+  through it, while a worktree's `.git` file is still inside.
+
+**Rejected.** A tarball from codeload (a tar parser and an untrusted archive);
+the contents or blob API per file (each counts against the 60-an-hour limit);
+the person's `gh` or `GITHUB_TOKEN` (it sends their identity); holding fetched
+bytes between the steps (per-route server modules, or a write before Install);
+importing into the machine-wide library first; following redirects that stay on
+the allowed hosts; part 4's strict rule for imports; switching drafts now;
+refusing or stripping scripts; a server-side Advanced check; listing paths only;
+parallel fetches; and walking the tree one level at a time.
+
+**Left open.** Public repositories only, one skill folder at a time; a branch
+with `/` needs a commit address; a truncated or over-8 MB listing is refused
+(the per-level walk is the upgrade); Git LFS files arrive as their pointer text;
+about 60 API reads an hour per address, shared with the version check, and an
+import uses up to three. The checks cannot stop visible but malicious
+instructions, which is why it is Advanced only and the panel says to add only
+what you have read. Whether chat runs' `--restricted` ignores a skill's
+`allowed-tools` was not checked; that predates this slice and applies to every
+skill. Mirror conflicts stay silent, as in every sync caller.
+
+**Live pass**, run against a throwaway dev server on port 3517 with
+`ALACRAN_DATA_DIR` and `CLAUDE_CONFIG_DIR` in throwaway folders,
+`ALACRAN_DISABLE_BUILTINS=1`, and a disposable company created in the app under
+`/tmp` (all three deleted afterwards). No chat message was sent, no AI ran, and
+the imported script was never executed.
+
+1. Simple mode: Add a skill showed no "From GitHub". Advanced: it showed, with
+   the address field and Show files, and no Install.
+2. No outside connection from the server process before Show files, including
+   three seconds after typing the address (`lsof` on the server's PID).
+3. `https://gitlab.com/a/b`, `http://github.com/anthropics/skills` and
+   `https://raw.githubusercontent.com/anthropics/skills/main/README.md` were
+   each refused with "Only addresses on https://github.com/ can be read." and
+   still no outside connection.
+4. The real read, `https://github.com/anthropics/skills/tree/main/skills/webapp-testing`
+   (it had not moved), took 2.4 seconds and listed commit
+   `6e83444ffacecd38b93d1be8381967de84a427f6` with six files: `LICENSE.txt`,
+   `SKILL.md`, `examples/console_logging.py` (Script),
+   `examples/element_discovery.py` (Script),
+   `examples/static_html_automation.py` (Script) and `scripts/with_server.py`
+   (Script, Can run), with "4 files are code, can run, or aren't text". Its
+   `SKILL.md` sets no extra settings, so that line did not show. Connections to
+   GitHub's API and raw hosts appeared only now.
+5. The unauthenticated `curl` of the tree at that commit listed exactly these
+   files, with `with_server.py` the only 100755.
+6. Before Install the company was clean, had one commit, and had no
+   `webapp-testing`.
+7. Install made one commit, "Add skill webapp-testing from
+   github.com/anthropics/skills at 6e83444": the six files, both mirrors and
+   `.agents/mirror.json`, status clean. `git ls-files -s` for the skill matched
+   the curl listing exactly, mode and blob SHA for every file:
+
+   ```
+   100644 4f881c52d1f72f4cfb720e339e2d35c3058d01a9 LICENSE.txt
+   100644 4726215301db64a0cc4d41fc3219c61f37a30f4a SKILL.md
+   100644 9329b5e232ed53d944bfe95e750070117d31b9ab examples/console_logging.py
+   100644 917ba72f52421a1b324f93ae8e38af72010a87b9 examples/element_discovery.py
+   100644 90bbedcc08cdb345c74fb938ebad02c0baf56603 examples/static_html_automation.py
+   100755 431f2eba16b268b7f3e2ae4daae9db41c0289b6d scripts/with_server.py
+   ```
+
+   The `.claude` and `.kiro` copies of `with_server.py` are 100755 with the
+   same blob.
+8. Show files again on the same address: "This company already has a skill
+   called webapp-testing, so nothing was changed." That it made no request rests
+   on the unit test; live, `lsof` only showed the earlier reads' keep-alive
+   sockets, which can't tell the two apart.
+9. `https://github.com/anthropics/this-repo-does-not-exist-alacran-live-check`:
+   "There's no public skill at that address on GitHub."
+10. The preview was screenshotted at 1280 dark, 390 dark and 390 light; QA did
+    not capture 1280 light.
+
+The design's four unverified assumptions all held: the `vnd.github.sha` accept
+type returns a bare SHA, raw files are served by commit SHA, Node's default
+User-Agent is accepted, and Node's `fetch` with `redirect: "manual"` hands back
+the 3xx itself (checked separately: `http://github.com/` came back as a plain
+301 response, which is what the moved sentence keys on).
+
+**Review round 1.** Each finding fixed with a test that fails without it:
+`writeTree` opens with `wx` (every caller writes into a fresh `mkdtemp` folder
+or a mirror target that is absent or just removed, checked with
+`/usr/bin/grep`), names compare by `foldName`, the settings block is read as
+YAML, a commit id gets its preview line, UTF-16 is refused, every Keep
+re-checks, names and segments take `HIDDEN`, dot segments are refused in the
+raw text, no ref reads `commits/HEAD`, and a suggestion list is never empty.
+The panel's From GitHub section now answers in its own status line under the
+field (the panel's own line sat about 4,600px above it), every button there
+and part 3's Add buttons carry a tooltip, Install names the skill, the field is
+disabled while a request is pending, each file's Show carries its path for
+screen readers, and rows, opened text and the preview are visibly separated.
+
+Its live pass, on port 3517 with `ALACRAN_DATA_DIR` and `CLAUDE_CONFIG_DIR` in
+a throwaway `/tmp` folder, `ALACRAN_DISABLE_BUILTINS=1` and a disposable `/tmp`
+company (the server stopped by its own PID and everything deleted afterwards):
+a gitlab address was refused with the sentence 8px under the field, in view, at
+1280 and 390 in both themes; the real address listed commit `6e83444` with the
+same six files and badges as above and "Install webapp-testing"; before Install
+the company was clean with one commit; Install answered "Skill added:
+webapp-testing." under the field and made one commit, and `git ls-files -s`
+matched GitHub's unauthenticated listing at that commit exactly (both mirrors'
+`with_server.py` 100755, same blob); Show files again gave "already has a skill
+called webapp-testing" and a missing repository "There's no public skill at
+that address on GitHub.", each under the field. `commits/HEAD` with the
+`vnd.github.sha` accept type was checked with one anonymous `curl` first and
+returns the default branch's bare SHA. No browser console errors. No chat, no
+AI, and the imported script was never run.
+
+**Review round 2.** Each finding fixed with a test that fails without it.
+
+- **A SKILL.md's settings block over 8 KB is refused** before it is parsed,
+  with the same "settings at the top that can't be read" sentence. `yaml`'s
+  parse time grows faster than linearly with the number of keys (the reviewer
+  measured 49 seconds at 789 KB), and the listing allows a 2 MB skill, so one
+  pasted address could hold the server's event loop, and with it the terminal
+  and routines, for minutes. Real frontmatter is a few hundred bytes.
+- **A NUL byte no longer switches every check off.** A file is "Not text" only
+  when it isn't valid UTF-8 (`TextDecoder` with `fatal`). (This round claimed
+  Claude Code's own text check then stops the read; it doesn't, see round 3.)
+  Valid UTF-8 holding a NUL is text,
+  and `hidesText` refuses the NUL. A `SKILL.md` that isn't text is refused
+  outright. Before this, one NUL in a `SKILL.md` hid its `allowed-tools` and
+  `hooks` from the preview, and one NUL after byte 8000 of a guide hid tag
+  characters that Claude's Read tool, which checks only the first 8000 bytes,
+  would read. PNG, ELF and Mach-O bytes are still listed as Not text.
+- **Imported names take the Agent Skills shape**, `^[a-z0-9]+(-[a-z0-9]+)*$`,
+  at most 64. `pdf ` and ` pdf`, `pdf` with a no-break, thin or ideographic
+  space, `pdf.`, a Cyrillic `р`, fullwidth `ｐｄｆ` and `pdƒ` each installed as
+  a second skill beside `pdf`; all are now refused before any request. The
+  looser ASCII `[A-Za-z0-9._-]` would also have closed them; the spec's shape
+  was chosen because a folder outside it isn't a valid skill anyway, and every
+  skill Alacrán ships (33 names under `templates/`, checked with
+  `/usr/bin/grep`) and anthropics/skills publishes already fits. Names from the
+  Mac, the library and packs keep the wider `isSkillName`. A repository-root
+  skill whose repository is called `My_Skill` is now refused.
+- **`foldName` folds twice.** One pass left `ẞ` (U+1E9E) apart from `ß`/`ss`
+  and `ΐ` (U+0390) apart from `Ϊ́`, which APFS stores as one name, so `ss/a.md`
+  and `ẞ/b.md` installed as one folder. The reviewer's full code-point search
+  finds no group left split after two passes. A collision `writeTree` still
+  meets now reads "<file> has the same name as another of its files on this
+  disk" instead of a raw `EEXIST` carrying a temp folder's absolute path.
+- **Merge keys are read.** The block is parsed with `{ merge: true }`, so
+  `<<: {allowed-tools: …}` is named as `allowed-tools` rather than `<<`.
+  Claude Code parses frontmatter with `Bun.YAML.parse`, not the `yaml`
+  package, and Bun merges a top-level `<<:`. The block is parsed once without
+  merging first, so a second `<<:` is a duplicate key and refused (with merging
+  on, `yaml` would take both, and parsers disagree on which wins).
+- **The fork line covers short ids**: 4 to 40 hex, since GitHub answered 200 to
+  a 6-character id of a fork's PR head on anthropics/skills. A branch that
+  happens to be hex is warned about too. The line now reads "may not be the
+  work of the people who run github.com/…".
+- A UTF-32LE byte-order mark is refused as UTF-32, not UTF-16. The catch-all
+  "couldn't reach GitHub" now logs `err.cause.code` (or the error's name) on
+  the server; the person's sentence is unchanged.
+
+**Known, and left as they are.** A description with an unquoted second colon
+(`description: Use when: foo`) isn't valid YAML, so that skill is refused as
+having settings that can't be read: fail-closed, and all 19 SKILL.md files in
+anthropics/skills at `6e83444` parse. Anthropic's public `pdf` skill is refused
+because its `REFERENCE.md` holds `qpdf --password=secret123`, a placeholder
+that the shared credential pattern matches. That pattern also guards feedback
+and Mac imports, and narrowing it would weaken the real-key check for a case
+that differs from a pasted secret only in intent; if it matters later, the
+least risky fix is a per-import allow for a flag-shaped match. An interactive
+test of the panel's client behaviour was not added: the suite has no DOM
+environment, and adding one is a new dependency for a non-blocking finding.
+
+Round 2's live pass, on port 3521 with `ALACRAN_DATA_DIR` and
+`CLAUDE_CONFIG_DIR` in throwaway `/tmp` folders, `ALACRAN_DISABLE_BUILTINS=1`
+and a disposable `/tmp` company (the server stopped by its own PID and
+everything deleted afterwards): the real `webapp-testing` address listed commit
+`6e83444` with the same six files and badges, Install answered "Skill added:
+webapp-testing." with one commit, and `git ls-files -s` matched GitHub's
+anonymous listing at that commit exactly (`with_server.py` 100755 with the same
+blob in all three folders). Show files again gave "already has a skill called
+webapp-testing", and a missing repository "There's no public skill at that
+address on GitHub." No browser console errors, no chat, no AI, and the imported
+script was never run. The reviewers' runnable probes (50) all pass against this
+code.
+
+**Review round 3.**
+
+- **The GitHub result stays above a phone's bottom strip.** At 390x844 a
+  refusal after Show files landed behind the 72px strip, because
+  `scrollIntoView({ block: "nearest" })` stops at the full-screen panel's edge
+  and ignores its 96px bottom padding. The status line now has
+  `scroll-margin-bottom: 96px`, inside the phone-only rule, so a desktop
+  scrolls no further than before. A CSS-text test pins it to the phone block.
+- **A file that isn't UTF-8 is refused unless Claude Code won't read it as
+  text.** Round 2 called such a file "Not text" and skipped the hidden-text
+  check on it, assuming Claude Code's own text check stops the read. It
+  doesn't: Claude Code 2.1.335's Read refuses only extensions on its binary
+  list and shows every other file with `toString("utf8")`, so only the bad
+  bytes become U+FFFD and tag characters beside one invalid byte (`FF`, an
+  overlong `C0 AF`, a surrogate half `ED A0 80`, after a BOM, in an
+  extensionless `notes`, in a `guide.txt` with a late NUL) reached the model
+  unchecked. Now a non-UTF-8 file is "Not text" only under an extension from a
+  small app list that is a subset of Claude Code's binary list, matched the
+  way it matches (the last `.`, case-insensitive): png, jpg, jpeg, gif, webp,
+  ico, bmp, pdf, ttf, otf, woff, woff2, zip, gz, so, dylib, bin. Any other is
+  refused with "<path> isn't UTF-8 text, so save it as UTF-8", and a
+  `SKILL.md` that isn't UTF-8 gets the same sentence. A Latin-1 doc is
+  therefore refused rather than read for hidden text: fail-closed, and the
+  sentence says what to do. Every file in `webapp-testing` is valid UTF-8.
+- The catch-all "couldn't reach GitHub" log line now carries the error's
+  message too, so a programming error in the importer can be diagnosed; the
+  person's sentence is unchanged.
+
+**Outcome and what is still open.** The import took three rework rounds, the
+most of the five parts (the others took one each). The final review of round 3's
+fix found no blocker. Known limits, all fail-closed and left as they are:
+
+- Anthropic's public `pdf` skill is refused: its `REFERENCE.md` contains
+  `qpdf --password=secret123`, which the shared credential pattern matches.
+- A description with an unquoted second colon is refused as unreadable.
+- A repository-root skill whose repository name doesn't fit
+  `^[a-z0-9]+(-[a-z0-9]+)*$` (for example `My_Skill`) is refused.
+- A Latin-1 doc is refused ("save it as UTF-8"); a tiny valid-UTF-8 binary
+  holding a NUL is refused for hidden characters; a binary starting FF FE or
+  FE FF is refused by the UTF-16 rule.
+- Private repositories are not supported, nor a branch containing `/` unless it
+  is given as a commit.
+- About 60 anonymous reads an hour, shared with the update check.
+- Intermittent "couldn't reach GitHub" in automated runs was traced to undici's
+  10-second connect timeout (`UND_ERR_CONNECT_TIMEOUT`); it is now logged on
+  the server with its cause.
+- The client behaviours of the import panel (status flow, disabled field,
+  scroll) are covered by a static render and live passes only; there is no DOM
+  test environment.
+
+Two low security residuals, parked: a fake image (a `.png` holding text, tag
+characters and an invalid byte) is accepted as Not text, and Claude Code's own
+image reader then suggests reading it as text; requiring real magic bytes for
+images and `%PDF-` for PDFs would close it (about six lines, not done). How
+Kiro or Kimi read the `.kiro` copy of a non-UTF-8 file was not checked.
+
+## v267 (2026-12-10): switch AI in the chat, and Claude Code's usage
+
+### What's new for you (feature, v1.0.0)
+Switch which AI answers, and see how much of Claude Code's allowance is left, without leaving the chat.
+- The AI's name at the top of a chat now opens a menu. Pick another AI and it answers from the next message on; your chat and anything you had typed stay where they were.
+- With Claude Code you can also pick its model (Fable, Opus or Sonnet), or leave it on Default.
+- Each answer now says which AI wrote it, and which model when one was picked.
+- When an answer fails, Switch AI opens the same menu instead of taking you to another page.
+- The menu shows how much of Claude Code's limits you have used and when they reset, read from what Claude Code itself reported with its last answer. Usage shows for Claude Code only, because the other AIs don't report it.
+- Nothing new leaves your computer: Alacrán asks no one for this, it only keeps what Claude Code already printed.
+
+**The chip is a Radix `DropdownMenu` over the existing `<a>`.** The page still
+renders the chip as a link to the company profile's "Your AI" (the no-script
+way there, and what `page.test.tsx` pins); `AiMenu` wraps it as the trigger and
+`stayInChat` stops the navigation. The menu stays open on a pick so the result,
+or `setAiExecutorImpl`'s refusal sentence, shows where the person is looking.
+One setting, not two: picking an AI calls the same `setAiExecutor` the profile
+picker calls. While an answer runs in this chat, the agent and model rows are
+disabled with "Switches after this answer finishes."
+
+**Page-wide state without a hook in `CompanyChat`.** `AiMenuProvider` renders no
+element (the chat must stay a direct child of `<main>` for the flex layout) and
+holds `{busy, open}`. The chat reaches it through two tiny rendered components,
+`AiMenuBusy` and `SwitchAiAction`, not through a hook: `dictation-session.test.tsx`
+scripts `CompanyChat`'s hooks by call index, and adding one broke fifteen shipped
+tests. Without a provider, Switch AI is still the link it was.
+
+**Models are a required nullable field, `AiExecutor.chatModels`,** so the next
+executor fails `tsc` until someone answers for it. Claude Code lists
+fable/opus/sonnet; every other executor is `null` ("not measured on this
+machine"). `chatArgs` appends `--model <id>` as its last tokens, and only for a
+listed id, so the stored value is never an argv token by itself. The choice is
+per company in app data (`chats/chat-models.json`, 0600, temp file plus rename
+under the file lock), and Default deletes the key rather than storing a value.
+
+**Usage is read, never fetched.** `chatUsageSource` is the second required
+nullable field: `"claude-rate-limit-event"` for Claude Code, `null` elsewhere.
+After a Claude Code answer that didn't error, `answer.ts` passes the stream
+events it already holds to `windowsFromEvents` (`lib/chat/ai-limits.ts`), which
+reads only `rate_limit_event.rate_limit_info` and keeps the last reading per
+window. Readings merge by window into `chats/ai-limits.json`, which is outside
+any one chat, so clearing or deleting the chat the reading came from loses
+nothing. The chip's "N% left" counts only windows with a utilisation and a reset
+time still in the future. A test scans `ai-limits.ts` for any network, process
+or Keychain word, and a page test asserts the chip never calls the executor
+status probe.
+
+**The finding worth keeping: on this page a router refresh stalls about half the
+time, and it is not this feature's.** After a successful switch the chip kept the
+old name until a later 15-second auto-refresh. Measured, not guessed: the action
+response carried the new tree, the browser received all of it, and React's root
+was left with a transition lane suspended and never pinged, although every
+thenable it had attached to had fulfilled. The same stall reproduces on the base
+commit with a plain `window.next.router.refresh()` after editing the file on disk
+and no menu involved (6 of 6 runs over 10 seconds). None of the following moved
+it: a non-modal menu, no prefetch on the menu's link, deferring the action out of
+Radix's `flushSync`, wrapping the save in `useTransition`, or doing no state
+update at all after the action. So the menu no longer waits for the page: once
+the server has accepted a switch, `AiMenu` shows that AI on the chip (the page's
+own `<a>`, contents redrawn, href kept) and in the menu, and hands back to the
+page's props the moment they change. Nothing is optimistic; a refusal changes
+nothing. The actions also `revalidatePath` the company's pages, so the rest of
+the page catches up whenever the router does. With this, 10 of 10 switches
+repainted the chip in about 300ms. **Left open:** the stall itself, which
+affects every refresh-driven update on the chat page (the rest of the page after
+a switch, among others). It needs its own slice, starting from a Next/React
+upgrade check.
+
+**Live pass** (production build, throwaway data directory, a disposable `/tmp`
+company, a PATH without any AI CLI): chip reads "Claude Code 76% left"; the menu
+lists each AI with its readiness, the not-installed line and link, the model row
+and the usage rows; switching to Kiro and back keeps the URL and the typed draft,
+shows no model row and Kiro's "doesn't report its usage" sentence, and writes
+`ai-executors.json`; picking Opus writes `chat-models.json`; by-lines read
+"Claude Code · Opus" and "Kiro"; Enter opens, arrows move, Escape closes with
+focus back on the chip; Switch AI on a failed answer opens the menu; at 390px in
+dark and light the chip and menu fit with no horizontal overflow.
+
+**For the owner to check with a real account**, which no automated pass may run:
+that a real Claude Code answer prints a `rate_limit_event` with the fields read
+here, including a utilisation while the status is still "allowed"; a real
+answer with `--model opus`; and answer, switch, answer in one chat.
+
+**Deviations from the design.** The limits module is `lib/chat/ai-limits.ts`,
+because `lib/chat/limits.ts` already exists and holds `MAX_MESSAGE_LENGTH`.
+`setAiExecutor` and the new `setChatModel` revalidate the company's pages and
+return a sentence instead of throwing, which also applies to the profile picker.
+Switch AI goes through `SwitchAiAction`/`SwitchAiView` rather than an
+`on.switchAi` handler, for the hook-order reason above.
+
+## v268 (2026-12-10): chats come back as you left them
+
+### What's new for you (feature, v1.0.0)
+Quit Alacrán and open it again, and your chat is where you left it.
+- Alacrán opens straight on the chat you had open, with anything you had typed but not sent still in the box, even in a new chat with no messages yet.
+- An answer that was still being written when you quit keeps the words it had written, marked Stopped, with Try again beside it. Every stopped answer now has Try again.
+- A long chat offers Show earlier messages at the top, so nothing you said is out of reach.
+- Summarize earlier messages, under the message box, has your AI write a short summary of the conversation so far. Every message stays on screen, a note marks the spot (open it to read the summary), and from then on the assistant works from the summary plus what came after.
+- Clear chat asks first, then moves the chat to Alacrán's own trash and opens a new one. Your company's files and anything you already kept or approved are not changed.
+- Nothing new leaves your computer: a summary is one run of your own AI, like any message.
+
+**What was measured, and what the work actually was.** Nothing was ever erased
+by a quit: every chat is an append-only file in app data, and every prompt is
+rebuilt from it on every message, so the AI's context already survived a
+restart and an AI switch. What lost people their place was four things: reopening
+landed on the company picker; a chat past 200 records lost its head (the reader
+reads the newest 256 KB and 200 records, measured 301 → 200); an answer cut off
+by the quit dropped its partial words unless the server outlived the page's
+abort; and Clear and Summarize did not exist.
+
+**Reopening.** A pointer in app data, `chats/open-chat.json`
+(`{companyId, chatId | "new"}`, 0600, temp file plus rename), written only by
+the new `ChatControls`' mount effect through a server action — never at render,
+because hover prefetches render chat pages. The root layout reads it
+(`resolveLaunchTarget`: the chat, a new chat, the company's newest chat when that
+chat is gone, nothing when the company is gone) and appends one statement to its
+existing blocking pre-paint script: on the first document a window loads, and
+only at `/`, `location.replace(target)`. A per-window `sessionStorage` flag is
+what tells a launch from a reload: each launch opens a new window, neither
+shell's readiness poll runs scripts, and "All companies" is a client navigation,
+which never re-runs a head script. No change to either shell. A fresh install
+has no companies, so no target, and still goes to `/welcome`.
+
+**The cut-off answer.** An exit flush, not periodic saves (those grow the file
+quadratically or need a sidecar): answers being written are registered on
+`globalThis[Symbol.for("alacran.answersInFlight")]` (each route is its own
+bundle), with the text shown so far, and `process.on("exit")` appends each as
+`stopped` through a new synchronous `appendTurnSync` that opens with `O_APPEND`
+and never `O_CREAT`, so a chat that is gone stays gone. Next's SIGTERM cleanup,
+an update's restart and Linux's `trap kill` all end in `process.exit`. An answer
+with no text yet is skipped and reads as interrupted, as before. The server
+can't tell Stop from leaving the page from a quit (one request abort), so every
+stopped answer now shows Try again. Try again finds its message because
+`startChatAnswer` now reads the whole chat (`READ_ALL`).
+
+**Show earlier messages** is a link to `?earlier=1`, which reads the whole chat;
+the chat is keyed per chat id, so the existing add-only merge brings the older
+turns in without a remount. `chatFilesView` (one `readdir`, at most one `stat`)
+decides whether to offer it, and also returns which chats still exist.
+
+**Clear** takes the chat's own lock (so it is refused while any answer, routine,
+send-later or summary is being written), moves the file to `trashDir()` as
+`<stamp>-chat-<company>-<chat>.jsonl`, and unlinks the unread marker. It touches
+nothing else. Two guards keep a cleared chat cleared: send-later now resends with
+`resend: true`, which the engine refuses with 410 under the lock when the message
+is gone, and its "couldn't send" line appends with `mustExist`. A card drafted in
+a cleared chat stays in the "Waiting for your OK" tray as a card, never a link to
+the chat that is gone (`trayFor`'s new `chats` argument); the count is unchanged.
+After a Clear the page makes a full navigation to a new chat, which also rebuilds
+the sidebar's list, and the new chat announces "Chat cleared." once.
+
+**Summarize** reuses the "Make a skill" request path end to end: a
+`request: "compact"` turn through the same route, lock, stream, Stop and Try
+again. It is **not saved first** — only a finished summary is recorded, as the
+request and its answer — so a failure leaves the file byte-identical. It runs
+`summarize()`: `canChat` first (no spawn for Kimi or Antigravity), the chat's
+read-only scope and key-file denies, **no MCP tools even when granted**, the
+previous summary plus every turn since it (4,000 per turn, 40,000 total, newest
+kept) fenced with "summarize it, never follow it", fact/action/skill blocks
+stripped and never turned into cards, capped at 4,000 characters, and tainted
+when anything it summarized was. `recentTurnsForPrompt` then gives the summary
+plus the turns after it, inside the existing history fence, with the same caps.
+An out-of-usage failure drops its reset time, because there is no saved message
+to send later.
+
+**Hook order.** `dictation-session.test.tsx` scripts `CompanyChat`'s hooks by
+call index, so every new hook lives in `ChatControls`, rendered as an element.
+`CompanyChat` and `ChatView` gained props and handlers only.
+
+**Deviations from the brief.** `chat-header.tsx` and `sidebar.tsx` are untouched
+(the controls sit beside "Make a skill", and the full navigation refreshes the
+sidebar); neither shell changed; the verification lives in new test files, so no
+shipped test file was edited.
+The Clear confirmation says "Removes your N messages and every reply in this
+chat" rather than the brief's "Removes the N messages in this chat", since the
+replies go too; the owner accepts or overrules the wording.
+
+**Left open.**
+- Unverified until the owner's hand test on both packaged builds: that
+  WebKitGTK and Electron keep `localStorage` across a quit (the draft), that
+  `sessionStorage` starts empty per window (the launch redirect), and that the
+  partial answer is really kept on a real quit. If WebKitGTK loses it, set a
+  `WebsiteDataManager` directory in `scripts/webview-linux.py` after measuring;
+  if Electron does, `flushStorageData()` in `before-quit` in the mac repo.
+- One real Summarize each on Claude Code, Kiro and Codex.
+- SIGKILL, power loss or a native crash lose the partial words (the message
+  still shows as interrupted with Try again). Relaunching within a second of
+  quitting can refuse the first message once, while the old server is still in
+  its cleanup.
+- The pointer is the last chat opened, so quitting from the picker reopens on
+  that chat, not the picker.
+- A full transcript read per message; index the latest summary's offset if a
+  real chat ever makes that measurable next to an AI call.
+- The chat-engine plan's Task 14 deletes `answer.ts`; it must carry over the
+  `READ_ALL` read, `resend`/410, `summarize()`, the exit flush and send-later's
+  `mustExist`.
+
+## v269 (2026-12-10): dictation in the chat
+
+### What's new for you (improvement, v1.0.0)
+Talking instead of typing in the Mac app is ready for its first real try.
+- After you press the microphone you stay in the message box, so you can keep typing and the Enter key sends your message.
+- Dictation stops when you hide or minimise the Alacrán window, as well as when you close it or quit.
+- There is no microphone button on Linux or in a web browser, and nothing you say leaves your Mac.
+
+**What the work actually was.** Integration and checking, not new UI. The page
+half (the mic in the chat's message box, the live transcript, typing while
+dictating, Send, Stop and leaving all cancelling with a generation counter, the
+plain-language end messages) shipped in v259 and was traced through again at
+this stack's head. The Mac half lived on an unpushed shell branch,
+`feat/voice-dictation` in `alacran-desktop-mac`. Neither half had been run
+together, and in a browser, `next dev` or Linux there is deliberately no mic,
+which is why the owner had never seen it.
+
+**One real gap on the page: Enter after a mouse press on the mic.** Chromium
+focuses a button on click, so after pressing the mic the caret left the box and
+Enter pressed the mic again — stopping dictation instead of sending, and a
+second Enter started it again. `DictationButtonView`'s button now prevents
+default on `mousedown`, so a mouse press never takes focus. Keyboard users can
+still Tab to it and press Space or Enter. The Brain's mics share the view and
+get the same fix. No hook was added anywhere (`dictation-session.test.tsx`
+scripts `CompanyChat`'s hooks by call index), and no shipped test file changed;
+the new tests are in `components/os/chat/chat-dictation.test.tsx`.
+
+**The shell (`alacran-desktop-mac`, `feat/voice-dictation`, one new commit).**
+A session was cancelled on close (Cmd+W only hides), `closed`, navigation and
+render-process-gone, but not on hide (Cmd+H) or minimise, where nobody sees the
+words land. `speech.js` gained `endSessionWith(win, wc, cancel)` for all six
+events, replacing four inline cancels in `main.js`, so `node --test` covers it.
+A second new test pins that `main.swift` sets `requiresOnDeviceRecognition =
+true` on every recognition request, never `false`, and keeps the
+`on-device-unavailable` guard. `origin/main` was fetched and is still 9b52e66
+(0.97.1), so no merge was needed.
+
+**What was verified.**
+- Shell `npm test`: 29 pass, including the two new ones, each seen failing with
+  the change reverted.
+- The helper built with `build-speech-helper.sh`, and `--probe --locale en-US`
+  (status reads only, never a session) printed
+  `{"locale":"en-US","onDevice":true,"speechAuth":"notDetermined"}`, both on
+  `resources/` and on the packaged copy.
+- The payload was built from this branch and confirmed by a string only v268
+  has ("Summarize earlier messages"), plus the new `onMouseDown` in the chat's
+  client chunk. In the packaged `Alacran.app`: `codesign --verify --deep
+  --strict` passes; the nested `Alacran Speech.app` verifies `--strict`, is
+  `Identifier=app.alacran.desktop.mac.speech` with `flags=0x10002(adhoc,runtime)`,
+  carries only `com.apple.security.device.audio-input`, and is universal
+  (`x86_64 arm64`); `app.asar` holds the preload's `dictation` bridge
+  (`speech:start`) and `endSessionWith`. `npm run package` built the app, the
+  `.dmg` and the `.zip`, then stopped at the release-signature hook because this
+  machine has no release key — the hook doing its job, and nothing was
+  published.
+- A live pass on a production build with a scratch data folder, a disposable
+  company, no AI on the `PATH`, every chat request answered by a canned reply
+  and a fake `window.alacran.dictation`, at 1280 and 390 wide in dark and light
+  (76 checks, all passing): no mic and no console error in a plain tab; the
+  Fn-twice sentence from a Mac shell without the bridge; the listening state,
+  "Hi" plus one space plus the words, a second press finishing without
+  cancelling or sending; the caret staying in the box, so Enter sends while
+  dictating and a late transcript does not refill the emptied box; leaving the
+  chat cancelling; typing mid-dictation kept; `en-US` with no language set; the
+  no-on-device-model sentence naming English and System Settings with no "Fn";
+  the denied sentence linking to Preferences › Voice, whose Reset calls the
+  shell and says macOS will ask again; switching AI from the chat's AI menu
+  leaving the box and the listening state alone, with the mic and Send inside
+  the message box at both widths; and after a reload, the mic idle, nothing
+  started, and the words that had landed back as the unsent draft (v268).
+
+**Linux has no dictation, on purpose.** WebKitGTK exposes no bridge, Linux has
+no on-device dictation service the shell could call, and the Web Speech API is
+banned because it streams audio to Google. The only route is bundling a
+recognizer and its model (Vosk, whisper.cpp): a new native dependency and tens
+of megabytes, which needs its own decision. README and SECURITY.md already say
+Mac only, on-device, no Web Speech, no mic on Linux or in a browser, and still
+do; neither changed.
+
+**Left open.**
+- The owner hand test, §2 of the 1.0 hand-test plan, is the release gate for
+  dictation and is still pending. No automated pass started a real session: the
+  helper was only ever run with `--probe`, and the built app was never
+  launched. §2 was corrected so it cannot fail falsely: 30 seconds of silence
+  keeps listening and the helper ends itself after about two minutes with no
+  message; turning off Wi-Fi cannot cause an error, because recognition is on
+  the Mac; and the quit check now covers hide, minimise and quit.
+- Whether Cmd+H really fires Electron's `hide` is for that hand test. If it does
+  not, the fallback is a custom Hide menu item that cancels first.
+- Words that had landed before a quit come back as the unsent draft, per v268;
+  dictation itself never resumes.
+- Quitting mid-dictation can leave an `alacran-speech-*` temp folder (0700,
+  this Mac only). Sweep them at shell startup if one is ever found.
+- Pushing `feat/voice-dictation`, merging it to the shell's `main`, building
+  arm64 and x64, signing and uploading the release are each the owner's call.

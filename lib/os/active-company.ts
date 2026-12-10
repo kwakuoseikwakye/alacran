@@ -18,28 +18,42 @@ export function resolveActiveCompany(
   return knownIds.includes(cookieValue) ? cookieValue : null
 }
 
+/**
+ * The company Connected tools speaks for (whether the assistant may use each tool):
+ * the one you were last in (the cookie the company shell keeps current), else the
+ * only company there is. Null when neither answers; the page then says so.
+ */
+export function resolveToolsCompany<T extends { id: string; kind: string }>(cookieValue: string | undefined, agents: T[]): T | null {
+  const companies = agents.filter((a) => a.kind === "command-set")
+  const id = resolveActiveCompany(cookieValue, companies.map((a) => a.id))
+  return companies.find((a) => a.id === id) ?? (companies.length === 1 ? companies[0] : null)
+}
+
 const MACHINE_SCOPED: Record<string, string> = {
   "/connect": "/system/connectors",
   "/integrations": "/system/connectors",
   "/connections": "/system/connectors",
-  "/network": "/system/connectors",
   "/settings": "/system/settings",
 }
 
 const COMPANY_SCOPED: Record<string, string> = {
   "/files": "files",
   "/activity": "activity",
-  "/skills": "skills",
-  "/assistant": "dashboard?dock=open",
-  "/doctor": "doctor",
-  "/roadmap": "roadmap",
-  "/analytics": "analytics",
-  "/personas": "personas",
-  "/social": "social",
-  "/social/beehiiv": "social/beehiiv",
-  "/funnel": "funnel",
+  // The Skills page is the list beside the chat now.
+  "/skills": "chat?skills=1",
+  // Removed in 1.0: land on the assistant's chat; the old Approvals page opens it with the tray.
+  "/assistant": "chat",
+  "/network": "chat",
+  "/doctor": "chat",
+  "/roadmap": "chat",
+  "/analytics": "chat",
+  "/personas": "chat",
+  "/social": "chat",
+  "/social/beehiiv": "chat",
+  "/funnel": "chat",
+  "/org": "chat",
+  "/tasks": "chat?waiting=1",
   "/brain": "brain",
-  "/org": "org",
   "/terminal": "terminal",
 }
 

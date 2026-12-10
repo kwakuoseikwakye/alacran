@@ -10,7 +10,8 @@ import { AgentCard } from "@/components/agent-card"
 import { Workspace } from "@/components/workspace"
 import { AddCompanyForm } from "@/components/add-company-form"
 import { getAvatars } from "@/lib/avatars-registry"
-import { OnboardingWelcome } from "@/components/onboarding-welcome"
+import { redirect } from "next/navigation"
+import { firstRunRedirect } from "@/lib/welcome/steps"
 import { listGoogleAccountEmails } from "@/lib/google-accounts"
 import { getAgentCardFlags } from "@/lib/agent-card-flags"
 import { isAppManagedSkillPath } from "@/lib/vendored-skills"
@@ -51,13 +52,9 @@ export async function WorkspaceView({
     getEffectiveSkillAdapters(),
     getAvatars(),
   ])
-  if (agents.length === 0) {
-    return (
-      <div className="dash-content">
-        <OnboardingWelcome homeDir={homeDir} />
-      </div>
-    )
-  }
+  // A fresh install (no company, no built-in) starts the first run instead.
+  const welcome = firstRunRedirect(agents)
+  if (welcome) redirect(welcome)
 
   const avatarByAgentId = Object.fromEntries(avatars.map((a) => [a.agentId, a.imageUrl]))
 

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react"
-import { NAV_GROUPS } from "@/lib/os/nav"
+import { ChevronLeft, ChevronRight, Search } from "lucide-react"
+import { CHAT_ITEM, NAV_GROUPS, type SidebarAssistant } from "@/lib/os/nav"
+import { useAssistantNav } from "@/components/os/assistant-nav-store"
 
 export const PALETTE_OPEN_EVENT = "alacran:palette"
-export const CONDUCTOR_TOGGLE_EVENT = "alacran:conductor-toggle"
 
 export type BreadcrumbResult = {
   companyLabel: string
@@ -15,25 +15,15 @@ export type BreadcrumbResult = {
   targetPathForCompany: (companyId: string) => string
 }
 
-/** Pages the menu doesn't list: the departments carry the names the Records
- *  hub gives them. Everything else takes its menu label, so the bar and the
- *  sidebar never name one page two ways, and the bar never shows a URL slug. */
-const SECTION_LABELS: Record<string, string> = {
-  roadmap: "Roadmap",
-  funnel: "Leads & customers",
-  finances: "Money in & out",
-  "content-social": "Content & social",
-  social: "Distribution",
-}
-
 function navLabel(slug: string): string | undefined {
-  return NAV_GROUPS.flatMap((group) => group.items).find((item) => item.slug === slug)?.label
+  return [CHAT_ITEM, ...NAV_GROUPS.flatMap((group) => group.items)].find((item) => item.slug === slug)?.label
 }
 
 export function resolveTopbarBreadcrumbs(
   pathname: string,
   activeCompanyId: string | null,
-  companies: Array<{ id: string; name: string }>
+  companies: Array<{ id: string; name: string }>,
+  assistant: SidebarAssistant | null = null
 ): BreadcrumbResult {
   if (pathname.startsWith("/system/")) {
     const segments = pathname.split("/").filter(Boolean)
@@ -41,12 +31,12 @@ export function resolveTopbarBreadcrumbs(
     // These pages are machine-wide, but the company strip stays under them, so
     // the switcher keeps naming the company you came from rather than "system".
     const match = activeCompanyId ? companies.find((c) => c.id === activeCompanyId) : null
-    const sectionLabel = ({ settings: "Preferences", connectors: "Connected tools", network: "Network" } as Record<string, string>)[section] ?? section
+    const sectionLabel = ({ settings: "Preferences", connectors: "Connected tools" } as Record<string, string>)[section] ?? section
     return {
       companyLabel: match ? match.name : "All companies",
       sectionLabel,
       section: sectionLabel,
-      targetPathForCompany: (newId: string) => `/c/${newId}/dashboard`,
+      targetPathForCompany: (newId: string) => `/c/${newId}/chat`,
     }
   }
 
@@ -56,50 +46,22 @@ export function resolveTopbarBreadcrumbs(
     if (compId) {
       const match = companies.find((c) => c.id === compId)
       const companyLabel = match ? match.name : compId
-      const section = segments[2] || "dashboard"
-      const sectionLabel = SECTION_LABELS[section] ?? navLabel(section) ?? section
+      const section = segments[2] || "chat"
+      // A chat route is titled by the assistant (and the open chat), and switching
+      // company from one lands on the other company's newest chat: the chat id is this company's.
+      if (section === "chat") {
+        const chat = assistant?.chats.find((c) => c.chatId === segments[3])
+        const name = assistant?.name ?? CHAT_ITEM.label
+        const sectionLabel = chat ? `${name} · ${chat.title}` : name
+        return { companyLabel, sectionLabel, section: sectionLabel, targetPathForCompany: (newId: string) => `/c/${newId}/chat` }
+      }
+      const sectionLabel = navLabel(section) ?? section
       return {
         companyLabel,
         sectionLabel,
         section: sectionLabel,
         targetPathForCompany: (newId: string) => `/c/${newId}/${section}`,
       }
-    }
-  }
-
-  if (pathname === "/doctor" || pathname.startsWith("/doctor/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "System Doctor",
-      section: "System Doctor",
-      targetPathForCompany: (newId: string) => `/c/${newId}/doctor`,
-    }
-  }
-
-  if (pathname === "/roadmap" || pathname.startsWith("/roadmap/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "Roadmap",
-      section: "Roadmap",
-      targetPathForCompany: (newId: string) => `/c/${newId}/roadmap`,
-    }
-  }
-
-  if (pathname === "/analytics" || pathname.startsWith("/analytics/")) {
-    const compId = activeCompanyId || ""
-    const match = compId ? companies.find((c) => c.id === compId) : null
-    const companyLabel = match ? match.name : compId || "All companies"
-    return {
-      companyLabel,
-      sectionLabel: "Analytics",
-      section: "Analytics",
-      targetPathForCompany: (newId: string) => `/c/${newId}/analytics`,
     }
   }
 
@@ -131,19 +93,13 @@ export function resolveTopbarBreadcrumbs(
     companyLabel: "All companies",
     sectionLabel: "",
     section: "",
-    targetPathForCompany: (id: string) => `/c/${id}/dashboard`,
+    targetPathForCompany: (id: string) => `/c/${id}/chat`,
   }
 }
 
 export function openPalette() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(PALETTE_OPEN_EVENT))
-  }
-}
-
-export function toggleConductor() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(CONDUCTOR_TOGGLE_EVENT))
   }
 }
 
@@ -179,9 +135,10 @@ export function Topbar({
   const pathname = usePathname() || "/"
   const router = useRouter()
   const scrolled = useScrolledUnder()
+  const assistant = useAssistantNav()
   const routeCompanyId = pathname.startsWith("/c/") ? pathname.split("/").filter(Boolean)[1] || null : null
   const companyId = routeCompanyId ?? activeCompanyId
-  const { sectionLabel } = resolveTopbarBreadcrumbs(pathname, companyId, companies)
+  const { sectionLabel } = resolveTopbarBreadcrumbs(pathname, companyId, companies, assistant)
 
   return (
     <header className="app-toolbar" data-scrolled={scrolled ? "" : undefined}>
@@ -200,11 +157,6 @@ export function Topbar({
           <span>Search</span>
           <kbd>⌘K</kbd>
         </button>
-        {companyId ? (
-          <button type="button" className="app-toolbar-icon" onClick={toggleConductor} aria-label="Open the assistant" title="Assistant">
-            <Sparkles aria-hidden />
-          </button>
-        ) : null}
       </div>
     </header>
   )

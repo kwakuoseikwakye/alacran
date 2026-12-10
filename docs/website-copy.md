@@ -8,9 +8,15 @@ This document supplies replacement copy for all 13 public pages identified in th
 
 Text under **Website copy** is intended for publication. Metadata, placement directions, release checks, and this introduction are implementation guidance. Preserve the distinction in code. Do not display internal notes to visitors.
 
+### Status for 1.0.0 (10 November 2026) — read before publishing
+
+This copy was written for the 0.x app. Alacrán 1.0.0 is built around bots you chat with: each company has bots, each bot has chats, its own instructions, its own AI, optional routines and the tools granted to it; changes come back for approval. 1.0.0 **removed** the department pages (Customers, Finances, Content & social, Messages), personas, automations, analytics, the roadmap, diagnostics, the network map, the separate assistant page and its voice orb, and Deepgram. Data lives in a hidden `.alacran` folder in the home folder on every platform.
+
+Under the publication rule "hide unsupported feature blocks", these sections describe removed screens and must be cut or rewritten around bots before this copy is published: the `/departments/*` rows of the page inventory and the Departments navigation line; Home's "One workspace for the work around your business" department cards and "Four ordinary situations" links; How to use's "Choose a department and a concrete task" and "Check the system when something looks wrong"; Documentation's "Departments and structured records" and "Diagnostics and maintenance"; Use cases' department links; and pages 07–10 (Customers, Finances, Content & social, Messages). Rewriting them is the owner's decision, like the landing site.
+
 ### Positioning
 
-Alacrán is a local-first desktop workspace for running business operations with AI. Its value combines company knowledge, operational departments, reusable workflows, agent execution, and human review. Lead with useful work and visibility; explain architecture on the documentation page.
+Alacrán is a local-first desktop app that gives AI a durable memory of a business: a company's knowledge in plain files, bots you chat with that answer from it, and human review of every change. Lead with useful work and visibility; explain architecture on the documentation page.
 
 Primary audience: founders and business owners managing daily operations. Secondary audiences: operators managing several ventures or client workspaces, and technical users coordinating agents. Do not imply real-time team collaboration, shared cloud accounts, or role-based multi-user access: these were not established by the supplied inventory.
 
@@ -573,7 +579,7 @@ Local background work depends on the app, computer, and required connections bei
 
 ## Use the assistant your way. {#assistant}
 
-Some people would rather type and some would rather talk. Type a request or use supported voice input. Choose your assistant’s language, tone, and voice settings. Voice processing depends on the selected provider and configuration.
+Some people would rather type and some would rather talk. Type a request, or dictate it in the Mac app (speech is turned into text on your Mac). Choose your assistant’s language and, if you want replies read aloud, a voice.
 
 For technical work, Advanced mode exposes terminals, agent workspaces, skills, and connection configuration.
 
@@ -599,7 +605,7 @@ Route: `/docs`
 
 SEO title: **Alacrán documentation | Memory, agents, and business workflows**
 
-Meta description: **Understand Alacrán’s local files, company workspaces, agent execution, review controls, skills, integrations, and operational diagnostics.**
+Meta description: **Understand Alacrán’s local files, company workspaces, bots, agent execution, review controls, skills and connected tools.**
 
 ### Website copy
 
@@ -675,7 +681,7 @@ Scheduled work requires the local application and relevant dependencies to remai
 
 ## Data and connections {#data-and-connections}
 
-Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Voice features may send audio to a speech service. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
+Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Dictation stays on your Mac; if you turn on ElevenLabs for reading replies aloud, the reply text goes to ElevenLabs. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
 
 Local storage does not imply fully offline operation or that every answer is produced locally. Some direct factual lookups may be resolved from saved records; generative work depends on the configured agent.
 
@@ -869,7 +875,7 @@ The standard inbox and chat catch-up workflows are read-only. Other configured t
 
 ## Voice that fits your setup.
 
-If you would rather speak than type, voice is optional. Voice options include browser speech capabilities, Deepgram, and ElevenLabs configurations. Availability depends on your device, provider access, and settings. Review microphone permissions and data handling when enabling voice features.
+If you would rather speak than type, voice is optional. Dictation works in the Mac app and happens on your Mac, through Apple's on-device speech recognition, so no audio leaves the computer. Reading replies aloud is off by default and uses your Mac's own voice; if you add your own ElevenLabs key, the text of each reply is sent to ElevenLabs to make the audio.
 
 ## For advanced users
 

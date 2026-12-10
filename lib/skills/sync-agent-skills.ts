@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 /**
@@ -24,11 +24,15 @@ export const MIRROR_MANIFEST = ".agents/mirror.json"
 export type SyncConflict = { path: string; reason: "not-generated" | "edited" | "outside-company" }
 export type SyncReport = { written: string[]; removed: string[]; conflicts: SyncConflict[]; unchanged: number }
 
-type Tree = Map<string, { data: Buffer; mode: number }>
+export type Tree = Map<string, { data: Buffer; mode: number }>
 type Manifest = { version: 1; skills: Record<string, { mirrors: Record<string, string> }> }
 
 /** A skill's folder name becomes a path segment, so nothing that can climb or hide is accepted. */
-const SAFE_NAME = /^[^./\\][^/\\]*$/
+export const SAFE_NAME = /^[^./\\][^/\\]*$/
+/** VCS and OS metadata is never skill content: a copied `.git` would land in a company as a gitlink. */
+export const isIgnoredEntry = (n: string) => n === ".git" || n === ".DS_Store"
+/** No C0/DEL control characters: a name becomes a folder name and a commit message line. */
+export const hasControlChars = (s: string) => /[\x00-\x1f\x7f]/.test(s)
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/
 
 async function readTree(dir: string, prefix = "", into: Tree = new Map()): Promise<Tree> {
@@ -44,7 +48,7 @@ async function readTree(dir: string, prefix = "", into: Tree = new Map()): Promi
   return into
 }
 
-function hashTree(tree: Tree): string {
+export function hashTree(tree: Tree): string {
   const hash = createHash("sha256")
   for (const rel of [...tree.keys()].sort()) {
     hash.update(`${rel}\0${tree.get(rel)!.data.length}\0`)
@@ -89,11 +93,31 @@ export async function escapesRoot(root: string, rel: string): Promise<boolean> {
   }
 }
 
-async function writeTree(dir: string, tree: Tree): Promise<void> {
+const foldOnce = (s: string) => s.normalize("NFKC").toUpperCase().toLowerCase()
+/**
+ * Two names macOS and Windows store as one file: Unicode compatibility forms folded (NFKC) and case folded fully
+ * (upper then lower, so ſ, ß and ς meet s, ss and σ). Twice, because one pass leaves pairs apart that APFS joins:
+ * capital ẞ lowers to ß, which only a second pass takes to ss, and ΐ against Ϊ́ meets only after re-normalising.
+ * A full search of the code points finds no pair one more pass would join. Over-folds rather than under-folds: a
+ * false match only refuses.
+ */
+export const foldName = (s: string) => foldOnce(foldOnce(s))
+
+/**
+ * Writes every file into a folder that must be fresh: `wx` refuses to overwrite, so two names the disk folds into
+ * one (`SKILL.md` and `ſKILL.md` on APFS) fail loudly instead of the second silently replacing the first.
+ */
+export async function writeTree(dir: string, tree: Tree): Promise<void> {
   for (const [rel, { data, mode }] of tree) {
     const file = path.join(dir, ...rel.split("/"))
     await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, data, { mode })
+    try {
+      await writeFile(file, data, { mode, flag: "wx" })
+    } catch (err) {
+      // The raw error names a temp folder's absolute path; the person gets which file, and why.
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") throw Object.assign(new Error(`${rel} has the same name as another of its files on this disk`), { code: "EEXIST" })
+      throw err
+    }
   }
 }
 
@@ -167,6 +191,19 @@ export async function syncAgentSkills(root: string): Promise<SyncReport> {
     report.conflicts.push({ path: CANONICAL_SKILLS_DIR, reason: "outside-company" })
     return report
   }
+  // The manifest is written on every sync, so a link there would carry that write wherever it points.
+  // Anything but a plain file (or nothing) is left exactly as found, and nothing else is written either:
+  // copies made without recording them in the manifest would read as somebody else's next time.
+  const manifestPath = path.join(root, ...MIRROR_MANIFEST.split("/"))
+  if (await escapesRoot(root, MIRROR_MANIFEST)) {
+    report.conflicts.push({ path: MIRROR_MANIFEST, reason: "outside-company" })
+    return report
+  }
+  const manifestStat = await lstat(manifestPath).catch(() => null)
+  if (manifestStat && !manifestStat.isFile()) {
+    report.conflicts.push({ path: MIRROR_MANIFEST, reason: "not-generated" })
+    return report
+  }
   const names = await listSkillNames(sourceRoot)
   const manifest = await readManifest(root)
   const next: Manifest = { version: 1, skills: {} }
@@ -234,12 +271,19 @@ export async function syncAgentSkills(root: string): Promise<SyncReport> {
     }
   }
 
-  const existing = await readFile(path.join(root, MIRROR_MANIFEST), "utf-8").catch(() => null)
+  const existing = await readFile(manifestPath, "utf-8").catch(() => null)
   if (existing !== null || Object.keys(next.skills).length > 0) {
     const text = `${JSON.stringify(next, null, 2)}\n`
     if (text !== existing) {
-      await mkdir(path.dirname(path.join(root, MIRROR_MANIFEST)), { recursive: true })
-      await writeFile(path.join(root, MIRROR_MANIFEST), text)
+      await mkdir(path.dirname(manifestPath), { recursive: true })
+      // Temp file + rename: a rename replaces whatever is at the name (a link appearing since the check
+      // included) instead of writing through it.
+      const temp = `${manifestPath}.${process.pid}.${Date.now()}.tmp`
+      await writeFile(temp, text, { flag: "wx" })
+      await rename(temp, manifestPath).catch(async (e) => {
+        await rm(temp, { force: true })
+        throw e
+      })
       report.written.push(MIRROR_MANIFEST)
     }
   }

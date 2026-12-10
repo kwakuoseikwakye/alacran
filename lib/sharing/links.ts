@@ -6,8 +6,8 @@ import { DEFAULT_SHARE_SCOPE, cleanShareScope, type ShareLink, type ShareScope }
 
 /**
  * The strings between companies, in their own file in the data directory (one
- * writer, never a field in another registry — the split `session-note-status.ts`
- * explains). Machine-local on purpose: a link names two companies by the ids
+ * writer, never a field in another registry — the same one-writer split
+ * every data-dir file here uses). Machine-local on purpose: a link names two companies by the ids
  * this install gave them, which another machine would not share, so writing it
  * into a company's repo would put a dangling reference in the portable core.
  *

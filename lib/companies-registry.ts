@@ -8,7 +8,7 @@ import { pathExists } from "./path-exists"
 /** `kind` is absent on every entry written before external folders existed,
  *  and absent means "command-set" — so no migration, and an existing registry
  *  keeps behaving exactly as it did. */
-export type RegisteredCompany = { id: string; name: string; rootPath: string; kind?: "external" }
+export type RegisteredCompany = { id: string; name: string; rootPath: string; kind?: "external"; createdByApp?: true }
 
 const DEFAULT_REGISTRY_PATH = dataPath("companies.json")
 
@@ -33,7 +33,8 @@ export async function registerCompanyImpl(
   name: string,
   rootPath: string,
   registryPath: string = DEFAULT_REGISTRY_PATH,
-  kind?: "external"
+  kind?: "external",
+  opts?: { createdByApp?: true }
 ): Promise<{ ok: true; company: RegisteredCompany } | { ok: false; message: string }> {
   if (!name.trim()) {
     return { ok: false, message: "Name is required" }
@@ -68,6 +69,7 @@ export async function registerCompanyImpl(
     name: name.trim(),
     rootPath,
     ...(kind === "external" ? { kind } : {}),
+    ...(opts?.createdByApp ? { createdByApp: true as const } : {}),
   }
   await mkdir(path.dirname(registryPath), { recursive: true })
   await writeFile(registryPath, JSON.stringify([...companies, company], null, 2), "utf-8")
@@ -111,8 +113,8 @@ export async function getCompanyPathStatusImpl(rootPath: string): Promise<Compan
     return "exists"
   }
   // Requiring the IMMEDIATE parent to exist made every default-path creation
-  // fail on a fresh install: the suggested path is ~/Alacran/<company>, and
-  // ~/Alacran itself doesn't exist until the first company is made. The UI
+  // fail on a fresh install: the suggested path is ~/.alacran/companies/<company>, and
+  // ~/.alacran/companies itself doesn't exist until the first company is made. The UI
   // then fell through to the register-an-existing-directory branch and
   // reported "Path does not exist or is not a directory", which is true but
   // useless — nothing was wrong except a missing intermediate directory that

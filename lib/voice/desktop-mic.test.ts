@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest"
 import { micResetMessage, type MicStatus } from "./desktop-mic"
 
 describe("micResetMessage", () => {
-  it("sends a granted user to the orb, not to Settings", () => {
-    expect(micResetMessage("granted")).toContain("Press the core")
+  it("a current shell only resets: says the helper will ask on the next press", () => {
+    expect(micResetMessage("reset")).toBe(
+      "Done. macOS will ask again for Alacran Speech the next time you press the microphone."
+    )
+  })
+
+  it("sends a granted user to the chat microphone, not to Settings", () => {
+    expect(micResetMessage("granted")).toContain("Press the microphone")
   })
 
   it("asks for a relaunch when the reset landed but no prompt appeared", () => {

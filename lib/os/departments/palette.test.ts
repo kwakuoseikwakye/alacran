@@ -19,7 +19,7 @@ const contrast = (a: string, b: string) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-// Built-in departments (registry.ts), discovered grey, team looks and HQ (lib/os/office/rooms.ts).
+// Built-in departments (registry.ts), discovered grey, team looks and HQ (lib/os/departments/palette.ts).
 const FIXED = ["#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4", "#10b981", "#f59e0b", "#14b8a6", "#a3a3a3",
   "#4338ca", "#166534", "#c026d3", "#ea580c", "#7cb518", "#b8a400", "#64748b"]
 

@@ -74,6 +74,13 @@ describe("createCompanyFromTemplateImpl", () => {
     await expect(stat(path.join(target, "examples"))).rejects.toThrow()
   })
 
+  it("records that the app created the company", async () => {
+    const target = path.join(targetParentDir, "made-co")
+    const result = await createCompanyFromTemplateImpl("Made Co", target, templateSourceDir, undefined, registryPath, fakeExecFn)
+    expect(result.ok && result.company.createdByApp).toBe(true)
+    expect(JSON.parse(await readFile(registryPath, "utf-8"))[0].createdByApp).toBe(true)
+  })
+
   it("starts portable: shared skills, generated Claude Code and Kiro copies, no flat commands folder", async () => {
     const target = path.join(targetParentDir, "portable-co")
     const result = await createCompanyFromTemplateImpl("Portable Co", target, templateSourceDir, undefined, registryPath, fakeExecFn)
@@ -139,8 +146,8 @@ describe("createCompanyFromTemplateImpl", () => {
   })
 
   // Was "fails cleanly if the parent directory doesn't exist either" — that
-  // behavior was the bug. The default suggested path is ~/Alacran/<company>
-  // and ~/Alacran doesn't exist until the first company is created, so
+  // behavior was the bug. The default suggested path is ~/.alacran/companies/<company>
+  // and ~/.alacran/companies may not exist until the first company is created, so
   // refusing a missing intermediate directory broke creation for every new
   // user. mkdir -p handles it.
   it("creates missing intermediate directories rather than refusing", async () => {
@@ -297,6 +304,8 @@ describe("createCompanyFromTemplateImpl", () => {
           for (const dir of [".agents", ".claude", ".kiro"]) await stat(path.join(target, dir, "skills", name, "SKILL.md"))
         }
         await expect(stat(path.join(target, ".claude", "commands"))).rejects.toThrow()
+        // One assistant (AC2): no starter, no pack, ever leaves a bots/ folder behind.
+        await expect(stat(path.join(target, "bots"))).rejects.toThrow()
 
         expect(await needsPortableSkills(target, path.join(templates, "packs"))).toBe(false)
         if (pack && VENDORED_SKILL_PACKS.some((v) => v.packDirName === pack)) {
@@ -365,4 +374,30 @@ it("still scaffolds on a machine with no git identity configured", async () => {
   const commit = execCalls.map((c) => c.args).find((a) => a.includes("commit") && a.includes("-c"))
   expect(commit).toBeDefined()
   expect(commit).toContain("user.email=alacran@localhost")
+})
+
+// AC30: "Start empty" is a folder with its own history and nothing else, and no workspace trust (v101).
+describe("createEmptyCompanyImpl", () => {
+  it("makes a folder whose only entry is .git, with one empty commit, registered as made by the app, and writes no trust", async () => {
+    const { createEmptyCompanyImpl, EMPTY_COMPANY_COMMIT_MESSAGE } = await import("./create-company-from-template-impl")
+    const target = path.join(targetParentDir, "nested", "empty-co")
+    const result = await createEmptyCompanyImpl("Empty Co", target, registryPath, fakeExecFn)
+    expect(result.ok).toBe(true)
+    expect(await readdir(target)).toEqual([".git"])
+    expect(execCalls).toEqual([
+      { command: "git", args: ["-C", target, "init"] },
+      { command: "git", args: ["-C", target, "commit", "--allow-empty", "-m", EMPTY_COMPANY_COMMIT_MESSAGE] },
+    ])
+    expect(JSON.parse(await readFile(registryPath, "utf-8"))).toEqual([expect.objectContaining({ name: "Empty Co", rootPath: target, createdByApp: true })])
+    await expect(stat(path.join(claudeConfigDir, ".claude.json"))).rejects.toThrow()
+  })
+
+  it("refuses a path that exists, and a parent that is a file, touching nothing", async () => {
+    const { createEmptyCompanyImpl } = await import("./create-company-from-template-impl")
+    expect(await createEmptyCompanyImpl("X", targetParentDir, registryPath, fakeExecFn)).toEqual({ ok: false, message: "This path already exists" })
+    await writeFile(path.join(targetParentDir, "a-file"), "x")
+    expect(await createEmptyCompanyImpl("X", path.join(targetParentDir, "a-file", "co"), registryPath, fakeExecFn)).toEqual({ ok: false, message: "That location isn't a folder" })
+    expect(execCalls).toEqual([])
+    await expect(stat(registryPath)).rejects.toThrow()
+  })
 })

@@ -1,6 +1,6 @@
 import { defaultExecFile } from "../default-exec-file"
 import path from "node:path"
-import { registerCompanyImpl } from "../companies-registry"
+import { registerCompanyImpl, type RegisteredCompany } from "../companies-registry"
 import type { ExecFileFn } from "../git-commit-file"
 import { pathExists } from "../path-exists"
 import { validateCompanyPath } from "../template-paths"
@@ -30,7 +30,7 @@ export async function restoreCompanyImpl(
   targetPath: string,
   registryPath?: string,
   execFn: ExecFileFn = defaultExecFile
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<{ ok: true; company: RegisteredCompany } | { ok: false; message: string }> {
   const pathValidation = validateCompanyPath(targetPath)
   if (!pathValidation.ok) {
     return { ok: false, message: pathValidation.error }
@@ -64,5 +64,6 @@ export async function restoreCompanyImpl(
     ? await registerCompanyImpl(name, pathValidation.normalizedPath, registryPath)
     : await registerCompanyImpl(name, pathValidation.normalizedPath)
   if (!registered.ok) return registered
-  return { ok: true }
+  // The registry's own answer: ids are random, so a caller can't work this out from the name.
+  return { ok: true, company: registered.company }
 }

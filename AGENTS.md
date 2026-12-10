@@ -21,7 +21,45 @@ specific promises about what leaves a user's machine.
   file holds only the standing conventions and rules.
 - The audience is non-technical founders and business owners. A new
   user-facing feature defaults to hidden in the simple mode and opts in to
-  Advanced, never the reverse.
+  Advanced, never the reverse. The assistant's chats (Home) and the company's
+  skills list beside them (`?skills=1`) are a stated exception and ship in both
+  modes: they are the simple front door, and they replace screens a person had
+  to be taught to use, so hiding them would hide the gentler path. "Make a
+  skill from this chat" ships with the chat. So does the AI menu on the chat's
+  AI chip: switching the AI and model, and the usage Claude Code reports. So
+  do Summarize earlier messages and Clear chat.
+  "Start empty" is Advanced-only.
+  Import from a GitHub address is Advanced-only (the one Advanced-only item in
+  the 2026-12-02 decision).
+  "Add company memory" shows whenever a company has neither `AGENTS.md` nor
+  `CLAUDE.md`, in both modes, because it is state, not a feature.
+- **Nothing waiting for the owner's OK has a page of its own.** A card shows in
+  the chat it was drafted in; a "Waiting for your OK" tray at the top of the
+  chat holds the rest (`lib/os/waiting.ts`'s `trayFor`); `/c/<c>/tasks`
+  redirects to `/c/<c>/chat?waiting=1`. The sidebar's and the phone strip's
+  count come from `countWaitingApprovals`, and the tray's `count` (which
+  includes cards shown inline) equals it.
+- **Each company has one assistant. Its settings (tool grants, routines) live
+  in the company repo at `definitions/integrations/assistant.yaml`**, beside
+  its persona, written one key at a time and committed alone; never in
+  `AGENTS.md`, `CLAUDE.md` or `bots/`. A `bots/` folder left from 1.0's
+  unreleased bots is never read, changed or deleted. Chats are app data in
+  `~/.alacran/chats/<company>/assistant/`, outside the repo and never
+  committed; a chat id becomes a path segment, so it is shape-validated.
+- **A chat's AI context is rebuilt from its transcript on every message**, so
+  a restart, an AI or model switch and Summarize are one mechanism, never a
+  native agent session. A summary is the finished answer to a
+  `request: "compact"` turn, fenced like the rest of the history and carrying
+  the taint of what it summarized. **Clear moves the chat file to the app
+  trash and never deletes it.**
+- **Routine definitions live in that settings file and travel with the
+  company; their ON state never does** (`routines-on.json` in app data, keyed
+  `<company>:<routine>`, absent = paused, on every computer). The runner stamps
+  a due routine as claimed in `routines-last-run.json` before its answer
+  starts, so a tick never fires it twice and a failure is not retried that day.
+- **The gate rows the assistant stops at live in `lib/assistant/gate.ts`**, in
+  the app's own prompt, so an empty company with no `AGENTS.md` is gated too.
+  A test keeps them word-for-word equal to the starter template's §6.
 - Contributor-facing docs (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`) are part of the product. A change that
   makes one of them wrong is not finished.
@@ -46,6 +84,12 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 
 ## Established conventions
 
+- **No Web Speech API anywhere** (`webkitSpeechRecognition` streams audio to
+  Google; a guard test walks `app/`, `components/` and `lib/` for it).
+  Dictation comes only from the Mac shell's `window.alacran.dictation`
+  (on-device helper), feature-detected. The mic shows in the Mac shell; it
+  dictates only when `dictation` exists, and otherwise explains pressing Fn
+  twice. No shell (browser, Linux, any other shell) means no mic.
 - **Document every feature**, shipped or not. Add a dated `## vNN: <title>`
   section to `CHANGELOG.md` covering what was investigated, decided and left
   open. This file gets a line only when a slice changed something standing.
@@ -66,6 +110,11 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   required (nullable) field on `AiExecutor`, so registering another executor
   fails `tsc` until someone answers for it. Name the agents in the UI, never
   hardcoded config filenames.
+- **Which agents may answer the assistant's chat is `canChat` in
+  `lib/ai-executors.ts`** (a chat mode AND membership of
+  `ADMITTED_CHAT_AGENTS`). The company AI picker (`chatPickerExecutors`),
+  `setAiExecutorImpl` and the chat's refusal all ask it; never test `chatArgs`
+  alone. Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
   `runCompanyCommandImpl` and `bashPatterns` may look dead today. Do not delete
@@ -88,8 +137,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Dual-gate write security.** `lib/path-guard.ts` (containment: the resolved
   real path must be inside a known agent's root) and
   `lib/resolve-known-skill.ts` (membership: the path must correspond to an
-  actual known skill or command file), used together on every read and write
-  path. Treat every Server Action parameter as attacker-controlled.
+  actual known skill or command file; a write may also be any file inside one
+  of the company's own skills in `.agents/skills`, and an app-shipped skill is
+  never writable), used together on every read and write path. Treat every
+  Server Action parameter as attacker-controlled.
 - **Design tokens.** CSS custom properties in `app/globals.css` (a dark base
   `:root` and one `:root[data-theme="light"]` override). Every `components/ui/*`
   primitive consumes them through Tailwind utilities. **Never edit
@@ -170,7 +221,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **A git call made while rendering must pass `--no-optional-locks`.** Plain
   `git status` rewrites `.git/index` and can fail an agent's `git add` in the
   same repo; `components/auto-refresh.tsx` re-renders every page every 15
-  seconds. Not yet converted: `lib/os/doctor/checks/connectors.ts`.
+  seconds.
 
 ## Shell, packaging and the OS
 
@@ -180,9 +231,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Under `set -euo pipefail` the `&&` form aborts the build on the happy path.
 - **`lsof -ti tcp:PORT` matches client sockets too.** Scope it to
   `-sTCP:LISTEN` or a stale-server sweep kills the user's browser.
-- **The macOS bundle is `Alacran.app` (unaccented); the data directory is
-  `~/Library/Application Support/Alacrán` (accented).** The asymmetry is
-  deliberate; "fixing" either orphans real companies or re-breaks launch.
+- **The macOS bundle is `Alacran.app` (unaccented); production data lives in
+  `~/.alacran` on every platform.** The accented
+  `~/Library/Application Support/Alacrán` (and Linux's `$XDG_DATA_HOME/Alacrán`)
+  is the LEGACY location, only read once to copy from, never written or deleted.
 - **A macOS launch verdict must come from a human double-click or the crash
   logs.** An `open`-launched app from an automated shell exits 0 without
   running.
@@ -200,19 +252,65 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Put the guard at the shared chokepoint, but only on the writing path.**
   `resolveKnownSkillPath` gates reads and writes both, so the read-only rule
   lives in a `resolveWritableSkillPath` wrapper.
+- **Writes under `.agents/skills` stay inside one owned skill, one level deep.**
+  Enforced in `lib/file-ops-impl.ts`, `resolveWritableSkillPath` and
+  `installSkillTree` on real paths, so no screen can get round it: nothing
+  outside an existing skill, nothing in an app-shipped one, no `SKILL.md` below
+  a skill's top level, no skill folder moved. Each permitted write regenerates and commits the
+  `.claude/skills` / `.kiro/skills` copies and `.agents/mirror.json` with it.
 - **A realpath guard returns null for a path that does not exist, which is every
   create.** Run it on the parent and validate the name separately. Refuse a name
   containing a separator; never `basename` it.
+- **Adding starter files to a folder that already exists follows its links.**
+  `addStarterFiles` (adopt and Add company memory) checks the files and folders
+  it copies in (every manifest entry, `.agents/skills`, `HANDOFF.md`, `.git`) with
+  `contained` before writing any, and refuses with a sentence when one resolves
+  outside the company, a dangling link included. `addCompanyPackImpl` checks
+  every path it could write the same way, before writing any.
 - **A stamp is a claim about what is installed: write it last, and never over a
   partial result.**
 - **A refusal placed before the thing that records progress turns one
   unapproved item into a permanent stop.**
+- **Importing from the Mac never follows a symlink, never copies anything that
+  looks like a secret, and never modifies an original.** Company skills live in
+  `.agents/skills`; the app copies imported skills there (then mirrors), never
+  into `.claude/skills` directly. A GitHub import never installs a link or a
+  submodule.
+- **GitHub import (`lib/import/github.ts`) is the app's only fetcher of
+  third-party content.** URLs are built from its two host constants
+  (`api.github.com`, `raw.githubusercontent.com`) plus validated, encoded
+  segments; it never follows a redirect and sets only `Accept` (Node adds its
+  own defaults, none about the person). Every file is
+  checked against its listed size and git blob SHA. Nothing is written before
+  Install, and Install re-reads the pinned commit. Extend it; don't add a
+  second fetcher.
+- **`lib/hidden-text.ts` holds both hidden-character rules.** `hidesText` is
+  for prose in imports and fact proposals: it lets through ZWNJ, ZWJ, the
+  direction marks and VS15/VS16, which real writing needs, but not runs of
+  three. `HIDDEN` is the strict one, for identifiers (skill names, path
+  segments) and skills drafted in chat. A test keeps `HIDDEN` refusing
+  everything `hidesText` refuses.
+- **`writeTree` writes only into a fresh folder, with `wx`.** Two names a disk
+  folds into one (`SKILL.md` and `ſKILL.md` on APFS) then fail instead of the
+  second replacing the first. Compare names with `foldName` (NFKC plus a full
+  case fold, applied twice, so `ẞ` meets `ss`), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode
   acceptEdits`.** Only `Edit(<pattern>)` rules are path-matched by Claude Code.
+- **Every Claude Code chat run uses `--restricted` and `--permission-prompts
+  none`; never let a settings file decide what a chat agent may call.** Unknown
+  tools are writes, and key files are denied on every chat run.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
+- **A skill drafted in chat is a pending `alacran:skill` tool action** in app
+  data, never a file in the company until Approve. The app writes its
+  frontmatter, and Approve re-validates the stored record and installs it
+  through `installSkillTree` under the company lock, claiming the action before
+  the write.
+- **Claude Code workspace trust is written only for a company scaffolded from
+  the bundled template** — never for register, adopt, Start empty or Add
+  company memory, where the files (or their absence) are not the app's.
 
 ## Safety rule for live and manual tests
 

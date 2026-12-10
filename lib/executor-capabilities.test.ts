@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import { AI_EXECUTORS } from "./ai-executors"
 import { cannotNote, type Need } from "./executor-capabilities"
 
-const NEEDS: Need[] = ["outside-text", "revise", "opening-message", "resume", "sign-in", "mcp-servers"]
+const NEEDS: Need[] = ["outside-text", "revise", "opening-message", "resume", "sign-in", "mcp-servers", "chat"]
 
 describe("cannotNote", () => {
   it("Claude Code can do every function, so it never carries a note", () => {
@@ -23,5 +23,12 @@ describe("cannotNote", () => {
   it("follows the registry: an AI that can't be scoped can't run outside-text jobs", () => {
     expect(cannotNote(AI_EXECUTORS.kimi, "outside-text")).toMatch(/can't run this/)
     expect(cannotNote(AI_EXECUTORS.kiro, "outside-text")).toBeNull()
+  })
+
+  it("follows the registry: an AI with no chat mode can't answer in chat", () => {
+    for (const executor of Object.values(AI_EXECUTORS)) {
+      expect(cannotNote(executor, "chat") === null).toBe(executor.chatArgs !== null)
+    }
+    expect(cannotNote(AI_EXECUTORS.kimi, "chat")).toMatch(/Kimi Code can't answer in chat/)
   })
 })

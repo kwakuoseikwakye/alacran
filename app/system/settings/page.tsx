@@ -1,17 +1,36 @@
+import { homedir } from "node:os"
 import { SettingsPanel } from "@/components/settings-panel"
 import { APP_VERSION } from "@/lib/app-version"
 import { canAutoUpdate } from "@/lib/updates/can-auto-update"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { isAssistantCompany } from "@/lib/assistant/gather-all-companies"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { readComposioSettingsViewImpl } from "@/lib/composio/settings-impl"
+import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
+import { listLibrary } from "@/lib/skills/library"
+import { DATA_DIR } from "@/lib/data-dir"
+import { canBackUpAgent, isRemovableAgent } from "@/lib/agent-card-flags"
 
 export const dynamic = "force-dynamic"
 
+/** `/Users/ama/.alacran` → `~/.alacran`. Plain words for a person, not a path to type. */
+function withTilde(p: string, home: string): string {
+  return home && (p === home || p.startsWith(home + "/")) ? `~${p.slice(home.length)}` : p
+}
+
 export default async function SettingsPage() {
-  // The VIEW, never the settings themselves: it carries `hasKey`, not the key.
+  // The VIEW, never the settings themselves: it carries `hasElevenLabsKey`, not the key.
   // A secret rendered into the DOM is a secret in every screenshot.
   const voice = await readVoiceSettingsViewImpl()
+  // A local file read only: Composio itself is asked nothing until the section is open and on.
+  const composio = await readComposioSettingsViewImpl()
   const agents = await getEffectiveAgents()
+  // Memoized (lib/exec-memo): a render reuses the last answer; only "Check again" looks afresh.
+  // Backup state is NOT read here — that is a git call per company, asked from the client.
+  const [aiStatuses, librarySkills] = await Promise.all([
+    aiExecutorStatusesImpl().catch(() => []),
+    listLibrary(),
+  ])
+  const home = homedir()
 
   return (
     <>
@@ -26,15 +45,21 @@ export default async function SettingsPage() {
         <SettingsPanel
           currentVersion={APP_VERSION}
           canAutoUpdate={canAutoUpdate()}
-          voiceProviderId={voice.providerId}
-          voiceHasKey={voice.hasKey}
-          elevenlabsAgentReady={voice.elevenlabsAgentReady}
-          elevenlabsAgentOutdated={voice.elevenlabsAgentOutdated}
-          elevenlabsVoiceId={voice.elevenlabsVoiceId}
-          persona={voice.persona}
-          assistantExecutorId={voice.assistantExecutorId}
-          companies={agents.filter(isAssistantCompany).map((a) => ({ id: a.id, name: a.name }))}
-          autoDispatchCompanies={voice.autoDispatchCompanies}
+          voice={voice}
+          composio={composio}
+          aiStatuses={aiStatuses}
+          librarySkills={librarySkills}
+          dataDir={DATA_DIR}
+          dataDirShown={withTilde(DATA_DIR, home)}
+          companyList={agents.map((a) => ({
+            id: a.id,
+            name: a.name,
+            folder: withTilde(a.rootPath, home),
+            kind: a.kind,
+            // The same predicates AgentCard's flags use.
+            removable: isRemovableAgent(a),
+            canBackup: canBackUpAgent(a),
+          }))}
         />
       </div>
     </>

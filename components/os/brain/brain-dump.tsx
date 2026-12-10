@@ -1,14 +1,19 @@
 'use client';
 
 /**
- * Voice/text capture straight into the brain-store. The mic uses the
- * browser's built-in speech recognition (Chrome/Safari — no API key);
+ * Voice/text capture straight into the brain-store. The mic is the Mac
+ * shell's on-device dictation (the same button as the chat; no audio leaves
+ * the Mac, and there is no mic outside the Mac app);
  * Save writes a real markdown memory file AND embeds it into G-Brain immediately
  * (via `gbrain capture`) so agents can retrieve it — degrades to local-only if the
  * knowledgebase is unreachable.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, BrainCircuit, Upload } from 'lucide-react';
+import { BrainCircuit, Upload } from 'lucide-react';
+import { DictationButton } from '@/components/os/chat/dictation-button';
+import { cancelDictation, dictationMicShown } from '@/lib/desktop-dictation';
+import { DEFAULT_ASSISTANT_LANGUAGE } from '@/lib/assistant/languages';
+import { ingestDocs } from '@/lib/os/brain/ingest-docs';
 
 const CAPTURE_TAGS = [
   { id: 'fact', label: 'Fact', color: '#38bdf8', brainTag: 'definitions' },
@@ -28,42 +33,21 @@ function useSafeState<T>(initial: T | (() => T)): [T, React.Dispatch<React.SetSt
 
 const FOLDERS = ['inbox', 'ideas', 'people', 'companies', 'meetings', 'projects', 'writing'];
 
-type SpeechRecognitionLike = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start(): void;
-  stop(): void;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-};
-
-function getRecognizer(): SpeechRecognitionLike | null {
-  if (typeof window === 'undefined') return null;
-  const Ctor =
-    (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ??
-    (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
-  return Ctor ? new Ctor() : null;
-}
-
-// documents we can honestly ingest: anything that reads as text
-const TEXTY = /\.(md|markdown|txt|csv|json|ya?ml|html?|log)$/i;
-const MAX_DOC_BYTES = 1_000_000; // embedding a monster helps nobody
 
 export function BrainDump({
   compact = false,
   companyId,
+  dictationLocale = DEFAULT_ASSISTANT_LANGUAGE,
 }: {
   compact?: boolean;
   companyId?: string;
+  /** BCP-47 tag the mic listens in (persona.spokenLanguage). */
+  dictationLocale?: string;
 }) {
   const [text, setText] = useSafeState('');
   const [title, setTitle] = useSafeState('');
   const [folder, setFolder] = useSafeState('inbox');
   const [tags, setTags] = useSafeState<string[]>([]);
-  const [listening, setListening] = useSafeState(false);
-  const [supported, setSupported] = useSafeState(true);
   const [dragOver, setDragOver] = useSafeState(false);
   const [status, setStatus] = useSafeState<{
     kind: 'idle' | 'saving' | 'saved' | 'error';
@@ -71,46 +55,14 @@ export function BrainDump({
     embedded?: boolean;
     slug?: string;
   }>({ kind: 'idle' });
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
-  const baseTextRef = useRef('');
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setSupported(getRecognizer() !== null);
-  }, []);
-
-  const stopListening = () => {
-    recRef.current?.stop();
-    recRef.current = null;
-    setListening(false);
-  };
-
-  const startListening = () => {
-    const rec = getRecognizer();
-    if (!rec) return;
-    baseTextRef.current = text ? `${text.trim()} ` : '';
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = 'en-US';
-    rec.onresult = (event) => {
-      let transcript = '';
-      for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
-      setText(baseTextRef.current + transcript.trim());
-    };
-    rec.onend = () => setListening(false);
-    rec.onerror = (e) => {
-      setListening(false);
-      setStatus({ kind: 'error', detail: `mic: ${e.error}` });
-    };
-    recRef.current = rec;
-    setStatus({ kind: 'idle' });
-    setListening(true);
-    rec.start();
-  };
+  // "speak" only where the mic is. In an effect: reading `window` during render mismatches hydration.
+  const [canSpeak, setCanSpeak] = useState(false);
+  useEffect(() => setCanSpeak(dictationMicShown()), []);
 
   const save = async () => {
     if (!text.trim()) return;
-    stopListening();
+    cancelDictation();
     setStatus({ kind: 'saving' });
     try {
       const res = await fetch('/api/brain/dump', {
@@ -134,47 +86,20 @@ export function BrainDump({
     }
   };
 
-  // dropped documents flow through the same dump pipeline, one note per file,
-  // filename (sans extension) as the title so retrieval reads human
+  // dropped documents flow through the same dump pipeline, one note per file
   const ingestFiles = async (files: File[]) => {
-    const texty = files.filter((f) => TEXTY.test(f.name) || f.type.startsWith('text/'));
-    const skipped = files.length - texty.length;
-    if (texty.length === 0) {
-      setStatus({ kind: 'error', detail: 'only text documents for now (.md .txt .csv .json …)' });
+    setStatus({ kind: 'saving' });
+    const result = await ingestDocs(files, { companyId, folder, tags });
+    if (!result.ok) {
+      setStatus({ kind: 'error', detail: result.message });
       return;
     }
-    setStatus({ kind: 'saving' });
-    let saved = 0;
-    let embedded = 0;
-    try {
-      for (const f of texty) {
-        if (f.size > MAX_DOC_BYTES) throw new Error(`${f.name} is over 1MB`);
-        const content = await f.text();
-        if (!content.trim()) continue;
-        const res = await fetch('/api/brain/dump', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: content,
-            title: f.name.replace(/\.[^.]+$/, ''),
-            folder,
-            tags,
-            companyId,
-          }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error?.toString() ?? `saving ${f.name} failed`);
-        saved += 1;
-        if (body.embedded) embedded += 1;
-      }
-      setStatus({
-        kind: 'saved',
-        detail: `${saved} doc${saved === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped (not text)` : ''}`,
-        embedded: embedded === saved,
-      });
-    } catch (err) {
-      setStatus({ kind: 'error', detail: err instanceof Error ? err.message : 'ingest failed' });
-    }
+    const { saved, skipped, embedded } = result;
+    setStatus({
+      kind: 'saved',
+      detail: `${saved} doc${saved === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped (not text)` : ''}`,
+      embedded: embedded === saved,
+    });
   };
 
   const dropProps = {
@@ -213,19 +138,9 @@ export function BrainDump({
             placeholder={dragOver ? 'drop it — one note per document' : 'Add a note, or drop documents here'}
             className="w-full resize-none border-0 bg-transparent px-1.5 py-1 pr-9 text-xs leading-relaxed text-os-text placeholder:text-os-dim focus:outline-none"
           />
-          {supported && (
-            <button
-              onClick={listening ? stopListening : startListening}
-              title={listening ? 'Stop dictation' : 'Start dictation'}
-              className={`absolute right-0 top-0 flex h-6 w-6 items-center justify-center rounded-sm-t border transition-colors ${
-                listening
-                  ? 'animate-pulse border-os-err bg-os-err text-black'
-                  : 'border-os-border bg-os-surface text-os-muted hover:text-os-text'
-              }`}
-            >
-              {listening ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3" />}
-            </button>
-          )}
+          <span className="dictation-corner">
+            <DictationButton value={text} onChange={setText} locale={dictationLocale} />
+          </span>
         </div>
 
         {/* native file picker — a real Upload button alongside drag-and-drop */}
@@ -249,7 +164,9 @@ export function BrainDump({
                 ? `✓ ${status.detail ?? 'saved'}`
                 : status.kind === 'error'
                   ? `✗ ${status.detail}`
-                  : 'Type, speak, or drop files'}
+                  : canSpeak
+                    ? 'Type, speak, or drop files'
+                    : 'Type or drop files'}
           </span>
           <button
             onClick={() => fileRef.current?.click()}
@@ -280,7 +197,7 @@ export function BrainDump({
         <BrainCircuit className="h-4 w-4 text-os-muted" />
         <h3 className="text-sm font-bold">Inbox Capture</h3>
         <span className="text-xs text-os-dim">
-          speak, type, or drop documents → appended to notes/inbox.md
+          {canSpeak ? 'speak, type, or drop documents' : 'type or drop documents'} → appended to notes/inbox.md
         </span>
       </div>
 
@@ -308,22 +225,12 @@ export function BrainDump({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={4}
-            placeholder={supported ? 'Capture thought here, or hit the mic and just talk…' : 'Type your capture (voice needs Chrome/Safari)…'}
+            placeholder="Capture a thought here"
             className="w-full resize-y rounded-lg border border-os-border bg-os-bg px-3 py-2 pr-12 text-sm leading-relaxed text-os-text placeholder:text-os-dim focus:border-os-border-bright focus:outline-none"
           />
-          {supported && (
-            <button
-              onClick={listening ? stopListening : startListening}
-              title={listening ? 'Stop dictation' : 'Start dictation'}
-              className={`absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                listening
-                  ? 'animate-pulse border-[#ef4444] bg-[#ef4444] text-black'
-                  : 'border-os-border bg-os-surface text-os-muted hover:text-os-text'
-              }`}
-            >
-              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-            </button>
-          )}
+          <span className="dictation-corner [--corner-inset:8px]">
+            <DictationButton value={text} onChange={setText} locale={dictationLocale} />
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

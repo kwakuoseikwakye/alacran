@@ -1,4 +1,4 @@
-import type { AiExecutor } from "./ai-executors"
+import { canChat, type AiExecutor } from "./ai-executors"
 
 /**
  * What a function in the app needs from the company's AI, and the one-line
@@ -26,6 +26,8 @@ export type Need =
   | "sign-in"
   /** Reading the company's connected tools (MCP servers) from its folder. */
   | "mcp-servers"
+  /** Answering in the company chat (read-only chat mode, `chatArgs`). */
+  | "chat"
 
 export function cannotNote(executor: AiExecutor, need: Need): string | null {
   const name = executor.label
@@ -46,5 +48,7 @@ export function cannotNote(executor: AiExecutor, need: Need): string | null {
       return executor.buildSignInArgs ? null : `Sign in to ${name} from its own terminal.`
     case "mcp-servers":
       return executor.mcpConfigPath ? null : `${name} doesn't read these tools from the company folder yet.`
+    case "chat":
+      return canChat(executor) ? null : `${name} can't answer in chat yet.`
   }
 }

@@ -10,9 +10,10 @@ import type { ExecFileFn } from "./git-commit-file"
  * The app's own copy of the same file. Guaranteed present in a packaged build:
  * both packaging scripts hard-assert `templates/company-starter` into the
  * payload (the v83 check), and lib/adopt-folder.ts already reads this same
- * tree at runtime in production.
+ * tree at runtime in production. The memory core builds a missing company file
+ * from it too (lib/memory-core/proposals.ts).
  */
-const BUNDLED_ONTOLOGY_STARTER = path.join(
+export const BUNDLED_ONTOLOGY_STARTER = path.join(
   process.cwd(),
   "templates",
   "company-starter",

@@ -6,10 +6,11 @@ import {
   AI_EXECUTORS,
   DEFAULT_AI_EXECUTOR_ID,
   KIRO_AGENT_NAME,
+  KIRO_CHAT_AGENT_NAME,
   getAiExecutor,
   listAiExecutors,
 } from "./ai-executors"
-import { KIRO_AGENT_DIR_SEGMENTS, globToAnchoredRegex, hasScopeWriter, prepareExecutorScope } from "./executor-scope"
+import { KIRO_AGENT_DIR_SEGMENTS, globToAnchoredRegex, hasChatScopeWriter, hasScopeWriter, prepareChatScope, prepareExecutorScope } from "./executor-scope"
 
 describe("ai-executors", () => {
   it("every executor has a unique id matching its key and a non-empty binary/label/install hint", () => {
@@ -470,6 +471,91 @@ describe("alsoEditScopePatterns", () => {
           expect(v.join(" "), executor.id).toContain(extra[0])
         }
       }
+    }
+  })
+})
+
+describe("chatArgs and chatStream — the Home chat is read-only on every AI (AC23, AC37, AC38)", () => {
+  const ARGV = Object.fromEntries(listAiExecutors().map((e) => [e.id, e.chatArgs?.("PROMPT") ?? null]))
+
+  it("every executor answers both questions, and only Claude Code streams", () => {
+    for (const executor of listAiExecutors()) {
+      expect(executor, executor.id).toHaveProperty("chatArgs")
+      expect(executor, executor.id).toHaveProperty("chatStream")
+    }
+    expect(listAiExecutors().filter((e) => e.chatStream !== null).map((e) => e.id)).toEqual(["claude-code"])
+  })
+
+  it("no chat argv ever auto-approves, widens the sandbox or resumes a conversation", () => {
+    for (const [id, argv] of Object.entries(ARGV)) {
+      if (!argv) continue
+      for (const banned of ["--dangerously-skip-permissions", "workspace-write", "danger-full-access", "--yolo", "--trust-all-tools", "-a", "--continue", "--resume", "-r", "resume"]) {
+        expect(argv, `${id} carries ${banned}`).not.toContain(banned)
+      }
+    }
+  })
+
+  it("Claude Code gets Ask's allowlist, manual permissions, streamed partial messages and no saved session", () => {
+    const argv = ARGV["claude-code"]!
+    expect(argv.slice(0, 2)).toEqual(["-p", "PROMPT"])
+    expect(argv).toEqual([
+      "-p", "PROMPT",
+      "--allowedTools", "Read,Grep,Glob,Edit(.alacran-never-written/**)",
+      "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./notes/company/messages/**),Read(./notes/company/email-checks/**),Read(./secrets/**)",
+      "--permission-mode", "manual",
+      "--output-format", "stream-json", "--verbose",
+      "--include-partial-messages", "--no-session-persistence",
+      "--strict-mcp-config",
+      "--restricted", "--permission-prompts", "none",
+    ])
+    expect(argv).not.toContain("--mcp-config")
+  })
+
+  it("Kiro runs under its own chat agent, Codex is read-only, Kimi and Antigravity cannot chat", () => {
+    expect(ARGV.kiro).toEqual(["chat", "--no-interactive", "--agent", KIRO_CHAT_AGENT_NAME, "PROMPT"])
+    expect(KIRO_CHAT_AGENT_NAME).not.toBe(KIRO_AGENT_NAME)
+    expect(ARGV.codex).toEqual(["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "read-only", "PROMPT"])
+    expect(ARGV.kimi).toBeNull()
+    expect(ARGV["google-antigravity"]).toBeNull()
+  })
+
+  it("prepareChatScope writes Kiro a read-only agent in the folder it is given, and nothing for the others", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "chat-scope-"))
+    try {
+      await prepareChatScope("kiro", cwd)
+      const cfg = JSON.parse(await readFile(path.join(cwd, ...KIRO_AGENT_DIR_SEGMENTS, `${KIRO_CHAT_AGENT_NAME}.json`), "utf-8"))
+      expect(cfg.tools).toEqual(["fs_read"])
+      expect(cfg.allowedTools).toEqual(["fs_read"])
+      expect(cfg.name).toBe(KIRO_CHAT_AGENT_NAME)
+      const { dataPath } = await import("./data-dir")
+      for (const key of ["read", "fs_read"]) {
+        const denied: string[] = cfg.toolsSettings[key].deniedPaths
+        expect(denied).toEqual(expect.arrayContaining([`${dataPath("composio.json")}*`, `${dataPath("voice.json")}*`, `${dataPath("run-tmp")}/**`, `${dataPath("chats")}/**`, `${dataPath("tool-actions")}/**`]))
+      }
+      expect(hasChatScopeWriter("kiro")).toBe(true)
+      for (const id of ["claude-code", "codex", "kimi", "google-antigravity"] as const) {
+        expect(hasChatScopeWriter(id)).toBe(false)
+        await prepareChatScope(id, cwd)
+      }
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("claude-code chatArgs: key files are denied on every run", () => {
+  it("denyReadPaths alone adds absolute Read denies and no tools", () => {
+    const args = AI_EXECUTORS["claude-code"].chatArgs!("P", { denyReadPaths: ["/d/composio.json*", "/d/voice.json*"] })
+    const denied = args[args.indexOf("--disallowedTools") + 1]
+    expect(denied.endsWith(",Read(./secrets/**),Read(//d/composio.json*),Read(//d/voice.json*)")).toBe(true)
+    expect(args).not.toContain("--mcp-config")
+  })
+  it("every chat run is confined, with or without tools", () => {
+    for (const opts of [undefined, { denyReadPaths: ["/d/x"] }, { mcpConfigPath: "/t/c.mcp.json", mcpTools: ["mcp__figma__whoami"] }]) {
+      const args = AI_EXECUTORS["claude-code"].chatArgs!("P", opts)
+      expect(args).toContain("--restricted")
+      expect(args[args.indexOf("--permission-prompts") + 1]).toBe("none")
+      expect(args[args.indexOf("--disallowedTools") + 1]).toContain("Read(./secrets/**)")
     }
   })
 })

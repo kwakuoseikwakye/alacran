@@ -1,4 +1,5 @@
 import type { ParseCompanyOntologyResult } from "@/lib/parse-company-ontology"
+import { isUnfilled } from "@/lib/memory-core/unfilled"
 
 /**
  * What Home leads with for one company, decided from facts read off disk on
@@ -35,46 +36,20 @@ export function firstRunStage(input: FirstRunInput): FirstRunStage {
   return "first-draft"
 }
 
-export function homeHeadline(stage: FirstRunStage, pendingCount: number): string {
-  if (pendingCount > 0) return `${pendingCount === 1 ? "One thing needs" : `${pendingCount} things need`} your attention.`
-  switch (stage) {
-    case "connect-ai":
-      return "One step left before Alacrán can work."
-    case "describe":
-      return "Let's set up your business."
-    case "review":
-      return "Alacrán is preparing your draft."
-    case "first-draft":
-      return "Ready when you are."
-    case "done":
-      return "Everything is clear."
-  }
-}
-
 /** The stages in which Home shows its plain "needs your attention" rows; otherwise the first-run hero leads. */
 export function attentionRowsShow(stage: FirstRunStage): boolean {
   return stage === "done" || stage === "connect-ai"
 }
 
 /**
- * Which of Home's two plain cards shows. A waiting approval is never hidden by
- * the guide's own state: it shows in the steady state and when the AI has
- * disconnected (the hero is absent then). While the hero leads it carries the
- * waiting item's title itself, so neither card shows.
- */
-export function homeFocus(stage: FirstRunStage, pendingCount: number): "review" | "caught-up" | "none" {
-  if (pendingCount > 0 && attentionRowsShow(stage)) return "review"
-  if (pendingCount === 0 && stage === "done") return "caught-up"
-  return "none"
-}
-
-/**
  * "Profile answered" is NOT "company.yaml exists": a starter pack ships an
  * example file, so it exists on day one. The wizard's own saved answers are the
- * signal — `nothingSaved` while the file is still just the example.
+ * signal — `nothingSaved` while the file is still just the example. A `<<TODO>>`
+ * domain is not an answer either: the chat creates the file from the starter shape
+ * when a first fact is kept (v252), and that alone must not skip "describe".
  */
 export function profileAnsweredFrom(result: ParseCompanyOntologyResult): boolean {
-  return result.ok && result.answers.domain.trim().length > 0
+  return result.ok && !isUnfilled(result.answers.domain)
 }
 
 /**
