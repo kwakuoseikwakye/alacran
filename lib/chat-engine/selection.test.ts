@@ -1,0 +1,87 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { chatFile } from "@/lib/chat/conversation"
+import { readSelection, resolveSelection, saveSelectionImpl, type AgentChoice } from "./selection"
+
+const CLAUDE: AgentChoice = {
+  agentId: "claude-code",
+  label: "Claude Code",
+  version: "2.1.341",
+  levels: ["ask"],
+  models: [
+    { id: "opus", label: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"], suggested: true, supportsAuto: true },
+    { id: "sonnet", label: "Sonnet 5.5", efforts: ["low", "high"], suggested: true, supportsAuto: true },
+    { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5", efforts: [], suggested: false, supportsAuto: false },
+  ],
+}
+const OTHER: AgentChoice = { agentId: "other-agent", label: "Other", version: null, levels: ["ask", "auto-edits"], models: [{ id: "m1", label: "M1", efforts: [], suggested: true, supportsAuto: false }] }
+const REF = { companyId: "acme", chatId: "cccccccc-2222-4333-8444-555555555555" }
+
+let dataDir: string
+beforeEach(async () => {
+  dataDir = await mkdtemp(path.join(os.tmpdir(), "alacran-selection-"))
+})
+afterEach(async () => {
+  await rm(dataDir, { recursive: true, force: true })
+})
+const agents = async () => [{ id: "acme" }]
+
+describe("resolveSelection", () => {
+  it("a removed model falls back to the first suggested at high", () => {
+    expect(resolveSelection({ agentId: "claude-code", model: "gone", effort: "max", level: "ask" }, [CLAUDE])).toEqual({ agentId: "claude-code", model: "opus", effort: "max", level: "ask" })
+    expect(resolveSelection({ agentId: "claude-code", model: "gone" }, [CLAUDE])).toEqual({ agentId: "claude-code", model: "opus", effort: "high", level: "ask" })
+  })
+
+  it("an uninstalled agent falls back to the first catalog", () => {
+    expect(resolveSelection({ agentId: "antigravity", model: "x", level: "ask" }, [CLAUDE, OTHER])).toMatchObject({ agentId: "claude-code", model: "opus" })
+  })
+
+  it("an unverified level falls back to ask", () => {
+    expect(resolveSelection({ agentId: "claude-code", model: "opus", level: "full-access" }, [CLAUDE])?.level).toBe("ask")
+    expect(resolveSelection({ agentId: "other-agent", model: "m1", level: "auto-edits" }, [CLAUDE, OTHER])?.level).toBe("auto-edits")
+  })
+
+  it("a model with no efforts drops effort", () => {
+    expect(resolveSelection({ agentId: "claude-code", model: "claude-haiku-4-5-20251001", effort: "high" }, [CLAUDE])).toEqual({ agentId: "claude-code", model: "claude-haiku-4-5-20251001", level: "ask" })
+  })
+
+  it("nothing installed is null", () => {
+    expect(resolveSelection(null, [])).toBeNull()
+  })
+})
+
+describe("readSelection and saveSelectionImpl", () => {
+  it("chat choice wins over company default; company default wins over fallback", async () => {
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toEqual({ selection: { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }, source: "fallback" })
+    await writeFile(path.join(dataDir, "chat-models.json"), JSON.stringify({ acme: "sonnet" }))
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toMatchObject({ selection: { model: "sonnet" }, source: "company" })
+    expect(await saveSelectionImpl({ ...REF, chatId: "dddddddd-2222-4333-8444-555555555555" }, { agentId: "claude-code", model: "opus", effort: "low", level: "ask" }, "chat+company", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toMatchObject({ selection: { model: "opus", effort: "low" }, source: "company" })
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "sonnet", effort: "high", level: "ask" }, "chat", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toMatchObject({ selection: { model: "sonnet", effort: "high" }, source: "chat" })
+  })
+
+  it("saving chat+company never touches ai-executors.json", async () => {
+    const file = path.join(dataDir, "ai-executors.json")
+    await writeFile(file, '{"acme":"claude-code"}')
+    const before = await readFile(file)
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat+company", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readFile(file)).toEqual(before)
+  })
+
+  it("an unreadable meta file reads as no choice, never throws", async () => {
+    const meta = chatFile(REF, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+    await mkdir(path.dirname(meta), { recursive: true })
+    await writeFile(meta, "{not json")
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toMatchObject({ source: "fallback" })
+  })
+
+  it("refuses an unverified level, an unknown agent, a flag-shaped model and an unknown company", async () => {
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "full-access" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "That approval level isn't available for this AI yet." })
+    expect((await saveSelectionImpl(REF, { agentId: "nope", model: "opus", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
+    expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "--dangerously-skip-permissions", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
+    expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
+  })
+})

@@ -1,0 +1,120 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import type { Agent } from "@/lib/adapters/types"
+import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
+import { writeJsonAtomic } from "@/lib/assistant/routines"
+import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { withFileLock } from "@/lib/os/records/write"
+import { chatFile, chatsRoot, isChatRef, type ChatRef } from "@/lib/chat/conversation"
+import { readChatModel } from "@/lib/chat/chat-ai-store"
+import type { AgentCatalog } from "./catalog"
+import type { Level, Selection } from "./types"
+
+/**
+ * Which agent, model, effort and approval level a chat runs on. The chat's own
+ * choice sits beside its transcript (`<chat>.meta.json`); the company's chat
+ * default in `chat-defaults.json` in the chats root, beside `chat-models.json`
+ * (the AI menu's old per-company model, still read as a default). Neither ever
+ * touches `ai-executors.json`: the company's AI for jobs and routines is not
+ * the chat's to change.
+ */
+export type AgentChoice = AgentCatalog & { levels: Level[] }
+
+/** The levels each agent has passed its live check at (spec §10 check 7). A level is offered only once it is here. */
+export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask"] }
+export const DEFAULT_EFFORT = "high"
+
+const DEFAULTS_FILE = "chat-defaults.json"
+const metaFile = (ref: ChatRef, dataDir?: string) => chatFile(ref, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+const defaultsFile = (dataDir?: string) => path.join(chatsRoot({ dataDir }), DEFAULTS_FILE)
+
+async function readJson(file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(file, "utf8"))
+  } catch {
+    return null
+  }
+}
+
+/** A stored selection's fields, each kept only when it is the right type. */
+function partial(o: unknown): Partial<Selection> | null {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null
+  const r = o as Record<string, unknown>
+  const out: Partial<Selection> = {}
+  if (typeof r.agentId === "string") out.agentId = r.agentId
+  if (typeof r.model === "string") out.model = r.model
+  if (typeof r.effort === "string") out.effort = r.effort
+  if (typeof r.level === "string") out.level = r.level as Level
+  return out
+}
+
+/** The saved choice made to fit what is installed now: a removed model or an unverified level never reaches argv. */
+export function resolveSelection(saved: Partial<Selection> | null, catalogs: AgentChoice[]): Selection | null {
+  if (catalogs.length === 0) return null
+  const agent = catalogs.find((c) => c.agentId === saved?.agentId) ?? catalogs[0]
+  const model = agent.models.find((m) => m.id === saved?.model) ?? agent.models.find((m) => m.suggested) ?? agent.models[0]
+  const efforts = model?.efforts ?? []
+  const effort = saved?.effort && efforts.includes(saved.effort) ? saved.effort : efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : efforts[0]
+  const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : "ask"
+  return { agentId: agent.agentId, model: model?.id ?? "", ...(effort ? { effort } : {}), level }
+}
+
+/** The chat's choice, else the company's chat default, else the first agent's suggested model. Null only with nothing installed. Never throws. */
+export async function readSelection(
+  ref: ChatRef,
+  catalogs: AgentChoice[],
+  deps: { dataDir?: string } = {}
+): Promise<{ selection: Selection; source: "chat" | "company" | "fallback" } | null> {
+  if (catalogs.length === 0 || !isChatRef(ref)) return null
+  const meta = partial(((await readJson(metaFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
+  if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
+  const defaults = (await readJson(defaultsFile(deps.dataDir))) as Record<string, unknown> | null
+  const company = defaults && typeof defaults === "object" && Object.hasOwn(defaults, ref.companyId) ? partial(defaults[ref.companyId]) : null
+  if (company) return { selection: resolveSelection(company, catalogs)!, source: "company" }
+  const legacy = await readChatModel(ref.companyId, { dataDir: deps.dataDir })
+  if (legacy) return { selection: resolveSelection({ agentId: "claude-code", model: legacy }, catalogs)!, source: "company" }
+  return { selection: resolveSelection(null, catalogs)!, source: "fallback" }
+}
+
+/** Names that become argv tokens: never a flag, never a path. */
+const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,127}$/
+
+/** Saves a chat's choice, and with `chat+company` the company's chat default too. Never throws. */
+export async function saveSelectionImpl(
+  ref: ChatRef,
+  selection: Selection,
+  scope: "chat" | "chat+company",
+  deps: { dataDir?: string; agents?: () => Promise<Pick<Agent, "id">[]> } = {}
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    if (!ref || typeof ref !== "object" || !isChatRef(ref)) return { ok: false, message: "That chat couldn't be found, so nothing changed." }
+    if (scope !== "chat" && scope !== "chat+company") return { ok: false, message: "That couldn't be read, so nothing changed." }
+    const s = selection as Partial<Record<keyof Selection, unknown>> | null
+    if (
+      !s ||
+      typeof s.agentId !== "string" ||
+      !(ADMITTED_CHAT_AGENTS as ReadonlySet<string>).has(s.agentId) ||
+      typeof s.model !== "string" ||
+      (s.model !== "" && !TOKEN.test(s.model)) ||
+      (s.effort !== undefined && (typeof s.effort !== "string" || !TOKEN.test(s.effort)))
+    ) {
+      return { ok: false, message: "That AI or model isn't available, so nothing changed." }
+    }
+    if (typeof s.level !== "string" || !(VERIFIED_LEVELS[s.agentId] ?? []).includes(s.level as Level)) return { ok: false, message: "That approval level isn't available for this AI yet." }
+    if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
+    const clean: Selection = { agentId: s.agentId, model: s.model, ...(s.effort ? { effort: s.effort as string } : {}), level: s.level as Level }
+    await writeJsonAtomic(metaFile(ref, deps.dataDir), { v: 1, selection: clean })
+    if (scope === "chat+company") {
+      const file = defaultsFile(deps.dataDir)
+      await withFileLock(file, async () => {
+        const current = await readJson(file)
+        const map = current && typeof current === "object" && !Array.isArray(current) ? (current as Record<string, unknown>) : {}
+        map[ref.companyId] = clean
+        await writeJsonAtomic(file, map)
+      })
+    }
+    return { ok: true }
+  } catch {
+    return { ok: false, message: "Couldn't save that choice, so nothing changed. Try again." }
+  }
+}
