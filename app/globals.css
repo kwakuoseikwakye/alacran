@@ -2516,7 +2516,7 @@ select option {
 }
 .ai-chip-pop > p { margin-bottom:10px; color:var(--text-2); font-size:13px; }
 @media (prefers-reduced-motion: reduce) { .ai-tile, .ai-chip-btn { transition:none; } }
-/* The chip's AI menu (components/os/chat/ai-menu.tsx): two-line rows, fits a 390px window. */
+/* The chat's agent picker (components/os/chat/agent-picker.tsx): two-line rows, fits a 390px window. */
 .ai-chip-left { color:var(--text-3); font-size:12px; white-space:nowrap; }
 .ai-menu { width:min(300px, calc(100vw - 16px)); max-width:none; }
 .ai-menu-label { padding:6px 10px 2px; color:var(--text-3); font-size:12px; }
@@ -2538,6 +2538,25 @@ select option {
 .ai-menu-limit-when { color:var(--text-3); }
 .ai-menu-limit-figure meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:3px; }
 .ai-menu-limit-figure meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:3px; }
+.agent-picker-mark { width:14px; height:14px; }
+.agent-picker-trigger[aria-disabled="true"] { opacity:.6; cursor:default; }
+.agent-picker-trigger[aria-disabled="true"]:hover { background:var(--surface); color:var(--text-2); }
+/* A narrow header keeps the mark: the trigger's aria-label still says agent, model and effort. */
+@media (max-width: 560px) { .agent-picker-label, .agent-picker-trigger .ai-chip-left { display:none; } }
+.agent-picker-rail { display:flex; gap:4px; padding:4px 6px 6px; }
+.agent-picker-rail-item { display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
+.agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
+.agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
+.agent-picker-sub { flex-basis:100%; color:var(--text-3); font-size:12px; }
+.agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
+.agent-picker-hint { padding-top:0; color:var(--text-3); }
+.agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
+.agent-picker-version { padding:1px 7px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-3); font-size:12px; font-weight:500; }
+.agent-picker-efforts { display:flex; flex-wrap:wrap; gap:4px; padding:2px 10px 8px; }
+.agent-picker-effort { padding:4px 10px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-2); font-size:12px; outline:0; cursor:default; }
+.agent-picker-effort[data-state="checked"] { background:var(--accent-soft); color:var(--text); }
+.agent-picker-effort[data-highlighted] { outline:2px solid var(--focus); outline-offset:1px; }
+.agent-picker-effort[data-disabled] { opacity:.55; }
 
 /* The workspace switcher beside the toolbar buttons. A native select, so the
    list, keyboard and screen-reader behaviour are the platform's own. The global

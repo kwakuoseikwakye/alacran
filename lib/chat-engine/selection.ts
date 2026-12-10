@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
@@ -86,16 +86,26 @@ export async function readCompanyDefault(companyId: string, catalogs: AgentChoic
 /** Names that become argv tokens: never a flag, never a path. */
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,127}$/
 
-/** Saves a chat's choice, and with `chat+company` the company's chat default too. Never throws. */
+export type SelectionScope = "chat" | "chat+company" | "default"
+
+/**
+ * Saves a chat's choice, and with `chat+company` the company's chat default too. `default` drops the chat's own
+ * choice, so it follows the company's default from then on (`selection` is not read). Never throws.
+ */
 export async function saveSelectionImpl(
   ref: ChatRef,
-  selection: Selection,
-  scope: "chat" | "chat+company",
+  selection: Selection | null,
+  scope: SelectionScope,
   deps: { dataDir?: string; agents?: () => Promise<Pick<Agent, "id">[]> } = {}
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
     if (!ref || typeof ref !== "object" || !isChatRef(ref)) return { ok: false, message: "That chat couldn't be found, so nothing changed." }
-    if (scope !== "chat" && scope !== "chat+company") return { ok: false, message: "That couldn't be read, so nothing changed." }
+    if (scope !== "chat" && scope !== "chat+company" && scope !== "default") return { ok: false, message: "That couldn't be read, so nothing changed." }
+    if (scope === "default") {
+      if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
+      await rm(metaFile(ref, deps.dataDir), { force: true })
+      return { ok: true }
+    }
     const s = selection as Partial<Record<keyof Selection, unknown>> | null
     if (
       !s ||

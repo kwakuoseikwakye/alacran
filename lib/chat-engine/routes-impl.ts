@@ -1,9 +1,9 @@
 import { refuseNonLocal } from "@/lib/http/local-request"
 import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
-import { isChatRef, type ChatRef } from "@/lib/chat/conversation"
+import { COMPANY_ID, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import type { AssistantTurn, ChatEvent } from "@/lib/chat/thread"
 import { claudeCatalog } from "./catalog"
-import { readCompanyDefault, readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
+import { readCompanyDefault, readSelection, resolveSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import { answerPermission, settleGate, stopAnswer, subscribe, type EngineDeps } from "./sessions"
 
 /**
@@ -153,20 +153,25 @@ export async function chatAgents(deps: { catalogs?: () => Promise<AgentChoice[]>
 }
 
 /**
- * POST /api/chat-agents `{ companyId, chatId }`: the picker's agents, the company's chat default and this
- * chat's selection. A POST, never a GET, because listing runs the agent's CLI (its `initialize`, no model
- * call): a GET that starts a process is reachable from any page with an <img>.
+ * POST /api/chat-agents `{ companyId, chatId? }`: the picker's agents, the company's chat default (the first
+ * agent's suggested model when the company has none) and this chat's selection; a new chat, with no id yet,
+ * sends none and gets the default. A POST, never a GET, because listing runs the agent's CLI (its `initialize`,
+ * no model call): a GET that starts a process is reachable from any page with an <img>.
  */
 export async function handleAgents(request: Request, deps: { catalogs?: () => Promise<AgentChoice[]>; dataDir?: string } = {}): Promise<Response> {
   const r = refuse(request)
   if (r) return r
   const b = await body(request)
   const ref = { companyId: b?.companyId, chatId: b?.chatId }
-  if (typeof ref.companyId !== "string" || typeof ref.chatId !== "string" || !isChatRef(ref as ChatRef)) return refusal(400, UNREADABLE)
+  if (typeof ref.companyId !== "string" || !COMPANY_ID.test(ref.companyId)) return refusal(400, UNREADABLE)
+  if (ref.chatId !== undefined && (typeof ref.chatId !== "string" || !isChatRef(ref as ChatRef))) return refusal(400, UNREADABLE)
   try {
     const agents = await chatAgents(deps)
-    const [companyDefault, current] = await Promise.all([readCompanyDefault(ref.companyId, agents, deps), readSelection(ref as ChatRef, agents, deps)])
-    return json(200, { ok: true, agents, companyDefault, selection: current?.selection ?? null, source: current?.source ?? null })
+    const companyDefault = (await readCompanyDefault(ref.companyId, agents, deps)) ?? resolveSelection(null, agents)
+    const current = ref.chatId === undefined ? null : await readSelection(ref as ChatRef, agents, deps)
+    const selection = current?.selection ?? companyDefault
+    const source = current?.source ?? (companyDefault ? "fallback" : null)
+    return json(200, { ok: true, agents, companyDefault, selection, source })
   } catch {
     return refusal(500, "Couldn't list the AI agents. Try again.")
   }

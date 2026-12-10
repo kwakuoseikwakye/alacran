@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useReducer, useRef, useState } from "react"
+import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -44,7 +44,7 @@ import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
-import { AiMenuBusy, SwitchAiAction } from "./ai-menu"
+import { AiMenuBusy, AiMenuContext, SwitchAiAction } from "./agent-picker"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 
 export type CompanyChatProps = {
@@ -220,8 +220,10 @@ export function CompanyChat(props: CompanyChatProps) {
     }
   }
 
+  // The picker may have made the new chat's id already (to save "only this chat" before the first send).
+  const menu = useContext(AiMenuContext)
   function chatId(): string {
-    chatIdRef.current ??= crypto.randomUUID()
+    chatIdRef.current ??= menu?.newChatId() ?? crypto.randomUUID()
     return chatIdRef.current
   }
 

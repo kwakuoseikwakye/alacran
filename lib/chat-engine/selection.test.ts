@@ -85,3 +85,18 @@ describe("readSelection and saveSelectionImpl", () => {
     expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
   })
 })
+
+describe("following the company's default", () => {
+  it("\"default\" drops the chat's own choice, so the chat reads the company's default again", async () => {
+    const opus = { agentId: "claude-code", model: "opus", effort: "high", level: "ask" as const }
+    const sonnet = { agentId: "claude-code", model: "sonnet", effort: "low", level: "ask" as const }
+    expect(await saveSelectionImpl(REF, opus, "chat+company", { dataDir, agents })).toEqual({ ok: true })
+    expect(await saveSelectionImpl(REF, sonnet, "chat", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toEqual({ selection: sonnet, source: "chat" })
+    expect(await saveSelectionImpl(REF, null, "default", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [CLAUDE], { dataDir })).toEqual({ selection: opus, source: "company" })
+    // Twice is fine, and an unknown company is refused.
+    expect(await saveSelectionImpl(REF, null, "default", { dataDir, agents })).toEqual({ ok: true })
+    expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, null, "default", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
+  })
+})

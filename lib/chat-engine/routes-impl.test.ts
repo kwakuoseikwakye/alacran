@@ -157,6 +157,14 @@ describe("the chat engine's routes", () => {
     expect(body.agents[0].levels).toEqual(["ask"])
     expect(body.selection).toMatchObject({ agentId: "claude-code", level: "ask" })
     expect(body.source).toBe("fallback")
+    // No company default saved: the default row still names one, the first suggested model.
+    expect(body.companyDefault).toEqual(body.selection)
+  })
+
+  it("agents for a new chat, with no id yet, gives the company's default", async () => {
+    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme" } }), { catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, selection: { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }, source: "fallback" })
   })
 
   it(`a malformed body is 400 with "${UNREADABLE}"`, async () => {

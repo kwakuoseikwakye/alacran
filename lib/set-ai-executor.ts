@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache"
 import { setAiExecutorImpl } from "./ai-executor-registry"
-import { setChatModelImpl } from "./chat/chat-ai-store"
 
 type Result = { ok: true } | { ok: false; message: string }
 
@@ -21,9 +20,4 @@ async function run(agentId: string, fn: () => Promise<Result>): Promise<Result> 
 
 export async function setAiExecutor(agentId: string, executorId: string): Promise<Result> {
   return run(agentId, () => setAiExecutorImpl(agentId, executorId))
-}
-
-/** The model the company's chat runs on; `null` is the AI's own default. */
-export async function setChatModel(agentId: string, model: string | null): Promise<Result> {
-  return run(agentId, () => setChatModelImpl(agentId, model))
 }
