@@ -1,0 +1,401 @@
+"use client"
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import Link from "next/link"
+import { Check, ChevronDown } from "lucide-react"
+import { DropdownMenu } from "radix-ui"
+import { BrandIcon } from "@/components/brand-icon"
+import { TOOL_BRAND } from "@/components/connect-panel"
+import { getAiExecutor } from "@/lib/ai-executors"
+import { FINISH_SETUP, NOT_READY_TEXT, type Readiness } from "@/lib/executor-readiness"
+import { hasReset, LIMIT_LABEL, LIMIT_STATUS_TEXT, type LimitWindow } from "@/lib/chat/ai-limits"
+import { getAiReadiness } from "@/lib/ai-readiness"
+import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
+import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
+import type { Level, Selection } from "@/lib/chat-engine/types"
+import type { ChatRef } from "@/lib/chat/conversation"
+
+/**
+ * The chat's agent, model and effort picker, top right of the chat. It replaced the AI chip's menu (v267): the
+ * chat's choice is its own (`<chat>.meta.json`, or the company's chat default), never the company's AI for jobs and
+ * routines, so switching that is no longer the chip's to do. Ships in both modes, with the chat (AGENTS.md's
+ * both-modes exception), and carries the old menu's readiness dot, "% left", not-ready line and usage.
+ *
+ * The page shares one open/busy state between the picker and the chat below it (Switch AI on a failure opens this
+ * menu; a running answer locks it). The provider renders no element, so the chat stays a direct child of `<main>`.
+ */
+type MenuState = {
+  busy: boolean
+  setBusy: (busy: boolean) => void
+  open: boolean
+  setOpen: (open: boolean) => void
+  /** A new chat's id, made once and shared: the picker can save "only this chat" before the first send. */
+  newChatId: () => string
+  /** The agents, the company's default and this chat's choice, once loaded: the picker, the level pill and each
+   *  answer's "Answered by" line read the same copy. Absent where nothing loads them (tests, a bare context). */
+  loaded?: Loaded
+  setLoaded?: (update: (d: Loaded) => Loaded) => void
+}
+export const AiMenuContext = createContext<MenuState | null>(null)
+
+export type Loaded = { agents: PickerAgent[]; companyDefault: Selection | null; selection: Selection | null; source: "chat" | "company" | "fallback" | null }
+const NOTHING_LOADED: Loaded = { agents: [], companyDefault: null, selection: null, source: null }
+
+/**
+ * Keyed by chat on the page, so a new chat's id never outlives it. Reads the picker's data from
+ * POST /api/chat-agents once on mount (which runs the agent's `initialize`, cached for an hour, never a model call).
+ */
+export function AiMenuProvider({ companyId, chatId, children }: { companyId: string; chatId: string; children: ReactNode }) {
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [loaded, setLoaded] = useState<Loaded>(NOTHING_LOADED)
+  const idRef = useRef<string | null>(null)
+  const newChatId = () => (idRef.current ??= crypto.randomUUID())
+  // Strict Mode mounts twice: the probe it may start is cached and shared, but one request is all it needs.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void fetch("/api/chat-agents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId, ...(chatId === "new" ? {} : { chatId }) }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: (Loaded & { ok?: boolean }) | null) => {
+        if (body?.ok) setLoaded({ agents: body.agents, companyDefault: body.companyDefault, selection: body.selection, source: body.source })
+      })
+      .catch(() => {})
+  }, [companyId, chatId])
+  return <AiMenuContext.Provider value={{ busy, setBusy, open, setOpen, newChatId, loaded, setLoaded }}>{children}</AiMenuContext.Provider>
+}
+
+/** Rendered by the chat (a component, not a hook in CompanyChat): tells the picker an answer is being written. Renders nothing. */
+export function AiMenuBusy({ busy }: { busy: boolean }) {
+  const setBusy = useContext(AiMenuContext)?.setBusy
+  useEffect(() => {
+    if (!setBusy) return
+    setBusy(busy)
+    return () => setBusy(false)
+  }, [setBusy, busy])
+  return null
+}
+
+/** A failure's "Switch AI": opens the picker where the page has one, otherwise goes to the company profile's AI. */
+export function SwitchAiAction({ href }: { href: string }) {
+  const menu = useContext(AiMenuContext)
+  return <SwitchAiView href={href} open={menu ? () => menu.setOpen(true) : undefined} />
+}
+
+export function SwitchAiView({ href, open }: { href: string; open?: () => void }) {
+  return open ? (
+    <button type="button" onClick={open}>
+      Switch AI
+    </button>
+  ) : (
+    <Link href={href}>Switch AI</Link>
+  )
+}
+
+export const EFFORT_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" }
+const effortLabel = (effort: string | undefined) => (effort ? (EFFORT_LABEL[effort] ?? effort) : "")
+export const BUSY_TIP = "Wait for the answer to finish"
+export const SCOPE_HINT = {
+  chat: "This chat only. It keeps this model when the company's default changes.",
+  "chat+company": "This chat and the company's default. New chats start with it.",
+} as const
+type Scope = keyof typeof SCOPE_HINT
+export type PickerAgent = AgentCatalog & { levels: Level[] }
+type PickerChoice = { selection: Selection | null; how: Scope | "default" }
+
+const DEFAULT_EFFORT = "high"
+/** The effort a model runs at when picked: the current one if it has it, else High, else its first. */
+const effortFor = (model: ModelOption, current: string | undefined) =>
+  current && model.efforts.includes(current) ? current : model.efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : model.efforts[0]
+const modelOf = (agents: PickerAgent[], s: Selection) => agents.find((a) => a.agentId === s.agentId)?.models.find((m) => m.id === s.model)
+/** "Opus 5.5 · High": the model's label and the effort's, or the model alone. */
+export function selectionLabel(agents: PickerAgent[], s: Selection): string {
+  const model = modelOf(agents, s)?.label ?? s.model
+  return s.effort ? `${model} · ${effortLabel(s.effort)}` : model
+}
+const agentLabel = (agents: PickerAgent[], id: string) => agents.find((a) => a.agentId === id)?.label ?? getAiExecutor(id).label
+const markOf = (agentId: string) => TOOL_BRAND[agentId as keyof typeof TOOL_BRAND]
+
+export type AgentPickerProps = {
+  /** `chatId` is "new" until the first send. */
+  chat: ChatRef
+  /** Null until the agents load, or when none is installed: the trigger then reads `fallbackLabel`. */
+  selection: Selection | null
+  companyDefault: Selection | null
+  /** The chat has no choice of its own, so it follows the company's default. */
+  followsDefault: boolean
+  agents: PickerAgent[]
+  busy: boolean
+  onChange: (s: Selection, how: Scope | "default") => void
+  fallbackLabel: string
+  ready?: Readiness
+  limits?: LimitWindow[]
+  /** "N% left" on the trigger. */
+  left?: number | null
+}
+
+export function AgentPicker(p: AgentPickerProps) {
+  const shared = useContext(AiMenuContext)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = (shared ? shared.open : ownOpen) && !p.busy
+  const setOpen = shared ? shared.setOpen : setOwnOpen
+  const [scope, setScope] = useState<Scope>("chat")
+  const [viewing, setViewing] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [readiness, setReadiness] = useState<Record<string, Readiness>>({})
+  const [now, setNow] = useState<Date | null>(null)
+
+  // Opening reads every AI's readiness (memoized probes) and the time the "Resets" and "as of" lines compare with.
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    setNow(new Date())
+    setMessage(null)
+    void getAiReadiness()
+      .then((r) => live && setReadiness(r))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [open])
+
+  const choose = async ({ selection, how }: PickerChoice) => {
+    const chatId = p.chat.chatId === "new" ? (shared?.newChatId() ?? crypto.randomUUID()) : p.chat.chatId
+    setPending(true)
+    const result = await saveChatSelection({ companyId: p.chat.companyId, chatId }, selection, how).catch(() => ({ ok: false as const, message: "Couldn't save that choice, so nothing changed. Try again." }))
+    setPending(false)
+    if (!result.ok) return setMessage(result.message)
+    setMessage(null)
+    const next = how === "default" ? p.companyDefault : selection
+    if (next) p.onChange(next, how)
+  }
+
+  const agentId = p.selection?.agentId ?? p.agents[0]?.agentId ?? "claude-code"
+  const label = p.selection ? selectionLabel(p.agents, p.selection) : p.fallbackLabel
+  const left = p.left ?? null
+  const mark = markOf(agentId)
+  const summary = [agentLabel(p.agents, agentId), p.selection ? label : null, left !== null ? `${left}% left` : null].filter(Boolean).join(", ")
+  const ready = readiness[agentId] ?? p.ready
+
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={(o) => setOpen(p.busy ? false : o)}>
+      <DropdownMenu.Trigger asChild>
+        {/* aria-disabled, not disabled: the busy tooltip still shows and the trigger keeps its place in the tab order. */}
+        <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined} title={p.busy ? BUSY_TIP : undefined}>
+          {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
+          {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
+          <span className="agent-picker-label">{label}</span>
+          {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
+          <ChevronDown aria-hidden />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <AgentPickerContent
+          agents={p.agents}
+          viewing={viewing ?? agentId}
+          selection={p.selection}
+          companyDefault={p.companyDefault}
+          followsDefault={p.followsDefault}
+          scope={scope}
+          pending={pending}
+          message={message}
+          ready={ready}
+          limits={p.limits ?? []}
+          now={now}
+          onView={setViewing}
+          onScope={setScope}
+          onPick={(pick) => void choose(pick)}
+        />
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+const time = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
+/** Keeps the menu open on a pick, so the result (or the refusal) shows where the person is looking. */
+const keepOpen = (e: Event) => e.preventDefault()
+
+export type AgentPickerContentProps = {
+  agents: PickerAgent[]
+  /** The agent whose models are listed. */
+  viewing: string
+  selection: Selection | null
+  companyDefault: Selection | null
+  followsDefault: boolean
+  scope: Scope
+  pending: boolean
+  message: string | null
+  ready?: Readiness
+  limits: LimitWindow[]
+  now: Date | null
+  onView: (agentId: string) => void
+  onScope: (scope: Scope) => void
+  onPick: (pick: PickerChoice) => void
+}
+
+/** What the menu shows: presentational, so a test renders it without a portal. */
+export function AgentPickerContent(p: AgentPickerContentProps) {
+  const agent = p.agents.find((a) => a.agentId === p.viewing) ?? p.agents[0]
+  const current = p.selection && agent && p.selection.agentId === agent.agentId ? p.selection : null
+  const model = current ? agent?.models.find((m) => m.id === current.model) : undefined
+  const executor = getAiExecutor(agent?.agentId ?? "claude-code")
+  const level = (a: PickerAgent): Level => (p.selection && a.levels.includes(p.selection.level) ? p.selection.level : "ask")
+  const pickModel = (m: ModelOption) => p.onPick({ selection: { agentId: agent!.agentId, model: m.id, ...(effortFor(m, p.selection?.effort) ? { effort: effortFor(m, p.selection?.effort) } : {}), level: level(agent!) }, how: p.scope })
+  return (
+    <DropdownMenu.Content className="glass-menu ai-menu agent-picker" align="end" sideOffset={6} collisionPadding={8}>
+      {agent ? (
+        <>
+          <div className="agent-picker-rail" role="group" aria-label="AI agents">
+            {p.agents.map((a) => {
+              const mark = markOf(a.agentId)
+              return (
+                <DropdownMenu.Item key={a.agentId} className="agent-picker-rail-item" data-current={a.agentId === agent.agentId} aria-label={a.label} onSelect={(e) => (keepOpen(e), p.onView(a.agentId))}>
+                  {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : a.label.slice(0, 1)}
+                </DropdownMenu.Item>
+              )
+            })}
+          </div>
+          {p.companyDefault ? (
+            <DropdownMenu.CheckboxItem checked={p.followsDefault} disabled={p.pending} onSelect={(e) => (keepOpen(e), p.onPick({ selection: null, how: "default" }))} className="glass-menu-item ai-menu-item">
+              <span className="ai-menu-name">Use the company&apos;s default</span>
+              {p.followsDefault ? <Check aria-hidden className="agent-picker-check" /> : null}
+              <span className="agent-picker-sub">
+                {agentLabel(p.agents, p.companyDefault.agentId)} · {selectionLabel(p.agents, p.companyDefault)} <span className="agent-picker-default-mark">(company&apos;s model)</span>
+              </span>
+            </DropdownMenu.CheckboxItem>
+          ) : null}
+          <DropdownMenu.Separator className="glass-menu-separator" />
+          <DropdownMenu.RadioGroup value={p.scope} onValueChange={(v) => p.onScope(v as Scope)} aria-label="Save the choice for">
+            <DropdownMenu.RadioItem value="chat" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
+              <span className="ai-menu-name">Only this chat</span>
+              {p.scope === "chat" ? <Check aria-hidden className="agent-picker-check" /> : null}
+            </DropdownMenu.RadioItem>
+            <DropdownMenu.RadioItem value="chat+company" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
+              <span className="ai-menu-name">This chat + company default</span>
+              {p.scope === "chat+company" ? <Check aria-hidden className="agent-picker-check" /> : null}
+            </DropdownMenu.RadioItem>
+          </DropdownMenu.RadioGroup>
+          <p className="ai-menu-note agent-picker-hint">{SCOPE_HINT[p.scope]}</p>
+          <DropdownMenu.Separator className="glass-menu-separator" />
+          <div className="agent-picker-agent">
+            <span>{agent.label}</span>
+            {agent.version ? <span className="agent-picker-version">{agent.version}</span> : null}
+          </div>
+          <DropdownMenu.Label className="ai-menu-label">SUGGESTED</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup value={current?.model ?? ""}>
+            {agent.models
+              .filter((m) => m.suggested)
+              .map((m) => {
+                const effort = effortFor(m, p.selection?.effort)
+                return (
+                  <DropdownMenu.RadioItem key={m.id} value={m.id} disabled={p.pending} onSelect={(e) => (keepOpen(e), pickModel(m))} className="glass-menu-item ai-menu-item">
+                    <span className="ai-menu-name">{effort ? `${m.label} · ${effortLabel(effort)}` : m.label}</span>
+                    {current?.model === m.id ? <Check aria-hidden className="agent-picker-check" /> : null}
+                  </DropdownMenu.RadioItem>
+                )
+              })}
+          </DropdownMenu.RadioGroup>
+          {current && model && model.efforts.length > 0 ? (
+            <>
+              <DropdownMenu.Label className="ai-menu-label">Effort</DropdownMenu.Label>
+              <DropdownMenu.RadioGroup
+                value={current.effort ?? ""}
+                onValueChange={(effort) => p.onPick({ selection: { ...current, effort }, how: p.scope })}
+                className="agent-picker-efforts"
+              >
+                {model.efforts.map((e) => (
+                  <DropdownMenu.RadioItem key={e} value={e} disabled={p.pending} onSelect={keepOpen} className="agent-picker-effort">
+                    {effortLabel(e)}
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <p className="ai-menu-note">Claude Code isn&apos;t ready to answer here yet.</p>
+      )}
+      {p.ready && p.ready !== "ready" ? (
+        <div className="ai-menu-note">
+          {NOT_READY_TEXT[p.ready]}{" "}
+          <DropdownMenu.Item asChild className="ai-menu-link">
+            <Link href="/system/connectors">{FINISH_SETUP}</Link>
+          </DropdownMenu.Item>
+        </div>
+      ) : null}
+      {p.message ? (
+        <p className="ai-menu-error" role="alert">
+          {p.message}
+        </p>
+      ) : null}
+      <DropdownMenu.Separator className="glass-menu-separator" />
+      <DropdownMenu.Label className="ai-menu-label">Usage</DropdownMenu.Label>
+      <div className="ai-menu-usage">
+        {executor.chatUsageSource === null ? (
+          <p>{executor.label} doesn&apos;t report its usage to Alacrán.</p>
+        ) : p.limits.length === 0 ? (
+          <p>Usage shows here after {executor.label} answers in a chat.</p>
+        ) : (
+          p.limits.map((w) => {
+            const reset = p.now !== null && hasReset(w, p.now)
+            return (
+              <div key={w.type} className="ai-menu-limit">
+                <span className="ai-menu-limit-name">{LIMIT_LABEL[w.type]}</span>
+                {reset ? (
+                  <span>Reset since this reading.</span>
+                ) : w.utilization !== undefined ? (
+                  <span className="ai-menu-limit-figure">
+                    <meter min={0} max={1} value={w.utilization} aria-label={`${LIMIT_LABEL[w.type]} used`} />
+                    {Math.round(w.utilization * 100)}% used
+                  </span>
+                ) : w.status ? (
+                  <span>{LIMIT_STATUS_TEXT[w.status]}</span>
+                ) : null}
+                {w.resetsAt && !reset ? <span className="ai-menu-limit-when">Resets {time(w.resetsAt)}</span> : null}
+                <span className="ai-menu-limit-when">as of {time(w.at)}</span>
+              </div>
+            )
+          })
+        )}
+      </div>
+      <DropdownMenu.Separator className="glass-menu-separator" />
+      <DropdownMenu.Item asChild className="glass-menu-item ai-menu-link">
+        <Link href="/system/connectors">AI agents and sign-in</Link>
+      </DropdownMenu.Item>
+    </DropdownMenu.Content>
+  )
+}
+
+/** The picker as the page places it, reading what the provider loaded; until then the trigger reads `fallbackLabel`. */
+export function ChatAgentMenu(props: { companyId: string; chatId: string; fallbackLabel: string; ready?: Readiness; limits: LimitWindow[]; left: number | null }) {
+  const menu = useContext(AiMenuContext)
+  const data = menu?.loaded ?? NOTHING_LOADED
+  return (
+    <AgentPicker
+      chat={{ companyId: props.companyId, chatId: props.chatId }}
+      selection={data.selection}
+      companyDefault={data.companyDefault}
+      followsDefault={data.source !== "chat"}
+      agents={data.agents}
+      busy={menu?.busy ?? false}
+      fallbackLabel={props.fallbackLabel}
+      ready={props.ready}
+      limits={props.limits}
+      left={props.left}
+      onChange={(selection, how) =>
+        menu?.setLoaded?.((d) => ({ ...d, selection, source: how === "default" ? "company" : "chat", companyDefault: how === "chat+company" ? selection : d.companyDefault }))
+      }
+    />
+  )
+}
+
+/** "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there. */
+export function modelLabel(agents: PickerAgent[], agentId: string, model: string): string {
+  return agents.find((a) => a.agentId === agentId)?.models.find((m) => m.id === model)?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
+}

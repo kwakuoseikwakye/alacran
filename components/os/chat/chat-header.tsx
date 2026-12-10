@@ -5,11 +5,13 @@ import { ChevronDown } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
 import { CompanyPagesMenu } from "@/components/os/company-pages-menu"
 import { useAdvancedMode } from "@/components/advanced-only"
+import { CHAT_MENU_SLOT } from "./chat-controls"
 
 /**
  * The chat's only header: the assistant's name, which opens a menu of the
  * company's pages (so What Alacrán knows and Records are two clicks from the
- * chat at every width), and a right-hand slot for the AI chip.
+ * chat at every width), and a right-hand slot for the AI chip and the chat's
+ * ⋯ menu.
  */
 export function ChatHeader({ name, companyId, children }: { name: string; companyId: string; children?: ReactNode }) {
   const advanced = useAdvancedMode()
@@ -32,7 +34,11 @@ export function ChatHeader({ name, companyId, children }: { name: string; compan
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </h1>
-      <div className="ai-chip">{children}</div>
+      <div className="ai-chip">
+        {children}
+        {/* The open chat draws its ⋯ menu here (ChatControls, through InTopBar). */}
+        <span id={CHAT_MENU_SLOT} className="chat-menu-slot" />
+      </div>
     </header>
   )
 }

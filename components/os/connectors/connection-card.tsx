@@ -46,11 +46,11 @@ function UseLine({ use }: { use: RowUse }) {
   )
 }
 
-/** One line per tool: mark, name, status, how the assistant uses it, one button. */
+/** One row per tool: mark, name, its one-line description, status and how the assistant uses it, one button. */
 export function ToolRow({
   slug,
   name,
-  title,
+  description,
   status,
   use,
   action,
@@ -58,7 +58,7 @@ export function ToolRow({
 }: {
   slug: string
   name: string
-  title?: string
+  description: string
   status: React.ReactNode
   use?: RowUse
   action?: React.ReactNode
@@ -69,10 +69,11 @@ export function ToolRow({
       <div className="flex min-w-0 items-center gap-3">
         <BrandLogo slug={slug} name={name} size={28} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-os-text" title={title}>
-            {name}
+          <div className="truncate text-sm font-medium text-os-text">{name}</div>
+          <div className="line-clamp-2 text-xs text-os-muted" title={description}>
+            {description}
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-os-muted">
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-os-muted">
             {status}
             {use ? <UseLine use={use} /> : null}
           </div>
@@ -118,7 +119,7 @@ export function ConnectionCard({
     return (
       <ConnectFlow
         slug={entry.slug} connected={entry.connected} keySaved={entry.keySaved} keys={connectKeysFor(entry)} guidance={guidance}
-        row={({ status, action, form }) => ToolRow({ slug: entry.slug, name: entry.name, title: entry.tagline, status, use, action, children: form })}
+        row={({ status, action, form }) => ToolRow({ slug: entry.slug, name: entry.name, description: entry.tagline, status, use, action, children: form })}
       />
     )
   }
@@ -139,7 +140,7 @@ export function ConnectionCard({
 
   // ToolRow has no hooks; called directly, its button stays in this card's own tree.
   return ToolRow({
-    slug: entry.slug, name: entry.name, title: entry.tagline, status: <span>{statusText(entry)}</span>, use, action,
+    slug: entry.slug, name: entry.name, description: entry.tagline, status: <span>{statusText(entry)}</span>, use, action,
     children: (
       <>
         {isMcpTool ? <McpSetupModal open={mcpModalOpen} onClose={() => setMcpModalOpen(false)} entry={entry} /> : null}

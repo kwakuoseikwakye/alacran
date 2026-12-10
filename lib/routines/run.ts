@@ -8,13 +8,14 @@ import { localStamp } from "@/lib/schedules/schedules-impl"
 import { readAssistantSettings } from "@/lib/assistant/settings"
 import type { Routine, RoutineOutcome } from "@/lib/assistant/routine-def"
 import { readRoutineState, routineKey, stampRoutineRun } from "@/lib/assistant/routines"
-import { startChatAnswer, type ChatDeps, type ChatStart } from "@/lib/chat/answer"
+import { startChat, type ChatStart, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { appendTurn, markChatUnread, type ChatRef } from "@/lib/chat/conversation"
 
 /**
  * The assistant's routines: each ON routine whose time has passed today, on one
- * of its days, runs once as a NEW assistant chat, through startChatAnswer
- * unchanged — the same read-only argv, executor and fences as a typed message.
+ * of its days, runs once as a NEW assistant chat, through startChat
+ * unattended — the same session, scope and fences as a typed message, except
+ * that anything which would ask the person is refused, since nobody is there.
  *
  * Claim before start: today's last-run stamp is written before the chat or the
  * answer exists, so overlapping ticks can never fire one twice, and a failure is
@@ -29,9 +30,9 @@ export type RoutineRunDeps = {
   now?: () => Date
   /** The app's data folder: routine state and the runner lock. Chats go in `<dataDir>/chats`. */
   dataDir?: string
-  start?: typeof startChatAnswer
+  start?: typeof startChat
   /** The chat's own deps; `chat.agents` is also where the runner finds companies. */
-  chat?: ChatDeps
+  chat?: EngineDeps
   newId?: () => string
 }
 
@@ -45,7 +46,7 @@ const resolve = (deps: RoutineRunDeps) => {
     now: deps.now ?? (() => new Date()),
     dataDir,
     chatsDir: deps.chat?.dataDir ?? (deps.dataDir ? path.join(deps.dataDir, "chats") : dataPath("chats")),
-    start: deps.start ?? startChatAnswer,
+    start: deps.start ?? startChat,
     chat: deps.chat ?? {},
     agents: deps.chat?.agents ?? getEffectiveAgents,
     newId: deps.newId ?? randomUUID,
@@ -89,9 +90,9 @@ async function runOne(d: Deps, key: string, t: Target, date: string): Promise<{ 
   }
   let started: ChatStart
   try {
-    // Saved first, tagged: startChatAnswer finds it as the existing message (its Try-again path) and never adds a second copy.
+    // Saved first, tagged: startChat finds it as the existing message (its Try-again path) and never adds a second copy.
     await appendTurn(ref, { v: 1, id: turnId, role: "user", text: t.routine.prompt, at: d.now().toISOString(), routine: { id: t.routine.id, name: t.routine.name } }, convo)
-    started = await d.start({ ...ref, turnId, text: t.routine.prompt }, { ...d.chat, dataDir: d.chatsDir })
+    started = await d.start({ ...ref, turnId, text: t.routine.prompt, unattended: true }, { ...d.chat, dataDir: d.chatsDir })
   } catch (err) {
     started = { ok: false, status: 500, message: `Something went wrong starting it (${err instanceof Error ? err.message : String(err)}).` }
   }

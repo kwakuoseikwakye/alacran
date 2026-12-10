@@ -1,0 +1,215 @@
+import { describe, it, expect, afterEach, vi } from "vitest"
+import { EventEmitter } from "node:events"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { CHAT_READ_DENIES } from "@/lib/ai-executors"
+import { claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
+import { LEVELS, type EngineEvent, type Selection } from "./types"
+
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter()
+  stderr = new EventEmitter()
+  written: string[] = []
+  signals: string[] = []
+  stdin = { write: (s: string) => void this.written.push(s), end: () => void this.written.push("<end>"), on: () => {} }
+  kill(signal: NodeJS.Signals = "SIGTERM") {
+    this.signals.push(signal)
+    return true
+  }
+  lines(lines: string[]) {
+    for (const l of lines) this.stdout.emit("data", Buffer.from(l.endsWith("\n") ? l : `${l}\n`))
+  }
+}
+
+const SELECTION: Selection = { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }
+const KEYS = ["/data/run-tmp/", "/data/composio.json"]
+const args = (over: Partial<Parameters<typeof claudeEngineArgs>[0]> = {}) => claudeEngineArgs({ system: "RULES", selection: SELECTION, supportsEffort: true, keyPaths: KEYS, ...over })
+const after = (a: string[], flag: string) => a[a.indexOf(flag) + 1]
+
+async function started(over: { stopGraceMs?: number } = {}) {
+  const child = new FakeChild()
+  const spawned: { command: string; args: string[]; cwd: string }[] = []
+  const driver = createClaudeDriver({ spawn: (command, a, o) => (spawned.push({ command, args: a, cwd: o.cwd }), child as never), now: () => "T", ...over })
+  const events: EngineEvent[] = []
+  driver.onEvent((e) => events.push(e))
+  await driver.start({ system: "RULES", selection: SELECTION, cwd: "/c", keyPaths: KEYS, supportsEffort: true })
+  return { child, driver, events, spawned }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe("claudeEngineArgs", () => {
+  it.each(LEVELS)("args never grant more than asked, at %s", (level) => {
+    const a = args({ selection: { ...SELECTION, level } })
+    for (const flag of ["--restricted", "--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
+    expect(after(a, "--permission-prompt-tool")).toBe("stdio")
+    expect(after(a, "--permission-prompts")).toBe("host")
+    const joined = a.join(" ")
+    for (const never of ["--dangerously-skip-permissions", "bypassPermissions", "acceptEdits"]) expect(joined).not.toContain(never)
+    expect(after(a, "--tools")).toBe(CLAUDE_TOOLS)
+  })
+
+  it("approve-for-me uses auto mode; other levels use the mode that asks", () => {
+    expect(after(args({ selection: { ...SELECTION, level: "approve-for-me" } }), "--permission-mode")).toBe("auto")
+    for (const level of ["ask", "auto-edits", "full-access"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("manual")
+  })
+
+  it("effort is passed only when supported", () => {
+    expect(after(args(), "--effort")).toBe("high")
+    expect(args({ supportsEffort: false })).not.toContain("--effort")
+    expect(args({ selection: { ...SELECTION, effort: undefined } })).not.toContain("--effort")
+    expect(after(args(), "--model")).toBe("opus")
+  })
+
+  it.each(LEVELS)("key files, .env files and outside-text folders are denied, and secrets/ is never written, at %s", (level) => {
+    const denied = after(args({ selection: { ...SELECTION, level } }), "--disallowedTools").split(",")
+    for (const rule of ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) {
+      expect(denied).toContain(rule)
+    }
+  })
+
+  it("settings ask for every command and every memory edit, with auto memory off", () => {
+    expect(JSON.parse(claudeEngineSettings())).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
+    expect(after(args(), "--settings")).toBe(claudeEngineSettings())
+  })
+
+  it("the standing rules go in --append-system-prompt", () => {
+    expect(after(args(), "--append-system-prompt")).toBe("RULES")
+  })
+
+  it("granted read tools load only with both a file and names", () => {
+    expect(args({ mcp: { configPath: "/tmp/run.json", tools: ["mcp__figma__get"] } }).slice(-4)).toEqual(["--mcp-config", "/tmp/run.json", "--allowedTools", "mcp__figma__get"])
+    expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] } })).not.toContain("--mcp-config")
+  })
+
+  it("a summary run gets no tools at all", () => {
+    expect(after(args({ noTools: true }), "--tools")).toBe("")
+  })
+})
+
+describe("createClaudeDriver", () => {
+  it("spawns claude in the company folder, and a message goes in as one user line", async () => {
+    const { driver, child, spawned } = await started()
+    expect(spawned[0]).toMatchObject({ command: "claude", cwd: "/c" })
+    driver.send("Tidy the notes")
+    expect(JSON.parse(child.written[0])).toEqual({ type: "user", message: { role: "user", content: "Tidy the notes" } })
+  })
+
+  it("a recorded turn becomes text, steps, a permission and done", async () => {
+    const { driver, child, events } = await started()
+    driver.send("Tidy the notes")
+    child.lines(readFileSync(path.join(__dirname, "fixtures/claude-turn.jsonl"), "utf8").split("\n").filter(Boolean))
+    const shape = events.map((e) => (e.type === "text" ? `text:${e.delta}` : e.type === "step" ? `step:${e.step.id}:${e.step.status}` : e.type === "permission" ? `permission:${e.request.requestId}` : `done:${e.stop}`))
+    expect(shape).toEqual([
+      "text:I'll read the ",
+      "text:notes first.",
+      "step:toolu_read:running",
+      "step:toolu_read:done",
+      "step:toolu_edit:running",
+      // The same step again, now carrying the change, so the card shows what Allow approves.
+      "step:toolu_edit:running",
+      "permission:req-1",
+      "step:toolu_edit:done",
+      "text:\n\n",
+      "text:Done: one duplicate out.",
+      "done:finished",
+    ])
+    const permission = events.find((e) => e.type === "permission") as Extract<EngineEvent, { type: "permission" }>
+    expect(permission.request).toEqual({ requestId: "req-1", stepId: "toolu_edit", kind: "edit", toolName: "Edit", verb: "edit", target: "notes/plan.md", paths: ["/c/notes/plan.md"] })
+    const edited = events.filter((e) => e.type === "step").pop() as Extract<EngineEvent, { type: "step" }>
+    expect(edited.step).toMatchObject({ title: "Edited notes/plan.md", detail: { diff: { before: "- duplicate\n", after: "" } } })
+    const done = events.pop() as Extract<EngineEvent, { type: "done" }>
+    expect(done.usage).toEqual(expect.arrayContaining([expect.objectContaining({ type: "rate_limit_event" })]))
+  })
+
+  it("an edit's change is on its step before the permission is asked, so the card can show it", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    child.lines([JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Edit", tool_use_id: "t1", input: { file_path: "/c/notes/plan.md", old_string: "old line", new_string: "new line" } } })])
+    const asked = events.findIndex((e) => e.type === "permission")
+    const step = events.slice(0, asked).filter((e) => e.type === "step").pop()
+    expect(step).toMatchObject({ type: "step", step: { id: "t1", detail: { diff: { before: "old line", after: "new line" } } } })
+  })
+
+  it("answer(allow) writes a success control_response echoing the input", async () => {
+    const { driver, child } = await started()
+    driver.send("go")
+    child.lines([JSON.stringify({ type: "control_request", request_id: "r9", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "git status" } } })])
+    driver.answer("r9", true)
+    expect(JSON.parse(child.written.pop()!)).toEqual({ type: "control_response", response: { subtype: "success", request_id: "r9", response: { behavior: "allow", updatedInput: { command: "git status" } } } })
+  })
+
+  it("answer(deny) writes behavior deny with the message, and a second answer writes nothing", async () => {
+    const { driver, child } = await started()
+    driver.send("go")
+    child.lines([JSON.stringify({ type: "control_request", request_id: "r9", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "rm -rf x" } } })])
+    driver.answer("r9", false, "The person said no.")
+    expect(JSON.parse(child.written.pop()!)).toEqual({ type: "control_response", response: { subtype: "success", request_id: "r9", response: { behavior: "deny", message: "The person said no." } } })
+    const count = child.written.length
+    driver.answer("r9", true)
+    expect(child.written.length).toBe(count)
+  })
+
+  it("an unknown control request is answered with an error, never left waiting", async () => {
+    const { driver, child } = await started()
+    driver.send("go")
+    child.lines([JSON.stringify({ type: "control_request", request_id: "h1", request: { subtype: "hook_callback" } })])
+    expect(JSON.parse(child.written.pop()!)).toMatchObject({ type: "control_response", response: { subtype: "error", request_id: "h1" } })
+  })
+
+  it("stop sends interrupt, then kills after the grace period with no result", async () => {
+    vi.useFakeTimers()
+    const { driver, child, events } = await started({ stopGraceMs: 5_000 })
+    driver.send("go")
+    driver.stop()
+    expect(JSON.parse(child.written.pop()!)).toMatchObject({ type: "control_request", request: { subtype: "interrupt" } })
+    expect(child.signals).toEqual([])
+    vi.advanceTimersByTime(5_000)
+    expect(child.signals).toEqual(["SIGKILL"])
+    child.emit("close", null)
+    expect(events.pop()).toMatchObject({ type: "done", stop: "stopped" })
+  })
+
+  it("a result after a stop is a stopped answer and no kill follows", async () => {
+    vi.useFakeTimers()
+    const { driver, child, events } = await started()
+    driver.send("go")
+    driver.stop()
+    child.lines([JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true })])
+    vi.advanceTimersByTime(10_000)
+    expect(child.signals).toEqual([])
+    expect(events.pop()).toMatchObject({ type: "done", stop: "stopped" })
+  })
+
+  it("exit without result is a failed done carrying stderr", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    child.stderr.emit("data", Buffer.from("Invalid API key · Please run /login\n"))
+    child.emit("close", 1)
+    expect(events.pop()).toMatchObject({ type: "done", stop: "failed", error: "Invalid API key · Please run /login" })
+  })
+
+  it("a missing binary is a failed done with its code", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    child.emit("error", Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }))
+    expect(events.pop()).toMatchObject({ type: "done", stop: "failed", errorCode: "ENOENT" })
+  })
+
+  it("a message into a process that has gone fails at once, marked exited", async () => {
+    const { driver, child, events } = await started()
+    child.emit("close", 0)
+    expect(events.pop()).toMatchObject({ type: "done", exited: true })
+    driver.send("hello?")
+    expect(events.pop()).toMatchObject({ type: "done", stop: "failed", exited: true })
+  })
+
+  it("close ends stdin and the process, and nothing is emitted after it", async () => {
+    const { driver, child, events } = await started()
+    driver.close()
+    expect(child.written).toContain("<end>")
+    expect(child.signals).toEqual(["SIGTERM"])
+    child.emit("close", 0)
+    expect(events).toEqual([])
+  })
+})

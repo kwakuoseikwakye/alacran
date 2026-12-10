@@ -16,25 +16,28 @@ const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", labe
 const render = (p: Partial<React.ComponentProps<typeof ToolsLine>> = {}) =>
   renderToStaticMarkup(React.createElement(ToolsLine, { tools: [figma], granted: ["mcp:figma"], canUseInChat: true, toolsHref: "/c/acme/agents#tools", ...p }))
 
-// AC14: chips for what the assistant may use, and one sentence on how.
+// AC14, then item 9 (2026-12-10): one small chip for what the assistant may use; the sentence on how opens on tap.
 describe("ToolsLine", () => {
-  it("shows a chip for a granted, connected tool and the rule", () => {
+  it("names a granted, connected tool in the chip and keeps the rule inside it", () => {
     const html = render()
-    expect(html).toMatch(/<li>.*Figma<\/li>/)
-    expect(html).toContain(TOOLS_IN_CHAT_RULE)
+    expect(html).toMatch(/<button type="button" class="chat-tools-chip" aria-expanded="false"[^>]*>Tools: <span class="chat-tools-names"><span>.*Figma<\/span><\/span><\/button>/)
+    expect(html).toMatch(new RegExp(`<p id="[^"]+" class="chat-tools-sentence" hidden="">${TOOLS_IN_CHAT_RULE}</p>`))
+    expect(html).not.toContain("Switch on")
   })
 
-  it("shows no chip for a grant whose tool isn't connected", () => {
+  it("says none for a grant whose tool isn't connected", () => {
     const html = render({ tools: [], granted: ["mcp:figma"] })
     expect(html).not.toContain("Figma")
-    expect(html).toContain("No tools switched on for your assistant.")
+    expect(html).toMatch(/>Tools: none<\/button>/)
   })
 
-  it("says so with no grants, keeps the one sentence, and links to where tools are switched on", () => {
+  it("with no grants: Tools: none · Switch on, and the full sentence only inside the chip", () => {
     const html = render({ granted: [] })
-    expect(html).toContain("No tools switched on for your assistant.")
-    expect(html).toContain(TOOLS_IN_CHAT_RULE)
-    expect(html).toContain('href="/c/acme/agents#tools"')
+    expect(html).toMatch(/>Tools: none<\/button><span aria-hidden="true">·<\/span><a href="\/c\/acme\/agents#tools">Switch on<\/a>/)
+    // Closed by default: the sentence shows only when someone taps the chip, which says what it opens.
+    expect(html).toMatch(/<p id="([^"]+)" class="chat-tools-sentence" hidden="">No tools switched on for your assistant\. /)
+    const controls = html.match(/aria-controls="([^"]+)"/)![1]
+    expect(html).toContain(`<p id="${controls}"`)
   })
 
   it("offers no link where nothing may be edited", () => {
@@ -43,16 +46,9 @@ describe("ToolsLine", () => {
 
   it("says tools work from Terminal only where the AI doesn't enforce a scope", () => {
     const html = render({ canUseInChat: false })
+    expect(html).toMatch(/>Tools: Terminal only<\/button>/)
     expect(html).toContain(TERMINAL_ONLY_NOTE)
     expect(html).not.toContain(TOOLS_IN_CHAT_RULE)
-  })
-
-  // AC20: the skills list is one click from the chat, whatever the tools line says.
-  it("links to Skills in every branch when given, kept in place", () => {
-    const href = "/c/acme/chat/abc?skills=1"
-    for (const html of [render({ skillsHref: href }), render({ skillsHref: href, granted: [] }), render({ skillsHref: href, canUseInChat: false })]) {
-      expect(html).toContain(`href="${href}" data-scroll="false">Skills</a>`)
-    }
-    expect(render({ canUseInChat: false })).not.toContain("<a")
+    expect(html).not.toContain("<a")
   })
 })

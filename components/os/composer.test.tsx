@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest"
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
@@ -28,6 +30,21 @@ describe("Composer", () => {
     expect(composerHeight(32)).toBe(32)
     expect(composerHeight(90)).toBe(90)
     expect(composerHeight(900)).toBe(COMPOSER_MAX_H)
+  })
+
+  it("keeps its grown height in the chat column, so its last lines never draw below it", () => {
+    // Shrinkable (the flex default), a grown box was squeezed by the log above it
+    // and its newest lines fell outside its border. Its cap also follows short windows.
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8")
+    expect(css).toMatch(/\.home-chat > \.composer \{ flex: none; \}/)
+    expect(css).toContain(`max-height: min(${COMPOSER_MAX_H}px, 30dvh)`)
+  })
+
+  it("keeps an empty box one line, so a narrow one never shows its scrollbar", () => {
+    // A wrapped placeholder counts toward the box's height: at phone width, beside the approvals pill, the
+    // empty box overflowed and drew its scrollbar.
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8")
+    expect(css).toMatch(/\.composer textarea::placeholder \{[^}]*white-space: nowrap/)
   })
 
   it("is Stop while an answer is being written (AC24)", () => {

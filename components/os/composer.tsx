@@ -42,6 +42,8 @@ export function Composer({
   dictation,
   onStopReading,
   attach,
+  skills,
+  level,
 }: {
   value: string
   onChange: (value: string) => void
@@ -56,6 +58,10 @@ export function Composer({
   onStopReading?: () => void
   /** The paperclip, when the chat has one; it sits before the text field. */
   attach?: ReactNode
+  /** The Skills button, when the chat has one; it sits just before the mic. */
+  skills?: ReactNode
+  /** The approval level pill, when the chat has one; it sits just before the Skills button. */
+  level?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -64,6 +70,9 @@ export function Composer({
     if (!el) return
     el.style.height = "auto"
     el.style.height = `${composerHeight(el.scrollHeight)}px`
+    // Typing at the end keeps the newest line in view, its padding included
+    // (the browser's own caret scroll stops a few pixels short).
+    if (el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight
   }, [value])
 
   function submit(event?: FormEvent) {
@@ -103,6 +112,8 @@ export function Composer({
           <VolumeX aria-hidden />
         </button>
       ) : null}
+      {level}
+      {skills}
       {dictation}
       {busy ? (
         <button type="button" onClick={onStop} aria-label="Stop the answer">

@@ -29,6 +29,7 @@ vi.mock("react", async (orig) => {
     },
     useEffect: (fn: () => void | (() => void)) => void h.effects.push(fn),
     useReducer: (_r: unknown, arg: unknown, init: (a: unknown) => object) => [{ ...init(arg), ...h.chatOver }, vi.fn()],
+    useContext: () => null,
   }
 })
 const nav = vi.hoisted(() => ({ replace: (() => {}) as (href: string) => void }))

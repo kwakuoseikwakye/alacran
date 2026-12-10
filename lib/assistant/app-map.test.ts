@@ -17,13 +17,13 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("never sends")
   })
 
-  // AC17/AC18: the Approvals page is gone; what waits is in the chat, and Company profile opens from the switcher.
+  // AC17/AC18: the Approvals page is gone; what waits is in the chat, and Company profile is in the sidebar, above Connected tools.
   it("names no Approvals page and says where waiting things are", () => {
     const block = buildAppMapBlock()
     expect(block).not.toContain("Approvals")
     expect(block).toContain("A draft waits for your OK in the chat")
     expect(block).toContain("Waiting for your OK")
-    expect(block).toContain("Company profile, opened from the company switcher")
+    expect(block).toContain("Company profile, in the sidebar just above Connected tools")
   })
 
   // One assistant: its chat is the front door, and there is no separate Ask page or bot list to send anyone to.
@@ -34,6 +34,9 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("the company's assistant, with its chats at /c/<id>/chat")
     expect(buildAppMapBlock("/c/acme/chat/x", "Acme")).toContain("on the Chat page of Acme")
     expect(block).toContain("nothing reaches the company file until they press Keep")
+    // The chat acts behind cards and picks its own model; it no longer runs on the company's AI.
+    expect(block).toContain("shows the change on a card and waits for Allow")
+    expect(block).not.toContain("runs on the company's AI")
     expect(buildAppMapBlock("/c/acme", "Acme")).toContain("on the Chat page of Acme")
   })
 

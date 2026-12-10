@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useReducer, useRef, useState } from "react"
+import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { BookOpen } from "lucide-react"
 import { Composer } from "@/components/os/composer"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { Thinking } from "@/components/os/thinking"
@@ -25,10 +26,11 @@ import {
   parseSseFrames,
   SUMMARIZED_NOTE,
   summaryOf,
-  type AssistantTurn,
+  type ChatCard,
   type ChatEvent,
   type ChatFailure,
   type ChatTurn,
+  type LiveAnswer,
   type ThreadEntry,
   type UserTurn,
 } from "@/lib/chat/thread"
@@ -43,8 +45,20 @@ import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
-import { AiMenuBusy, SwitchAiAction } from "./ai-menu"
-import { ChatControls, SummaryNote } from "./chat-controls"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { MEMORY_DIR, type Level } from "@/lib/chat-engine/types"
+import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
+import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
+import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
+import { StepList } from "./step-list"
+import { PermissionCard } from "./permission-card"
+import { GateCard } from "./gate-card"
+import { LevelPill } from "./level-pill"
+
+/** What a command names that the person should look at twice: the key files, the company memory, outside text. */
+export const PROTECTED_PATHS = ["secrets/", MEMORY_DIR, ...OUTSIDE_TEXT_DIRS]
+type PermissionCardData = Extract<ChatCard, { kind: "permission" }>
+type GateCardData = Extract<ChatCard, { kind: "gate" }>
 
 export type CompanyChatProps = {
   companyId: string
@@ -84,6 +98,9 @@ export type CompanyChatProps = {
   replyLanguage?: string
   /** More of this chat is saved than the page read: the address that shows all of it. */
   earlierHref?: string
+  /** The Skills button in the message box: opens (or, when open, closes) the skills list beside the chat. */
+  skillsHref?: string
+  skillsOpen?: boolean
 }
 
 type Handlers = {
@@ -103,6 +120,10 @@ type Handlers = {
   compact?: () => void
   /** Says something once through the chat's live announcement. */
   announce?: (message: string) => void
+  /** A permission card's Allow or Deny. */
+  permission?: (requestId: string, allow: boolean) => void
+  /** A gate card's Approve or Not now. */
+  gate?: (card: GateCardData, approve: boolean) => void
 }
 
 export type ChatViewProps = {
@@ -115,7 +136,8 @@ export type ChatViewProps = {
   executorId: string
   now: Date
   thread: ThreadEntry[]
-  live: { turnId: string; text: string } | null
+  /** The answer being written, with its steps and cards so far. */
+  live: (Pick<LiveAnswer, "turnId" | "text"> & Partial<LiveAnswer>) | null
   liveAnswers: string[]
   dropped: Record<string, ChatFailure>
   proposals: Record<string, ProposalView>
@@ -139,6 +161,10 @@ export type ChatViewProps = {
   chatId?: string
   /** "Show earlier messages" at the top of the log. */
   earlierHref?: string
+  skillsHref?: string
+  skillsOpen?: boolean
+  /** The approval level pill, in the message box. */
+  level?: ReactNode
 }
 
 /**
@@ -161,8 +187,9 @@ export function CompanyChat(props: CompanyChatProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
   const abortRef = useRef<AbortController | null>(null)
-  const answerIdRef = useRef<string | null>(null)
   const stoppedRef = useRef(false)
+  // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
+  const sendingRef = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
 
@@ -180,7 +207,7 @@ export function CompanyChat(props: CompanyChatProps) {
     }
   }, [companyId, draftChat])
 
-  // Leaving the page ends the answer's process.
+  // Leaving the page ends only this page's streams: the answer goes on, and coming back reattaches.
   const unmountedRef = useRef(false)
   // The address a new chat is moving itself to. The page is keyed by chat id,
   // so arriving there remounts the same chat and a reply being read keeps
@@ -196,6 +223,41 @@ export function CompanyChat(props: CompanyChatProps) {
       if (!movedToOwnAddress(replacingRef.current)) stopReading()
     }
   }, [])
+
+  // Reattach: the chat's live answer (one started before this page opened, or by a gate's Approve) as it happens.
+  // A new chat has no events until its first send moves it to its own address.
+  useEffect(() => {
+    if (isNew) return
+    const controller = new AbortController()
+    void readEvents(`${chatPath(companyId, props.chatId)}/events`, { signal: controller.signal }, (event) => {
+      if (sendingRef.current) return
+      if (event.type === "start") dispatch({ type: "send", turn: event.turn })
+      else if (event.type === "end") {
+        dispatch({ type: "end", answer: event.answer })
+        setAnnouncement(event.answer.failure?.message ?? event.answer.text)
+      } else applyLive(event)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [companyId, props.chatId, isNew])
+
+  /** The events every stream shares: the live answer's snapshot, text, steps and cards. */
+  function applyLive(event: ChatEvent) {
+    if (event.type === "snapshot") dispatch({ type: "snapshot", live: event.live })
+    else if (event.type === "text") dispatch({ type: "text", text: event.text })
+    else if (event.type === "step") dispatch({ type: "step", step: event.step })
+    else if (event.type === "card") dispatch({ type: "card", card: event.card })
+  }
+
+  /** POST to one of the chat's routes; a refusal's sentence, or a plain one when the request itself failed. */
+  async function post(route: "stop" | "permission" | "gate", body: object): Promise<{ ok: boolean; message: string }> {
+    try {
+      const res = await fetch(`${chatPath(companyId, chatId())}/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      const out = (await res.json().catch(() => null)) as { message?: unknown } | null
+      return { ok: res.ok, message: typeof out?.message === "string" ? out.message : "That didn't go through. Try again." }
+    } catch {
+      return { ok: false, message: "That didn't go through. Try again." }
+    }
+  }
 
   // Follow the answer only when the person is already at the bottom.
   useEffect(() => {
@@ -214,8 +276,10 @@ export function CompanyChat(props: CompanyChatProps) {
     }
   }
 
+  // The picker may have made the new chat's id already (to save "only this chat" before the first send).
+  const menu = useContext(AiMenuContext)
   function chatId(): string {
-    chatIdRef.current ??= crypto.randomUUID()
+    chatIdRef.current ??= menu?.newChatId() ?? crypto.randomUUID()
     return chatIdRef.current
   }
 
@@ -232,16 +296,23 @@ export function CompanyChat(props: CompanyChatProps) {
   }
 
   async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact") {
-    const id = chatId()
+    sendingRef.current = true
+    try {
+      await runStream(text, turnId, isRetry, request)
+    } finally {
+      sendingRef.current = false
+    }
+  }
+
+  async function runStream(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact") {
     const answerId = crypto.randomUUID()
-    answerIdRef.current = answerId
     stoppedRef.current = false
     const controller = new AbortController()
     abortRef.current = controller
     setNotice(null)
     let res: Response
     try {
-      res = await fetch(`/api/chat/${[companyId, id].map(encodeURIComponent).join("/")}`, {
+      res = await fetch(chatPath(companyId, chatId()), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}) }),
@@ -267,8 +338,7 @@ export function CompanyChat(props: CompanyChatProps) {
       return
     }
     // A stream means the message is saved. The move to the chat's own address
-    // waits for the answer to end: a different address is a different page,
-    // and leaving the page ends the answer's process.
+    // waits for the answer to end, so this page shows the whole of it.
     let ended = false
     try {
       const reader = res.body.getReader()
@@ -281,8 +351,10 @@ export function CompanyChat(props: CompanyChatProps) {
         const { events, rest } = parseSseFrames(buffer)
         buffer = rest
         for (const event of events as ChatEvent[]) {
-          if (event.type === "text") dispatch({ type: "text", text: event.text })
-          else if (event.type === "end") {
+          // This page made the turn; a snapshot taken as the answer starts says nothing it doesn't know.
+          if (event.type === "start" || event.type === "snapshot") continue
+          if (event.type !== "end") applyLive(event)
+          else {
             ended = true
             dispatch({ type: "end", answer: event.answer })
             // Said once, when it is finished — never word by word. A summary is announced as done, never read out.
@@ -322,25 +394,26 @@ export function CompanyChat(props: CompanyChatProps) {
       void run(trimmed, turn.id, false)
     },
     stop() {
-      const live = state.live
       stopReading()
-      if (!live) return
+      if (!state.live) return
       cancelDictation()
       stoppedRef.current = true
-      abortRef.current?.abort()
-      const stopped: AssistantTurn = {
-        v: 1,
-        id: answerIdRef.current ?? crypto.randomUUID(),
-        role: "assistant",
-        replyTo: live.turnId,
-        status: "stopped",
-        text: live.text,
-        sources: [],
-        cards: [],
-        executorId,
-        at: new Date().toISOString(),
-      }
-      dispatch({ type: "end", answer: stopped })
+      // The answer ends on the server and arrives as stopped on whichever stream shows it.
+      void post("stop", {}).then((r) => {
+        if (!r.ok) setNotice(r.message)
+      })
+    },
+    permission(requestId, allow) {
+      void post("permission", { requestId, allow }).then((r) => {
+        if (!r.ok) setNotice(r.message)
+      })
+    },
+    gate(card, approve) {
+      void post("gate", { cardId: card.id, approve }).then((r) => {
+        // Approve's own answer arrives through the chat's events, like one started anywhere else.
+        if (r.ok) dispatch({ type: "card", card: { ...card, outcome: approve ? "approved" : "not-now" } })
+        else setNotice(r.message)
+      })
     },
     retry(turnId, text) {
       if (state.live) return
@@ -403,6 +476,24 @@ export function CompanyChat(props: CompanyChatProps) {
     return subscribeReading(sync)
   }, [])
 
+  // The approval level, in the message box, once the chat's choice has loaded.
+  const loaded = menu?.loaded
+  const selection = loaded?.selection
+  const level = selection ? (
+    <LevelPill
+      level={selection.level}
+      offered={loaded.agents.find((a) => a.agentId === selection.agentId)?.levels ?? ["ask"]}
+      busy={Boolean(state.live)}
+      onChange={(next: Level) => {
+        const chosen = { ...selection, level: next }
+        void saveChatSelection({ companyId, chatId: chatId() }, chosen, "chat").then((r) => {
+          if (r.ok) menu?.setLoaded?.((d) => ({ ...d, selection: chosen, source: "chat" }))
+          else setNotice(r.message)
+        })
+      }}
+    />
+  ) : undefined
+
   return ChatView({
     companyId,
     companyName: props.companyName,
@@ -433,7 +524,29 @@ export function CompanyChat(props: CompanyChatProps) {
     on,
     chatId: props.chatId,
     earlierHref: props.earlierHref,
+    skillsHref: props.skillsHref,
+    skillsOpen: props.skillsOpen,
+    level,
   })
+}
+
+const chatPath = (companyId: string, chatId: string) => `/api/chat/${[companyId, chatId].map(encodeURIComponent).join("/")}`
+
+/** Reads an event stream from `url` until it ends, handing each event over. Throws only when the request fails. */
+async function readEvents(url: string, init: RequestInit, onEvent: (e: ChatEvent) => void): Promise<void> {
+  const res = await fetch(url, init)
+  if (!res.ok || !res.body) return
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return
+    buffer += decoder.decode(value, { stream: true })
+    const { events, rest } = parseSseFrames(buffer)
+    buffer = rest
+    for (const event of events as ChatEvent[]) onEvent(event)
+  }
 }
 
 /**
@@ -533,7 +646,23 @@ export function ChatView(v: ChatViewProps) {
         placeholder={`Message ${v.assistantName}…`}
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
+        level={v.level}
         attach={v.canSave ? <AttachButton companyId={v.companyId} onNotice={v.on.notice} /> : undefined}
+        skills={
+          v.skillsHref ? (
+            // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
+            <Link
+              href={v.skillsHref}
+              scroll={false}
+              className="composer-skills"
+              aria-label={v.skillsOpen ? "Close skills" : "Skills"}
+              aria-current={v.skillsOpen ? "true" : undefined}
+              title={v.skillsOpen ? "Close the skills list" : "Pick a skill for this message"}
+            >
+              <BookOpen aria-hidden />
+            </Link>
+          ) : undefined
+        }
         dictation={
           <DictationButton
             value={v.draft}
@@ -543,20 +672,9 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
-      {/* One wrapping row for the chat's text buttons; hidden when none shows. */}
-      <div className="chat-controls">
-        {!empty && v.canSave && v.on.makeSkill ? (
-          <button
-            type="button"
-            className="chat-make-skill"
-            onClick={v.on.makeSkill}
-            disabled={Boolean(v.live)}
-            title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
-          >
-            Make a skill from this chat
-          </button>
-        ) : null}
-        {v.chatId && v.on.announce ? (
+      {/* The ⋯ menu (Make a skill, Summarize, Clear) is drawn into the top bar; the chat owns what it does. */}
+      {v.chatId && v.on.announce ? (
+        <InTopBar>
           <ChatControls
             companyId={v.companyId}
             chatId={v.chatId}
@@ -564,11 +682,12 @@ export function ChatView(v: ChatViewProps) {
             earlier={Boolean(v.earlierHref)}
             busy={Boolean(v.live)}
             onSummarize={v.on.compact}
+            onMakeSkill={!empty && v.canSave ? v.on.makeSkill : undefined}
             onAnnounce={v.on.announce}
             onNotice={v.on.notice}
           />
-        ) : null}
-      </div>
+        </InTopBar>
+      ) : null}
       {v.toolsLine}
       {/* The chip's AI menu waits while this chat is answering. */}
       <AiMenuBusy busy={Boolean(v.live)} />
@@ -581,11 +700,32 @@ function OutsideLine() {
   return <p className="save-card-outside">This may have come from a message someone sent, not from you.</p>
 }
 
+/** A card that waits on the person: a permission request (live) or a gate (in a saved answer). */
+function EngineCard({ card, v }: { card: PermissionCardData | GateCardData; v: ChatViewProps }) {
+  return card.kind === "permission" ? (
+    <PermissionCard
+      card={card}
+      protectedPaths={PROTECTED_PATHS}
+      diff={v.live?.steps?.find((s) => s.id === card.stepId)?.detail?.diff}
+      onAnswer={(allow) => v.on.permission?.(card.requestId, allow)}
+    />
+  ) : (
+    <GateCard card={card} onSettle={(approve) => v.on.gate?.(card, approve)} />
+  )
+}
+
+const engineCards = (cards: ChatCard[]) => cards.filter((c): c is PermissionCardData | GateCardData => c.kind === "permission" || c.kind === "gate")
+const engineCardKey = (c: PermissionCardData | GateCardData) => (c.kind === "permission" ? `permission-${c.requestId}` : `gate-${c.id}`)
+
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">
         {v.live.text ? <ChatAnswerText text={v.live.text} /> : null}
+        <StepList steps={v.live.steps ?? []} live />
+        {engineCards(v.live.cards ?? []).map((card) => (
+          <EngineCard key={engineCardKey(card)} card={card} v={v} />
+        ))}
         <p className="chat-writing">
           <span aria-hidden>
             <Thinking label="Writing" />
@@ -612,6 +752,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
     <div className="chat-answer" data-status={answer.status}>
       {answer.text ? <ChatAnswerText text={answer.text} /> : null}
       {answer.text && !answer.local ? <AnsweredBy executorId={answer.executorId} model={answer.model} /> : null}
+      <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
           Stopped.{" "}
@@ -655,22 +796,27 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
               {card.outside ? <OutsideLine /> : null}
             </div>
           )
-        ) : (
+        ) : card.kind === "note" ? (
           <p key={`note-${i}`} className="chat-note">
             {card.text}
           </p>
-        )
+        ) : card.kind === "permission" || card.kind === "gate" ? (
+          <EngineCard key={engineCardKey(card)} card={card} v={v} />
+        ) : null
       )}
     </div>
   )
 }
 
-/** Which AI wrote an answer, and its model when one was chosen. Nothing for an id that isn't an AI ("send-later"). */
+/**
+ * "Answered by Claude Code · Opus 5.5": the agent and the model that wrote an answer, the model's label from the
+ * loaded catalog. Nothing for an id that isn't an AI ("send-later").
+ */
 function AnsweredBy({ executorId, model }: { executorId: string; model?: string }) {
+  const agents = useContext(AiMenuContext)?.loaded?.agents ?? []
   if (!Object.hasOwn(AI_EXECUTORS, executorId)) return null
-  const executor = AI_EXECUTORS[executorId as AiExecutorId]
-  const chosen = executor.chatModels?.find((m) => m.id === model)
-  return <p className="chat-by">{chosen ? `${executor.label} · ${chosen.label}` : executor.label}</p>
+  const label = AI_EXECUTORS[executorId as AiExecutorId].label
+  return <p className="chat-by">{model ? `Answered by ${label} · ${modelLabel(agents, executorId, model)}` : `Answered by ${label}`}</p>
 }
 
 /** The answer's own words: markdown structure as React text nodes, never HTML. */

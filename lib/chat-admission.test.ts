@@ -1,34 +1,37 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { ADMITTED_CHAT_AGENTS, AI_EXECUTORS, canChat, chatPickerExecutors, type AiExecutorId } from "@/lib/ai-executors"
+import { cannotNote } from "@/lib/executor-capabilities"
 
 const admitted = ADMITTED_CHAT_AGENTS as Set<AiExecutorId>
-afterEach(() => admitted.add("kiro"))
+afterEach(() => {
+  admitted.clear()
+  admitted.add("claude-code")
+})
 const ids = (list: Array<{ id: string }>) => list.map((e) => e.id).sort()
 
-describe("ADMITTED_CHAT_AGENTS (Ruling 9)", () => {
-  it("starts as exactly the agents that have a chat mode", () => {
-    const withChat = (Object.keys(AI_EXECUTORS) as AiExecutorId[]).filter((id) => AI_EXECUTORS[id].chatArgs !== null)
-    expect([...ADMITTED_CHAT_AGENTS].sort()).toEqual(withChat.sort())
+describe("ADMITTED_CHAT_AGENTS (decided 2026-12-03)", () => {
+  it("only claude-code can chat", () => {
+    expect([...ADMITTED_CHAT_AGENTS]).toEqual(["claude-code"])
+    expect(ids(Object.values(AI_EXECUTORS).filter(canChat))).toEqual(["claude-code"])
+    for (const id of ["kiro", "codex", "kimi", "google-antigravity"] as const) {
+      expect(canChat(AI_EXECUTORS[id]), id).toBe(false)
+      expect(cannotNote(AI_EXECUTORS[id], "chat"), id).toBe(`${AI_EXECUTORS[id].label} can't answer in chat yet.`)
+    }
+  })
+
+  it("canChat is membership and nothing else: admitting an agent is the one-line change", () => {
+    admitted.add("kiro")
+    expect(canChat(AI_EXECUTORS.kiro)).toBe(true)
   })
 })
 
-// AC7: the company's AI is the assistant's, so its picker offers only agents that pass canChat.
+// The company AI picker asks canChat too, and keeps the AI a company already uses visible.
 describe("chatPickerExecutors", () => {
-  it("offers claude-code, kiro and codex, and not Kimi or Google Antigravity", () => {
-    const offered = ids(chatPickerExecutors("claude-code"))
-    expect(offered).toEqual(ids(Object.values(AI_EXECUTORS).filter(canChat)))
-    expect(offered).toEqual(["claude-code", "codex", "kiro"])
-    expect(offered).not.toContain("kimi")
-    expect(offered).not.toContain("google-antigravity")
+  it("offers Claude Code", () => {
+    expect(ids(chatPickerExecutors("claude-code"))).toEqual(["claude-code"])
   })
 
   it("keeps the AI a company already uses visible, even one that can't chat", () => {
-    expect(ids(chatPickerExecutors("kimi"))).toEqual(["claude-code", "codex", "kimi", "kiro"])
-  })
-
-  it("an agent taken out of the admitted set leaves the picker", () => {
-    admitted.delete("kiro")
-    expect(canChat(AI_EXECUTORS.kiro)).toBe(false)
-    expect(ids(chatPickerExecutors("claude-code"))).toEqual(["claude-code", "codex"])
+    expect(ids(chatPickerExecutors("kiro"))).toEqual(["claude-code", "kiro"])
   })
 })

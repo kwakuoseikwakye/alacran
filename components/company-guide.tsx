@@ -16,7 +16,7 @@ type CompanyGuideProps = CompanyGuideFlags & {
 }
 
 /** Company profile's "What else can I do here?". The actions the guide
- *  explains sit under Advanced settings, so it opens that section too. */
+ *  explains sit under More settings (Advanced mode only), so it opens that section too. */
 export function CompanyGuideLink() {
   return (
     <button

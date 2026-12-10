@@ -517,14 +517,13 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .company-info-section-tabs a svg { width:17px; }
 .company-info-section-tabs a:hover,.company-info-section-tabs a.active { background:var(--surface-2); color:var(--text); }
 .company-info-section-tabs a.active { box-shadow:inset 2px 0 var(--accent); }
-.company-info-section-tabs li:last-child a { margin-top:24px; }
 .company-info-editor { padding:58px 62px 80px; }
 .company-info-editor > header { margin-bottom:42px; }
 .company-info-editor > header > p { color:var(--text-3); font-size:12px; }
 .company-info-editor > header h2 { margin-top:8px; font-size:30px; font-weight:650; letter-spacing:-.035em; }
 .company-info-editor > header span { display:block; margin-top:8px; color:var(--text-2); font-size:14px; }
 /* Each answer is its own soft panel; space, not a rule, separates them. */
-.company-info-editor > section { margin-top:12px; padding:18px 20px 16px; border-radius:var(--r-panel); background:var(--surface); }
+.company-info-editor > section, .company-info-business > section { margin-top:12px; padding:18px 20px 16px; border-radius:var(--r-panel); background:var(--surface); }
 .company-info-editor > section.company-info-ai { background:color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .company-info-editor h3 { margin-bottom:8px; font-size:13px; font-weight:600; }
 /* Read-only text, so it must not look like an input: no box, no border. */
@@ -625,7 +624,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .company-info-index header { min-width:180px; margin:0 18px 0 0; }
   .company-info-section-tabs ul { display:flex; }
   .company-info-section-tabs a { min-width:max-content; }
-  .company-info-section-tabs li:last-child a { margin-top:2px; padding-top:0; border-top:0; border-radius:8px; }
   .company-info-editor { padding:34px 24px 70px; }
   .native-approvals-list > p { display:none; }
 }
@@ -2292,20 +2290,12 @@ select option {
 /* The page's own heading names it until it scrolls away; then the toolbar does. */
 .app-toolbar-title {
   margin-left: 6px; color: var(--text); font-size: 13px; font-weight: 600;
-  /* "Assistant · a long chat title" must never push Search off the bar. */
+  /* "Assistant · a long chat title" ellipsises instead of widening the bar. */
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   opacity: 0; transform: translateY(4px);
   transition: opacity .18s var(--ease), transform .26s var(--spring);
 }
 .app-toolbar[data-scrolled] .app-toolbar-title { opacity: 1; transform: none; }
-.app-toolbar-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.app-toolbar-search {
-  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 9px;
-  border-radius: var(--r-control); color: var(--text-2); font-size: 13px;
-  transition: background-color .18s var(--ease), color .18s var(--ease);
-}
-.app-toolbar-search:hover { background: var(--accent-soft); color: var(--text); }
-.app-toolbar-search kbd { color: var(--text-3); font: 11px var(--typeface-body); }
 /* Mac: the toolbar is the window's drag handle, and the 34px strip keeps to
    the sidebar's top, where the traffic lights sit. The collapsed rail is
    narrower than the lights, so the toolbar steps out of their way. */
@@ -2352,12 +2342,16 @@ select option {
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover,
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus {
-  flex: 1; min-width: 0; height: 32px; max-height: 168px; padding: 5px 0;
+  /* 168px matches COMPOSER_MAX_H; a short window caps it lower, and past the
+     cap the text scrolls inside the box rather than growing it off-screen. */
+  flex: 1; min-width: 0; height: 32px; max-height: min(168px, 30dvh); padding: 5px 0;
   resize: none; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent;
   color: var(--text); font: 15px/22px var(--typeface-body);
   transition: height .26s var(--spring);
 }
-.composer textarea::placeholder { color: var(--text-2); }
+/* One line, cut with "…": a narrow box (a phone, with the approvals pill) would
+   otherwise wrap the placeholder, and an empty box would show its scrollbar. */
+.composer textarea::placeholder { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer button {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none;
   border-radius: var(--r-pill); background: var(--primary); color: var(--primary-foreground);
@@ -2522,7 +2516,7 @@ select option {
 }
 .ai-chip-pop > p { margin-bottom:10px; color:var(--text-2); font-size:13px; }
 @media (prefers-reduced-motion: reduce) { .ai-tile, .ai-chip-btn { transition:none; } }
-/* The chip's AI menu (components/os/chat/ai-menu.tsx): two-line rows, fits a 390px window. */
+/* The chat's agent picker (components/os/chat/agent-picker.tsx): two-line rows, fits a 390px window. */
 .ai-chip-left { color:var(--text-3); font-size:12px; white-space:nowrap; }
 .ai-menu { width:min(300px, calc(100vw - 16px)); max-width:none; }
 .ai-menu-label { padding:6px 10px 2px; color:var(--text-3); font-size:12px; }
@@ -2544,6 +2538,25 @@ select option {
 .ai-menu-limit-when { color:var(--text-3); }
 .ai-menu-limit-figure meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:3px; }
 .ai-menu-limit-figure meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:3px; }
+.agent-picker-mark { width:14px; height:14px; }
+.agent-picker-trigger[aria-disabled="true"] { opacity:.6; cursor:default; }
+.agent-picker-trigger[aria-disabled="true"]:hover { background:var(--surface); color:var(--text-2); }
+/* A narrow header keeps the mark: the trigger's aria-label still says agent, model and effort. */
+@media (max-width: 560px) { .agent-picker-label, .agent-picker-trigger .ai-chip-left { display:none; } }
+.agent-picker-rail { display:flex; gap:4px; padding:4px 6px 6px; }
+.agent-picker-rail-item { display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
+.agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
+.agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
+.agent-picker-sub { flex-basis:100%; color:var(--text-3); font-size:12px; }
+.agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
+.agent-picker-hint { padding-top:0; color:var(--text-3); }
+.agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
+.agent-picker-version { padding:1px 7px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-3); font-size:12px; font-weight:500; }
+.agent-picker-efforts { display:flex; flex-wrap:wrap; gap:4px; padding:2px 10px 8px; }
+.agent-picker-effort { padding:4px 10px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-2); font-size:12px; outline:0; cursor:default; }
+.agent-picker-effort[data-state="checked"] { background:var(--accent-soft); color:var(--text); }
+.agent-picker-effort[data-highlighted] { outline:2px solid var(--focus); outline-offset:1px; }
+.agent-picker-effort[data-disabled] { opacity:.55; }
 
 /* The workspace switcher beside the toolbar buttons. A native select, so the
    list, keyboard and screen-reader behaviour are the platform's own. The global
@@ -2792,7 +2805,11 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat-name #home-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .home-chat-glyph { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 24px; font-weight: 650; }
 .home-chat-top .ai-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; }
-.home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 280px; }
+.home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: min(280px, 45dvh); }
+/* The box keeps its full height as it grows; the conversation above gives way.
+   Shrinkable (the flex default), a grown box was squeezed and its last lines
+   drew below its own border, out of view. */
+.home-chat > .composer { flex: none; }
 /* No box any more, but still its own scroller: the scroll-stick reads it. */
 .home-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .home-chat-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 100%; padding: 28px 8px; text-align: center; }
@@ -2804,10 +2821,47 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-attach { background: transparent; color: var(--text-2); }
 .composer .composer-attach:not(:disabled):hover { color: var(--text); background: var(--surface-3); }
 .composer .composer-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Skills, beside the mic and as quiet: a link, so it gets the button's shape here. */
+.composer .composer-skills {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--r-pill); color: var(--text-2);
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.composer .composer-skills:hover, .composer .composer-skills[aria-current] { color: var(--text); background: var(--surface-3); }
+.composer .composer-skills:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.composer .composer-skills svg { width: 16px; height: 16px; }
+/* The approval level, beside Skills: words, so a quiet pill rather than a round icon button. */
+.composer .level-pill {
+  display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 0; height: 32px; padding: 0 10px;
+  background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.composer .level-pill:not(:disabled):hover, .composer .level-pill[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
+.composer .level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
+.composer .level-pill svg { width: 12px; height: 12px; }
+/* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
+.chat-menu-slot { display: contents; }
+.chat-menu-trigger {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); color: var(--text-2);
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.chat-menu-trigger:hover, .chat-menu-trigger[data-state="open"] { color: var(--text); background: var(--surface-2); }
+.chat-menu-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-menu-trigger svg { width: 16px; height: 16px; }
 /* Under the message bar: the tools the assistant may use, and how it uses them. */
-.chat-tools-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
-.chat-tools-line ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
-.chat-tools-line li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
+.chat-tools-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+/* A small chip; the sentence opens on its own line under the row only when tapped. */
+.chat-tools-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; padding: 1px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font: inherit;
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.chat-tools-chip:hover, .chat-tools-chip[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
+.chat-tools-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-tools-sentence { flex-basis: 100%; padding: 0 4px; }
+.chat-tools-names { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text); }
+.chat-tools-names > span { display: inline-flex; align-items: center; gap: 4px; }
+.chat-tools-line > [aria-hidden] { line-height: 26px; }
+.chat-tools-line > a { line-height: 26px; }
 .chat-tools-line a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 /* One assistant, part 3: the company's skills open beside the chat (?skills=1).
    The page keeps one shape either way — the chat column first, the panel after
@@ -2977,6 +3031,25 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-settled > p:first-child { color: var(--text-2); font-size: 13px; }
 .save-card-settled details > summary { width: fit-content; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .save-card-settled details p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+/* What the agent did while answering (components/os/chat/step-list.tsx): open while it works, one line after. */
+.chat-steps { color: var(--text-2); font-size: 13px; }
+.chat-steps > summary { width: fit-content; cursor: pointer; }
+.chat-steps > ol { display: grid; gap: 4px; margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--border); list-style: none; }
+.chat-step { min-width: 0; overflow-wrap: anywhere; }
+.chat-step > details > summary { width: fit-content; cursor: pointer; }
+.chat-step pre, .chat-step > details > pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
+.chat-step-title { color: var(--text); }
+.chat-step-status { color: var(--text-3); font-size: 12px; }
+.chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
+.chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */
+.permission-card code { font-family: var(--typeface-mono); font-size: 13px; overflow-wrap: anywhere; }
+.permission-card mark { border-radius: 3px; background: color-mix(in srgb, var(--warning) 25%, transparent); color: inherit; }
+.permission-card[data-status="allowed"], .gate-card[data-status="approved"] { border-left-color: var(--success); }
+.permission-card[data-status="denied"], .permission-card[data-status="expired"], .gate-card[data-status="not-now"] { border-left-color: var(--border); }
+.gate-card-row { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.gate-card-draft > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.gate-card-draft > div { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
@@ -2984,18 +3057,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 :root[data-theme="light"] .skill-draft-file .text-success { color: color-mix(in srgb, var(--success) 72%, black); }
 .skill-draft-file pre { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow-x: auto; }
 /* "Make a skill from this chat": a quiet text button under the message bar, like the Skills link. */
-.chat-make-skill { align-self: flex-start; padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.chat-make-skill:disabled { color: var(--text-2); cursor: default; }
-.chat-make-skill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* v268: Summarize earlier messages and Clear chat beside it, the same quiet text buttons; a summary's note;
-   "Show earlier messages" at the top of the log; Try again beside "Stopped.". */
-.chat-controls { display: flex; flex-wrap: wrap; gap: 4px 12px; align-self: flex-start; }
-.chat-controls:empty { display: none; }
-.chat-controls > button, .chat-stopped > button { padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* v268: a summary's note; "Show earlier messages" at the top of the log; Try again beside "Stopped."
+   (Make a skill, Summarize and Clear moved into the chat's ⋯ menu.) */
+.chat-stopped > button { padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* A ~32px hit area; the negative margin keeps the line exactly as tall as before. */
 .chat-stopped > button { padding: 6px 4px; margin: -6px 0; font-size: 13px; }
-.chat-controls > button:disabled, .chat-stopped > button:disabled { color: var(--text-2); cursor: default; }
-.chat-controls > button:focus-visible, .chat-stopped > button:focus-visible, .chat-earlier:focus-visible, .chat-summary-note > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-stopped > button:disabled { color: var(--text-2); cursor: default; }
+.chat-stopped > button:focus-visible, .chat-earlier:focus-visible, .chat-summary-note > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-summary-note { padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-2); font-size: 13px; }
 .chat-summary-note > summary { cursor: pointer; }
 .chat-summary-note[open] > summary { margin-bottom: 8px; }

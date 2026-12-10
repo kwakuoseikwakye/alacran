@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { appendTurn, readRecentTurns, type ChatRef } from "./conversation"
 import { cancelChatSend, listQueuedSends, queueChatSend, runDueChatSends, type SendLaterDeps } from "./send-later"
-import type { ChatStart } from "./answer"
+import type { ChatStart } from "@/lib/chat-engine/sessions"
 import type { AssistantTurn, UserTurn } from "./thread"
 
 const TURN = "11111111-2222-4333-8444-555555555555"

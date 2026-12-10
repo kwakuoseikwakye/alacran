@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { appendTurn, chatsRoot, isChatRef, READ_ALL, readRecentTurns, type ChatRef } from "./conversation"
-import { startChatAnswer, type ChatDeps } from "./answer"
+import { startChat, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { TURN_ID, type AssistantTurn, type ChatTurn } from "./thread"
 
 /**
@@ -26,8 +26,8 @@ export type SendLaterDeps = {
   sleep?: (ms: number) => Promise<void>
   newId?: () => string
   /** What sends it — the chat's own engine. */
-  start?: typeof startChatAnswer
-  chat?: ChatDeps
+  start?: typeof startChat
+  chat?: EngineDeps
 }
 
 const resolve = (deps: SendLaterDeps = {}) => ({
@@ -35,7 +35,7 @@ const resolve = (deps: SendLaterDeps = {}) => ({
   now: deps.now ?? (() => new Date()),
   sleep: deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
   newId: deps.newId ?? randomUUID,
-  start: deps.start ?? startChatAnswer,
+  start: deps.start ?? startChat,
   chat: deps.chat ?? {},
 })
 type Deps = ReturnType<typeof resolve>
@@ -159,7 +159,8 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
     // Gone, or answered again since it was queued (Try again worked): nothing to send.
     if (!user || (latest && (latest.status !== "failed" || latest.at > entry.queuedAt))) continue
     // `resend`: under the chat's lock, a message no longer in the chat (it was cleared) is refused, and nothing is written.
-    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text, resend: true }, { ...d.chat, dataDir: d.dataDir })
+    // `unattended`: nobody is there to approve, so anything that would ask is refused instead of waiting.
+    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text, resend: true, unattended: true }, { ...d.chat, dataDir: d.dataDir })
     if (started.ok) {
       await started.done
       continue

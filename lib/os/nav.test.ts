@@ -14,8 +14,9 @@ describe("NAV_GROUPS", () => {
   it("is the company's pages, then the foot", () => {
     expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
     expect(NAV_GROUPS[0].label).toBe("Company")
-    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["brain", "records", "agents", "skills"])
-    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "settings"])
+    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["brain", "records", "skills"])
+    // Company profile sits just above Connected tools.
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["agents", "connectors", "terminal", "settings"])
   })
 
   it("uses unique slugs", () => {
@@ -90,28 +91,28 @@ describe("mobileNavItems", () => {
   })
 })
 
-// AC18: the company's pages open from the switcher and the chat's name menu.
+// AC18: the company's pages open from the switcher and the chat's name menu. Company profile left
+// them for the sidebar's foot, out of the chat area.
 describe("companyPageLinks", () => {
-  it("is What Alacrán knows, Records, Company profile and Skills in simple mode", () => {
+  it("is What Alacrán knows, Records and Skills in simple mode", () => {
     expect(companyPageLinks("acme", false)).toEqual([
       { label: "What Alacrán knows", href: "/c/acme/brain" },
       { label: "Records", href: "/c/acme/records" },
-      { label: "Company profile", href: "/c/acme/agents" },
       { label: "Skills", href: "/c/acme/skills" },
     ])
   })
 
   it("lists Skills in advanced mode too", () => {
-    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["What Alacrán knows", "Records", "Company profile", "Skills"])
+    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["What Alacrán knows", "Records", "Skills"])
   })
 })
 
 describe("visibleGroups", () => {
   it("keeps simple mode to plain-language destinations, never a technical page", () => {
-    expect(slugs(false)).toEqual(["brain", "records", "agents", "skills", "connectors", "settings"])
+    expect(slugs(false)).toEqual(["brain", "records", "skills", "agents", "connectors", "settings"])
   })
 
   it("advanced mode adds Terminal to the foot", () => {
-    expect(slugs(true)).toEqual(["brain", "records", "agents", "skills", "connectors", "terminal", "settings"])
+    expect(slugs(true)).toEqual(["brain", "records", "skills", "agents", "connectors", "terminal", "settings"])
   })
 })

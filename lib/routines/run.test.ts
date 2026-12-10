@@ -3,11 +3,13 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
-import type { ChatStart, startChatAnswer } from "@/lib/chat/answer"
+import type { ChatStart, startChat } from "@/lib/chat-engine/sessions"
 import { listChats, readRecentTurns } from "@/lib/chat/conversation"
 import type { AssistantTurn, UserTurn } from "@/lib/chat/thread"
 import { ROUTINES_LAST_RUN_FILE, ROUTINES_ON_FILE, setRoutineOnImpl } from "@/lib/assistant/routines"
 import { MAX_ROUTINE_RUNS_PER_TICK, runDueRoutines, runRoutineNow, type RoutineRunDeps } from "./run"
+import { claudeLines, makeHarness, until } from "@/lib/chat/test-chat-harness"
+import { DENY_MESSAGE } from "@/lib/chat-engine/policy"
 
 const dirs: string[] = []
 const tmp = (p: string) => {
@@ -55,7 +57,7 @@ const lastRun = (dataDir: string) => {
 
 /** A fake answer engine: records each call, what last-run said at that moment, and lets the test end the answer. */
 function fakeStart(dataDir: string, result: "finished" | "failed" | "refuse" = "finished") {
-  const calls: Array<{ input: Parameters<typeof startChatAnswer>[0]; lastRunAtStart: Record<string, unknown>; end: () => void }> = []
+  const calls: Array<{ input: Parameters<typeof startChat>[0]; lastRunAtStart: Record<string, unknown>; end: () => void }> = []
   const start = (async (input) => {
     let end = () => {}
     const done = new Promise<AssistantTurn>((r) => {
@@ -64,24 +66,24 @@ function fakeStart(dataDir: string, result: "finished" | "failed" | "refuse" = "
     calls.push({ input, lastRunAtStart: lastRun(dataDir), end })
     if (result === "refuse") return { ok: false, status: 409, message: "Busy." } satisfies ChatStart
     return { ok: true, turn: {} as UserTurn, done }
-  }) as typeof startChatAnswer
+  }) as typeof startChat
   return { start, calls }
 }
 
 let n = 0
 const ids = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`
 
-function deps(s: ReturnType<typeof setup>, now: Date, start: typeof startChatAnswer): RoutineRunDeps {
+function deps(s: ReturnType<typeof setup>, now: Date, start: typeof startChat): RoutineRunDeps {
   return { now: () => now, dataDir: s.dataDir, start, chat: { agents: s.agents }, newId: ids }
 }
 
 /** Ends each answer as soon as it starts. */
 function autoEnd(f: ReturnType<typeof fakeStart>) {
-  const start = (async (...a: Parameters<typeof startChatAnswer>) => {
+  const start = (async (...a: Parameters<typeof startChat>) => {
     const r = await f.start(...a)
     f.calls[f.calls.length - 1].end()
     return r
-  }) as typeof startChatAnswer
+  }) as typeof startChat
   return start
 }
 
@@ -94,7 +96,8 @@ describe("runDueRoutines", () => {
     const { input, lastRunAtStart } = f.calls[0]
     // Review Focus 3: the claim is on disk before the answer starts.
     expect(lastRunAtStart["acme:morning"]).toMatchObject({ date: "2026-11-09", outcome: "claimed", chatId: input.chatId })
-    expect(input).toMatchObject({ companyId: "acme", text: "Check the morning numbers" })
+    // Nobody is there to approve, so the session refuses anything that would ask.
+    expect(input).toMatchObject({ companyId: "acme", text: "Check the morning numbers", unattended: true })
     expect(input).not.toHaveProperty("botSlug")
     expect(lastRun(s.dataDir)["acme:morning"]).toEqual({ date: "2026-11-09", chatId: input.chatId, outcome: "done" })
     const chatDeps = { dataDir: path.join(s.dataDir, "chats") }
@@ -291,5 +294,31 @@ describe("runRoutineNow", () => {
     expect((await runRoutineNow("../x", "morning", deps(s, at(9, 0), f.start))).ok).toBe(false)
     expect(f.calls).toHaveLength(0)
     expect(lastRun(s.dataDir)).toEqual({})
+  })
+})
+
+// Through the real session and Claude driver (a FakeChild, never a real agent): nobody is there to answer a card.
+describe("a routine turn runs unattended", () => {
+  it("a permission request is denied and no card is stored", async () => {
+    const h = await makeHarness()
+    dirs.push(h.base)
+    const dataDir = path.join(h.base, "data")
+    fs.mkdirSync(path.join(h.root, "definitions", "integrations"), { recursive: true })
+    fs.mkdirSync(dataDir, { recursive: true })
+    fs.writeFileSync(path.join(h.root, "definitions", "integrations", "assistant.yaml"), `routines:\n  - id: morning\n    name: morning\n    prompt: Tidy the notes\n    time: "07:00"\n`)
+    fs.writeFileSync(path.join(dataDir, ROUTINES_ON_FILE), JSON.stringify({ "acme:morning": true }))
+    const r = await runRoutineNow("acme", "morning", { now: () => at(9, 0), dataDir, chat: h.deps(), newId: ids })
+    expect(r.ok).toBe(true)
+    await until(() => h.spawns.length === 1 && h.spawns[0].child.written.length === 1)
+    const { child } = h.spawns[0]
+    child.out(JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Edit", tool_use_id: "t1", input: { file_path: path.join(h.root, "notes/plan.md"), old_string: "a", new_string: "b" } } }) + "\n")
+    await until(() => child.written.length === 2)
+    expect(JSON.parse(child.written[1])).toMatchObject({ type: "control_response", response: { request_id: "r1", response: { behavior: "deny", message: DENY_MESSAGE.unattended } } })
+    for (const line of claudeLines("Nothing changed.")) child.out(line)
+    await until(() => lastRun(dataDir)["acme:morning"]?.outcome === "done")
+    const chatId = String((r as { chatId: string }).chatId)
+    const turns = await readRecentTurns({ companyId: "acme", chatId }, {}, { dataDir: h.chatDir })
+    const answer = turns.find((t): t is AssistantTurn => t.role === "assistant")
+    expect(answer).toMatchObject({ status: "finished", unattended: true, cards: [] })
   })
 })

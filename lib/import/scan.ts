@@ -169,6 +169,8 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
     [".kiro/skills", "Kiro"],
     [".kimi/skills", "Kimi"],
     [".kimi-code/skills", "Kimi Code"],
+    // Measured on agy 1.5.26's own strings: global skills live in ~/.gemini/config/skills/<name>/.
+    [".gemini/config/skills", "Antigravity"],
   ]) {
     found.push(...(await skillDirs(path.join(home, rel), label)))
   }
@@ -222,6 +224,8 @@ async function scan(deps: ScanDeps): Promise<ScanResult> {
     [path.join(home, "Library/Application Support/Claude/claude_desktop_config.json"), "Claude Desktop"],
     [path.join(home, ".cursor/mcp.json"), "Cursor"],
     [path.join(home, ".gemini/settings.json"), "Gemini"],
+    // Measured: `agy mcp add` (1.5.26) writes here, remote servers as `serverUrl`.
+    [path.join(home, ".gemini/config/mcp_config.json"), "Antigravity"],
   ]
   for (const [file, source] of jsonSources) {
     let doc: unknown

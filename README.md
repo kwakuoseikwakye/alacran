@@ -101,14 +101,17 @@ no address bar.
   say, and why. Nothing is written until you press **Keep** (or change the
   wording first), and each save is one commit to one file. A card stays where
   it was drafted, and anything else waiting for your OK sits in a tray at the
-  top of the chat. What Alacrán knows, Records and Company profile open from
-  the company switcher, or from the menu on the assistant's name above the chat. With Claude Code the words appear as they are written;
-  Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
-  Antigravity can't answer in the chat yet. If your AI's allowance runs out,
-  the chat can send your message for you when it resets. The AI chip above the
-  chat opens a menu: switch the company's AI (and, on Claude Code, its model)
-  without leaving the chat, and the conversation carries on with the new one.
-  Each answer says which AI wrote it. With Claude Code the menu also shows how
+  top of the chat. What Alacrán knows and Records open from the company
+  switcher, or from the menu on the assistant's name above the chat; Company
+  profile is in the sidebar, just above Connected tools. The chat runs on
+  Claude Code: you see the words and each step as they happen, and before it
+  changes a file or runs anything it shows you the change and waits for
+  **Allow**. Leave the chat and come back, and the answer is still going.
+  Routines and messages sent later run while you're away, so they never change
+  anything. If your AI's allowance runs out, the chat can send your message for
+  you when it resets. The picker at the top of the chat chooses the model and
+  how hard it thinks, for this chat or as the company's default. Each answer
+  says which AI wrote it. The picker also shows how
   much of its usage limits you've used, read only from what Claude Code itself
   printed during your last chat answer, so nothing extra is sent anywhere.
   Chats come back as you left them after you quit and reopen Alacrán: it opens
@@ -195,7 +198,9 @@ no address bar.
   Notion. Alacrán never
   holds a credential of its own; it just checks whether *your* CLI or
   account is already signed in.
-- **Connected tools.** Point a company at Canva, Figma, Lovable, Docusign,
+- **Connected tools.** One page, grouped: your AI agents first, then
+  Composio, then every other tool by what it's for, each with a one-line
+  description. Point a company at Canva, Figma, Lovable, Docusign,
   Vercel or freee (accounting/HR) — no CLI to install, no key to paste.
   Alacrán writes the company's own `.mcp.json`; you approve and sign in once
   inside a real session, and the token stays in Claude Code's own store.
@@ -212,11 +217,11 @@ no address bar.
   given to the AI.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
-  Onboarding sets up Claude Code, which is the default. A company's AI is also
-  its assistant's, so only the ones that can answer in chat — Claude Code, Kiro
-  and Codex — can be picked for a company (one already using another keeps
-  it). Whichever one runs a job, what it proposes
-  still comes back to you as a diff before anything is saved.
+  Onboarding sets up Claude Code, which is the default. The chat runs on
+  Claude Code, so it is the one a company can be set to (one already using
+  Kiro or Codex keeps it for its jobs); the others work in the Terminal.
+  Whichever one runs a job, what it proposes still comes back to you as a diff
+  before anything is saved.
 - **Routines.** On the company's **Company profile › Routines**, give the
   assistant a message to answer at a set time on the days you pick (up to 5
   per company), or press **Run now**. The answer arrives as a new chat named
@@ -343,7 +348,7 @@ model provider on your behalf.
   [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) from a
   button (or `npm install -g @anthropic-ai/claude-code` if you prefer), and it
   needs a paid Claude plan to sign in with. Kiro, Kimi Code, Codex CLI and
-  Google Antigravity work too if you already have one; pick it per company.
+  Google Antigravity work in the Terminal too if you already have one.
 
   You authenticate it yourself, with your own account. Alacrán just checks
   whether the binary exists and tells you plainly if it doesn't.
@@ -399,7 +404,7 @@ A new install opens a short first run, two screens, and then your first chat:
 
 **Bringing in skills and tools from this Mac** (offered on screen 1 and under
 **Add a skill** in Skills). Alacrán looks in the places other AI apps
-keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
+keep skills (Claude, Codex, Kiro, Kimi, Antigravity and the shared agents folder) and the
 places they keep tool connections, and shows you what it found. You choose.
 
 - Your originals are never changed. Alacrán only reads them, and imported

@@ -52,9 +52,9 @@ describe("POST & DELETE /api/connections/connect", () => {
   })
 
   test("a tile with no live status saves its key", async () => {
-    const res = await post({ slug: "attio", values: { ATTIO_API_KEY: "dsc-1" } })
+    const res = await post({ slug: "stripe", values: { STRIPE_SECRET_KEY: "dsc-1" } })
     expect(res.status).toBe(200)
-    expect(readEnvLocal(tmp).ATTIO_API_KEY).toBe("dsc-1")
+    expect(readEnvLocal(tmp).STRIPE_SECRET_KEY).toBe("dsc-1")
   })
 
   test("rejects unknown slugs, foreign keys, and unsafe values", async () => {
@@ -64,13 +64,13 @@ describe("POST & DELETE /api/connections/connect", () => {
     expect(readEnvLocal(tmp).ATTIO_API_KEY).toBeUndefined()
     expect((await post({ slug: "notion", values: { NOTION_API_KEY: "a\nb" } })).status).toBe(400)
     expect((await post({ slug: "notion", values: {} })).status).toBe(400)
-    // guidance-only tiles (whatsapp needs Full Disk Access, not a key) take no keys
-    expect((await post({ slug: "whatsapp", values: { WHATSAPP_API_KEY: "x" } })).status).toBe(400)
+    // guidance-only tiles (Beeper signs in through its own app, not a key) take no keys
+    expect((await post({ slug: "beeper", values: { BEEPER_API_KEY: "x" } })).status).toBe(400)
   })
 
   test("DELETE removes exactly the integration keys (disconnect)", async () => {
     await post({ slug: "notion", values: { NOTION_API_KEY: "k1" } })
-    await post({ slug: "attio", values: { ATTIO_API_KEY: "k2" } })
+    await post({ slug: "stripe", values: { STRIPE_SECRET_KEY: "k2" } })
     const res = await DELETE(
       new Request("http://127.0.0.1:4319/api/connections/connect", { headers: LOCAL,
         method: "DELETE",
@@ -80,6 +80,6 @@ describe("POST & DELETE /api/connections/connect", () => {
     expect(res.status).toBe(200)
     expect((await res.json()).keySaved).toBe(false)
     expect(readEnvLocal(tmp).NOTION_API_KEY).toBeUndefined()
-    expect(readEnvLocal(tmp).ATTIO_API_KEY).toBe("k2")
+    expect(readEnvLocal(tmp).STRIPE_SECRET_KEY).toBe("k2")
   })
 })

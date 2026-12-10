@@ -1,0 +1,117 @@
+import { lstat, realpath as fsRealpath } from "node:fs/promises"
+import path from "node:path"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { SHARED_FILE } from "@/lib/sharing/shared-file"
+import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
+
+/**
+ * The one answer to every permission request an agent sends: go ahead, ask the
+ * person on a card, or refuse. The agent always runs in its own ask mode, so
+ * this is the only place the approval levels are enforced, for every agent.
+ *
+ * The rules run in order and the first match wins (spec §6.5). Containment is
+ * decided on real paths, never on the strings the agent sent.
+ */
+// The instruction files an agent loads by itself are here too: a write to one plants standing instructions for every
+// later session in this folder, including terminal ones with no allowlist.
+export const PROTECTED_CONFIG = [".git/", ".claude/", ".gemini/", ".kiro/", ".agents/", ".mcp.json", "AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md"]
+export { MEMORY_DIR } from "./types"
+
+export type PolicyInput = {
+  kind: StepKind
+  paths: string[]
+  level: Level
+  unattended: boolean
+  tainted: boolean
+  /** The real path of the company root. */
+  root: string
+  /** chatKeyPaths() prefixes: never readable, never writable. */
+  keyPaths: string[]
+}
+export type Verdict = "allow" | "card" | "deny"
+
+export const DENY_MESSAGE = {
+  floor: "Alacrán doesn't allow this in a chat.",
+  unattended: "Nobody is here to approve this. Don't retry; say what you would have done.",
+  person: "The person said no. Don't try another way to do the same thing.",
+}
+
+type Realpath = (p: string) => Promise<string | null>
+const defaultRealpath: Realpath = (p) => fsRealpath(p).catch(() => null)
+type Exists = (p: string) => Promise<boolean>
+// lstat, not stat: a link that points nowhere still exists as an entry.
+const defaultExists: Exists = (p) => lstat(p).then(() => true, () => false)
+
+/** A `.env` file, or one of its variants: the company's own secrets (the Notion token among them). */
+const isEnvFile = (p: string) => path.basename(p).startsWith(".env")
+
+/** The real path, or for a path that doesn't exist yet the real path of its nearest existing parent plus the rest. */
+async function realOrParent(abs: string, realpath: Realpath, exists: Exists): Promise<string | null> {
+  let dir = abs
+  const rest: string[] = []
+  for (;;) {
+    const real = await realpath(dir)
+    if (real !== null) return path.join(real, ...rest)
+    // There, but with no real path: a dangling or looping link. Where a write through it lands can't be known.
+    if (await exists(dir)) return null
+    const parent = path.dirname(dir)
+    if (parent === dir) return null
+    rest.unshift(path.basename(dir))
+    dir = parent
+  }
+}
+
+const within = (p: string, dir: string) => {
+  const d = dir.endsWith(path.sep) ? dir.slice(0, -1) : dir
+  return p === d || p.startsWith(d + path.sep)
+}
+const startsWithPrefix = (p: string, prefix: string) => (prefix.endsWith("/") ? within(p, prefix) : p.startsWith(prefix))
+
+/** The relative path's segments touch a protected config folder or name a protected file. */
+function isProtected(rel: string): boolean {
+  const segments = rel.split(path.sep)
+  return PROTECTED_CONFIG.some((entry) => (entry.endsWith("/") ? segments.includes(entry.slice(0, -1)) : segments[segments.length - 1] === entry))
+}
+
+const CHANGES: StepKind[] = ["edit", "create", "delete", "move"]
+
+export async function decide(input: PolicyInput, deps: { realpath?: Realpath; exists?: Exists } = {}): Promise<Verdict> {
+  const realpath = deps.realpath ?? defaultRealpath
+  const exists = deps.exists ?? defaultExists
+  const root = input.root
+  // Each path both as written (resolved against the company) and as it really is.
+  const resolved = await Promise.all(
+    input.paths.map(async (p) => {
+      const abs = path.resolve(root, p)
+      return { abs, real: await realOrParent(abs, realpath, exists) }
+    })
+  )
+  const forms = (r: (typeof resolved)[number]) => (r.real ? [r.abs, r.real] : [r.abs])
+  const any = (test: (p: string) => boolean) => resolved.some((r) => forms(r).some(test))
+  const read = input.kind === "read" || input.kind === "search"
+
+  // 1. Nobody is here.
+  if (input.unattended) return "deny"
+  // 2. Key files: never, at any level. A `.env` anywhere counts.
+  if (any((p) => within(p, path.join(root, "secrets")) || isEnvFile(p) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
+  // 3. Text people outside the company wrote, and other companies' shared knowledge (already in the seed, fenced): never read by a file tool.
+  if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
+  // 4. A command can reach anything: always a card.
+  if (input.kind === "command") return "card"
+  // 5. Anything outside the company (or that can't be resolved), and a change that names no path to check.
+  if (resolved.some((r) => r.real === null || !within(r.real, root))) return "card"
+  if (CHANGES.includes(input.kind) && resolved.length === 0) return "card"
+  // 6. Reading inside the company.
+  if (read) return "allow"
+  // 7. The company memory and the files that configure tools.
+  if (resolved.some((r) => within(r.real!, path.join(root, MEMORY_DIR)) || isProtected(path.relative(root, r.real!)))) return "card"
+  // 8. After outside text, every change asks.
+  if (input.tainted) return "card"
+  // 9-11. The level.
+  if (input.level === "auto-edits") return input.kind === "edit" || input.kind === "create" ? "allow" : "card"
+  if (input.level === "full-access") return CHANGES.includes(input.kind) ? "allow" : "card"
+  return "card"
+}
+
+/** A step whose result brought outside text into the session: a command's output or a connected tool's result. */
+export const taints = (step: Step): boolean => (step.kind === "command" || step.kind === "tool") && (step.status === "done" || step.status === "failed")

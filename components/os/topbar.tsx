@@ -2,11 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight, Search } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { CHAT_ITEM, NAV_GROUPS, type SidebarAssistant } from "@/lib/os/nav"
 import { useAssistantNav } from "@/components/os/assistant-nav-store"
-
-export const PALETTE_OPEN_EVENT = "alacran:palette"
 
 export type BreadcrumbResult = {
   companyLabel: string
@@ -97,12 +95,6 @@ export function resolveTopbarBreadcrumbs(
   }
 }
 
-export function openPalette() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(PALETTE_OPEN_EVENT))
-  }
-}
-
 /** Whether the page has scrolled under the toolbar: the moment it turns to
  *  glass and takes over the page's name from the heading that just left. */
 function useScrolledUnder(): boolean {
@@ -121,8 +113,8 @@ function useScrolledUnder(): boolean {
 /**
  * The toolbar: one slim row at the top of the content, sticky inside the
  * scroll container so the page slides under it. Back and forward, the page's
- * name once its own heading has scrolled away, search (the ⌘K palette) and
- * the assistant. Destinations and the company switcher live in the sidebar.
+ * name once its own heading has scrolled away. Destinations and the company
+ * switcher live in the sidebar; the jump list is ⌘K (CommandPalette).
  * On a Mac it is also the window's drag handle.
  */
 export function Topbar({
@@ -151,13 +143,6 @@ export function Topbar({
         </button>
       </div>
       <span className="app-toolbar-title">{sectionLabel}</span>
-      <div className="app-toolbar-actions">
-        <button type="button" className="app-toolbar-search" onClick={openPalette} aria-label="Search">
-          <Search aria-hidden />
-          <span>Search</span>
-          <kbd>⌘K</kbd>
-        </button>
-      </div>
     </header>
   )
 }

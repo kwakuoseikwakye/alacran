@@ -63,15 +63,15 @@ describe("ai-executor-registry", () => {
   })
 
   // AC7: the company's AI is its assistant's, so only an agent that can chat can be chosen.
-  it("setAiExecutorImpl refuses kimi and google-antigravity with a sentence, and accepts kiro", async () => {
+  it("setAiExecutorImpl refuses every agent not admitted to the chat with a sentence, and accepts claude-code", async () => {
     vi.doMock("./get-effective-agents", () => ({ getEffectiveAgents: async () => [{ id: "acme", name: "Acme", rootPath: "/x", kind: "command-set" }] }))
     const { setAiExecutorImpl, getAiExecutorIdForAgent } = await import("./ai-executor-registry")
-    for (const id of ["kimi", "google-antigravity"]) {
+    for (const id of ["kiro", "codex", "kimi", "google-antigravity"]) {
       expect(await setAiExecutorImpl("acme", id, registryPath)).toEqual({ ok: false, message: expect.stringMatching(/can't answer in chat.*\.$/) })
     }
     expect(await getAiExecutorIdForAgent("acme", registryPath)).toBe("claude-code")
-    expect(await setAiExecutorImpl("acme", "kiro", registryPath)).toEqual({ ok: true })
-    expect(await getAiExecutorIdForAgent("acme", registryPath)).toBe("kiro")
+    expect(await setAiExecutorImpl("acme", "claude-code", registryPath)).toEqual({ ok: true })
+    expect(await getAiExecutorIdForAgent("acme", registryPath)).toBe("claude-code")
     vi.doUnmock("./get-effective-agents")
   })
 })

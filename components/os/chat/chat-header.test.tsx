@@ -18,7 +18,7 @@ describe("ChatHeader", () => {
     expect(html.match(/id="home-title"/g)).toHaveLength(1)
   })
 
-  it("puts its children in the right slot", () => {
-    expect(render()).toMatch(/<div class="ai-chip"><span class="chip">Claude Code<\/span><\/div><\/header>$/)
+  it("puts its children in the right slot, then the spot the chat's ⋯ menu is drawn into", () => {
+    expect(render()).toMatch(/<div class="ai-chip"><span class="chip">Claude Code<\/span><span id="chat-menu-slot" class="chat-menu-slot"><\/span><\/div><\/header>$/)
   })
 })

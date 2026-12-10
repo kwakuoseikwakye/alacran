@@ -12,7 +12,6 @@ vi.mock("next/navigation", () => ({
 import {
   resolveTopbarBreadcrumbs,
   Topbar,
-  PALETTE_OPEN_EVENT,
 } from "./topbar"
 import { NAV_ICONS } from "./icons"
 import { setAssistantNav } from "./assistant-nav-store"
@@ -120,18 +119,6 @@ describe("Topbar Breadcrumbs", () => {
     expect(crumb2.targetPathForCompany("c2")).toBe("/c/c2/chat")
   })
 
-  it("exports the command palette event constant", () => {
-    expect(PALETTE_OPEN_EVENT).toBe("alacran:palette")
-  })
-
-  // The Search button dispatched this event for a release with nothing
-  // listening, so clicking it did nothing. A constant alone proves no reader.
-  it("has the command palette listening for the Search button's event", async () => {
-    const { readFileSync } = await import("node:fs")
-    const source = readFileSync(new URL("./command-palette.tsx", import.meta.url), "utf8")
-    expect(source).toMatch(/addEventListener\(PALETTE_OPEN_EVENT/)
-  })
-
   it("exports the Topbar component", () => {
     expect(typeof Topbar).toBe("function")
   })
@@ -143,8 +130,9 @@ describe("Topbar (the toolbar)", () => {
     renderToStaticMarkup(React.createElement(Topbar, { companies: [{ id: "c1", name: "Acme" }], activeCompanyId }))
 
   // The sidebar holds the destinations and the company switcher now; the
-  // toolbar is history, the page's name, and search.
-  it("is one slim row: back, forward, the page name and search", () => {
+  // toolbar is history and the page's name. Search left the corner on
+  // 2026-12-10 (the jump list is ⌘K).
+  it("is one slim row: back, forward and the page name, with no search", () => {
     route.pathname = "/c/c1/records"
     const html = render()
     expect(html).toContain('class="app-toolbar"')
@@ -152,7 +140,8 @@ describe("Topbar (the toolbar)", () => {
     expect(html).toContain('aria-label="Forward"')
     expect(html).toContain(">Records<")
     expect(html).not.toContain("Approvals")
-    expect(html).toContain('aria-label="Search"')
+    expect(html).not.toContain("Search")
+    expect(html).not.toContain("⌘K")
     expect(html).not.toContain("assistant")
   })
 

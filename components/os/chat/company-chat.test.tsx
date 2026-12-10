@@ -15,6 +15,7 @@ vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancel
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
 import { ChatAnswerText, ChatView, CompanyChat, afterRun, keptQuery, restoresDraft, type ChatViewProps } from "./company-chat"
+import { ChatControls } from "./chat-controls"
 import { SourceChip } from "./source-chip"
 import { Composer } from "@/components/os/composer"
 import type { ToolActionView } from "@/components/os/tool-action-card"
@@ -332,31 +333,51 @@ describe("the opening line (Ruling 8)", () => {
   })
 })
 
-// AC27: "Make a skill from this chat" sits under the message bar once there is a conversation to make it from.
+// AC27, then item 9 (2026-12-10): "Make a skill from this chat" is one of the chat's ⋯ menu items, once there is a
+// conversation to make it from.
 describe("Make a skill from this chat", () => {
   const thread = buildThread([user])
-  const withHandler = () => ({ ...on(), makeSkill: vi.fn() })
-  const button = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === "button" && (el.props as { children?: unknown }).children === "Make a skill from this chat")
+  const withHandler = () => ({ ...on(), makeSkill: vi.fn(), announce: vi.fn() })
+  const controls = (v: ChatViewProps) => findAll(ChatView({ chatId: "cccccccc-2222-4333-8444-555555555555", ...v }), (el) => el.type === ChatControls)
+  const offered = (v: ChatViewProps) => (controls(v)[0]?.props as { onMakeSkill?: () => void } | undefined)?.onMakeSkill
 
-  it("shows for a conversation in a company that can hold it, and asks for the draft on click", () => {
+  it("is handed to the ⋯ menu for a conversation in a company that can hold it, and asks for the draft", () => {
     const handlers = withHandler()
-    const found = button(view({ thread, on: handlers }))
-    expect(found).toHaveLength(1)
-    ;(found[0].props as { onClick: () => void }).onClick()
-    expect(handlers.makeSkill).toHaveBeenCalledTimes(1)
-    expect(handlers.send).not.toHaveBeenCalled()
-    expect(handlers.draft).not.toHaveBeenCalled()
-    expect((found[0].props as { title?: string }).title).toBe("Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it.")
+    const make = offered(view({ thread, on: handlers }))
+    expect(make).toBe(handlers.makeSkill)
+    expect(findAll(ChatView(view({ thread, on: handlers })), (el) => el.type === "button" && (el.props as { children?: unknown }).children === "Make a skill from this chat")).toHaveLength(0)
   })
 
-  it("is absent in an empty chat, where nothing can be saved, and with no handler", () => {
-    expect(button(view({ on: withHandler() }))).toHaveLength(0)
-    expect(button(view({ thread, canSave: false, on: withHandler() }))).toHaveLength(0)
-    expect(button(view({ thread }))).toHaveLength(0)
+  it("is not offered in an empty chat, where nothing can be saved, or with no handler", () => {
+    expect(offered(view({ on: withHandler() }))).toBeUndefined()
+    expect(offered(view({ thread, canSave: false, on: withHandler() }))).toBeUndefined()
+    expect(offered(view({ thread, on: { ...on(), announce: vi.fn() } }))).toBeUndefined()
   })
 
-  it("is disabled while an answer is being written", () => {
-    expect((button(view({ thread, on: withHandler(), live: { turnId: "u1", text: "" } }))[0].props as { disabled: boolean }).disabled).toBe(true)
-    expect((button(view({ thread, on: withHandler() }))[0].props as { disabled: boolean }).disabled).toBe(false)
+  it("the menu waits while an answer is being written", () => {
+    expect((controls(view({ thread, on: withHandler(), live: { turnId: "u1", text: "" } }))[0].props as { busy: boolean }).busy).toBe(true)
+  })
+})
+
+// Item 9: Skills is a button in the message box, beside the mic; it opens the list, and closes it once open.
+describe("the Skills button", () => {
+  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: React.ReactElement }
+  it("sits in the message box as a link kept in place, named for what it does", () => {
+    const skills = composer(view({ skillsHref: "/c/acme/chat/x?skills=1" })).skills!
+    expect(skills.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
+    const open = composer(view({ skillsHref: "/c/acme/chat/x", skillsOpen: true })).skills!
+    expect(open.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
+  })
+  it("is absent without an address", () => {
+    expect(composer(view({})).skills).toBeUndefined()
+  })
+  it("renders just before the mic", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(Composer, {
+        value: "", onChange: () => {}, onSend: () => {}, onStop: () => {}, busy: false, placeholder: "", label: "m",
+        skills: React.createElement("a", { className: "composer-skills" }), dictation: React.createElement("i", { className: "mic" }),
+      })
+    )
+    expect(html).toMatch(/class="composer-skills"><\/a><i class="mic"><\/i>/)
   })
 })
