@@ -71,10 +71,11 @@ describe("Preferences page", () => {
   })
   it("renders the sections in order under plain ids", () => {
     const h = html()
-    const ids = ["profile", "appearance", "voice", "ai", "skills", "tools", "companies", "backup", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
+    const ids = ["profile", "voice", "ai", "skills", "tools", "companies", "backup", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
     expect(ids.every((i) => i > 0)).toBe(true)
     expect([...ids].sort((a, b) => a - b)).toEqual(ids)
   })
+  it("has no Appearance section: the app is dark only", () => expect(html()).not.toContain('id="appearance"'))
   it("keeps the old #assistant and #local anchors alive, on the section's top edge above its heading", () => {
     const h = html()
     for (const [id, alias] of [["profile", "assistant"], ["advanced", "local"]]) {

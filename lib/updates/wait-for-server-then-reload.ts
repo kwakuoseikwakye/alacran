@@ -7,8 +7,7 @@
  * separate client components (the banner and the Settings page) both need
  * it now — a client component importing a plain value from another client
  * component's file works fine (verified directly; only a *Server*
- * Component importing a plain value from a "use client" file breaks, which
- * is why THEME_STORAGE_KEY lives in lib/theme.ts instead of here).
+ * Component importing a plain value from a "use client" file breaks).
  */
 export async function waitForServerThenReload(): Promise<void> {
   for (let i = 0; i < 30; i++) {

@@ -615,7 +615,7 @@ export function KeychainNote() {
  * actually generates confusion; a spinner plus "this can take a minute" is
  * the cheaper thing to try first.
  */
-export function InstallButton({ id, onDone }: { id: InstallableId; onDone: () => void }) {
+export function InstallButton({ id, onDone, variant }: { id: InstallableId; onDone: () => void; variant?: "outline" }) {
   // The repair agent runs `claude`. Offering it when the missing binary IS
   // claude can only ever report failure, so that card gets the manual steps
   // instead — this is the one tool the fallback cannot bootstrap.
@@ -670,7 +670,7 @@ export function InstallButton({ id, onDone }: { id: InstallableId; onDone: () =>
 
   return (
     <div className="space-y-2">
-      <Button size="sm" onClick={run} disabled={busy}>
+      <Button size="sm" variant={variant} onClick={run} disabled={busy}>
         {busy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Download className="mr-1.5 size-3.5" />}
         {busy ? "Installing… this can take a minute" : "Install it for me"}
       </Button>
