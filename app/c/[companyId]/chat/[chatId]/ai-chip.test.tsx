@@ -35,7 +35,7 @@ vi.mock("@/lib/os/skills/panel", () => ({ readSkillsPanel: vi.fn(async () => ({ 
 vi.mock("@/components/os/skills/skills-panel", () => ({ SkillsPanel: () => null }))
 vi.mock("@/lib/adopt-folder-impl", () => ({ isEmptyCompany: vi.fn(async () => false) }))
 vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
-vi.mock("@/lib/chat/chat-ai-store", () => ({ readChatModel: vi.fn(async () => null), readAiLimits: vi.fn(async () => []) }))
+vi.mock("@/lib/chat/chat-ai-store", () => ({ readAiLimits: vi.fn(async () => []) }))
 
 import ChatPage from "./page"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -45,8 +45,8 @@ import { getCompanyOntologyImpl } from "@/lib/get-company-ontology-impl"
 import * as connectStatus from "@/lib/connect/connect-status-impl"
 import { readFirstRun } from "@/lib/os/first-run-state"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
-import { readAiLimits, readChatModel } from "@/lib/chat/chat-ai-store"
-import { AiMenu, AiMenuProvider } from "@/components/os/chat/ai-menu"
+import { readAiLimits } from "@/lib/chat/chat-ai-store"
+import { AiMenuProvider, ChatAgentMenu } from "@/components/os/chat/agent-picker"
 import { ChatHeader } from "@/components/os/chat/chat-header"
 import { CompanyChat } from "@/components/os/chat/company-chat"
 
@@ -73,7 +73,6 @@ function findAll(node: unknown, match: (el: React.ReactElement) => boolean, out:
   return out
 }
 const ofType = (tree: unknown, type: unknown) => findAll(tree, (el) => el.type === type)
-const chipText = (el: React.ReactElement) => findAll(el, () => true).flatMap((e) => [(e.props as { children?: unknown }).children].flat()).filter((c) => typeof c === "string" || typeof c === "number").join("")
 
 const IN_AN_HOUR = () => new Date(Date.now() + 3600_000).toISOString()
 
@@ -82,46 +81,50 @@ beforeEach(() => {
   vi.mocked(resolveAiExecutorForAgent).mockResolvedValue({ id: "claude-code", label: "Claude Code", chatUsageSource: "claude-rate-limit-event" } as never)
 })
 
-// AC11, AC1: the chip shows what is left of the most-used window, and opens the menu in place.
-describe("the AI chip", () => {
-  it("a known figure shows as N% left inside the chip, which sits inside the AI menu", async () => {
+// AC11, AC1: the picker carries what is left of the most-used window, and opens in place.
+describe("the chat's agent picker", () => {
+  it("a known figure is passed as N% left, with Claude Code's readiness; the provider wraps the header and the chat", async () => {
     vi.mocked(readAiLimits).mockResolvedValue([
       { type: "five_hour", at: new Date().toISOString(), utilization: 0.24, resetsAt: IN_AN_HOUR() },
       { type: "seven_day", at: new Date().toISOString(), status: "allowed" },
     ])
-    vi.mocked(readChatModel).mockResolvedValue("opus")
     const tree = await render()
     expect(readAiLimits).toHaveBeenCalledWith("claude-code")
-    const [menu] = ofType(tree, AiMenu)
-    expect(menu.props).toMatchObject({ companyId: "acme", currentId: "claude-code", model: "opus", ready: "ready" })
-    const [chip] = findAll(menu, (el) => el.type === "a")
-    expect((chip.props as { href: string }).href).toBe("/c/acme/agents#ai")
-    expect(chipText(chip)).toContain("76% left")
-    // The provider wraps the page's content, so the chat and the chip share one menu state.
+    const [picker] = ofType(tree, ChatAgentMenu)
+    expect(picker.props).toMatchObject({ companyId: "acme", chatId: CHAT, fallbackLabel: "Claude Code", ready: "ready", left: 76 })
+    // The provider wraps the page's content, so the chat and the picker share one menu state; keyed by chat.
     const [provider] = ofType(tree, AiMenuProvider)
+    expect(provider.key).toBe(`acme/${CHAT}`)
+    // It loads the picker's data once, for the picker, the level pill and each answer's "Answered by" line.
+    expect(provider.props).toMatchObject({ companyId: "acme", chatId: CHAT })
     expect(ofType(provider, ChatHeader)).toHaveLength(1)
     expect(ofType(provider, CompanyChat)).toHaveLength(1)
   })
 
-  it("with no known figure, the chip is the name alone", async () => {
+  it("with no known figure, nothing is left to show", async () => {
     vi.mocked(readAiLimits).mockResolvedValue([{ type: "five_hour", at: new Date().toISOString(), status: "allowed_warning", resetsAt: IN_AN_HOUR() }])
-    const [chip] = findAll(ofType(await render(), AiMenu)[0], (el) => el.type === "a")
-    expect(chipText(chip)).not.toContain("% left")
+    expect(ofType(await render(), ChatAgentMenu)[0].props).toMatchObject({ left: null })
   })
 
-  it("an AI with no usage source reads no usage file", async () => {
+  it("the chat's agent is Claude Code whatever the company's AI for jobs is: its usage is read, and no readiness dot is guessed", async () => {
     vi.mocked(resolveAiExecutorForAgent).mockResolvedValue({ id: "kiro", label: "Kiro", chatUsageSource: null } as never)
-    await render()
-    expect(readAiLimits).not.toHaveBeenCalled()
+    vi.mocked(connectStatus.companyAiStatusImpl).mockResolvedValue({ id: "kiro", label: "Kiro", connected: true, detail: "", guidance: { steps: [] } } as never)
+    vi.mocked(getEffectiveAgents).mockResolvedValue([{ id: "acme", name: "Acme", rootPath: "/fake/acme", kind: "command-set" }] as never)
+    vi.mocked(listPendingReviews).mockResolvedValue([])
+    vi.mocked(checkRunLockStatus).mockResolvedValue({ running: false })
+    vi.mocked(getCompanyOntologyImpl).mockResolvedValue({ ok: false, message: "none", nothingSaved: true } as never)
+    vi.mocked(readFirstRun).mockResolvedValue({})
+    const tree = await ChatPage({ params: Promise.resolve({ companyId: "acme", chatId: CHAT }), searchParams: Promise.resolve({}) })
+    expect(readAiLimits).toHaveBeenCalledWith("claude-code")
+    expect(ofType(tree, ChatAgentMenu)[0].props).toMatchObject({ fallbackLabel: "Claude Code", ready: undefined })
   })
 
   // AC17: an external folder keeps a plain label.
-  it("an external folder gets a plain label: no menu, no store reads", async () => {
+  it("an external folder gets a plain label: no picker, no store reads", async () => {
     const tree = await render("external")
-    expect(ofType(tree, AiMenu)).toHaveLength(0)
+    expect(ofType(tree, ChatAgentMenu)).toHaveLength(0)
     const header = ofType(tree, ChatHeader)[0]
     expect(findAll((header.props as { children?: unknown }).children, (el) => el.type === "span" && (el.props as { className?: string }).className === "ai-chip-btn")).toHaveLength(1)
-    expect(readChatModel).not.toHaveBeenCalled()
     expect(readAiLimits).not.toHaveBeenCalled()
   })
 

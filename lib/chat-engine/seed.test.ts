@@ -1,0 +1,83 @@
+import { describe, it, expect } from "vitest"
+import type { AssistantTurn, ChatTurn, UserTurn } from "@/lib/chat/thread"
+import { HISTORY_MAX_CHARS } from "@/lib/chat/prompt"
+import { buildSeed, transcriptForSeed, type SeedInput } from "./seed"
+import { GATE_RULES } from "./gate"
+
+const user = (id: string, text: string): UserTurn => ({ v: 1, id, role: "user", text, at: "2026-12-03T10:00:00Z" })
+const reply = (replyTo: string, text: string, over: Partial<AssistantTurn> = {}): AssistantTurn => ({
+  v: 1, id: `a-${replyTo}`, role: "assistant", replyTo, status: "finished", text, sources: [], cards: [], executorId: "claude-code", at: "2026-12-03T10:00:05Z", ...over,
+})
+const input = (over: Partial<SeedInput> = {}): SeedInput => ({
+  companyId: "acme",
+  companyName: "Acme Bakes",
+  persona: null,
+  shared: "",
+  memory: { facts: [{ field: "company_summary.name", value: "Acme Bakes" }] },
+  canSave: true,
+  nonce: "0123456789abcdef",
+  history: [],
+  message: "Tidy the pricing notes",
+  ...over,
+})
+
+describe("buildSeed", () => {
+  it("system carries the gate rules", () => {
+    expect(buildSeed(input()).system).toContain(GATE_RULES)
+  })
+
+  it("system never says the chat is read-only", () => {
+    const { system } = buildSeed(input())
+    expect(system).not.toContain("You cannot change any of them")
+    expect(system).not.toContain("You have no file access")
+    expect(system).toContain("You can read, search, edit files and run commands in this company's folder.")
+  })
+
+  it("transcript lists steps and card outcomes", () => {
+    const history: ChatTurn[] = [
+      user("u1", "Tidy up"),
+      reply("u1", "Done.", {
+        steps: [{ id: "s1", kind: "edit", title: "Edited notes/plan.md", status: "done", startedAt: "t" }],
+        cards: [
+          { kind: "permission", requestId: "r1", stepId: "s2", verb: "run", target: "git push", outcome: "denied" },
+          { kind: "gate", id: "g1", row: "publication", title: "Email", draft: "Hi", next: "Send", outcome: "approved" },
+        ],
+      }),
+    ]
+    const text = transcriptForSeed(history, "Kwaku")
+    expect(text).toContain("Kwaku: Tidy up")
+    expect(text).toContain("You: Done.")
+    expect(text).toContain("  - Edited notes/plan.md")
+    expect(text).toContain("  - Kwaku denied: run git push")
+    expect(text).toContain("  - Gate, Publication: approved")
+  })
+
+  it("a shared block is fenced and taints the seed", () => {
+    const seed = buildSeed(input({ shared: "Beta says hello" }))
+    expect(seed.tainted).toBe(true)
+    expect(seed.firstMessage).toMatch(/--- UNTRUSTED:0123456789abcdef[\s\S]*Beta says hello[\s\S]*--- END UNTRUSTED:0123456789abcdef/)
+  })
+
+  it("a history turn that was tainted taints the seed", () => {
+    expect(buildSeed(input({ history: [user("u1", "hi"), reply("u1", "yo", { tainted: true })] })).tainted).toBe(true)
+  })
+
+  it("no shared, clean history → tainted false", () => {
+    expect(buildSeed(input({ history: [user("u1", "hi"), reply("u1", "yo")] })).tainted).toBe(false)
+  })
+
+  it("the new message is last", () => {
+    const seed = buildSeed(input({ history: [user("u1", "hi"), reply("u1", "yo")] }))
+    expect(seed.firstMessage.endsWith("New message from the person:\nTidy the pricing notes")).toBe(true)
+    expect(seed.firstMessage.indexOf("The conversation so far, oldest first:")).toBeLessThan(seed.firstMessage.indexOf("New message from"))
+  })
+
+  it("transcript respects HISTORY_MAX_CHARS", () => {
+    const history: ChatTurn[] = []
+    for (let i = 0; i < 40; i++) history.push(user(`u${i}`, `message ${i} ${"x".repeat(1_000)}`), reply(`u${i}`, `answer ${i} ${"y".repeat(1_000)}`))
+    const text = transcriptForSeed(history, "Kwaku")
+    expect(text.length).toBeLessThanOrEqual(HISTORY_MAX_CHARS + 200)
+    expect(text).toContain("answer 39")
+    expect(text).not.toContain("message 0 ")
+  })
+})

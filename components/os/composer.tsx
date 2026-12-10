@@ -43,6 +43,7 @@ export function Composer({
   onStopReading,
   attach,
   skills,
+  level,
 }: {
   value: string
   onChange: (value: string) => void
@@ -59,6 +60,8 @@ export function Composer({
   attach?: ReactNode
   /** The Skills button, when the chat has one; it sits just before the mic. */
   skills?: ReactNode
+  /** The approval level pill, when the chat has one; it sits just before the Skills button. */
+  level?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -109,6 +112,7 @@ export function Composer({
           <VolumeX aria-hidden />
         </button>
       ) : null}
+      {level}
       {skills}
       {dictation}
       {busy ? (

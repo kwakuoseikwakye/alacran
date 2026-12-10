@@ -2,6 +2,7 @@ import type { ActionProposal } from "@/lib/assistant/action-envelope"
 import type { ClassifiedFailure } from "@/lib/assistant/clean-stderr"
 import type { CompanyMemory, ProposalView } from "@/lib/memory-core/proposals"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
+import type { GateRow, Level, Step } from "@/lib/chat-engine/types"
 
 /**
  * The Home chat's conversation as data: what is stored, how it reads back, and
@@ -45,6 +46,10 @@ export type ChatCard =
   | { kind: "note"; text: string }
   /** A tool action the assistant drafted: its card (from the app's store, never this turn) waits for the person's OK; nothing has run. */
   | { kind: "action"; actionId: string; summary: string; outside?: true }
+  /** A step the agent asked to take; it waits for the person while the session lives, and is `expired` once it ends. */
+  | { kind: "permission"; requestId: string; stepId: string; verb: string; target: string; outcome: "pending" | "allowed" | "denied" | "expired" }
+  /** The agent stopped at a gate row (lib/chat-engine/gate.ts): nothing happens until Approve sends the next message. */
+  | { kind: "gate"; id: string; row: GateRow; title: string; draft: string; next: string; outcome: "pending" | "approved" | "not-now" }
 export type AssistantTurn = {
   v: 1
   id: string
@@ -62,16 +67,30 @@ export type AssistantTurn = {
   /** Decided by the app: this answer may have read text written outside the company (a tool's output, an outside folder). */
   tainted?: true
   usage?: unknown
-  /** The model the chat chose for this answer (ai-executors' `chatModels`); absent is the AI's own default. */
+  /** The model the chat chose for this answer; absent is the AI's own default. */
   model?: string
+  /** What the agent did while answering (chat engine), in order. */
+  steps?: Step[]
+  effort?: string
+  /** The approval level the answer ran at. */
+  level?: Level
+  /** A routine or a send-later turn: nobody was there, so every request was denied. */
+  unattended?: true
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
-/** What the chat route streams. `text` is the visible answer so far, never a delta. */
+/** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
+export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string }
+
+/** What the chat routes stream. `text` is the visible answer so far, never a delta. */
 export type ChatEvent =
   | { type: "start"; turn: UserTurn }
   | { type: "text"; text: string }
   | { type: "end"; answer: AssistantTurn }
+  /** Sent first on every subscription: the live answer, or null when nothing is being written. */
+  | { type: "snapshot"; live: LiveAnswer | null }
+  | { type: "step"; step: Step }
+  | { type: "card"; card: ChatCard }
 
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -94,8 +113,9 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     Array.isArray(t.sources) &&
     Array.isArray(t.cards) &&
     typeof t.executorId === "string"
-  // A model that isn't a string is dropped, never shown.
+  // A model that isn't a string is dropped, never shown; so are steps that aren't a list.
   if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
+  if (ok && t.steps !== undefined && !Array.isArray(t.steps)) delete t.steps
   return ok
 }
 
@@ -148,8 +168,8 @@ export function mergeServerTurns(local: ChatTurn[], server: ChatTurn[], streamin
 
 export type ChatState = {
   turns: ChatTurn[]
-  /** The answer being written right now, for the message `turnId`. */
-  live: { turnId: string; text: string } | null
+  /** The answer being written right now, for the message `turnId`, with its steps and cards so far. */
+  live: LiveAnswer | null
   /** Answers that arrived while this page was open: only their job cards can be pressed. */
   liveAnswers: string[]
   /** A message whose answer never arrived because the connection itself failed. */
@@ -157,6 +177,7 @@ export type ChatState = {
 }
 
 export type ChatAction =
+  /** A message this page sent, or one the chat's events say was sent elsewhere (a gate's Approve, another window). */
   | { type: "send"; turn: UserTurn }
   | { type: "retry"; turnId: string }
   | { type: "text"; text: string }
@@ -165,19 +186,38 @@ export type ChatAction =
   | { type: "refused"; turnId: string; unsaved: boolean }
   | { type: "dropped"; turnId: string; failure: ChatFailure }
   | { type: "server"; turns: ChatTurn[] }
+  /** What the server is writing right now (reattach): replaces the page's own idea of it. */
+  | { type: "snapshot"; live: LiveAnswer | null }
+  | { type: "step"; step: Step }
+  | { type: "card"; card: ChatCard }
 
 export function initialChatState(turns: ChatTurn[]): ChatState {
   return { turns, live: null, liveAnswers: [], dropped: {} }
 }
 
+/** A live answer the page started: who answers is filled in by the server's snapshot. */
+const startedLive = (turnId: string): LiveAnswer => ({ turnId, text: "", steps: [], cards: [], agentId: "", model: "" })
+
+/** Permission cards are keyed by request, gate cards by id; other cards never change once shown. */
+const cardKey = (c: ChatCard): string | null => (c.kind === "permission" ? `permission:${c.requestId}` : c.kind === "gate" ? `gate:${c.id}` : null)
+
+function upsert<T>(list: T[], item: T, same: (a: T) => boolean): T[] {
+  const i = list.findIndex(same)
+  return i === -1 ? [...list, item] : list.map((x, j) => (j === i ? item : x))
+}
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "send":
-      return { ...state, turns: [...state.turns, action.turn], live: { turnId: action.turn.id, text: "" } }
+      return {
+        ...state,
+        turns: state.turns.some((t) => t.id === action.turn.id) ? state.turns : [...state.turns, action.turn],
+        live: state.live?.turnId === action.turn.id ? state.live : startedLive(action.turn.id),
+      }
     case "retry": {
       const dropped = { ...state.dropped }
       delete dropped[action.turnId]
-      return { ...state, live: { turnId: action.turnId, text: "" }, dropped }
+      return { ...state, live: startedLive(action.turnId), dropped }
     }
     case "text":
       return state.live ? { ...state, live: { ...state.live, text: action.text } } : state
@@ -186,7 +226,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...state,
         turns: state.turns.some((t) => t.id === action.answer.id) ? state.turns : [...state.turns, action.answer],
         live: null,
-        liveAnswers: [...state.liveAnswers, action.answer.id],
+        liveAnswers: state.liveAnswers.includes(action.answer.id) ? state.liveAnswers : [...state.liveAnswers, action.answer.id],
       }
     case "refused":
       return {
@@ -198,6 +238,23 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, live: null, dropped: { ...state.dropped, [action.turnId]: action.failure } }
     case "server":
       return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
+    case "snapshot":
+      return { ...state, live: action.live }
+    case "step":
+      return state.live ? { ...state, live: { ...state.live, steps: upsert(state.live.steps, action.step, (s) => s.id === action.step.id) } } : state
+    case "card": {
+      const key = cardKey(action.card)
+      if (!key) return state
+      // A card already in a saved answer (a gate card settled) changes there; one in the live answer changes there.
+      const owner = state.turns.find((t) => t.role === "assistant" && t.cards.some((c) => cardKey(c) === key))
+      if (owner) {
+        return {
+          ...state,
+          turns: state.turns.map((t) => (t === owner && t.role === "assistant" ? { ...t, cards: t.cards.map((c) => (cardKey(c) === key ? action.card : c)) } : t)),
+        }
+      }
+      return state.live ? { ...state, live: { ...state.live, cards: upsert(state.live.cards, action.card, (c) => cardKey(c) === key) } } : state
+    }
   }
 }
 

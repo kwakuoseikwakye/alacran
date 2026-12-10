@@ -1,0 +1,122 @@
+import { describe, it, expect } from "vitest"
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { decide, taints, type PolicyInput } from "./policy"
+import { LEVELS, type Level, type Step } from "./types"
+
+// Every path exists and is its own real path, unless a test says otherwise.
+const identity = async (p: string) => p
+const run = (over: Partial<PolicyInput>, realpath: (p: string) => Promise<string | null> = identity) =>
+  decide({ kind: "edit", paths: ["/c/notes/plan.md"], level: "ask", unattended: false, tainted: false, root: "/c", keyPaths: ["/data/run-tmp/", "/data/composio.json"], ...over }, { realpath })
+
+describe("decide: one rule per step of the order", () => {
+  it("1. unattended denies", async () => expect(await run({ unattended: true, level: "full-access" })).toBe("deny"))
+  it("2. a key path is denied", async () => expect(await run({ kind: "read", paths: ["/data/run-tmp/x.json"] })).toBe("deny"))
+  it("2. a key file's atomic-write temp copy is denied too", async () => expect(await run({ kind: "read", paths: ["/data/composio.json.123.tmp"] })).toBe("deny"))
+  it("3. reading an outside-text folder is denied", async () => expect(await run({ kind: "search", paths: ["/c/notes/company/email-checks"] })).toBe("deny"))
+  it("4. a command is a card", async () => expect(await run({ kind: "command", paths: [] })).toBe("card"))
+  it("5. a path outside the company is a card", async () => expect(await run({ kind: "read", paths: ["/etc/hosts"] })).toBe("card"))
+  it("5. a change that names no path is a card", async () => expect(await run({ kind: "edit", paths: [], level: "full-access" })).toBe("card"))
+  it("6. a read inside is allowed", async () => expect(await run({ kind: "read", paths: ["/c/notes/plan.md"] })).toBe("allow"))
+  it("7. the company memory is a card", async () => expect(await run({ level: "full-access", paths: ["/c/definitions/x.yaml"] })).toBe("card"))
+  it("7. a tool-configuration file is a card", async () => {
+    for (const p of ["/c/.claude/settings.json", "/c/.git/config", "/c/AGENTS.md", "/c/sub/CLAUDE.md", "/c/.mcp.json", "/c/.agents/skills/x/SKILL.md"]) {
+      expect(await run({ level: "full-access", paths: [p] })).toBe("card")
+    }
+  })
+  it("8. tainted is a card", async () => expect(await run({ level: "full-access", tainted: true })).toBe("card"))
+  it("9. ask and approve-for-me card an edit", async () => {
+    expect(await run({ level: "ask" })).toBe("card")
+    expect(await run({ level: "approve-for-me" })).toBe("card")
+  })
+  it("10. auto-edits allows edit and create, cards the rest", async () => {
+    expect(await run({ level: "auto-edits", kind: "create" })).toBe("allow")
+    expect(await run({ level: "auto-edits", kind: "move" })).toBe("card")
+  })
+  it("11. full-access allows every file change, cards anything else", async () => {
+    for (const kind of ["edit", "create", "delete", "move"] as const) expect(await run({ level: "full-access", kind })).toBe("allow")
+    expect(await run({ level: "full-access", kind: "tool", paths: [] })).toBe("card")
+  })
+})
+
+describe("decide: the security review's cases", () => {
+  it("a dangling link inside the company is a card at every level, never an allow", async () => {
+    // notes/link.md is there (lstat finds it) but has no real path: it points outside, at nothing yet.
+    const realpath = async (p: string) => (p === "/c/notes/link.md" ? null : p)
+    for (const level of LEVELS) {
+      expect(await decide({ kind: "create", paths: ["/c/notes/link.md"], level, unattended: false, tainted: false, root: "/c", keyPaths: [] }, { realpath, exists: async (p) => p === "/c/notes/link.md" })).toBe("card")
+    }
+  })
+  it("on a real disk: a write through a dangling link to outside the company is never allowed", async () => {
+    const base = await realpath(await mkdtemp(path.join(os.tmpdir(), "policy-link-")))
+    try {
+      const root = path.join(base, "co")
+      await mkdir(path.join(root, "notes"), { recursive: true })
+      await symlink(path.join(base, "outside", "planted.sh"), path.join(root, "notes", "link.md"))
+      for (const level of LEVELS) {
+        expect(await decide({ kind: "create", paths: [path.join(root, "notes", "link.md")], level, unattended: false, tainted: false, root, keyPaths: [] }), level).toBe("card")
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+  it("a path that isn't there yet still resolves through its parent", async () => {
+    const realpath = async (p: string) => (p === "/c/notes/new.md" ? null : p)
+    expect(await decide({ kind: "create", paths: ["/c/notes/new.md"], level: "full-access", unattended: false, tainted: false, root: "/c", keyPaths: [] }, { realpath, exists: async () => false })).toBe("allow")
+  })
+  it("a .env file is denied, at the root or nested, read or written", async () => {
+    for (const p of ["/c/.env", "/c/app/.env.local", "/c/.envrc"]) {
+      for (const kind of ["read", "edit"] as const) expect(await run({ kind, paths: [p], level: "full-access" })).toBe("deny")
+    }
+  })
+  it("other companies' shared knowledge is never read by a file tool", async () => {
+    expect(await run({ kind: "read", paths: ["/c/state/shared-knowledge.md"], level: "full-access" })).toBe("deny")
+  })
+  it("the instruction files an agent loads by itself are a card at full access", async () => {
+    for (const p of ["/c/CLAUDE.local.md", "/c/GEMINI.md", "/c/AGENTS.override.md"]) expect(await run({ level: "full-access", paths: [p] })).toBe("card")
+  })
+})
+
+describe("decide: the named cases", () => {
+  it("full access still cards a command", async () => expect(await run({ level: "full-access", kind: "command", paths: [] })).toBe("card"))
+  it("full access still cards an edit to definitions/ontology/company.yaml", async () =>
+    expect(await run({ level: "full-access", paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card"))
+  it("full access cards an edit once tainted", async () => expect(await run({ level: "full-access", tainted: true })).toBe("card"))
+  it("auto-edits allows an edit to notes/plan.md", async () => expect(await run({ level: "auto-edits" })).toBe("allow"))
+  it("auto-edits cards a delete", async () => expect(await run({ level: "auto-edits", kind: "delete" })).toBe("card"))
+  it("ask cards an edit", async () => expect(await run({ level: "ask" })).toBe("card"))
+  it("ask allows a read of notes/plan.md", async () => expect(await run({ kind: "read" })).toBe("allow"))
+  it("a relative path is read against the company", async () => expect(await run({ kind: "read", paths: ["notes/plan.md"] })).toBe("allow"))
+  it.each(LEVELS)("a read of notes/company/messages/x.md is denied at %s", async (level: Level) =>
+    expect(await run({ level, kind: "read", paths: ["/c/notes/company/messages/x.md"] })).toBe("deny"))
+  it.each(LEVELS)("a read of secrets/key.txt is denied at %s", async (level: Level) =>
+    expect(await run({ level, kind: "read", paths: ["/c/secrets/key.txt"] })).toBe("deny"))
+  it("a symlink inside the company that points outside is carded", async () => {
+    const real = async (p: string) => (p.startsWith("/c/link") ? p.replace("/c/link", "/elsewhere") : p)
+    expect(await run({ level: "full-access", paths: ["/c/link/x"] }, real)).toBe("card")
+  })
+  it("a symlink inside the company that points at secrets is denied", async () => {
+    const real = async (p: string) => (p.startsWith("/c/notes/k") ? p.replace("/c/notes/k", "/c/secrets/k") : p)
+    expect(await run({ kind: "read", paths: ["/c/notes/k"] }, real)).toBe("deny")
+  })
+  it("a new file whose parent symlinks outside is carded", async () => {
+    const real = async (p: string) => (p === "/c/link/new.md" ? null : p === "/c/link" ? "/elsewhere" : p)
+    expect(await run({ level: "full-access", kind: "create", paths: ["/c/link/new.md"] }, real)).toBe("card")
+  })
+  it("a new file under an ordinary folder is allowed at full access", async () => {
+    const real = async (p: string) => (p === "/c/notes/new.md" ? null : p)
+    expect(await run({ level: "full-access", kind: "create", paths: ["/c/notes/new.md"] }, real)).toBe("allow")
+  })
+  it("unattended denies even a read", async () => expect(await run({ unattended: true, kind: "read" })).toBe("deny"))
+})
+
+describe("taints", () => {
+  const step = (kind: Step["kind"], status: Step["status"]): Step => ({ id: "s", kind, title: "x", status, startedAt: "t" })
+  it("a finished command taints", () => expect(taints(step("command", "done"))).toBe(true))
+  it("a failed command taints", () => expect(taints(step("command", "failed"))).toBe(true))
+  it("a running command does not", () => expect(taints(step("command", "running"))).toBe(false))
+  it("a denied command does not", () => expect(taints(step("command", "denied"))).toBe(false))
+  it("a finished read does not", () => expect(taints(step("read", "done"))).toBe(false))
+  it("a finished connected-tool step taints", () => expect(taints(step("tool", "done"))).toBe(true))
+})

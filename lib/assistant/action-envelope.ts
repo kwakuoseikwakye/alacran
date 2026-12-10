@@ -34,7 +34,7 @@ const ACTION_PROPOSAL_REGEX = /<action_proposal>([\s\S]*?)<\/action_proposal>/i
 /**
  * Strips markdown code blocks (e.g. ```json ... ```) and whitespace.
  */
-function cleanJsonString(raw: string): string {
+export function cleanJsonString(raw: string): string {
   return raw
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -165,10 +165,11 @@ export type ParsedChatAnswer = {
   skillDraft?: string
 }
 
-const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources", "skill_draft"]
+// `gate` is the chat engine's stop-at-the-gate block (lib/chat-engine/gate.ts): hidden while it streams, a card once it ends.
+const CHAT_TAGS = ["action_proposal", "fact_proposal", "sources", "skill_draft", "gate"]
 const BLOCK = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi")
-const ANY_BLOCK = /<(action_proposal|fact_proposal|sources|skill_draft)>[\s\S]*?<\/\1>/gi
-const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources|skill_draft)>/i
+const ANY_BLOCK = /<(action_proposal|fact_proposal|sources|skill_draft|gate)>[\s\S]*?<\/\1>/gi
+const OPEN_OR_CLOSE = /<\/?(action_proposal|fact_proposal|sources|skill_draft|gate)>/i
 const MAX_FACTS = 3
 
 /**

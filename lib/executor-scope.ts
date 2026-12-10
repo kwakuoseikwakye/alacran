@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { dataPath } from "./data-dir"
-import { KIRO_AGENT_NAME, KIRO_CHAT_AGENT_NAME, type AiExecutorBuildArgsInput, type AiExecutorId } from "./ai-executors"
+import { KIRO_AGENT_NAME, type AiExecutorBuildArgsInput, type AiExecutorId } from "./ai-executors"
 
 /**
  * The server-only half of an executor: writing whatever it needs on disk
@@ -138,61 +137,4 @@ export async function prepareExecutorScope(
  *  mechanism an executor really uses. */
 export function hasScopeWriter(executorId: AiExecutorId): boolean {
   return executorId in SCOPE_WRITERS
-}
-
-/**
- * The Home chat's Kiro agent: `fs_read` and nothing else — no write tool exists
- * in it at all, so there is no path scope to get wrong. Written into the
- * chat's own folder (never the company root, which is where session notes read
- * Kiro's history from), under its own name, so it cannot race a command run
- * rewriting `alacran.json`.
- */
-/**
- * What a Kiro chat must never read: the key files (and their temp copies), each run's tool config, and the
- * app's own chat and tool-action records. Kiro CLI 2.x `toolsSettings.read.deniedPaths`, gitignore-style
- * globs (https://kiro.dev/docs/reference/built-in-tools/). Written under both `read` (the documented key) and
- * `fs_read` (the alias our live-verified `fs_write` scope uses), since `agent validate` accepts unknown keys
- * silently and kiro-cli was not installed to check which one 2.x reads. ponytail: unverified live, see
- * CHANGELOG v260.
- */
-export function kiroChatDeniedPaths(): string[] {
-  const dirs = ["run-tmp", "chats", "tool-actions"].map((d) => path.resolve(dataPath(d)))
-  return [
-    `${path.resolve(dataPath("composio.json"))}*`,
-    `${path.resolve(dataPath("voice.json"))}*`,
-    ...dirs.flatMap((d) => [d, `${d}/**`]),
-  ]
-}
-
-const writeKiroChatScope = async (cwd: string) => {
-  const dir = path.join(cwd, ...KIRO_AGENT_DIR_SEGMENTS)
-  await mkdir(dir, { recursive: true })
-  await writeFile(
-    path.join(dir, `${KIRO_CHAT_AGENT_NAME}.json`),
-    `${JSON.stringify(
-      {
-        name: KIRO_CHAT_AGENT_NAME,
-        description: "Read-only chat answer created by Alacran. Rewritten on every answer.",
-        tools: ["fs_read"],
-        allowedTools: ["fs_read"],
-        toolsSettings: { read: { deniedPaths: kiroChatDeniedPaths() }, fs_read: { deniedPaths: kiroChatDeniedPaths() } },
-      },
-      null,
-      2
-    )}\n`,
-    "utf-8"
-  )
-}
-
-const CHAT_SCOPE_WRITERS: Partial<Record<AiExecutorId, (cwd: string) => Promise<void>>> = {
-  kiro: writeKiroChatScope,
-}
-
-/** Called before EVERY chat spawn. It may throw, and a throw means nothing is spawned. */
-export async function prepareChatScope(executorId: AiExecutorId, cwd: string): Promise<void> {
-  await CHAT_SCOPE_WRITERS[executorId]?.(cwd)
-}
-
-export function hasChatScopeWriter(executorId: AiExecutorId): boolean {
-  return executorId in CHAT_SCOPE_WRITERS
 }

@@ -2514,7 +2514,7 @@ select option {
 }
 .ai-chip-pop > p { margin-bottom:10px; color:var(--text-2); font-size:13px; }
 @media (prefers-reduced-motion: reduce) { .ai-tile, .ai-chip-btn { transition:none; } }
-/* The chip's AI menu (components/os/chat/ai-menu.tsx): two-line rows, fits a 390px window. */
+/* The chat's agent picker (components/os/chat/agent-picker.tsx): two-line rows, fits a 390px window. */
 .ai-chip-left { color:var(--text-3); font-size:12px; white-space:nowrap; }
 .ai-menu { width:min(300px, calc(100vw - 16px)); max-width:none; }
 .ai-menu-label { padding:6px 10px 2px; color:var(--text-3); font-size:12px; }
@@ -2536,6 +2536,25 @@ select option {
 .ai-menu-limit-when { color:var(--text-3); }
 .ai-menu-limit-figure meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:3px; }
 .ai-menu-limit-figure meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:3px; }
+.agent-picker-mark { width:14px; height:14px; }
+.agent-picker-trigger[aria-disabled="true"] { opacity:.6; cursor:default; }
+.agent-picker-trigger[aria-disabled="true"]:hover { background:var(--surface); color:var(--text-2); }
+/* A narrow header keeps the mark: the trigger's aria-label still says agent, model and effort. */
+@media (max-width: 560px) { .agent-picker-label, .agent-picker-trigger .ai-chip-left { display:none; } }
+.agent-picker-rail { display:flex; gap:4px; padding:4px 6px 6px; }
+.agent-picker-rail-item { display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
+.agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
+.agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
+.agent-picker-sub { flex-basis:100%; color:var(--text-3); font-size:12px; }
+.agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
+.agent-picker-hint { padding-top:0; color:var(--text-3); }
+.agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
+.agent-picker-version { padding:1px 7px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-3); font-size:12px; font-weight:500; }
+.agent-picker-efforts { display:flex; flex-wrap:wrap; gap:4px; padding:2px 10px 8px; }
+.agent-picker-effort { padding:4px 10px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-2); font-size:12px; outline:0; cursor:default; }
+.agent-picker-effort[data-state="checked"] { background:var(--accent-soft); color:var(--text); }
+.agent-picker-effort[data-highlighted] { outline:2px solid var(--focus); outline-offset:1px; }
+.agent-picker-effort[data-disabled] { opacity:.55; }
 
 /* The workspace switcher beside the toolbar buttons. A native select, so the
    list, keyboard and screen-reader behaviour are the platform's own. The global
@@ -2809,6 +2828,14 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-skills:hover, .composer .composer-skills[aria-current] { color: var(--text); background: var(--surface-3); }
 .composer .composer-skills:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer .composer-skills svg { width: 16px; height: 16px; }
+/* The approval level, beside Skills: words, so a quiet pill rather than a round icon button. */
+.composer .level-pill {
+  display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 0; height: 32px; padding: 0 10px;
+  background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.composer .level-pill:not(:disabled):hover, .composer .level-pill[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
+.composer .level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
+.composer .level-pill svg { width: 12px; height: 12px; }
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {
@@ -3002,6 +3029,25 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-settled > p:first-child { color: var(--text-2); font-size: 13px; }
 .save-card-settled details > summary { width: fit-content; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .save-card-settled details p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+/* What the agent did while answering (components/os/chat/step-list.tsx): open while it works, one line after. */
+.chat-steps { color: var(--text-2); font-size: 13px; }
+.chat-steps > summary { width: fit-content; cursor: pointer; }
+.chat-steps > ol { display: grid; gap: 4px; margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--border); list-style: none; }
+.chat-step { min-width: 0; overflow-wrap: anywhere; }
+.chat-step > details > summary { width: fit-content; cursor: pointer; }
+.chat-step pre, .chat-step > details > pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
+.chat-step-title { color: var(--text); }
+.chat-step-status { color: var(--text-3); font-size: 12px; }
+.chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
+.chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */
+.permission-card code { font-family: var(--typeface-mono); font-size: 13px; overflow-wrap: anywhere; }
+.permission-card mark { border-radius: 3px; background: color-mix(in srgb, var(--warning) 25%, transparent); color: inherit; }
+.permission-card[data-status="allowed"], .gate-card[data-status="approved"] { border-left-color: var(--success); }
+.permission-card[data-status="denied"], .permission-card[data-status="expired"], .gate-card[data-status="not-now"] { border-left-color: var(--border); }
+.gate-card-row { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.gate-card-draft > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.gate-card-draft > div { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }

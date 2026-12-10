@@ -1,5 +1,4 @@
 import path from "node:path"
-import { ChevronDown } from "lucide-react"
 import { notFound, redirect } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
@@ -39,8 +38,9 @@ import { openingLineFor } from "@/lib/welcome/steps"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
-import { AiMenu, AiMenuProvider } from "@/components/os/chat/ai-menu"
-import { readAiLimits, readChatModel } from "@/lib/chat/chat-ai-store"
+import { AiMenuProvider, ChatAgentMenu } from "@/components/os/chat/agent-picker"
+import { readAiLimits } from "@/lib/chat/chat-ai-store"
+import { AI_EXECUTORS } from "@/lib/ai-executors"
 import { percentLeft, type LimitWindow } from "@/lib/chat/ai-limits"
 
 export const dynamic = "force-dynamic"
@@ -120,17 +120,16 @@ export default async function ChatPage({
     justSaved = savedRecently(firstRun.firstSavedAt)
   }
   const migration = await readMigrationNotice()
-  // The AI menu's model and the last reading its CLI printed: two app-data files, no subprocess. A truthy check on the
-  // source, so an AI with none (or a stand-in without the field) reads nothing.
-  const [chatModel, limits] = guided
-    ? await Promise.all([readChatModel(agent.id), executor.chatUsageSource ? readAiLimits(executor.id) : Promise.resolve<LimitWindow[]>([])])
-    : [null, [] as LimitWindow[]]
+  // The usage Claude Code last printed, for the picker: one app-data file, no subprocess. The chat answers on Claude
+  // Code whatever the company's AI for jobs is, so its reading is the one that matters here.
+  const chatAgent = AI_EXECUTORS["claude-code"]
+  const limits: LimitWindow[] = guided && chatAgent.chatUsageSource ? await readAiLimits(chatAgent.id) : []
 
   const name = assistantDisplayName(persona)
-  // The assistant's AI is the company's: its chip opens the AI menu in place (its href is the profile's AI section, the no-script way).
+  // Where a failure's Switch AI goes without the picker (the profile's AI section).
   const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/agents#ai` : null
-  // The readiness dot is only known for the company's default AI.
-  const dot = ai.id === executor.id ? readinessOf(ai) : undefined
+  // The readiness dot is only known for the company's AI, so only when that is the chat's agent too.
+  const dot = ai.id === chatAgent.id ? readinessOf(ai) : undefined
   const skillsOpen = skills === "1"
   const panel = skillsOpen ? await readSkillsPanel(agent) : null
   // Which chats still exist (a card drafted in a cleared chat stays in the tray, never a link to it), and whether this one holds more.
@@ -152,17 +151,11 @@ export default async function ChatPage({
   return (
     <div className="chat-split">
       <main className="native-home home-chat-page" aria-labelledby="home-title">
-        <AiMenuProvider>
+        {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
+        <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={name} companyId={agent.id}>
             {aiHref ? (
-              <AiMenu companyId={agent.id} currentId={executor.id} model={chatModel} limits={limits} ready={dot}>
-                <a className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
-                  {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
-                  {executor.label}
-                  {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
-                  <ChevronDown aria-hidden />
-                </a>
-              </AiMenu>
+              <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
             ) : (
               <span className="ai-chip-btn">{executor.label}</span>
             )}

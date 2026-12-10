@@ -34,6 +34,8 @@ vi.mock("@/lib/assistant/settings", () => ({ readAssistantSettings: vi.fn(async 
 vi.mock("@/lib/os/skills/panel", () => ({ readSkillsPanel: vi.fn(async () => ({ skills: [], packs: [], library: [], needsMove: false })) }))
 vi.mock("@/components/os/skills/skills-panel", () => ({ SkillsPanel: () => null }))
 vi.mock("@/lib/adopt-folder-impl", () => ({ isEmptyCompany: vi.fn(async () => false) }))
+// The page now reads Claude Code's usage for the picker whatever the company's AI is: never the real app data.
+vi.mock("@/lib/chat/chat-ai-store", () => ({ readAiLimits: vi.fn(async () => []) }))
 vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
 
 import ChatPage from "./page"
@@ -58,6 +60,7 @@ import { listToolActions } from "@/lib/tools/actions-store"
 import { listConnectedToolsCached } from "@/lib/tools/connected"
 import { readAssistantSettings } from "@/lib/assistant/settings"
 import { ChatHeader } from "@/components/os/chat/chat-header"
+import { ChatAgentMenu } from "@/components/os/chat/agent-picker"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
@@ -190,27 +193,25 @@ describe("the assistant's chat page", () => {
     vi.mocked(readPersonaForCompany).mockResolvedValue(null)
   })
 
-  // AC7: the chip names the company's AI with its readiness dot, links to the company's AI setting, and shows no usage.
-  it("the AI chip is the company's AI, with its dot, linking to Company profile; no bot settings", async () => {
+  // AC7: the chip is the chat's agent picker, with Claude Code's readiness dot; no bot settings, no usage on the page.
+  it("the AI chip is the chat's agent picker, with Claude Code's dot; no bot settings", async () => {
     const tree = await render()
     expect(resolveAiExecutorForAgent).toHaveBeenCalledWith("acme")
-    const chip = findAll(tree, (el) => el.type === "a" && (el.props as { href?: string }).href === "/c/acme/agents#ai")
-    expect(chip).toHaveLength(1)
-    expect(JSON.stringify(chip[0])).not.toContain("Running on")
-    expect(JSON.stringify(chip[0])).toContain("Claude Code")
-    expect(JSON.stringify(chip[0])).toContain("ai-chip-dot")
+    const [picker] = ofType(tree, ChatAgentMenu)
+    expect(picker.props).toMatchObject({ companyId: "acme", fallbackLabel: "Claude Code", ready: "ready" })
+    expect(JSON.stringify(picker.props)).not.toContain("Running on")
     expect(text(tree)).not.toMatch(/Bot settings|\/bots\/|usage/i)
+    // A failure's Switch AI still has the profile's AI section to fall back to.
     expect(chatProps(tree)).toMatchObject({ executorId: "claude-code", aiHref: "/c/acme/agents#ai" })
   })
 
-  // AC13: above the conversation, only a small header — the name and the AI chip.
+  // AC13: above the conversation, only a small header — the name and the picker.
   it("the header is the name and the chip, with no glyph, no status line and no Running on", async () => {
     const tree = await render()
     const header = ofType(tree, ChatHeader)
     expect(header).toHaveLength(1)
     expect(header[0].props).toMatchObject({ name: "Assistant" })
-    const chip = findAll((header[0].props as { children?: unknown }).children, (el) => el.type === "a")
-    expect((chip[0].props as { href: string }).href).toBe("/c/acme/agents#ai")
+    expect(ofType((header[0].props as { children?: unknown }).children, ChatAgentMenu)).toHaveLength(1)
     const page = text(tree)
     expect(page).not.toContain("home-chat-glyph")
     expect(page).not.toContain("Running on")

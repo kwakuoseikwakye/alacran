@@ -16,6 +16,7 @@ import {
   type ChatTurn,
   type UserTurn,
 } from "./thread"
+import { LEVEL_LABEL } from "@/lib/chat-engine/types"
 
 const user = (id: string, at: string, text = id): UserTurn => ({ v: 1, id, role: "user", text, at })
 const answer = (id: string, replyTo: string, at: string, status: AssistantTurn["status"] = "finished"): AssistantTurn => ({
@@ -190,5 +191,39 @@ describe("isChatTurn: the skill request", () => {
       expect(isChatTurn(t)).toBe(true)
       expect(t).not.toHaveProperty("request")
     }
+  })
+})
+
+describe("chat engine fields (Task 1)", () => {
+  it("isChatTurn accepts a pre-engine assistant turn unchanged", () => {
+    const old = answer("a1", "u1", "2026-11-05T10:00:05Z")
+    const copy = JSON.parse(JSON.stringify(old))
+    expect(isChatTurn(copy)).toBe(true)
+    expect(copy).toEqual(old)
+  })
+
+  it("isChatTurn accepts an engine turn", () => {
+    const turn: AssistantTurn = {
+      ...answer("a2", "u1", "2026-11-05T10:00:05Z"),
+      steps: [{ id: "s1", kind: "edit", title: "Edited notes/plan.md", status: "done", startedAt: "2026-11-05T10:00:01Z" }],
+      model: "opus",
+      level: "ask",
+      cards: [
+        { kind: "permission", requestId: "r1", stepId: "s1", verb: "run", target: "git status", outcome: "denied" },
+        { kind: "gate", id: "g1", row: "publication", title: "Email to Ama", draft: "Hi Ama", next: "Save it", outcome: "pending" },
+      ],
+    }
+    expect(isChatTurn(JSON.parse(JSON.stringify(turn)))).toBe(true)
+  })
+
+  it("drops steps that aren't a list, never throws on them", () => {
+    const turn = { ...answer("a3", "u1", "2026-11-05T10:00:05Z"), steps: "nope" } as unknown as AssistantTurn
+    expect(isChatTurn(turn)).toBe(true)
+    expect(turn.steps).toBeUndefined()
+  })
+
+  it("LEVEL_LABEL names every level", () => {
+    expect(Object.keys(LEVEL_LABEL)).toEqual(["ask", "auto-edits", "approve-for-me", "full-access"])
+    expect(LEVEL_LABEL).toEqual({ ask: "Ask", "auto-edits": "Auto-accept edits", "approve-for-me": "Approve for me", "full-access": "Full access" })
   })
 })

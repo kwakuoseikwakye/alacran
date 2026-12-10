@@ -1,52 +1,27 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
-import { readAiLimits, readChatModel, recordAiLimits, setChatModelImpl, type ChatAiStoreDeps } from "./chat-ai-store"
+import { readAiLimits, readChatModel, recordAiLimits, type ChatAiStoreDeps } from "./chat-ai-store"
 import type { LimitWindow } from "./ai-limits"
 
 let dir: string
-let executorId: AiExecutorId
-const deps = (): ChatAiStoreDeps => ({
-  dataDir: dir,
-  agents: async () => [
-    { id: "acme", kind: "command-set" },
-    { id: "side", kind: "external" },
-  ],
-  resolveExecutor: async () => AI_EXECUTORS[executorId],
-})
+const deps = (): ChatAiStoreDeps => ({ dataDir: dir })
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "alacran-chat-ai-"))
-  executorId = "claude-code"
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-// AC7: the chat's model, remembered per company across restarts (a fresh read from disk).
+// The old AI menu's per-company model: read only now, as that company's chat default (lib/chat-engine/selection.ts).
 describe("the chat model store", () => {
-  it("saves a listed model, reads it back from disk, and Default removes it", async () => {
+  it("reads a company's saved model back from disk, and none as Default", async () => {
     expect(await readChatModel("acme", deps())).toBeNull()
-    expect(await setChatModelImpl("acme", "opus", deps())).toEqual({ ok: true })
+    await writeFile(path.join(dir, "chat-models.json"), JSON.stringify({ acme: "opus" }))
     expect(await readChatModel("acme", { dataDir: dir })).toBe("opus")
-    expect(JSON.parse(await readFile(path.join(dir, "chat-models.json"), "utf8"))).toEqual({ acme: "opus" })
-    expect((await stat(path.join(dir, "chat-models.json"))).mode & 0o777).toBe(0o600)
-    expect(await setChatModelImpl("acme", null, deps())).toEqual({ ok: true })
-    expect(await readChatModel("acme", deps())).toBeNull()
-    expect(JSON.parse(await readFile(path.join(dir, "chat-models.json"), "utf8"))).toEqual({})
-  })
-
-  it("refuses an unknown company, an external folder, and a model the company's AI doesn't list, in a sentence", async () => {
-    for (const [id, model] of [["ghost", "opus"], ["side", "opus"], ["acme", "haiku"], ["acme", "__proto__"]] as const) {
-      const r = await setChatModelImpl(id, model, deps())
-      expect(r.ok, `${id} ${model}`).toBe(false)
-      if (!r.ok) expect(r.message).toMatch(/^[A-Z].*\.$/)
-    }
-    executorId = "kiro"
-    expect(await setChatModelImpl("acme", "opus", deps())).toMatchObject({ ok: false })
-    await expect(stat(path.join(dir, "chat-models.json"))).rejects.toThrow()
+    expect(await readChatModel("side", deps())).toBeNull()
   })
 
   it("never throws: junk on disk reads as Default", async () => {
