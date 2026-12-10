@@ -2522,6 +2522,28 @@ select option {
 }
 .ai-chip-pop > p { margin-bottom:10px; color:var(--text-2); font-size:13px; }
 @media (prefers-reduced-motion: reduce) { .ai-tile, .ai-chip-btn { transition:none; } }
+/* The chip's AI menu (components/os/chat/ai-menu.tsx): two-line rows, fits a 390px window. */
+.ai-chip-left { color:var(--text-3); font-size:12px; white-space:nowrap; }
+.ai-menu { width:min(300px, calc(100vw - 16px)); max-width:none; }
+.ai-menu-label { padding:6px 10px 2px; color:var(--text-3); font-size:12px; }
+.ai-menu-item { flex-wrap:wrap; gap:2px 9px; min-height:40px; padding:6px 10px; }
+.ai-menu-item[data-disabled] { opacity:.55; cursor:default; }
+.ai-menu-item > .ai-menu-name { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal; }
+.ai-menu-state { flex:none; }
+.ai-menu-current { display:inline-flex; align-items:center; gap:4px; flex:none; color:var(--text-2); font-size:12px; }
+.ai-menu-current svg { width:13px; height:13px; }
+.ai-menu-note, .ai-menu-error { padding:6px 10px; color:var(--text-2); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.ai-menu-error { color:var(--destructive); }
+.ai-menu-link { text-decoration:underline; text-underline-offset:2px; border-radius:var(--r-control); outline:0; }
+.ai-menu-link[data-highlighted] { background:var(--accent-soft); }
+.ai-menu-usage { display:grid; gap:8px; padding:4px 10px 8px; color:var(--text-2); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.ai-menu-limit { display:grid; gap:2px; }
+.ai-menu-limit-name { color:var(--text); font-size:13px; }
+.ai-menu-limit-figure { display:flex; align-items:center; gap:8px; }
+.ai-menu-limit-figure meter { flex:1; min-width:0; height:6px; }
+.ai-menu-limit-when { color:var(--text-3); }
+.ai-menu-limit-figure meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:3px; }
+.ai-menu-limit-figure meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:3px; }
 
 /* The workspace switcher beside the toolbar buttons. A native select, so the
    list, keyboard and screen-reader behaviour are the platform's own. The global
@@ -2908,6 +2930,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-md hr { border: 0; border-top: 1px solid var(--border); }
 .chat-writing { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
 .chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
+.chat-by { color: var(--text-3); font-size: 12px; }
 .chat-failure { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
 .chat-failure[data-kind="other"] { border-left-color: var(--destructive); }
 .chat-failure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

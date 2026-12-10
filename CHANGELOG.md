@@ -15758,3 +15758,93 @@ characters and an invalid byte) is accepted as Not text, and Claude Code's own
 image reader then suggests reading it as text; requiring real magic bytes for
 images and `%PDF-` for PDFs would close it (about six lines, not done). How
 Kiro or Kimi read the `.kiro` copy of a non-UTF-8 file was not checked.
+
+## v267 (2026-12-10): switch AI in the chat, and Claude Code's usage
+
+### What's new for you (feature, v1.0.0)
+Switch which AI answers, and see how much of Claude Code's allowance is left, without leaving the chat.
+- The AI's name at the top of a chat now opens a menu. Pick another AI and it answers from the next message on; your chat and anything you had typed stay where they were.
+- With Claude Code you can also pick its model (Fable, Opus or Sonnet), or leave it on Default.
+- Each answer now says which AI wrote it, and which model when one was picked.
+- When an answer fails, Switch AI opens the same menu instead of taking you to another page.
+- The menu shows how much of Claude Code's limits you have used and when they reset, read from what Claude Code itself reported with its last answer. Usage shows for Claude Code only, because the other AIs don't report it.
+- Nothing new leaves your computer: Alacrán asks no one for this, it only keeps what Claude Code already printed.
+
+**The chip is a Radix `DropdownMenu` over the existing `<a>`.** The page still
+renders the chip as a link to the company profile's "Your AI" (the no-script
+way there, and what `page.test.tsx` pins); `AiMenu` wraps it as the trigger and
+`stayInChat` stops the navigation. The menu stays open on a pick so the result,
+or `setAiExecutorImpl`'s refusal sentence, shows where the person is looking.
+One setting, not two: picking an AI calls the same `setAiExecutor` the profile
+picker calls. While an answer runs in this chat, the agent and model rows are
+disabled with "Switches after this answer finishes."
+
+**Page-wide state without a hook in `CompanyChat`.** `AiMenuProvider` renders no
+element (the chat must stay a direct child of `<main>` for the flex layout) and
+holds `{busy, open}`. The chat reaches it through two tiny rendered components,
+`AiMenuBusy` and `SwitchAiAction`, not through a hook: `dictation-session.test.tsx`
+scripts `CompanyChat`'s hooks by call index, and adding one broke fifteen shipped
+tests. Without a provider, Switch AI is still the link it was.
+
+**Models are a required nullable field, `AiExecutor.chatModels`,** so the next
+executor fails `tsc` until someone answers for it. Claude Code lists
+fable/opus/sonnet; every other executor is `null` ("not measured on this
+machine"). `chatArgs` appends `--model <id>` as its last tokens, and only for a
+listed id, so the stored value is never an argv token by itself. The choice is
+per company in app data (`chats/chat-models.json`, 0600, temp file plus rename
+under the file lock), and Default deletes the key rather than storing a value.
+
+**Usage is read, never fetched.** `chatUsageSource` is the second required
+nullable field: `"claude-rate-limit-event"` for Claude Code, `null` elsewhere.
+After a Claude Code answer that didn't error, `answer.ts` passes the stream
+events it already holds to `windowsFromEvents` (`lib/chat/ai-limits.ts`), which
+reads only `rate_limit_event.rate_limit_info` and keeps the last reading per
+window. Readings merge by window into `chats/ai-limits.json`, which is outside
+any one chat, so clearing or deleting the chat the reading came from loses
+nothing. The chip's "N% left" counts only windows with a utilisation and a reset
+time still in the future. A test scans `ai-limits.ts` for any network, process
+or Keychain word, and a page test asserts the chip never calls the executor
+status probe.
+
+**The finding worth keeping: on this page a router refresh stalls about half the
+time, and it is not this feature's.** After a successful switch the chip kept the
+old name until a later 15-second auto-refresh. Measured, not guessed: the action
+response carried the new tree, the browser received all of it, and React's root
+was left with a transition lane suspended and never pinged, although every
+thenable it had attached to had fulfilled. The same stall reproduces on the base
+commit with a plain `window.next.router.refresh()` after editing the file on disk
+and no menu involved (6 of 6 runs over 10 seconds). None of the following moved
+it: a non-modal menu, no prefetch on the menu's link, deferring the action out of
+Radix's `flushSync`, wrapping the save in `useTransition`, or doing no state
+update at all after the action. So the menu no longer waits for the page: once
+the server has accepted a switch, `AiMenu` shows that AI on the chip (the page's
+own `<a>`, contents redrawn, href kept) and in the menu, and hands back to the
+page's props the moment they change. Nothing is optimistic; a refusal changes
+nothing. The actions also `revalidatePath` the company's pages, so the rest of
+the page catches up whenever the router does. With this, 10 of 10 switches
+repainted the chip in about 300ms. **Left open:** the stall itself, which
+affects every refresh-driven update on the chat page (the rest of the page after
+a switch, among others). It needs its own slice, starting from a Next/React
+upgrade check.
+
+**Live pass** (production build, throwaway data directory, a disposable `/tmp`
+company, a PATH without any AI CLI): chip reads "Claude Code 76% left"; the menu
+lists each AI with its readiness, the not-installed line and link, the model row
+and the usage rows; switching to Kiro and back keeps the URL and the typed draft,
+shows no model row and Kiro's "doesn't report its usage" sentence, and writes
+`ai-executors.json`; picking Opus writes `chat-models.json`; by-lines read
+"Claude Code · Opus" and "Kiro"; Enter opens, arrows move, Escape closes with
+focus back on the chip; Switch AI on a failed answer opens the menu; at 390px in
+dark and light the chip and menu fit with no horizontal overflow.
+
+**For the owner to check with a real account**, which no automated pass may run:
+that a real Claude Code answer prints a `rate_limit_event` with the fields read
+here, including a utilisation while the status is still "allowed"; a real
+answer with `--model opus`; and answer, switch, answer in one chat.
+
+**Deviations from the design.** The limits module is `lib/chat/ai-limits.ts`,
+because `lib/chat/limits.ts` already exists and holds `MAX_MESSAGE_LENGTH`.
+`setAiExecutor` and the new `setChatModel` revalidate the company's pages and
+return a sentence instead of throwing, which also applies to the profile picker.
+Switch AI goes through `SwitchAiAction`/`SwitchAiView` rather than an
+`on.switchAi` handler, for the hook-order reason above.

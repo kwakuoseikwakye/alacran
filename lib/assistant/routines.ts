@@ -86,7 +86,7 @@ export function onEntryFor(time: string, now: Date): RoutineOn {
 }
 
 /** Temp file + rename, owner-only. */
-async function writeJsonAtomic(file: string, value: unknown) {
+export async function writeJsonAtomic(file: string, value: unknown) {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   const tmp = `${file}.${randomUUID()}.tmp`
   try {

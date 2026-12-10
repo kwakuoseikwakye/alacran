@@ -54,6 +54,8 @@ export type AssistantTurn = {
   /** Decided by the app: this answer may have read text written outside the company (a tool's output, an outside folder). */
   tainted?: true
   usage?: unknown
+  /** The model the chat chose for this answer (ai-executors' `chatModels`); absent is the AI's own default. */
+  model?: string
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
@@ -77,14 +79,16 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     if (t.request !== undefined && t.request !== "skill") delete t.request
     return true
   }
-  return (
+  const ok =
     t.role === "assistant" &&
     typeof t.replyTo === "string" &&
     ["finished", "stopped", "failed"].includes(t.status) &&
     Array.isArray(t.sources) &&
     Array.isArray(t.cards) &&
     typeof t.executorId === "string"
-  )
+  // A model that isn't a string is dropped, never shown.
+  if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
+  return ok
 }
 
 export type ThreadEntry = {

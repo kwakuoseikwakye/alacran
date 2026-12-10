@@ -1,5 +1,5 @@
 import path from "node:path"
-import Link from "next/link"
+import { ChevronDown } from "lucide-react"
 import { notFound, redirect } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
@@ -38,6 +38,9 @@ import { openingLineFor } from "@/lib/welcome/steps"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
+import { AiMenu, AiMenuProvider } from "@/components/os/chat/ai-menu"
+import { readAiLimits, readChatModel } from "@/lib/chat/chat-ai-store"
+import { percentLeft, type LimitWindow } from "@/lib/chat/ai-limits"
 
 export const dynamic = "force-dynamic"
 
@@ -111,9 +114,14 @@ export default async function ChatPage({
     justSaved = savedRecently(firstRun.firstSavedAt)
   }
   const migration = await readMigrationNotice()
+  // The AI menu's model and the last reading its CLI printed: two app-data files, no subprocess. A truthy check on the
+  // source, so an AI with none (or a stand-in without the field) reads nothing.
+  const [chatModel, limits] = guided
+    ? await Promise.all([readChatModel(agent.id), executor.chatUsageSource ? readAiLimits(executor.id) : Promise.resolve<LimitWindow[]>([])])
+    : [null, [] as LimitWindow[]]
 
   const name = assistantDisplayName(persona)
-  // The assistant's AI is the company's: its chip opens the company profile's AI section.
+  // The assistant's AI is the company's: its chip opens the AI menu in place (its href is the profile's AI section, the no-script way).
   const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/agents#ai` : null
   // The readiness dot is only known for the company's default AI.
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
@@ -125,6 +133,7 @@ export default async function ChatPage({
   const actions = actionViews(storedActions, tray, turns, name, tools)
   const companyPath = `/c/${encodeURIComponent(agent.id)}`
   const now = new Date()
+  const left = percentLeft(limits, now)
   const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null
   const heroShowing = heroStage !== null || empty
   // Ruling 8: the assistant opens an empty chat by asking what the company file is missing.
@@ -135,71 +144,77 @@ export default async function ChatPage({
   return (
     <div className="chat-split">
       <main className="native-home home-chat-page" aria-labelledby="home-title">
-        <ChatHeader name={name} companyId={agent.id}>
-          {aiHref ? (
-            <Link className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
-              {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
-              {executor.label}
-            </Link>
-          ) : (
-            <span className="ai-chip-btn">{executor.label}</span>
-          )}
-        </ChatHeader>
+        <AiMenuProvider>
+          <ChatHeader name={name} companyId={agent.id}>
+            {aiHref ? (
+              <AiMenu companyId={agent.id} currentId={executor.id} model={chatModel} limits={limits} ready={dot}>
+                <a className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
+                  {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
+                  {executor.label}
+                  {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
+                  <ChevronDown aria-hidden />
+                </a>
+              </AiMenu>
+            ) : (
+              <span className="ai-chip-btn">{executor.label}</span>
+            )}
+          </ChatHeader>
 
-        {migration && <MigrationNotice lines={noticeLines(migration)} />}
-        {!ai.connected && <AiSetupCard status={ai} />}
-        {empty ? (
-          <AddMemoryCard companyId={agent.id} companyName={agent.name} />
-        ) : heroStage ? (
-          <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
-        ) : null}
+          {migration && <MigrationNotice lines={noticeLines(migration)} />}
+          {!ai.connected && <AiSetupCard status={ai} />}
+          {empty ? (
+            <AddMemoryCard companyId={agent.id} companyName={agent.name} />
+          ) : heroStage ? (
+            <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
+          ) : null}
 
-        <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
-        {waiting !== undefined && tray.count === 0 ? (
-          <p className="home-chat-notice" role="status">
-            Nothing is waiting for your OK.
-          </p>
-        ) : null}
-        {guided && justSaved && tray.count === 0 ? (
-          <p className="home-chat-notice" role="status">
-            Saved. Alacrán keeps it in your company&apos;s files.
-          </p>
-        ) : null}
+          <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
+          {waiting !== undefined && tray.count === 0 ? (
+            <p className="home-chat-notice" role="status">
+              Nothing is waiting for your OK.
+            </p>
+          ) : null}
+          {guided && justSaved && tray.count === 0 ? (
+            <p className="home-chat-notice" role="status">
+              Saved. Alacrán keeps it in your company&apos;s files.
+            </p>
+          ) : null}
 
-        {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} chatId={chatId} />}
-        <CompanyChat
-          key={`${agent.id}/${chatId}`}
-          companyId={agent.id}
-          assistantName={name}
-          chatId={chatId}
-          companyName={agent.name}
-          greeting={greetingFor(now.getHours())}
-          canSave={guided}
-          aiHref={aiHref}
-          executorId={executor.id}
-          nowIso={now.toISOString()}
-          initialTurns={turns}
-          proposals={proposals}
-          queued={queued}
-          tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
-          actions={actions}
-          toolsLine={
-            <ToolsLine
-              tools={tools}
-              granted={settings?.tools ?? []}
-              canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
-              toolsHref={guided ? `${companyPath}/agents#tools` : null}
-              skillsHref={`${chatPath}?skills=1`}
-            />
-          }
-          openingLine={openingLine}
-          dictationLocale={persona?.spokenLanguage}
-          readAloud={voice?.readAloud ?? false}
-          speaker={voice?.speaker ?? "system"}
-          voiceURI={voice?.persona?.voiceURI || undefined}
-          replyLanguage={persona?.replyLanguage}
-          initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
-        />
+          {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} chatId={chatId} />}
+          <CompanyChat
+            key={`${agent.id}/${chatId}`}
+            companyId={agent.id}
+            assistantName={name}
+            chatId={chatId}
+            companyName={agent.name}
+            greeting={greetingFor(now.getHours())}
+            canSave={guided}
+            aiHref={aiHref}
+            executorId={executor.id}
+            nowIso={now.toISOString()}
+            initialTurns={turns}
+            proposals={proposals}
+            queued={queued}
+            tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
+            actions={actions}
+            toolsLine={
+              <ToolsLine
+                tools={tools}
+                granted={settings?.tools ?? []}
+                canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
+                toolsHref={guided ? `${companyPath}/agents#tools` : null}
+                skillsHref={`${chatPath}?skills=1`}
+              />
+            }
+            openingLine={openingLine}
+            dictationLocale={persona?.spokenLanguage}
+            readAloud={voice?.readAloud ?? false}
+            speaker={voice?.speaker ?? "system"}
+            voiceURI={voice?.persona?.voiceURI || undefined}
+            replyLanguage={persona?.replyLanguage}
+            initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
+          />
+        </AiMenuProvider>
       </main>
       {panel ? (
         <SkillsPanel

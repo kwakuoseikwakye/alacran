@@ -149,6 +149,17 @@ export type AiExecutor = {
   chatArgs: ((prompt: string, opts?: ChatArgsOpts) => string[]) | null
   /** How a chat answer arrives as it is written, or `null` for the whole answer at once. */
   chatStream: "claude-stream-json" | null
+  /**
+   * The models the chat's AI menu offers, each passed to `chatArgs` as `opts.model`, or `null` where no model
+   * list has been measured from this CLI (null is "not measured", not "has none"). Required, so a new executor
+   * fails `tsc` until someone answers.
+   */
+  chatModels: readonly ChatModel[] | null
+  /**
+   * Where the chat's AI menu reads this AI's usage from, or `null` where its CLI's own output has not been
+   * measured for it. Only ever what the CLI already printed during a chat answer (lib/chat/limits.ts).
+   */
+  chatUsageSource: "claude-rate-limit-event" | null
   /** Absent means this executor has no supported way to seed an interactive
    *  session with a first message while staying open. */
   buildInteractiveIntroArgs?: (introPrompt: string) => string[]
@@ -285,8 +296,20 @@ function claudeCodeArgs(
     ]
 }
 
+/** One model the chat may run on: `id` is the CLI's own alias (an argv value), `label` is what the menu says. */
+export type ChatModel = { id: string; label: string }
+
+/** Listed by the installed Claude Code 2.1.341's `--help` (`--model`: aliases 'fable', 'opus', 'sonnet'). Haiku already runs routines. */
+const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
+  { id: "fable", label: "Fable" },
+  { id: "opus", label: "Opus" },
+  { id: "sonnet", label: "Sonnet" },
+]
+
 /** Per-run tools for a chat: only Claude Code reads these; every other chatArgs ignores them. */
 export type ChatArgsOpts = {
+  /** The chat's chosen model: honoured only when it is in the executor's own `chatModels`. */
+  model?: string
   mcpConfigPath?: string
   mcpTools?: string[]
   /** Absolute paths the agent must never Read, in every chat run (the run-config dir, the files holding keys). */
@@ -326,9 +349,14 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
         "--permission-prompts",
         "none",
         ...(granted ? ["--mcp-config", granted.mcpConfigPath!] : []),
+        // Last, and only a listed alias: anything else (a stale or hand-edited choice) runs today's default.
+        ...(opts?.model && CLAUDE_CHAT_MODELS.some((m) => m.id === opts.model) ? ["--model", opts.model] : []),
       ]
     },
     chatStream: "claude-stream-json",
+    chatModels: CLAUDE_CHAT_MODELS,
+    // The `rate_limit_event` the CLI prints during a stream-json answer; nothing is fetched.
+    chatUsageSource: "claude-rate-limit-event",
     label: "Claude Code",
     // Verified live: a hand-written .mcp.json is reported by `claude mcp get`
     // as "Scope: Project config (shared via .mcp.json)".
@@ -368,6 +396,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // so a failed write must stop the run — the caller refuses to spawn.
     chatArgs: (prompt) => ["chat", "--no-interactive", "--agent", KIRO_CHAT_AGENT_NAME, prompt],
     chatStream: null,
+    // Not measured on this machine: no model list, no usage reading.
+    chatModels: null,
+    chatUsageSource: null,
     label: "Kiro",
     // Verified against the installed kiro-cli 2.19.1 binary's own path table,
     // not its docs (which describe a 3.0 that stable does not ship).
@@ -426,6 +457,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // has been measured, so the chat does not run here.
     chatArgs: null,
     chatStream: null,
+    // Not measured on this machine: no model list, no usage reading.
+    chatModels: null,
+    chatUsageSource: null,
     label: "Kimi Code",
     // NOT measured on a machine with Kimi installed, so it declares no support
     // rather than a guessed path — the same standard that produced the two
@@ -515,6 +549,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // MCP calls run outside the sandbox. Not verified against a binary (codex is not installed here).
     chatArgs: (prompt) => ["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "read-only", prompt],
     chatStream: null,
+    // Not measured on this machine: no model list, no usage reading.
+    chatModels: null,
+    chatUsageSource: null,
     label: "Codex CLI",
     binaryName: "codex",
     installHint: "npm install -g @openai/codex",
@@ -594,6 +631,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     // is listed by agy 1.4.12 but has never been run, so no chat until it is.
     chatArgs: null,
     chatStream: null,
+    // Not measured on this machine: no model list, no usage reading.
+    chatModels: null,
+    chatUsageSource: null,
     label: "Google Antigravity",
     // Antigravity had no MCP support at all when it was last measured (v99).
     // It was re-registered in v151 without that being re-checked, so this stays
