@@ -16051,3 +16051,87 @@ do; neither changed.
   this Mac only). Sweep them at shell startup if one is ever found.
 - Pushing `feat/voice-dictation`, merging it to the shell's `main`, building
   arm64 and x64, signing and uploading the release are each the owner's call.
+
+## v270 (2026-12-10): a tidier chat, Connected tools grouped, Company profile in the sidebar
+
+### What's new for you (improvement)
+The chat, Connected tools and Company profile are easier to find your way around.
+- The message box grows as you add lines, up to a limit, then scrolls inside, so what you're typing stays in view.
+- Make a skill, Summarize earlier messages and Clear chat are now in one ⋯ menu at the top of the chat.
+- A small "Tools" chip sits beside the message box. Tap it to see what your assistant may use, or switch tools on.
+- Skills has its own button inside the message box, next to the microphone.
+- The search in the top-right corner is gone. ⌘K still opens it.
+- Connected tools shows your AI agents first, then Composio, then every other tool grouped by what it's for, each with a one-line description. Google Antigravity is back among the AI agents.
+- Tools Alacrán couldn't actually do anything with are gone from the list.
+- Alacrán now also finds the skills and tools you set up in Google Antigravity when you bring things in from this Mac.
+- Company profile is in the sidebar, just above Connected tools, with four sections instead of nine.
+
+**Message box (item 1).** Measured in the browser before changing anything: the
+composer is a shrinkable flex item in `.home-chat`, so at 1280x705 the form
+shrank to 159px under a 168px textarea and the newest lines drew below its
+border; at short heights the whole box left the screen. `.home-chat >
+.composer { flex: none }`, the textarea's cap became `min(168px, 30dvh)` (a test
+reads both out of `globals.css`), and the grow effect keeps the caret line in
+view when the caret is at the end. A 420px-tall window still scrolls the page,
+because of the "Start here" card; accepted.
+
+**Chat controls (item 9).** `ChatControls` became a Radix dropdown (⋯) portalled
+by `InTopBar` into a slot span in `ChatHeader`'s AI chip, falling back to inline
+when no slot exists; the Clear confirmation is a controlled `AlertDialog`. The
+"No tools switched on…" notice is `ToolsLine`, now a client chip ("Tools: none",
+"Tools: Terminal only", or the tools' names) whose full sentence opens on its
+own line below; "Switch on" stays a link beside it. Skills moved from the tools
+notice into the composer's new `skills` slot. New hooks live in child
+components, because `CompanyChat`'s tests script its hooks by call index.
+
+**Top-right search (item 4).** The toolbar's Search button and its
+`PALETTE_OPEN_EVENT` are gone; the palette keeps ⌘K.
+
+**Connected tools (items 3 and 6).** `INTEGRATION_CATEGORIES` (unused until now)
+became the page's groups, in plain words: AI agents, Chats, Mail, calendar and
+notes, Code and websites, Money, Design and documents. The board renders AI
+agents, then "More apps, through Composio" (Composio first, then the company's
+Composio apps), then "Added to <company>", then the rest, each group one
+bordered panel; Connected / Ready to connect / More tools and `ESSENTIALS` are
+gone, and so is the catalog's `popular` flag, which only fed them. Every row
+shows its tagline under the name (two lines at most on a phone), rewritten for
+a non-technical reader. **Removed**, after checking what reads each one:
+G-Brain (its status was hard-coded "connected"), Notes Vault (it only checked a
+folder existed), WhatsApp (Beeper is how WhatsApp connects), and ten key-only
+tools whose saved key no feature reads (ManyChat, Attio, GoHighLevel, beehiiv,
+Meta Ads, Zernio, WebinarJam, Trakyo, Miro, Arcads). Their status functions and
+the Advanced key editor's slots were left alone; a key already saved stays in
+`.env.local`.
+
+**Antigravity (item 5).** Back in the AI agents group, second, saying it joins
+the chat after a safety check. It is still not admitted to the chat: the chat
+engine's plan admits it only after the owner's live check shows it can be kept
+away from the key files. The 1.0 plan's logged gap is closed:
+`scanThisMac` now reads `~/.gemini/config/mcp_config.json` and
+`~/.gemini/config/skills/<name>/`, both measured on agy 1.5.26 (`agy mcp add`
+against a throwaway `HOME`; remote servers are written as `serverUrl`, which
+the scan already read). The tests fail without the two sources.
+
+**Company profile (item 7).** It left the company pages (`companyPageLinks`, so
+the chat's name menu and the switcher) for the sidebar foot, above Connected
+tools, and the assistant's app map says so. Tabs went from nine to four: Your
+AI, Tools, Routines, Your business (the four profile facts, one panel); the
+privacy note stays without a tab; Advanced settings is gone. **Not deleted:**
+the old company card, as "More settings" at the foot in Advanced mode only,
+with the "What else can I do here?" guide that explains it. Per-company keys,
+the Google account and inbox a company reads, and packs have no other home, so
+removing it outright would strand settings people already made.
+
+**Microphone (item 2), fixed in the Mac shell, not here.** Two crash reports on
+the owner's Mac (`alacran-speech-2026-12-10-*`, the installed 1.0.0 helper by
+binary UUID) show TCC killing the speech helper on its first request for want
+of `NSSpeechRecognitionUsageDescription` — which the helper's own `Info.plist`
+has. `Alacran.app`'s did not. macOS 27 attributes the helper's requests to the
+app that contains it, so the page only ever saw `helper-failed` ("Dictation
+isn't available here") and no prompt appeared. The fix is on
+`alacran-desktop-mac` branch `fix/mic-system-prompt`: the outer app carries the
+helper's two usage strings word for word and the `device.audio-input`
+entitlement, and Reset clears both services for both bundle ids. Unverified
+until a packaged build gets one human press. Read-aloud was not heard from
+here: it uses the page's own speech synthesis and could not be checked without
+the packaged app.
