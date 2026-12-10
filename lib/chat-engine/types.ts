@@ -1,7 +1,8 @@
 /**
  * The chat engine's vocabulary: one event stream for every agent, the steps and
  * permission requests drawn from it, and the levels that decide who answers a
- * request. Pure types and two constants, so the page and the server share them.
+ * request. Pure types, constants and two small helpers, so the page and the server share them (nothing here may
+ * import a Node module: the chat page bundles it).
  */
 export type Level = "ask" | "auto-edits" | "approve-for-me" | "full-access"
 
@@ -87,3 +88,26 @@ export type EngineChild = {
   kill: (signal?: NodeJS.Signals) => boolean
 }
 export type EngineSpawnFn = (command: string, args: string[], options: { cwd: string; stdio: ["pipe", "pipe", "pipe"] }) => EngineChild
+
+export const STEP_DETAIL_MAX = 20_000
+
+/** A detail (a command's output, one side of a diff) bounded, so a huge one can't freeze the page or bloat the chat file. */
+export function capDetail(text: string, max = STEP_DETAIL_MAX): string {
+  if (text.length <= max) return text
+  return `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters)`
+}
+
+/** The verb a permission card uses for a step kind. */
+const VERB: Record<StepKind, string> = {
+  command: "run",
+  edit: "edit",
+  create: "create",
+  delete: "delete",
+  move: "move",
+  tool: "use",
+  fetch: "fetch",
+  read: "read",
+  search: "search",
+  other: "do",
+}
+export const permissionVerb = (kind: StepKind): string => VERB[kind]

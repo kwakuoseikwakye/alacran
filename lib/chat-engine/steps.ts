@@ -1,19 +1,15 @@
 import path from "node:path"
 import type { Step, StepKind } from "./types"
 
+// In types.ts so the chat page can use them without this module's node:path; exported here for the server side.
+export { capDetail, permissionVerb, STEP_DETAIL_MAX } from "./types"
+
 /**
  * Plain step lines from an agent's tool calls: "Read company.yaml", "Edited
  * notes/plan.md", "Ran git status". Built from the tool's input only, never from
  * the agent's prose, so a step says what was asked of the tool and nothing else.
  */
-export const STEP_DETAIL_MAX = 20_000
 const TITLE_MAX = 120
-
-/** A detail (a command's output, one side of a diff) bounded, so a huge one can't freeze the page or bloat the chat file. */
-export function capDetail(text: string, max = STEP_DETAIL_MAX): string {
-  if (text.length <= max) return text
-  return `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters)`
-}
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim()
 const capTitle = (s: string) => (s.length <= TITLE_MAX ? s : `${s.slice(0, TITLE_MAX - 1)}…`)
@@ -80,16 +76,3 @@ export function stepFromAcpToolCall(call: { toolCallId: string; title?: string; 
   return { id: call.toolCallId, kind, title: capTitle(title), ...(where ? { target: shownPath(where, root) } : {}), status: "running", startedAt: now }
 }
 
-const VERB: Record<StepKind, string> = {
-  command: "run",
-  edit: "edit",
-  create: "create",
-  delete: "delete",
-  move: "move",
-  tool: "use",
-  fetch: "fetch",
-  read: "read",
-  search: "search",
-  other: "do",
-}
-export const permissionVerb = (kind: StepKind): string => VERB[kind]

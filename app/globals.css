@@ -3023,6 +3023,26 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-settled > p:first-child { color: var(--text-2); font-size: 13px; }
 .save-card-settled details > summary { width: fit-content; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .save-card-settled details p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+/* What the agent did while answering (components/os/chat/step-list.tsx): open while it works, one line after. */
+.chat-steps { color: var(--text-2); font-size: 13px; }
+.chat-steps > summary { width: fit-content; cursor: pointer; }
+.chat-steps > ol { display: grid; gap: 4px; margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--border); list-style: none; }
+.chat-step { min-width: 0; overflow-wrap: anywhere; }
+.chat-step > details > summary { width: fit-content; cursor: pointer; }
+.chat-step pre, .chat-step > details > pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
+.chat-step-title { color: var(--text); }
+.chat-step-status { color: var(--text-3); font-size: 12px; }
+.chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
+.chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */
+.permission-card code { font-family: var(--typeface-mono); font-size: 13px; overflow-wrap: anywhere; }
+.permission-card mark { border-radius: 3px; background: color-mix(in srgb, var(--warning) 25%, transparent); color: inherit; }
+.permission-card[data-status="allowed"], .gate-card[data-status="approved"] { border-left-color: var(--success); }
+.permission-card[data-status="denied"], .permission-card[data-status="expired"], .gate-card[data-status="not-now"] { border-left-color: var(--border); }
+.gate-card-row { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.gate-card-draft > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.gate-card-draft > div { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
