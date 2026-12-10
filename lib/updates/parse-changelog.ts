@@ -118,3 +118,9 @@ export function parseChangelog(
     ? items
     : items.slice(0, options.maxEntries)
 }
+
+/** The newest release's entries only (the What's new window shows no older ones). Entries come newest first. */
+export function newestRelease(entries: ChangelogItem[]): ChangelogItem[] {
+  const version = entries[0]?.version
+  return version ? entries.filter((e) => e.version === version) : entries.slice(0, 1)
+}

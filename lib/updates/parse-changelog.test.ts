@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseChangelog } from "./parse-changelog"
+import { newestRelease, parseChangelog } from "./parse-changelog"
 import { readLocalChangelogText } from "./changelog-feed"
 
 describe("parseChangelog", () => {
@@ -184,5 +184,16 @@ describe("the shipped CHANGELOG.md", () => {
     expect(ids).not.toContain("v162") // a CI token scope
     expect(ids).not.toContain("v154") // a design spec, no shipped code
     expect(ids).not.toContain("v150") // an internal follow-up
+  })
+})
+
+describe("newestRelease", () => {
+  const item = (id: string, version?: string) => ({ id, version, title: id, highlights: [], category: "fix" as const })
+  it("keeps every entry of the newest version and nothing older", () => {
+    expect(newestRelease([item("v3", "1.1.0"), item("v2", "1.1.0"), item("v1", "1.0.0")]).map((e) => e.id)).toEqual(["v3", "v2"])
+  })
+  it("keeps one entry when the newest names no version, and none when there are none", () => {
+    expect(newestRelease([item("v3"), item("v2", "1.0.0")]).map((e) => e.id)).toEqual(["v3"])
+    expect(newestRelease([])).toEqual([])
   })
 })
