@@ -95,6 +95,8 @@ describe("the chat's agent picker", () => {
     // The provider wraps the page's content, so the chat and the picker share one menu state; keyed by chat.
     const [provider] = ofType(tree, AiMenuProvider)
     expect(provider.key).toBe(`acme/${CHAT}`)
+    // It loads the picker's data once, for the picker, the level pill and each answer's "Answered by" line.
+    expect(provider.props).toMatchObject({ companyId: "acme", chatId: CHAT })
     expect(ofType(provider, ChatHeader)).toHaveLength(1)
     expect(ofType(provider, CompanyChat)).toHaveLength(1)
   })

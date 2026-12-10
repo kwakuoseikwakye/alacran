@@ -1,7 +1,7 @@
 import { realpath as fsRealpath } from "node:fs/promises"
 import path from "node:path"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import type { Level, Step, StepKind } from "./types"
+import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
 
 /**
  * The one answer to every permission request an agent sends: go ahead, ask the
@@ -12,7 +12,7 @@ import type { Level, Step, StepKind } from "./types"
  * decided on real paths, never on the strings the agent sent.
  */
 export const PROTECTED_CONFIG = [".git/", ".claude/", ".gemini/", ".kiro/", ".agents/", ".mcp.json", "AGENTS.md", "CLAUDE.md"]
-export const MEMORY_DIR = "definitions/"
+export { MEMORY_DIR } from "./types"
 
 export type PolicyInput = {
   kind: StepKind

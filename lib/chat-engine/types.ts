@@ -111,3 +111,6 @@ const VERB: Record<StepKind, string> = {
   other: "do",
 }
 export const permissionVerb = (kind: StepKind): string => VERB[kind]
+
+/** The company memory: never changed without a card, at every level. Here so the chat page can name it. */
+export const MEMORY_DIR = "definitions/"

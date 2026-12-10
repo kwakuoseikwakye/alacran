@@ -2830,6 +2830,14 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-skills:hover, .composer .composer-skills[aria-current] { color: var(--text); background: var(--surface-3); }
 .composer .composer-skills:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer .composer-skills svg { width: 16px; height: 16px; }
+/* The approval level, beside Skills: words, so a quiet pill rather than a round icon button. */
+.composer .level-pill {
+  display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 0; height: 32px; padding: 0 10px;
+  background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.composer .level-pill:not(:disabled):hover, .composer .level-pill[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
+.composer .level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
+.composer .level-pill svg { width: 12px; height: 12px; }
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {
@@ -3042,7 +3050,6 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .gate-card-row { color: var(--text-2); font-size: 12px; font-weight: 600; }
 .gate-card-draft > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
 .gate-card-draft > div { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }

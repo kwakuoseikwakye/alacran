@@ -31,16 +31,43 @@ type MenuState = {
   setOpen: (open: boolean) => void
   /** A new chat's id, made once and shared: the picker can save "only this chat" before the first send. */
   newChatId: () => string
+  /** The agents, the company's default and this chat's choice, once loaded: the picker, the level pill and each
+   *  answer's "Answered by" line read the same copy. Absent where nothing loads them (tests, a bare context). */
+  loaded?: Loaded
+  setLoaded?: (update: (d: Loaded) => Loaded) => void
 }
 export const AiMenuContext = createContext<MenuState | null>(null)
 
-/** Keyed by chat on the page, so a new chat's id never outlives it. */
-export function AiMenuProvider({ children }: { children: ReactNode }) {
+export type Loaded = { agents: PickerAgent[]; companyDefault: Selection | null; selection: Selection | null; source: "chat" | "company" | "fallback" | null }
+const NOTHING_LOADED: Loaded = { agents: [], companyDefault: null, selection: null, source: null }
+
+/**
+ * Keyed by chat on the page, so a new chat's id never outlives it. Reads the picker's data from
+ * POST /api/chat-agents once on mount (which runs the agent's `initialize`, cached for an hour, never a model call).
+ */
+export function AiMenuProvider({ companyId, chatId, children }: { companyId: string; chatId: string; children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
+  const [loaded, setLoaded] = useState<Loaded>(NOTHING_LOADED)
   const idRef = useRef<string | null>(null)
   const newChatId = () => (idRef.current ??= crypto.randomUUID())
-  return <AiMenuContext.Provider value={{ busy, setBusy, open, setOpen, newChatId }}>{children}</AiMenuContext.Provider>
+  // Strict Mode mounts twice: the probe it may start is cached and shared, but one request is all it needs.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void fetch("/api/chat-agents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId, ...(chatId === "new" ? {} : { chatId }) }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: (Loaded & { ok?: boolean }) | null) => {
+        if (body?.ok) setLoaded({ agents: body.agents, companyDefault: body.companyDefault, selection: body.selection, source: body.source })
+      })
+      .catch(() => {})
+  }, [companyId, chatId])
+  return <AiMenuContext.Provider value={{ busy, setBusy, open, setOpen, newChatId, loaded, setLoaded }}>{children}</AiMenuContext.Provider>
 }
 
 /** Rendered by the chat (a component, not a hook in CompanyChat): tells the picker an answer is being written. Renders nothing. */
@@ -345,32 +372,10 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
   )
 }
 
-type Loaded = { agents: PickerAgent[]; companyDefault: Selection | null; selection: Selection | null; source: "chat" | "company" | "fallback" | null }
-
-/**
- * The picker as the page places it: reads the agents, the company's default and this chat's choice from
- * POST /api/chat-agents once on mount (which runs the agent's `initialize`, cached for an hour, never a model
- * call), and until then shows the trigger with `fallbackLabel`.
- */
+/** The picker as the page places it, reading what the provider loaded; until then the trigger reads `fallbackLabel`. */
 export function ChatAgentMenu(props: { companyId: string; chatId: string; fallbackLabel: string; ready?: Readiness; limits: LimitWindow[]; left: number | null }) {
-  const busy = useContext(AiMenuContext)?.busy ?? false
-  const [data, setData] = useState<Loaded>({ agents: [], companyDefault: null, selection: null, source: null })
-  // Strict Mode mounts twice: the probe it may start is cached and shared, but one request is all it needs.
-  const started = useRef(false)
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    void fetch("/api/chat-agents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ companyId: props.companyId, ...(props.chatId === "new" ? {} : { chatId: props.chatId }) }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: (Loaded & { ok?: boolean }) | null) => {
-        if (body?.ok) setData({ agents: body.agents, companyDefault: body.companyDefault, selection: body.selection, source: body.source })
-      })
-      .catch(() => {})
-  }, [props.companyId, props.chatId])
+  const menu = useContext(AiMenuContext)
+  const data = menu?.loaded ?? NOTHING_LOADED
   return (
     <AgentPicker
       chat={{ companyId: props.companyId, chatId: props.chatId }}
@@ -378,14 +383,19 @@ export function ChatAgentMenu(props: { companyId: string; chatId: string; fallba
       companyDefault={data.companyDefault}
       followsDefault={data.source !== "chat"}
       agents={data.agents}
-      busy={busy}
+      busy={menu?.busy ?? false}
       fallbackLabel={props.fallbackLabel}
       ready={props.ready}
       limits={props.limits}
       left={props.left}
       onChange={(selection, how) =>
-        setData((d) => ({ ...d, selection, source: how === "default" ? "company" : "chat", companyDefault: how === "chat+company" ? selection : d.companyDefault }))
+        menu?.setLoaded?.((d) => ({ ...d, selection, source: how === "default" ? "company" : "chat", companyDefault: how === "chat+company" ? selection : d.companyDefault }))
       }
     />
   )
+}
+
+/** "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there. */
+export function modelLabel(agents: PickerAgent[], agentId: string, model: string): string {
+  return agents.find((a) => a.agentId === agentId)?.models.find((m) => m.id === model)?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
 }

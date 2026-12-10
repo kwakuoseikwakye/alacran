@@ -271,8 +271,14 @@ describe("in the chat", () => {
     draft: "", notice: null, announcement: "",
     on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn() },
   })
-  const inPage = (v: ChatViewProps) =>
-    renderToStaticMarkup(<AiMenuContext.Provider value={{ busy: false, setBusy: () => {}, open: false, setOpen: () => {}, newChatId: () => "x" }}>{ChatView(v)}</AiMenuContext.Provider>)
+  const inPage = (v: ChatViewProps, agents?: PickerAgent[]) =>
+    renderToStaticMarkup(
+      <AiMenuContext.Provider
+        value={{ busy: false, setBusy: () => {}, open: false, setOpen: () => {}, newChatId: () => "x", ...(agents ? { loaded: { agents, companyDefault: null, selection: null, source: null } } : {}) }}
+      >
+        {ChatView(v)}
+      </AiMenuContext.Provider>
+    )
 
   it("Switch AI on an out-of-usage or unsupported failure is a button that opens the picker", () => {
     for (const kind of ["unsupported", "out-of-usage"] as const) {
@@ -287,9 +293,13 @@ describe("in the chat", () => {
     expect(open).toHaveBeenCalledOnce()
   })
 
-  it("names the AI under each answer, with the model when one was chosen", () => {
-    expect(inPage(view(answer({ model: "opus" })))).toContain('<p class="chat-by">Claude Code · Opus</p>')
-    expect(inPage(view(answer({})))).toContain('<p class="chat-by">Claude Code</p>')
+  it("the answered-by line names agent and model", () => {
+    // The model's label comes from the agent's own catalog once it has loaded…
+    expect(inPage(view(answer({ model: "opus" })), [CLAUDE])).toContain('<p class="chat-by">Answered by Claude Code · Opus 5.5</p>')
+    // …the registry's before then, and the id for a model neither knows.
+    expect(inPage(view(answer({ model: "opus" })))).toContain('<p class="chat-by">Answered by Claude Code · Opus</p>')
+    expect(inPage(view(answer({ model: "claude-x-9" })))).toContain('<p class="chat-by">Answered by Claude Code · claude-x-9</p>')
+    expect(inPage(view(answer({})))).toContain('<p class="chat-by">Answered by Claude Code</p>')
     for (const over of [{ local: true }, { executorId: "send-later" }, { executorId: "unknown" }, { text: "" }]) {
       expect(inPage(view(answer(over))), JSON.stringify(over)).not.toContain("chat-by")
     }

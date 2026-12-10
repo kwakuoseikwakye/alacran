@@ -219,7 +219,8 @@ describe("sessions", () => {
     driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
     driver.emit(ask("r2", "read", ["/c/notes/plan.md"]))
     await until(() => driver.answers.length === 2)
-    expect(driver.answers).toEqual([
+    // Each request's policy check is its own promise: under load the second can settle first.
+    expect([...driver.answers].sort((a, b) => a.requestId.localeCompare(b.requestId))).toEqual([
       { requestId: "r1", allow: false, message: DENY_MESSAGE.unattended },
       { requestId: "r2", allow: false, message: DENY_MESSAGE.unattended },
     ])

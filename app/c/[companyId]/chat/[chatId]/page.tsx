@@ -152,7 +152,7 @@ export default async function ChatPage({
     <div className="chat-split">
       <main className="native-home home-chat-page" aria-labelledby="home-title">
         {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
-        <AiMenuProvider key={`${agent.id}/${chatId}`}>
+        <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={name} companyId={agent.id}>
             {aiHref ? (
               <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
