@@ -185,6 +185,32 @@ describe("a link that points outside the company", () => {
     await expect(readFile(registry, "utf-8")).rejects.toThrow()
   })
 
+  it("refuses a .git linked outside, and adopt refuses it without registering", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    await mkdir(outside())
+    await symlink(outside(), path.join(folder, ".git"), "dir")
+    const before = await inside()
+    const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/Adding "\.git" would follow a link out of this folder/) })
+    expect(await readdir(outside())).toEqual([])
+    expect(await inside()).toEqual(before)
+    expect(calls).toEqual([])
+    const adopted = await adoptFolderImpl("Sam", folder, TEMPLATE, registry, fakeGit)
+    expect(adopted).toMatchObject({ ok: false, message: expect.stringMatching(/Adding "\.git"/) })
+    expect(await readdir(outside())).toEqual([])
+    expect(calls).toEqual([])
+    await expect(readFile(registry, "utf-8")).rejects.toThrow()
+  })
+
+  it("refuses a dangling .git", async () => {
+    const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
+    await symlink(path.join(outside(), "planted-git"), path.join(folder, ".git"))
+    const result = await addCompanyMemoryImpl("sam", TEMPLATE, { agents, execFn: fakeGit })
+    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/Adding "\.git" would follow a link/) })
+    expect(await readdir(folder)).not.toContain("AGENTS.md")
+    expect(calls).toEqual([])
+  })
+
   it("still accepts a link that stays inside the company", async () => {
     const { addCompanyMemoryImpl } = await import("./adopt-folder-impl")
     await mkdir(path.join(folder, ".git"))

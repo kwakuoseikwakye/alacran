@@ -15,6 +15,7 @@ import { BUNDLED_ONTOLOGY_STARTER } from "@/lib/save-company-ontology-impl"
 import { COMPANY_FILE, OTHER_FACTS_KEY, applyFactChanges, fieldLabel, readFacts, starterCompanyFile, type Fact } from "./company-file"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { isUnfilled } from "./unfilled"
+import { hidesText } from "@/lib/hidden-text"
 
 /**
  * The memory core: what a company knows, and changes to it that wait for the
@@ -281,7 +282,8 @@ function checkValue(value: unknown): string | CoreRefusal {
   const v = value.trim()
   if (isUnfilled(v)) return refuse("invalid", "There's nothing to save in that.")
   if (v.length > MAX_VALUE_LENGTH) return refuse("invalid", `That's too long to save as one fact (${MAX_VALUE_LENGTH} characters at most).`)
-  if (CONTROL.test(v)) return refuse("invalid", "That has characters a company file can't hold, so it wasn't saved.")
+  // Plus anything that can hide or reorder words a person can't see (tag characters, bidi overrides, zero-width spaces).
+  if (CONTROL.test(v) || hidesText(v)) return refuse("invalid", "That has characters a company file can't hold, so it wasn't saved.")
   if (looksLikeCredential(v)) return refuse("credential", "That looks like a password or a key, so it won't be saved to your company file.")
   return v
 }
@@ -470,15 +472,15 @@ export async function keepProposal(
       return refuse("unsafe", "That suggestion points somewhere other than your company file, so it can't be saved.")
     }
 
-    let finals = record.changes.map((c) => c.now)
-    if (edits !== undefined) {
-      if (!Array.isArray(edits) || edits.length !== record.changes.length) return refuse("invalid", "That edit didn't match the suggestion, so nothing was saved.")
-      finals = []
-      for (const [i, e] of edits.entries()) {
-        const v = checkValue(e ?? record.changes[i].now)
-        if (typeof v !== "string") return v
-        finals.push(v)
-      }
+    if (edits !== undefined && (!Array.isArray(edits) || edits.length !== record.changes.length)) {
+      return refuse("invalid", "That edit didn't match the suggestion, so nothing was saved.")
+    }
+    // Every Keep re-checks what it would write, edited or not: a record stored under an older rule is checked by this one.
+    const finals: string[] = []
+    for (const [i, c] of record.changes.entries()) {
+      const v = checkValue((edits as unknown[] | undefined)?.[i] ?? c.now)
+      if (typeof v !== "string") return v
+      finals.push(v)
     }
 
     const runDir = path.join(d.runDataRoot, companyId)

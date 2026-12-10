@@ -26,6 +26,8 @@ specific promises about what leaves a user's machine.
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
   skill from this chat" ships with the chat. "Start empty" is Advanced-only.
+  Import from a GitHub address is Advanced-only (the one Advanced-only item in
+  the 2026-12-02 decision).
   "Add company memory" shows whenever a company has neither `AGENTS.md` nor
   `CLAUDE.md`, in both modes, because it is state, not a feature.
 - **Nothing waiting for the owner's OK has a page of its own.** A card shows in
@@ -252,10 +254,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   containing a separator; never `basename` it.
 - **Adding starter files to a folder that already exists follows its links.**
   `addStarterFiles` (adopt and Add company memory) checks the files and folders
-  it copies in (every manifest entry, `.agents/skills`, `HANDOFF.md`) with
+  it copies in (every manifest entry, `.agents/skills`, `HANDOFF.md`, `.git`) with
   `contained` before writing any, and refuses with a sentence when one resolves
-  outside the company, a dangling link included. It does not check `.git`: a
-  linked or dangling `.git` on the adopt path is not caught.
+  outside the company, a dangling link included. `addCompanyPackImpl` checks
+  every path it could write the same way, before writing any.
 - **A stamp is a claim about what is installed: write it last, and never over a
   partial result.**
 - **A refusal placed before the thing that records progress turns one
@@ -263,7 +265,26 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Importing from the Mac never follows a symlink, never copies anything that
   looks like a secret, and never modifies an original.** Company skills live in
   `.agents/skills`; the app copies imported skills there (then mirrors), never
-  into `.claude/skills` directly.
+  into `.claude/skills` directly. A GitHub import never installs a link or a
+  submodule.
+- **GitHub import (`lib/import/github.ts`) is the app's only fetcher of
+  third-party content.** URLs are built from its two host constants
+  (`api.github.com`, `raw.githubusercontent.com`) plus validated, encoded
+  segments; it never follows a redirect and sets only `Accept` (Node adds its
+  own defaults, none about the person). Every file is
+  checked against its listed size and git blob SHA. Nothing is written before
+  Install, and Install re-reads the pinned commit. Extend it; don't add a
+  second fetcher.
+- **`lib/hidden-text.ts` holds both hidden-character rules.** `hidesText` is
+  for prose in imports and fact proposals: it lets through ZWNJ, ZWJ, the
+  direction marks and VS15/VS16, which real writing needs, but not runs of
+  three. `HIDDEN` is the strict one, for identifiers (skill names, path
+  segments) and skills drafted in chat. A test keeps `HIDDEN` refusing
+  everything `hidesText` refuses.
+- **`writeTree` writes only into a fresh folder, with `wx`.** Two names a disk
+  folds into one (`SKILL.md` and `ſKILL.md` on APFS) then fail instead of the
+  second replacing the first. Compare names with `foldName` (NFKC plus a full
+  case fold, applied twice, so `ẞ` meets `ss`), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Never grant a spawned agent bare `Write` or `--permission-mode

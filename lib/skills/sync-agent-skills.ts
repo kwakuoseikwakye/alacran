@@ -93,11 +93,31 @@ export async function escapesRoot(root: string, rel: string): Promise<boolean> {
   }
 }
 
+const foldOnce = (s: string) => s.normalize("NFKC").toUpperCase().toLowerCase()
+/**
+ * Two names macOS and Windows store as one file: Unicode compatibility forms folded (NFKC) and case folded fully
+ * (upper then lower, so ſ, ß and ς meet s, ss and σ). Twice, because one pass leaves pairs apart that APFS joins:
+ * capital ẞ lowers to ß, which only a second pass takes to ss, and ΐ against Ϊ́ meets only after re-normalising.
+ * A full search of the code points finds no pair one more pass would join. Over-folds rather than under-folds: a
+ * false match only refuses.
+ */
+export const foldName = (s: string) => foldOnce(foldOnce(s))
+
+/**
+ * Writes every file into a folder that must be fresh: `wx` refuses to overwrite, so two names the disk folds into
+ * one (`SKILL.md` and `ſKILL.md` on APFS) fail loudly instead of the second silently replacing the first.
+ */
 export async function writeTree(dir: string, tree: Tree): Promise<void> {
   for (const [rel, { data, mode }] of tree) {
     const file = path.join(dir, ...rel.split("/"))
     await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, data, { mode })
+    try {
+      await writeFile(file, data, { mode, flag: "wx" })
+    } catch (err) {
+      // The raw error names a temp folder's absolute path; the person gets which file, and why.
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") throw Object.assign(new Error(`${rel} has the same name as another of its files on this disk`), { code: "EEXIST" })
+      throw err
+    }
   }
 }
 

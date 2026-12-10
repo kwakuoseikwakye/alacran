@@ -133,12 +133,13 @@ export async function addStarterFiles(rootPath: string, templateSourcePath: stri
  * The first place the starter files would be written that does not really resolve inside the company, or null.
  * A linked folder (`notes`, `.claude`) or a dangling link (`HANDOFF.md`) would otherwise carry the copy out of
  * the company: into a user's global `~/.claude/settings.json`, say. Checked on every file the template could
- * write, before any of them is, because `copyNew` and `writeFile` both follow links. `contained` follows each
- * existing ancestor and refuses a dangling link.
+ * write, before any of them is, because `copyNew` and `writeFile` both follow links. `.git` too: `git init` and
+ * `commitFile` act through a linked or dangling `.git`, while a worktree's `.git` file stays inside and passes.
+ * `contained` follows each existing ancestor and refuses a dangling link.
  * ponytail: check then write, not atomic; a link swapped in between is a local attacker racing the user's own click.
  */
 async function firstWriteOutside(rootPath: string, templateSourcePath: string): Promise<string | null> {
-  const writes = ["HANDOFF.md", CANONICAL_SKILLS_DIR]
+  const writes = [".git", "HANDOFF.md", CANONICAL_SKILLS_DIR]
   for (const rel of TEMPLATE_MANIFEST) {
     const source = path.join(templateSourcePath, rel)
     if (!(await pathExists(source))) continue
