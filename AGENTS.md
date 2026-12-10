@@ -25,9 +25,11 @@ specific promises about what leaves a user's machine.
   skills list beside them (`?skills=1`) are a stated exception and ship in both
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
-  skill from this chat" ships with the chat. So does the AI menu on the chat's
-  AI chip: switching the AI and model, and the usage Claude Code reports. So
-  do Summarize earlier messages and Clear chat.
+  skill from this chat" ships with the chat. So do the picker in the chat's
+  header (agent, model and effort, for this chat or as the company's default),
+  the approvals pill, and the usage Claude Code reports. Full access, once
+  verified, is the one Advanced-only level. So do Summarize earlier messages
+  and Clear chat, in the chat's ⋯ menu.
   "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).
@@ -46,11 +48,14 @@ specific promises about what leaves a user's machine.
   unreleased bots is never read, changed or deleted. Chats are app data in
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
-- **A chat's AI context is rebuilt from its transcript on every message**, so
-  a restart, an AI or model switch and Summarize are one mechanism, never a
-  native agent session. A summary is the finished answer to a
-  `request: "compact"` turn, fenced like the rest of the history and carrying
-  the taint of what it summarized. **Clear moves the chat file to the app
+- **Each chat has at most one live agent session** (four at once, closed after
+  15 idle minutes). A fresh session is seeded from the transcript, so a
+  restart, an AI or model switch and Summarize are one mechanism: close and
+  reseed. Sessions run with `-p` and `--no-session-persistence`, so the
+  session-notes ticker never sees them. Leaving the page never stops an
+  answer; `/events` reattaches with a snapshot first. A summary is the
+  finished answer to a `request: "compact"` turn, fenced like the rest of the
+  history and carrying the taint of what it summarized. **Clear moves the chat file to the app
   trash and never deletes it.**
 - **Routine definitions live in that settings file and travel with the
   company; their ON state never does** (`routines-on.json` in app data, keyed
@@ -111,10 +116,12 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   fails `tsc` until someone answers for it. Name the agents in the UI, never
   hardcoded config filenames.
 - **Which agents may answer the assistant's chat is `canChat` in
-  `lib/ai-executors.ts`** (a chat mode AND membership of
-  `ADMITTED_CHAT_AGENTS`). The company AI picker (`chatPickerExecutors`),
-  `setAiExecutorImpl` and the chat's refusal all ask it; never test `chatArgs`
-  alone. Taking an agent out of chat is a one-line removal from the set.
+  `lib/ai-executors.ts`**: membership of `ADMITTED_CHAT_AGENTS` (Claude Code
+  only, 2026-12-03); an agent joins with a chat-engine driver and its own live
+  check. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
+  the chat's refusal all ask it. The levels an agent offers are
+  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask only, pinned by a
+  test). Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
   `runCompanyCommandImpl` and `bashPatterns` may look dead today. Do not delete
@@ -296,11 +303,17 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   case fold, applied twice, so `ẞ` meets `ss`), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
-- **Never grant a spawned agent bare `Write` or `--permission-mode
-  acceptEdits`.** Only `Edit(<pattern>)` rules are path-matched by Claude Code.
-- **Every Claude Code chat run uses `--restricted` and `--permission-prompts
-  none`; never let a settings file decide what a chat agent may call.** Unknown
-  tools are writes, and key files are denied on every chat run.
+- **Auto-accept edits is the app's realpath check, never the agent's
+  `acceptEdits`.** A chat session may carry Write only because every request
+  reaches `decide()`. Outside the chat, never grant a spawned agent bare
+  `Write`: only `Edit(<pattern>)` rules are path-matched by Claude Code.
+- **Every chat session runs with `--restricted` and `--strict-mcp-config` and
+  the app as the only permission host. The agent never approves its own
+  change, except at Approve for me, and the floors hold at every level.**
+  `decide()` in `lib/chat-engine/policy.ts` is the one place that answers: key
+  files, `secrets/` and `.env*` are never read, outside text is never read by a
+  file tool, commands, the company memory and agent-config files are always a
+  card, an unattended turn denies everything, and unknown tools are writes.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
 - **A skill drafted in chat is a pending `alacran:skill` tool action** in app

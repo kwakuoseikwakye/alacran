@@ -35,8 +35,8 @@ export const INTEGRATIONS: Integration[] = [
   // AI agents. Antigravity sits second: it comes back to the chat once its key check passes.
   { slug: "claude-code", name: "Claude Code", tagline: "The AI that does the work in Alacrán", category: "AI agents", mechanism: "cli", connectorId: "claude-code", envKeys: ["ANTHROPIC_API_KEY"] },
   { slug: "antigravity", name: "Google Antigravity", tagline: "Google's AI agent. It joins the chat after a safety check", category: "AI agents", mechanism: "cli", connectorId: "antigravity", envKeys: ["GEMINI_API_KEY"] },
-  { slug: "kiro", name: "Kiro", tagline: "Amazon's AI agent", category: "AI agents", mechanism: "cli", connectorId: "kiro" },
-  { slug: "codex", name: "Codex CLI", tagline: "OpenAI's AI agent", category: "AI agents", mechanism: "cli", connectorId: "codex", envKeys: ["OPENAI_API_KEY"] },
+  { slug: "kiro", name: "Kiro", tagline: "Amazon's AI agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "kiro" },
+  { slug: "codex", name: "Codex CLI", tagline: "OpenAI's AI agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "codex", envKeys: ["OPENAI_API_KEY"] },
   { slug: "kimi", name: "Kimi", tagline: "Moonshot AI's agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "kimi" },
 
   // Chats

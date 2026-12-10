@@ -16135,3 +16135,58 @@ entitlement, and Reset clears both services for both bundle ids. Unverified
 until a packaged build gets one human press. Read-aloud was not heard from
 here: it uses the page's own speech synthesis and could not be checked without
 the packaged app.
+
+## v271 (2026-12-10): the chat does the work, and asks first
+
+### What's new for you (feature)
+Your assistant can now do the work in the chat, not just answer: it reads, edits and runs things in your company's folder, and asks you before each change.
+- While it works you see each step: what it read, what it changed, what it ran. Open a step to see the change itself.
+- Before it changes a file or runs anything, a card shows exactly what it wants to do, including the change, and waits for Allow or Deny. Nothing changes until you say so.
+- Anything that spends money, makes a promise, deletes something, publishes, or gives someone access still stops at a card with the finished draft and waits for Approve.
+- Choose the model and how hard it thinks from the top of the chat, for this chat or as your company's default.
+- Leave the chat and come back: the answer keeps going, and anything waiting for you is still there. Stop ends it.
+- Routines and messages sent later run while you're away, so they never change anything: they say what they would have done instead.
+- The chat runs on Claude Code. Kiro and Codex CLI no longer answer in the chat, and new companies are set to Claude Code.
+
+**The chat is a live Claude Code session per chat**, not a one-shot read-only
+run. `lib/chat-engine/` drives `claude -p` over stream-json with the app as the
+only permission host (`--permission-prompts host --permission-prompt-tool
+stdio`); every `can_use_tool` request goes through `decide()` in `policy.ts`,
+which allows reads inside the company, cards every change and command, and
+denies key files, `secrets/`, `.env*`, outside-text reads and anything
+unattended. Containment is decided on real paths; a link with no real path is
+a card. Allow answers with the input the card was built from, so approval
+covers what was shown. A fresh session is seeded from the chat's transcript,
+so restart, switch and Summarize stay one mechanism. Sessions are capped at
+four and close after 15 idle minutes; leaving the page never stops one, and
+`/events` reattaches with a snapshot. The one-shot run (`lib/chat/answer.ts`,
+`lib/chat/stream.ts`) and the Kiro chat agent are deleted;
+`ADMITTED_CHAT_AGENTS` is Claude Code only and `VERIFIED_LEVELS` offers Ask
+only, pinned by a test. Built from `docs/superpowers/specs/2026-12-03-chat-engine-design.md`
+(Phase A, Tasks 1–15), with the chat limited to the company's own folder.
+
+**Reverses two standing rules** (decision record
+`2026-12-10-chat-runs-real-agent-sessions`, proposed, for the owner to sign):
+`--permission-prompts none` gives way to the app as permission host, and the
+chat may carry Write because every request reaches the app's realpath check.
+A security review (REQUEST_CHANGES, then ESCALATE for the docs only) found and
+fixed: a dangling-symlink write counted as inside, `.env` readable, unattended
+turns able to start in auto mode, the diff missing from the card, three
+unprotected instruction files (`CLAUDE.local.md`, `GEMINI.md`,
+`AGENTS.override.md`), and an unquoted gate title sent as the person's words.
+
+**Where it met v270.** The chat now chooses its own agent, model and effort, so
+the company's AI drives only its jobs and new Terminal sessions. Company
+profile's "Your AI" text and the assistant's map of the app said otherwise and
+were corrected, and Kiro's and Codex's Connected tools descriptions say "for
+the Terminal" again. `canChat` still drives the company AI picker, so it
+narrows to Claude Code (a company already on Kiro or Codex keeps it); widening
+the picker beyond the chat is one line in `chatPickerExecutors` and
+`setAiExecutorImpl`, left to the owner.
+
+**Left open.** The owner's live checks 1, 5 and 6 (spec §10): no real chat
+message was sent in any automated pass. The test fixture for a Claude turn is
+hand-written until check 1 records a real one; an unknown line fails closed.
+No level above Ask until a tainted Approve-for-me session switches to manual or
+reseeds and a search into the outside-text folders taints. A card's diff is cut
+at 10,000 characters per side. Antigravity (Phase B) waits on check 2.

@@ -103,20 +103,18 @@ to revoke the app's credentials.
 - **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
   ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
   and read only by the local server, never shown back, and never put in an
-  agent's arguments, environment or tool config (a company whose assistant
-  runs on Codex can still read it from disk; see below). Every Claude Code chat is denied reading both files (and their
-  temporary copies) and the per-run temp directory; a Kiro chat's agent file
-  lists the same paths, plus Alacrán's chat and tool-action records, as
-  denied reads.
+  agent's arguments, environment or tool config. Every chat is denied reading
+  both files (and their temporary copies), the per-run temp directory,
+  `secrets/` and any `.env` file, by Claude Code's own rules and by Alacrán's
+  permission check.
 - **The relay.** Reading through Composio goes via a local endpoint on
   `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
   pass that is revoked when the run ends. It lists and runs only the granted
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. Every Claude Code chat runs with `--restricted`, so a settings file
-  cannot widen what the agent may call and its file tools stay inside the
-  company folder.
+  a write. Every chat runs with `--restricted`, so a settings file cannot
+  widen what the agent may call.
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
@@ -129,9 +127,24 @@ to revoke the app's credentials.
   approve, under the company's lock, and the card warns when the chat held
   text from outside the company.
 
-A company whose assistant runs on Codex can read any file you can read on this
-Mac, including Alacrán's saved keys. Use Claude Code or Kiro for companies whose
-chats contain messages from outside.
+The chat runs on Claude Code only. A company still assigned to Codex from
+before keeps it for its jobs, and Codex can read any file you can read on this
+Mac, including Alacrán's saved keys.
+
+## The chat acts behind cards
+
+The chat is a live Claude Code session in the company's folder, and Alacrán is
+the only thing that answers its permission requests. Reading inside the
+company goes ahead. Every edit, new file, deletion, move and command waits for
+Allow on a card that shows the change, and Deny tells the agent not to try
+another way. Nothing is read from `secrets/`, a `.env` file, the key files or
+the outside-message folders, whatever you answer. A change to the company
+memory or to a file that configures an agent is always a card, and so is a
+path that leaves the folder or can't be resolved. Routines and send-later
+turns run with nobody there, so every request is refused. Higher approval
+levels exist in the code but are not offered until each passes a live check.
+The permission, gate and stop routes are local-only (loopback Host, Origin
+matching Host, JSON only) and tied to their chat.
 
 ## Importing a skill from GitHub
 

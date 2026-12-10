@@ -111,14 +111,13 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
           </div>
         </header>
 
-        {/* Asking a question here, and every command, runs on this AI
-            (ask-company-impl resolves it per company). It used to be
-            advanced-only and inside the collapsed panel below. */}
+        {/* This company's jobs and new Terminal sessions run on this AI. The chat
+            chooses its own agent and model in its header (lib/chat-engine/selection.ts). */}
         {flags?.showAiExecutorPicker ? (
           <section id="ai" className="company-info-ai">
             <h3>Your AI</h3>
             <AiExecutorPicker agentId={agent.id} currentExecutorId={flags.aiExecutorId ?? DEFAULT_AI_EXECUTOR_ID} readiness={readiness} />
-            <p>Pick the AI that answers your questions and does the work for this company, using your own account. Switch any time.</p>
+            <p>Pick the AI that runs this company&apos;s jobs and starts in its Terminal, using your own account. The chat chooses its model at the top of each chat.</p>
           </section>
         ) : null}
 
