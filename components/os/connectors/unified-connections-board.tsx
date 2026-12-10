@@ -9,9 +9,7 @@ import { SectionHead } from "@/components/os/terminal"
 import { ConnectHelp } from "@/components/connect-help"
 import { ConnectionCard, EXECUTOR_SLUGS, ToolRow, type RowUse } from "./connection-card"
 import { MachineSetupModal } from "./machine-setup-modal"
-import { ApiKeys } from "./api-keys"
-import { AddByAddress, CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
-import { useAdvancedMode } from "@/components/advanced-only"
+import { CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
 import { assistantUse, INTEGRATION_CATEGORIES, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
 import { recheckAllConnectionsState } from "@/lib/connect/connect-actions"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
@@ -96,7 +94,6 @@ export function UnifiedConnectionsBoard({
     }
   }
 
-  const advanced = useAdvancedMode()
   const q = query.trim().toLowerCase()
   const byId = new Map(catalog.map((c) => [c.slug, c]))
   const activeMachineTool = activeMachineSlug ? byId.get(activeMachineSlug) : undefined
@@ -239,13 +236,6 @@ export function UnifiedConnectionsBoard({
         </Group>
       ))}
 
-      <details className="rounded-xl border border-os-border bg-os-surface px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium text-os-text">Add by address</summary>
-        <div className="pt-3">
-          <AddByAddress company={servers} companyName={company?.name ?? null} offers={offers} />
-        </div>
-      </details>
-
       {activeMachineTool && (
         <MachineSetupModal
           key={activeMachineTool.slug}
@@ -257,9 +247,6 @@ export function UnifiedConnectionsBoard({
           onRecheck={handleRecheck}
         />
       )}
-
-      {/* Direct .env.local API Keys Slot Manager — a raw file editor, Advanced only */}
-      {advanced && <ApiKeys />}
     </div>
   )
 }

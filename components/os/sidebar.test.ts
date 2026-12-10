@@ -84,13 +84,12 @@ describe("Sidebar", () => {
   // AC18: one assistant's chats, then the foot. The company's pages open from the switcher.
   it("shows only the assistant's chats above the foot, and nothing about bots", () => {
     const html = render({ assistant: ASSISTANT })
-    for (const label of ["Chats", "New chat", "Company profile", "Connected tools", "Preferences"]) {
+    for (const label of ["Chats", "New chat", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
-    for (const label of ["What Alacrán knows", "Records", "Approvals"]) expect(html).not.toContain(`>${label}<`)
-    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Company profile<"))
-    // Company profile sits just above Connected tools.
-    expect(html.indexOf(">Company profile<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    // Company profile left the sidebar (2026-12-11); it opens from the switcher and the chat's name menu.
+    for (const label of ["What Alacrán knows", "Records", "Approvals", "Company profile"]) expect(html).not.toContain(`>${label}<`)
+    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Connected tools<"))
     expect(html).not.toMatch(/>Bots<|New bot|\/bots\/|app-sidebar-bot|settings" aria-label/)
     expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")

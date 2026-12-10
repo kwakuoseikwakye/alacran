@@ -18,10 +18,6 @@ vi.mock("next/navigation", () => ({
 let advancedMode = false
 vi.mock("@/components/advanced-only", () => ({ useAdvancedMode: () => advancedMode }))
 
-vi.mock("./api-keys", () => ({
-  ApiKeys: () => React.createElement("div", { "data-testid": "api-keys-mock" }, "API Keys Panel"),
-}))
-
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => React.createElement("a", { href, className }, children) }))
 vi.mock("@/lib/save-mcp-servers", () => ({ saveMcpServers: vi.fn() }))
 
@@ -166,13 +162,13 @@ describe("UnifiedConnectionsBoard", () => {
   })
   const section = (html: string, from: string, to: string) => html.slice(html.indexOf(from), to ? html.indexOf(to) : undefined)
 
-  it("is one searchable list: header, sentence, search and Add by address", () => {
+  it("is one searchable list: header, sentence and search, with no Add by address (removed 2026-12-11)", () => {
     advancedMode = false
     const html = render()
     expect(html).toContain("Connected tools")
     expect(html).toContain(CONNECTED_TOOLS_SENTENCE)
     expect(html).toMatch(/<input[^>]*type="search"[^>]*aria-label="Search tools"/)
-    expect(html).toContain("Add by address")
+    expect(html).not.toContain("Add by address")
     expect(html).toContain("Re-check")
     expect(html).toContain("Help")
   })
@@ -236,16 +232,15 @@ describe("UnifiedConnectionsBoard", () => {
     expect(html).not.toContain("Not used in chat")
   })
 
-  it("has no mechanism pills in either mode; the key file editor is Advanced only", () => {
-    advancedMode = false
-    const simple = render()
-    expect(simple).not.toContain("MCP Servers (")
-    expect(simple).not.toContain("API Keys Panel")
-    advancedMode = true
-    const adv = render()
-    expect(adv).not.toContain("MCP Servers (")
-    expect(adv).toContain("API Keys Panel")
-    expect(adv).toContain("Slack")
+  it("has no mechanism pills and no key file editor in either mode", () => {
+    for (const mode of [false, true]) {
+      advancedMode = mode
+      const html = render()
+      expect(html).not.toContain("MCP Servers (")
+      expect(html).not.toContain("API keys")
+      expect(html).not.toContain("Add by address")
+      expect(html).toContain("Slack")
+    }
   })
 
   it("draws real marks from Simple Icons and a lettermark where none is bundled", () => {
