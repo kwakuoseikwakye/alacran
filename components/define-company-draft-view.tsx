@@ -45,14 +45,14 @@ export function DefineCompanyDraftView({
       {phase === "finished" && changed && (
         <>
           <p className="text-sm">
-            Your draft is ready. It describes your whole business, so check it carefully in Approvals. Nothing is saved until you approve it.
+            Your draft is ready. It describes your whole business, so check it carefully where it waits for your OK. Nothing is saved until you approve it.
           </p>
-          {/* Approvals reads a company-profile draft back in plain sentences (lib/company-commands/
+          {/* The review card reads a company-profile draft back in plain sentences (lib/company-commands/
               profile-preview.ts) but still rates any change to it "High risk" (it is core facts, so
               it gets individual review). Said here first, so a first-time user is not met by a red
               chip with no context. The classifier is left alone. */}
           <p className="text-sm text-muted-foreground">
-            Approvals reads it back to you in plain sentences and marks it “High risk”. That only means everything Alacrán does later builds on your company profile, so it deserves a careful read. It does not mean anything is wrong.
+            The review reads it back to you in plain sentences and marks it “High risk”. That only means everything Alacrán does later builds on your company profile, so it deserves a careful read. It does not mean anything is wrong.
           </p>
         </>
       )}
@@ -72,7 +72,7 @@ export function DefineCompanyDraftView({
         </Button>
         {phase === "finished" && changed && (
           <Button size="sm" onClick={onReview}>
-            Review it in Approvals
+            Review it
           </Button>
         )}
       </div>

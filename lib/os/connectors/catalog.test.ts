@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest"
 import {
   INTEGRATIONS,
-  INTEGRATION_CATEGORIES,
   connectKeysFor,
-  integrationsByCategory,
   integrationsByMechanism,
+  assistantUse,
+  ASSISTANT_USE_LABEL,
   connectionCatalog,
 } from "./integrations-catalog"
 
@@ -67,15 +67,14 @@ describe("integrations-catalog.ts", () => {
     )
   })
 
-  test("integrationsByCategory organizes entries into canonical category buckets", () => {
-    const categories = integrationsByCategory()
-    for (const cat of INTEGRATION_CATEGORIES) {
-      const items = categories.get(cat)
-      if (items) {
-        expect(items.length).toBeGreaterThan(0)
-        items.forEach((item) => expect(item.category).toBe(cat))
-      }
-    }
+  test("assistantUse: a granted company tool, an ungranted one, the company's AI, and everything else", () => {
+    expect(assistantUse("mcp:figma", ["mcp:figma"], "claude-code")).toBe("may-use")
+    expect(assistantUse("composio:gmail", ["composio:gmail"], null)).toBe("may-use")
+    expect(assistantUse("mcp:canva", ["mcp:figma"], "claude-code")).toBe("not-yet")
+    expect(assistantUse("claude-code", [], "claude-code")).toBe("runs-on")
+    expect(assistantUse("kiro", [], "claude-code")).toBe("not-in-chat")
+    expect(assistantUse("stripe", ["stripe"], "claude-code")).toBe("not-in-chat")
+    expect(ASSISTANT_USE_LABEL["not-yet"]).toBe("Your assistant may not use it yet")
   })
 
   test("connectionCatalog merges real connector statuses and stored keys honestly", () => {

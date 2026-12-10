@@ -108,9 +108,9 @@ describe("buildPreferencesPrefetch", () => {
       for (const f of ["a", "b", "c"]) await rev(d, "digest", f)
       return { d, root }
     }
-    it("refuses with a pointer to Approvals", async () => {
+    it("refuses with a pointer to the chat", async () => {
       const { d, root } = await setup(true)
-      expect(await buildPreferencesPrefetch(ctx(d, root))).toEqual({ ok: false, message: "Your last suggestions are still waiting in Approvals." })
+      expect(await buildPreferencesPrefetch(ctx(d, root))).toEqual({ ok: false, message: "Your last suggestions are still waiting for your OK in the chat." })
     })
     it("does not refuse for a lingering record from a run that changed nothing", async () => {
       const { d, root } = await setup(false)

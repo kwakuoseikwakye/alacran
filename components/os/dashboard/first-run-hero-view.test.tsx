@@ -11,7 +11,7 @@ const props: FirstRunHeroViewProps = {
   stage: "describe",
   companyName: "Acme",
   running: false,
-  tasksHref: "/c/acme/tasks",
+  tasksHref: "/c/acme/chat?waiting=1",
   busy: false,
   message: null,
   describeAction: React.createElement("button", null, "WIZARD-TRIGGER"),
@@ -46,18 +46,18 @@ describe("FirstRunHeroView", () => {
     expect(busy).toMatch(/<button[^>]*class="home-first-cta"[^>]*disabled=""/)
   })
 
-  it("review while a run is in flight: says it is working and links to Approvals", () => {
+  it("review while a run is in flight: says it is working and links to what is waiting", () => {
     const html = render({ stage: "review", running: true })
     expect(html).toContain("Alacrán is preparing your draft")
-    expect(html).toContain(">Open Approvals")
-    expect(html).toContain('href="/c/acme/tasks"')
+    expect(html).toContain(">See what&#x27;s waiting")
+    expect(html).toContain('href="/c/acme/chat?waiting=1"')
   })
 
   it("review with a draft waiting: shows that draft's plain title and a Review link", () => {
     const html = render({ stage: "review", running: false, pendingTitle: "Save your company profile" })
     expect(html).toContain("Save your company profile")
     expect(html).toContain(">Review")
-    expect(html).not.toContain("Open Approvals")
+    expect(html).not.toContain("See what&#x27;s waiting")
   })
 
   it("always offers to hide the guide, and shows a failed start in words", () => {

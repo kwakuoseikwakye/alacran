@@ -27,7 +27,7 @@ describe("DefineCompanyDraftView", () => {
     expect(html).toMatch(/<li aria-current="step">Alacrán drafts<\/li>/)
     expect(html).toContain("<details")
     expect(html).toContain("Show progress")
-    expect(html).not.toContain("Review it in Approvals")
+    expect(html).not.toContain(">Review it<")
     expect(html).not.toMatch(JARGON)
   })
 
@@ -35,12 +35,12 @@ describe("DefineCompanyDraftView", () => {
     expect(render({ phase: "running" })).not.toMatch(/minutes?|seconds?|usually/i)
   })
 
-  it("when the draft is ready: sends them to Approvals, says to check it carefully, marks the approving beat", () => {
+  it("when the draft is ready: sends them to review it, says to check it carefully, marks the approving beat", () => {
     const html = render({ phase: "finished", changed: true })
     expect(html).toContain("Your draft is ready")
-    expect(html).toContain("check it carefully in Approvals")
+    expect(html).toContain("check it carefully where it waits for your OK")
     expect(html).toContain("Nothing is saved until you approve it")
-    expect(html).toContain("Review it in Approvals")
+    expect(html).toContain(">Review it<")
     expect(html).toMatch(/<li aria-current="step">You approve<\/li>/)
     expect(html).not.toMatch(JARGON)
   })
@@ -48,7 +48,7 @@ describe("DefineCompanyDraftView", () => {
   it("when nothing came back: says why in words, offers no review button, and lets them go back", () => {
     const html = render({ phase: "finished", changed: false, noChangeMessage: "Alacrán had nothing to add." })
     expect(html).toContain("Alacrán had nothing to add.")
-    expect(html).not.toContain("Review it in Approvals")
+    expect(html).not.toContain(">Review it<")
     expect(html).toContain("Back to my answers")
   })
 
@@ -57,7 +57,7 @@ describe("DefineCompanyDraftView", () => {
     expect(html).toContain("save your answers as they are")
   })
 
-  it("says beforehand why Approvals will call a company-profile draft High risk, so the red chip is not a shock", () => {
+  it("says beforehand why the review will call a company-profile draft High risk, so the red chip is not a shock", () => {
     const html = render({ phase: "finished", changed: true })
     expect(html).toContain("High risk")
     expect(html).toContain("in plain sentences")
@@ -74,7 +74,7 @@ describe("DefineCompanyDraftView", () => {
   it("never shows the ready message or the review button while it is still drafting, whatever it is told", () => {
     const html = render({ phase: "running", changed: true })
     expect(html).not.toContain("Your draft is ready")
-    expect(html).not.toContain("Review it in Approvals")
+    expect(html).not.toContain(">Review it<")
     expect(html).toMatch(/<li aria-current="step">Alacrán drafts<\/li>/)
   })
 

@@ -19,8 +19,10 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
  * what a business owner has a word for. Terminal and Skills assume terminal
  * literacy, so only advanced mode lists them.
  *
- * The sidebar renders the assistant's chats ABOVE these from data, so there
- * is no Home item: Home is the chat. Then the company's pages, then the foot.
+ * The sidebar renders the assistant's chats from data and then only the foot;
+ * there is no Home item, because Home is the chat. The company's own pages are
+ * not in the sidebar: they open from the company switcher and the chat's name
+ * menu (`companyPageLinks`), two clicks from the chat at every width.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -29,18 +31,17 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
       { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
-      { slug: "tasks", label: "Approvals", icon: "CircleCheck", scope: "company" },
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
+      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
     ],
   },
-  // Pinned to the sidebar's foot. Terminal is the phone nav's "More" tab.
+  // Pinned to the sidebar's foot.
   {
     id: "foot",
     label: "Tools and preferences",
     items: [
       { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
-      { slug: "skills", advancedOnly: true, label: "Skills", icon: "Sparkles", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
     ],
   },
@@ -83,13 +84,18 @@ export function activeItem(pathname: string, search = ""): NavItem | null {
 }
 
 /**
- * The phone strip's links (Ruling 9, fix round 1): Chat, Approvals, Records.
- * The shell adds Menu, which opens the whole sidebar — Terminal included in
- * advanced mode — so the strip itself is the same in both modes.
+ * The phone strip's links: Chat and Connected tools. The shell adds Menu,
+ * which opens the whole sidebar (and the switcher with the company's pages),
+ * so the strip itself is the same in both modes.
  */
 export function mobileNavItems(): NavItem[] {
-  const pick = (slug: string) => ALL_ITEMS.find((item) => item.slug === slug)!
-  return [CHAT_ITEM, pick("tasks"), pick("records")]
+  return [CHAT_ITEM, ALL_ITEMS.find((item) => item.slug === "connectors")!]
+}
+
+/** The company's own pages, for the switcher and the chat's name menu. Skills only in advanced mode. */
+export function companyPageLinks(companyId: string, advanced: boolean): Array<{ label: string; href: string }> {
+  const company = visibleGroups(advanced).find((g) => g.id === "company")?.items ?? []
+  return company.map((item) => ({ label: item.label, href: hrefFor(item, companyId) }))
 }
 
 export function visibleGroups(advanced: boolean): NavGroup[] {

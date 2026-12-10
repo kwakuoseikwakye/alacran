@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest"
 // @ts-expect-error Next ships this compiled copy without types; it is the matcher redirects() uses
 import { pathToRegexp, compile } from "next/dist/compiled/path-to-regexp"
 import nextConfig from "../next.config"
+import fs from "node:fs"
+import path from "node:path"
+
+const ROOT = path.resolve(__dirname, "..")
 
 const SLUGS = "org personas workflows jobs analytics roadmap doctor content content-social social funnel finances comms".split(" ")
 
@@ -24,7 +28,9 @@ async function land(path: string) {
     const m = pathToRegexp(r.source, keys).exec(path)
     if (!m) continue
     const params = Object.fromEntries(keys.map((k, i) => [k.name, m[i + 1]]))
-    return compile(r.destination)(params)
+    // path-to-regexp rejects a query, so it is split off and put back.
+    const [dest, query] = r.destination.split("?")
+    return compile(dest)(params) + (query ? `?${query}` : "")
   }
   return null
 }
@@ -39,10 +45,32 @@ describe("removed company pages redirect to the assistant's chat", () => {
   })
 
   it("leaves kept routes alone", async () => {
-    for (const p of ["/c/acme/brain", "/c/acme/ask", "/c/acme/records", "/c/acme/tasks", "/c/acme/files", "/c/acme/social-x", "/c/acme/chat", "/c/acme/chat/new"]) {
+    for (const p of ["/c/acme/brain", "/c/acme/ask", "/c/acme/records", "/c/acme/records/x", "/c/acme/files", "/brain", "/c/acme/social-x", "/c/acme/chat", "/c/acme/chat/new"]) {
       expect(await match(p)).toBeNull()
     }
   })
+})
+
+// AC17: the Approvals page is gone; its address opens the chat with the tray showing.
+describe("the old Approvals page", () => {
+  it.each(["/c/acme/tasks", "/c/acme/tasks/x"])("%s lands on the chat's tray", async (from) => {
+    expect(await land(from)).toBe("/c/acme/chat?waiting=1")
+    expect((await match(from))?.permanent).toBe(false)
+  })
+
+  it("has no page of its own any more", () => {
+    expect(fs.existsSync(path.join(ROOT, "app/c/[companyId]/tasks"))).toBe(false)
+  })
+})
+
+// AC18: Brain and Records are kept pages, so their addresses never 404.
+describe("kept pages", () => {
+  it.each(["app/brain/page.tsx", "app/c/[companyId]/brain/page.tsx", "app/c/[companyId]/records/page.tsx", "app/c/[companyId]/records/[slug]/page.tsx"])(
+    "%s exists",
+    (file) => {
+      expect(fs.existsSync(path.join(ROOT, file))).toBe(true)
+    }
+  )
 })
 
 // AC6: Home and every old bot address land in the assistant's chat, never a 404.

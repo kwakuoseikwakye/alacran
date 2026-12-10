@@ -28,6 +28,9 @@ vi.mock("@/lib/chat/conversation", () => ({ MAX_TURN_TEXT: 40_000, readRecentTur
 vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
 vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))
+vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: vi.fn(async () => []) }))
+vi.mock("@/lib/tools/connected", () => ({ listConnectedToolsCached: vi.fn(async () => []) }))
+vi.mock("@/lib/assistant/settings", () => ({ readAssistantSettings: vi.fn(async () => ({ tools: [], routines: [] })) }))
 vi.mock("@/lib/voice/settings-impl", () => ({ readVoiceSettingsViewImpl: vi.fn(async () => ({ readAloud: false, speaker: "system", hasElevenLabsKey: false, elevenlabsVoiceId: null, persona: null })) }))
 
 import ChatPage from "./page"
@@ -48,6 +51,13 @@ import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { readMigrationNotice } from "@/lib/migrate/notice"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
+import { listToolActions } from "@/lib/tools/actions-store"
+import { listConnectedToolsCached } from "@/lib/tools/connected"
+import { readAssistantSettings } from "@/lib/assistant/settings"
+import { ChatHeader } from "@/components/os/chat/chat-header"
+import { ToolsLine } from "@/components/os/chat/tools-line"
+import { WaitingTray } from "@/components/os/chat/waiting-tray"
+import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 
@@ -60,6 +70,7 @@ type Scene = {
   firstRun?: { firstSavedAt?: string; dismissedAt?: string }
   chatId?: string
   draft?: string | string[]
+  waiting?: string
 }
 
 const ANSWERS = { domain: "We cater events in Accra.", stakeholders: [], valueFlow: { input: "", transform: "", output: "" }, bottleneck: "" }
@@ -76,7 +87,7 @@ async function render(scene: Scene = {}) {
   vi.mocked(readFirstRun).mockResolvedValue(s.firstRun)
   return ChatPage({
     params: Promise.resolve({ companyId: "acme", chatId: s.chatId }),
-    searchParams: Promise.resolve(s.draft === undefined ? {} : { draft: s.draft }),
+    searchParams: Promise.resolve({ ...(s.draft === undefined ? {} : { draft: s.draft }), ...(s.waiting === undefined ? {} : { waiting: s.waiting }) }),
   })
 }
 
@@ -122,7 +133,7 @@ describe("the assistant's chat page", () => {
     const chats = ofType(tree, CompanyChat)
     expect(chats).toHaveLength(1)
     expect(chats[0].key).toBe(`acme/${CHAT}`)
-    expect(chats[0].props).toMatchObject({ companyId: "acme", botName: "Assistant", chatId: CHAT, initialTurns: TURNS, canSave: true })
+    expect(chats[0].props).toMatchObject({ companyId: "acme", assistantName: "Assistant", chatId: CHAT, initialTurns: TURNS, canSave: true })
     expect(chats[0].props).not.toHaveProperty("botSlug")
     expect(readRecentTurns).toHaveBeenCalledWith({ companyId: "acme", chatId: CHAT })
     expect(listQueuedSends).toHaveBeenCalledWith({ companyId: "acme", chatId: CHAT })
@@ -162,8 +173,8 @@ describe("the assistant's chat page", () => {
   it("the assistant answers to the name the person gave it", async () => {
     vi.mocked(readPersonaForCompany).mockResolvedValue({ assistantName: "Ama" } as never)
     const tree = await render()
-    expect(chatProps(tree)).toMatchObject({ botName: "Ama" })
-    expect(text(tree)).toContain('"children":"Ama"')
+    expect(chatProps(tree)).toMatchObject({ assistantName: "Ama" })
+    expect(ofType(tree, ChatHeader)[0].props).toMatchObject({ name: "Ama", companyId: "acme" })
     vi.mocked(readPersonaForCompany).mockResolvedValue(null)
   })
 
@@ -173,11 +184,27 @@ describe("the assistant's chat page", () => {
     expect(resolveAiExecutorForAgent).toHaveBeenCalledWith("acme")
     const chip = findAll(tree, (el) => el.type === "a" && (el.props as { href?: string }).href === "/c/acme/agents#ai")
     expect(chip).toHaveLength(1)
-    expect(JSON.stringify(chip[0])).toContain("Running on ")
+    expect(JSON.stringify(chip[0])).not.toContain("Running on")
     expect(JSON.stringify(chip[0])).toContain("Claude Code")
     expect(JSON.stringify(chip[0])).toContain("ai-chip-dot")
     expect(text(tree)).not.toMatch(/Bot settings|\/bots\/|usage/i)
     expect(chatProps(tree)).toMatchObject({ executorId: "claude-code", aiHref: "/c/acme/agents#ai" })
+  })
+
+  // AC13: above the conversation, only a small header — the name and the AI chip.
+  it("the header is the name and the chip, with no glyph, no status line and no Running on", async () => {
+    const tree = await render()
+    const header = ofType(tree, ChatHeader)
+    expect(header).toHaveLength(1)
+    expect(header[0].props).toMatchObject({ name: "Assistant" })
+    const chip = findAll((header[0].props as { children?: unknown }).children, (el) => el.type === "a")
+    expect((chip[0].props as { href: string }).href).toBe("/c/acme/agents#ai")
+    const page = text(tree)
+    expect(page).not.toContain("home-chat-glyph")
+    expect(page).not.toContain("Running on")
+    for (const line of ["Let's set up your business.", "Ready when you are.", "One thing needs your attention.", "Everything is clear.", "Alacrán is preparing your draft."]) {
+      expect(page).not.toContain(line)
+    }
   })
 
   it("a folder the app only opens: the chat works, read-only, with no edit links", async () => {
@@ -193,7 +220,6 @@ describe("setup leads on the assistant's chat (Ruling 8)", () => {
     const tree = await render({ answered: false })
     expect(ofType(tree, MigrationNotice)).toHaveLength(1)
     expect(ofType(tree, FirstRunHero)[0].props).toMatchObject({ stage: "describe", companyId: "acme", companyName: "Acme" })
-    expect(text(tree)).toContain("Let's set up your business.")
     expect(ofType(await render({ aiConnected: false }), AiSetupCard)).toHaveLength(1)
     vi.mocked(readMigrationNotice).mockResolvedValue(null)
   })
@@ -201,19 +227,16 @@ describe("setup leads on the assistant's chat (Ruling 8)", () => {
   it("business described, nothing drafted yet: offers the first draft", async () => {
     const tree = await render({ answered: true })
     expect(ofType(tree, FirstRunHero)[0].props).toMatchObject({ stage: "first-draft" })
-    expect(text(tree)).toContain("Ready when you are.")
   })
 
   it("a draft waiting: the hero carries its plain title", async () => {
     const tree = await render({ answered: false, pending: ["define-company"] })
     expect(ofType(tree, FirstRunHero)[0].props).toMatchObject({ stage: "review", running: false, pendingTitle: "Save your company profile" })
-    expect(text(tree)).toContain("One thing needs your attention.")
   })
 
   it("a run in flight with nothing waiting: says it is working", async () => {
     const tree = await render({ answered: true, running: true })
     expect(ofType(tree, FirstRunHero)[0].props).toMatchObject({ stage: "review", running: true })
-    expect(text(tree)).toContain("Alacrán is preparing your draft.")
   })
 
   it("after the first approval or a dismissal: no hero", async () => {
@@ -221,10 +244,12 @@ describe("setup leads on the assistant's chat (Ruling 8)", () => {
     expect(ofType(await render({ firstRun: { dismissedAt: longAgo } }), FirstRunHero)).toHaveLength(0)
   })
 
-  it("a waiting fact counts in the headline", async () => {
+  it("a waiting fact with no chat is in the tray, and counts", async () => {
     vi.mocked(listProposals).mockResolvedValueOnce([{ id: "p1", status: "pending", changes: [], because: "", outside: false, createdAt: "" }] as never)
     const tree = await render({ firstRun: { firstSavedAt: longAgo } })
-    expect(text(tree)).toContain("One thing needs your attention.")
+    const tray = ofType(tree, WaitingTray)[0].props as { tray: { count: number; facts: Array<{ id: string }> } }
+    expect(tray.tray.count).toBe(1)
+    expect(tray.tray.facts.map((f) => f.id)).toEqual(["p1"])
   })
 
   it("an external company is never guided", async () => {
@@ -263,5 +288,72 @@ describe("the first chat's opening line (Ruling 8)", () => {
     const tree = await render({ chatId: "new", answered: false })
     expect(ofType(tree, FirstRunHero)).toHaveLength(1)
     expect(chatProps(tree).openingLine).toBeUndefined()
+  })
+})
+
+// AC14: the tools line under the message bar.
+describe("the tools line", () => {
+  const figma = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [], inChat: "custom" }
+  const line = (tree: unknown) => chatProps(tree).toolsLine as React.ReactElement<React.ComponentProps<typeof ToolsLine>>
+
+  it("reads the grants and the cached tool list, and links to the switch", async () => {
+    vi.mocked(listConnectedToolsCached).mockResolvedValueOnce([figma] as never)
+    vi.mocked(readAssistantSettings).mockResolvedValueOnce({ tools: ["mcp:figma"], routines: [] } as never)
+    const props = line(await render()).props
+    expect(listConnectedToolsCached).toHaveBeenCalledWith("/fake/acme")
+    expect(props).toMatchObject({ granted: ["mcp:figma"], toolsHref: "/c/acme/agents#tools", tools: [figma] })
+  })
+
+  it("says the honest note where the AI doesn't enforce a tool scope", async () => {
+    vi.mocked(resolveAiExecutorForAgent).mockResolvedValueOnce({ id: "kiro", label: "Kiro", enforcesToolScope: false, supportsMcpToolAllowlist: false } as never)
+    expect(line(await render()).props.canUseInChat).toBe(false)
+    vi.mocked(resolveAiExecutorForAgent).mockResolvedValueOnce({ id: "claude-code", label: "Claude Code", enforcesToolScope: true, supportsMcpToolAllowlist: true } as never)
+    expect(line(await render()).props.canUseInChat).toBe(true)
+    expect(TERMINAL_ONLY_NOTE).toContain("Terminal only")
+  })
+
+  it("an external company gets no link to switch tools on", async () => {
+    expect(line(await render({ kind: "external" })).props.toolsHref).toBeNull()
+  })
+})
+
+// AC15/AC16/AC17: starters, cards from the store, the tray and its notices.
+describe("what waits, in the chat", () => {
+  const OTHER = "bbbbbbbb-1111-4222-8333-444444444444"
+  const act = (id: string, chatId: string) => ({ id, chatId, toolId: "mcp:figma", name: "post", arguments: {}, summary: `do ${id}`, createdAt: "", status: "pending" })
+
+  it("leads the starters with the waiting question when something waits", async () => {
+    const tips = chatProps(await render({ pending: ["digest"], firstRun: { firstSavedAt: longAgo } })).tips as string[]
+    expect(tips[0]).toBe("What's waiting for my OK?")
+    expect(tips.length).toBeLessThanOrEqual(3)
+    expect((chatProps(await render({ firstRun: { firstSavedAt: longAgo } })).tips as string[])).not.toContain("What's waiting for my OK?")
+  })
+
+  it("hands the chat every stored action as a card, by id, built from the store", async () => {
+    vi.mocked(listToolActions).mockResolvedValueOnce([act("a1", CHAT)] as never)
+    const actions = chatProps(await render()).actions as Record<string, { summary: string; assistantName: string; status: string }>
+    expect(actions.a1).toMatchObject({ summary: "do a1", assistantName: "Assistant", status: "pending" })
+  })
+
+  it("the tray holds reviews and links to another chat's action, and is open with ?waiting", async () => {
+    vi.mocked(listToolActions).mockResolvedValue([act("a2", OTHER)] as never)
+    const closed = ofType(await render({ pending: ["digest"] }), WaitingTray)[0].props as { open: boolean; tray: { count: number; reviews: unknown[]; elsewhere: unknown[] } }
+    expect(closed.open).toBe(false)
+    expect(closed.tray).toMatchObject({ count: 2, reviews: [{ agentId: "acme", commandId: "digest" }], elsewhere: [{ chatId: OTHER, summary: "do a2" }] })
+    const open = ofType(await render({ pending: ["digest"], waiting: "1" }), WaitingTray)[0].props as { open: boolean }
+    expect(open.open).toBe(true)
+    vi.mocked(listToolActions).mockResolvedValue([])
+  })
+
+  it("?waiting with nothing waiting says so once", async () => {
+    expect(text(await render({ waiting: "1", firstRun: { firstSavedAt: longAgo } }))).toContain("Nothing is waiting for your OK.")
+    expect(text(await render({ firstRun: { firstSavedAt: longAgo } }))).not.toContain("Nothing is waiting for your OK.")
+  })
+
+  it("right after a first save with nothing waiting: Saved", async () => {
+    const recent = new Date().toISOString()
+    expect(text(await render({ firstRun: { firstSavedAt: recent } }))).toContain("Saved. Alacrán keeps it in your company")
+    expect(text(await render({ firstRun: { firstSavedAt: recent }, pending: ["digest"] }))).not.toContain("Saved. Alacrán keeps it")
+    expect(text(await render({ firstRun: { firstSavedAt: longAgo } }))).not.toContain("Saved. Alacrán keeps it")
   })
 })

@@ -13,6 +13,7 @@ import { BrainCircuit, Upload } from 'lucide-react';
 import { DictationButton } from '@/components/os/chat/dictation-button';
 import { cancelDictation, dictationMicShown } from '@/lib/desktop-dictation';
 import { DEFAULT_ASSISTANT_LANGUAGE } from '@/lib/assistant/languages';
+import { ingestDocs } from '@/lib/os/brain/ingest-docs';
 
 const CAPTURE_TAGS = [
   { id: 'fact', label: 'Fact', color: '#38bdf8', brainTag: 'definitions' },
@@ -32,9 +33,6 @@ function useSafeState<T>(initial: T | (() => T)): [T, React.Dispatch<React.SetSt
 
 const FOLDERS = ['inbox', 'ideas', 'people', 'companies', 'meetings', 'projects', 'writing'];
 
-// documents we can honestly ingest: anything that reads as text
-const TEXTY = /\.(md|markdown|txt|csv|json|ya?ml|html?|log)$/i;
-const MAX_DOC_BYTES = 1_000_000; // embedding a monster helps nobody
 
 export function BrainDump({
   compact = false,
@@ -88,47 +86,20 @@ export function BrainDump({
     }
   };
 
-  // dropped documents flow through the same dump pipeline, one note per file,
-  // filename (sans extension) as the title so retrieval reads human
+  // dropped documents flow through the same dump pipeline, one note per file
   const ingestFiles = async (files: File[]) => {
-    const texty = files.filter((f) => TEXTY.test(f.name) || f.type.startsWith('text/'));
-    const skipped = files.length - texty.length;
-    if (texty.length === 0) {
-      setStatus({ kind: 'error', detail: 'only text documents for now (.md .txt .csv .json …)' });
+    setStatus({ kind: 'saving' });
+    const result = await ingestDocs(files, { companyId, folder, tags });
+    if (!result.ok) {
+      setStatus({ kind: 'error', detail: result.message });
       return;
     }
-    setStatus({ kind: 'saving' });
-    let saved = 0;
-    let embedded = 0;
-    try {
-      for (const f of texty) {
-        if (f.size > MAX_DOC_BYTES) throw new Error(`${f.name} is over 1MB`);
-        const content = await f.text();
-        if (!content.trim()) continue;
-        const res = await fetch('/api/brain/dump', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: content,
-            title: f.name.replace(/\.[^.]+$/, ''),
-            folder,
-            tags,
-            companyId,
-          }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error?.toString() ?? `saving ${f.name} failed`);
-        saved += 1;
-        if (body.embedded) embedded += 1;
-      }
-      setStatus({
-        kind: 'saved',
-        detail: `${saved} doc${saved === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped (not text)` : ''}`,
-        embedded: embedded === saved,
-      });
-    } catch (err) {
-      setStatus({ kind: 'error', detail: err instanceof Error ? err.message : 'ingest failed' });
-    }
+    const { saved, skipped, embedded } = result;
+    setStatus({
+      kind: 'saved',
+      detail: `${saved} doc${saved === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped (not text)` : ''}`,
+      embedded: embedded === saved,
+    });
   };
 
   const dropProps = {

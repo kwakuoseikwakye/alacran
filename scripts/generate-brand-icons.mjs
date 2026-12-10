@@ -115,6 +115,19 @@ const SPEC = [
   ["messenger", "siMessenger", "#0866ff", "#68a2ff"],
   ["imessage", "siImessage", "#34da50", "#34da50"],
   ["googlemessages", "siGooglemessages", "#1a73e8", "#6ca5f0"],
+  /* Connected tools rows that had shipped as lettermarks. Every LETTERMARK key
+     in lib/os/connectors/brand-logos.tsx and every catalog slug was looked up
+     against simple-icons 16.39.0 by slug and title; these are the hits. The
+     misses (Slack, OpenAI/Codex, Outlook, OneDrive, Salesforce, Canva,
+     Docusign, Lovable, freee, Attio, beehiiv, Plaid, ManyChat, GoHighLevel and
+     the smaller vendors) stay lettermarks — never redraw one. */
+  ["stripe", "siStripe", "#635bff", "#9d98ff"],
+  ["airtable", "siAirtable", "#18bfff", "#18bfff"],
+  ["jira", "siJira", "#0052cc", "#7aa5e4"],
+  ["sentry", "siSentry", "#362d59", "#a5a1b4"],
+  ["meta", "siMeta", "#0467df", "#6da7ec"],
+  ["obsidian", "siObsidian", "#7c3aed", "#b691f5"],
+  ["miro", "siMiro", "#050038", "#a3a1b5"],
 ]
 
 // SPEC's `hex` and the dataset's own hex do two different jobs, and they were

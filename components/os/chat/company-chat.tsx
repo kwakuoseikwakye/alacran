@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useReducer, useRef, useState } from "react"
-import type { Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Composer } from "@/components/os/composer"
@@ -32,6 +32,9 @@ import { cancelDictation } from "@/lib/desktop-dictation"
 import { isReading, readAloud, replyToRead, stopReading, subscribeReading, takeReadNote } from "@/lib/voice/reader"
 import type { Speaker } from "@/lib/voice/settings-impl"
 import { DictationButton } from "./dictation-button"
+import { AttachButton } from "./attach-button"
+import { ToolActionCard, type ToolActionView } from "@/components/os/tool-action-card"
+import { ASSISTANT_COLOR } from "@/lib/assistant/basics"
 import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
@@ -39,7 +42,7 @@ import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 export type CompanyChatProps = {
   companyId: string
   /** Who answers, as the person knows it (assistantDisplayName). */
-  botName: string
+  assistantName: string
   /** "new": no chat yet; its id is made on the first send. */
   chatId: string | "new"
   companyName: string
@@ -54,7 +57,12 @@ export type CompanyChatProps = {
   /** Every proposal the core has for this company, so each card shows its real state. */
   proposals: ProposalView[]
   queued: QueuedSend[]
+  /** Suggestions for an empty chat (chatStarters): a click fills the box, never sends. */
   tips: string[]
+  /** The tool actions the app stored for this company, as cards by id. A turn's action card shows only from here. */
+  actions?: Record<string, ToolActionView>
+  /** The line under the message bar (ToolsLine), rendered on the server. */
+  toolsLine?: ReactNode
   /** From ?draft=: fills the box when nothing is stored for this chat. Never sent on its own. */
   initialDraft?: string
   /** The assistant's opening question while the company file is empty (static, no AI call). */
@@ -78,12 +86,14 @@ type Handlers = {
   cancelLater: (turnId: string) => void
   refresh: () => void
   scrolled: () => void
+  /** A one-line message under the log (the paperclip's outcome). */
+  notice: (message: string) => void
 }
 
 export type ChatViewProps = {
   companyId: string
   companyName: string
-  botName: string
+  assistantName: string
   aiHref: string | null
   greeting: string
   canSave: boolean
@@ -96,6 +106,8 @@ export type ChatViewProps = {
   proposals: Record<string, ProposalView>
   queued: Record<string, QueuedSend>
   tips: string[]
+  actions?: Record<string, ToolActionView>
+  toolsLine?: ReactNode
   openingLine?: string
   dictationLocale?: string
   /** A reply is being read aloud: the composer shows "Stop reading". */
@@ -324,6 +336,7 @@ export function CompanyChat(props: CompanyChatProps) {
       router.refresh()
     },
     refresh: () => router.refresh(),
+    notice: setNotice,
     scrolled() {
       const el = logRef.current
       if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
@@ -347,7 +360,7 @@ export function CompanyChat(props: CompanyChatProps) {
   return ChatView({
     companyId,
     companyName: props.companyName,
-    botName: props.botName,
+    assistantName: props.assistantName,
     aiHref: props.aiHref,
     greeting: props.greeting,
     canSave: props.canSave,
@@ -360,6 +373,8 @@ export function CompanyChat(props: CompanyChatProps) {
     proposals: Object.fromEntries(props.proposals.map((p) => [p.id, p])),
     queued: Object.fromEntries(props.queued.map((q) => [q.turnId, q])),
     tips: props.tips,
+    actions: props.actions,
+    toolsLine: props.toolsLine,
     openingLine: props.openingLine,
     dictationLocale: props.dictationLocale,
     reading,
@@ -397,21 +412,35 @@ export function restoresDraft(r: { isNew: boolean; isRetry: boolean; stopped: bo
 /** Pure: everything the chat shows, from data and handlers. */
 export function ChatView(v: ChatViewProps) {
   const empty = v.thread.length === 0
+  const glyph = (v.assistantName.trim().charAt(0) || "?").toUpperCase()
   return (
-    <section className="home-chat" aria-label={`Chat with ${v.botName}`}>
+    <section className="home-chat" aria-label={`Chat with ${v.assistantName}`}>
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
-        {empty && v.openingLine ? (
-          <div className="chat-answer">
-            <p>{v.openingLine}</p>
-          </div>
-        ) : empty ? (
+        {empty ? (
           <div className="home-chat-empty">
-            <h2>{v.greeting}</h2>
-            <p>
-              {v.canSave
-                ? `Ask ${v.botName} anything about ${v.companyName}, or tell me something new and I'll offer to save it to your company file.`
-                : `Ask ${v.botName} anything about ${v.companyName}.`}
-            </p>
+            <span className="home-chat-glyph" style={{ borderColor: ASSISTANT_COLOR, color: ASSISTANT_COLOR }} aria-hidden>
+              {glyph}
+            </span>
+            <h2>{v.assistantName}</h2>
+            {v.openingLine ? (
+              <p>{v.openingLine}</p>
+            ) : (
+              <p>
+                {v.greeting}{" "}
+                {v.canSave
+                  ? `Ask ${v.assistantName} anything about ${v.companyName}, or tell me something new and I'll offer to save it to your company file.`
+                  : `Ask ${v.assistantName} anything about ${v.companyName}.`}
+              </p>
+            )}
+            {v.tips.length > 0 ? (
+              <div className="composer-suggestions chat-tips" role="group" aria-label="Things to try">
+                {v.tips.map((tip) => (
+                  <button key={tip} type="button" onClick={() => v.on.draft(tip)}>
+                    {tip}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : (
           <ol className="home-chat-turns">
@@ -429,15 +458,6 @@ export function ChatView(v: ChatViewProps) {
       <div className="sr-only" aria-live="polite">
         {v.announcement}
       </div>
-      {v.tips.length > 0 && !v.live ? (
-        <div className="composer-suggestions chat-tips" role="group" aria-label="Things to try">
-          {v.tips.map((tip) => (
-            <button key={tip} type="button" onClick={() => v.on.send(tip)}>
-              {tip}
-            </button>
-          ))}
-        </div>
-      ) : null}
       {v.notice ? <p className="home-chat-notice">{v.notice}</p> : null}
       <Composer
         value={v.draft}
@@ -445,9 +465,10 @@ export function ChatView(v: ChatViewProps) {
         onSend={() => v.on.send(v.draft)}
         onStop={v.on.stop}
         busy={Boolean(v.live)}
-        placeholder={`Message ${v.botName}…`}
-        label={`Message ${v.botName}`}
+        placeholder={`Message ${v.assistantName}…`}
+        label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
+        attach={v.canSave ? <AttachButton companyId={v.companyId} onNotice={v.on.notice} /> : undefined}
         dictation={
           <DictationButton
             value={v.draft}
@@ -457,6 +478,7 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
+      {v.toolsLine}
     </section>
   )
 }
@@ -522,12 +544,15 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
             </div>
           )
         ) : card.kind === "action" ? (
-          <div key={`action-${card.actionId}`}>
-            <p className="chat-note">
-              Waiting in Approvals: {card.summary} <Link href={`/c/${v.companyId}/tasks`}>Open Approvals</Link>
-            </p>
-            {card.outside ? <OutsideLine /> : null}
-          </div>
+          // The card, its buttons and its status come from the app's store, never from this turn.
+          v.actions?.[card.actionId] ? (
+            <ToolActionCard key={`action-${card.actionId}`} companyId={v.companyId} action={v.actions[card.actionId]} />
+          ) : (
+            <div key={`action-${card.actionId}`}>
+              <p className="chat-note">Drafted for a connected tool: {card.summary}</p>
+              {card.outside ? <OutsideLine /> : null}
+            </div>
+          )
         ) : (
           <p key={`note-${i}`} className="chat-note">
             {card.text}

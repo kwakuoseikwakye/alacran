@@ -4,7 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import { COMPANY_FILE, OTHER_FACTS_KEY, readFacts } from "./company-file"
 import { isUnfilled } from "./unfilled"
+import { TURN_ID } from "@/lib/chat/thread"
 import {
+  CHAT_ID,
   countPendingProposals,
   discardProposal,
   keepProposal,
@@ -175,6 +177,22 @@ describe("AC3: a proposal is stored owner-only in the data folder, with `was` re
         status: "pending",
       },
     ])
+  })
+
+  // AC16: the chat it came from is kept, so its card shows in that chat; anything not shaped like a chat id is dropped.
+  it("stores a valid chatId and returns it in the view, and drops one that isn't a chat id", async () => {
+    const CHAT = "cccccccc-2222-4333-8444-555555555555"
+    const p = await propose("We bake cakes", "company_summary.domain", { chatId: CHAT })
+    expect(p.chatId).toBe(CHAT)
+    const bad = await propose("Brides", "customer.segment", { chatId: "../x" })
+    expect(bad).not.toHaveProperty("chatId")
+    const stored = JSON.parse(await readFile(storePath(), "utf8")).proposals
+    expect(stored.map((r: { chatId?: string }) => r.chatId)).toEqual([CHAT, undefined])
+  })
+
+  it("checks a chat id with the same shape the chat uses", () => {
+    expect(CHAT_ID.source).toBe(TURN_ID.source)
+    expect(CHAT_ID.flags).toBe(TURN_ID.flags)
   })
 
   it("marks a source under the outside-text folders as outside (AC30)", async () => {

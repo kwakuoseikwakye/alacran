@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { resolveActiveCompany, legacyRedirect, ACTIVE_COMPANY_COOKIE, getActiveCompanyRoot } from "./active-company"
+import { resolveActiveCompany, resolveToolsCompany, legacyRedirect, ACTIVE_COMPANY_COOKIE, getActiveCompanyRoot } from "./active-company"
 
 describe("resolveActiveCompany", () => {
   it("returns the cookie's company when it still exists on disk", () => {
@@ -19,6 +19,26 @@ describe("resolveActiveCompany", () => {
   })
 })
 
+// AC19, design review: Connected tools opened from the sidebar (no switcher pick) still
+// knows which company's assistant it is speaking for.
+describe("resolveToolsCompany", () => {
+  const a = { id: "acme", kind: "command-set" }
+  const b = { id: "north", kind: "command-set" }
+  const ext = { id: "ext", kind: "external" }
+  it("is the company you were last in", () => {
+    expect(resolveToolsCompany("north", [a, b])).toBe(b)
+  })
+  it("is the only company when nothing was remembered", () => {
+    expect(resolveToolsCompany(undefined, [a, ext])).toBe(a)
+    expect(resolveToolsCompany("gone", [a])).toBe(a)
+  })
+  it("is null when several companies exist and none was remembered, or the remembered one has no assistant", () => {
+    expect(resolveToolsCompany(undefined, [a, b])).toBeNull()
+    expect(resolveToolsCompany("ext", [a, b, ext])).toBeNull()
+    expect(resolveToolsCompany(undefined, [ext])).toBeNull()
+  })
+})
+
 describe("legacyRedirect", () => {
   it("sends machine-scoped routes to /system regardless of active company", () => {
     expect(legacyRedirect("/connect", null)).toBe("/system/connectors")
@@ -28,8 +48,8 @@ describe("legacyRedirect", () => {
   it("sends company-scoped routes into the active company", () => {
     expect(legacyRedirect("/activity", "acme")).toBe("/c/acme/activity")
     expect(legacyRedirect("/files", "acme")).toBe("/c/acme/files")
-    expect(legacyRedirect("/assistant", "acme")).toBe("/c/acme/dashboard")
-    expect(legacyRedirect("/doctor", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/assistant", "acme")).toBe("/c/acme/chat")
+    expect(legacyRedirect("/doctor", "acme")).toBe("/c/acme/chat")
   })
 
   it("sends company-scoped routes to the picker when no company is active", () => {
@@ -40,12 +60,12 @@ describe("legacyRedirect", () => {
   })
 
   it("redirects /roadmap to active company scoped path", () => {
-    expect(legacyRedirect("/roadmap", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/roadmap", "acme")).toBe("/c/acme/chat")
     expect(legacyRedirect("/roadmap", null)).toBe("/")
   })
 
   it("redirects /analytics to active company scoped path", () => {
-    expect(legacyRedirect("/analytics", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/analytics", "acme")).toBe("/c/acme/chat")
     expect(legacyRedirect("/analytics", null)).toBe("/")
   })
 
@@ -55,22 +75,27 @@ describe("legacyRedirect", () => {
   })
 
   it("redirects /personas to active company scoped path", () => {
-    expect(legacyRedirect("/personas", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/personas", "acme")).toBe("/c/acme/chat")
     expect(legacyRedirect("/personas", null)).toBe("/")
   })
 
   it("redirects /social and /social/beehiiv to active company scoped paths", () => {
-    expect(legacyRedirect("/social", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/social", "acme")).toBe("/c/acme/chat")
     expect(legacyRedirect("/social", null)).toBe("/")
-    expect(legacyRedirect("/social/beehiiv", "acme")).toBe("/c/acme/dashboard")
+    expect(legacyRedirect("/social/beehiiv", "acme")).toBe("/c/acme/chat")
     expect(legacyRedirect("/social/beehiiv", null)).toBe("/")
   })
 
   it("sends every removed 1.0 page to the Home chat", () => {
     for (const p of ["/network", "/assistant", "/org", "/funnel", "/social/beehiiv"]) {
-      expect(legacyRedirect(p, "acme")).toBe("/c/acme/dashboard")
+      expect(legacyRedirect(p, "acme")).toBe("/c/acme/chat")
       expect(legacyRedirect(p, null)).toBe("/")
     }
+  })
+
+  it("sends the old Approvals page to the chat with its tray open", () => {
+    expect(legacyRedirect("/tasks", "acme")).toBe("/c/acme/chat?waiting=1")
+    expect(legacyRedirect("/tasks", null)).toBe("/")
   })
 
   it("returns null for a path it does not own", () => {

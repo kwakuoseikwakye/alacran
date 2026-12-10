@@ -41,6 +41,7 @@ export function Composer({
   label,
   dictation,
   onStopReading,
+  attach,
 }: {
   value: string
   onChange: (value: string) => void
@@ -53,6 +54,8 @@ export function Composer({
   dictation?: ReactNode
   /** Present only while a reply is being read aloud: shows "Stop reading". */
   onStopReading?: () => void
+  /** The paperclip, when the chat has one; it sits before the text field. */
+  attach?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -85,6 +88,7 @@ export function Composer({
 
   return (
     <form className="composer" onSubmit={submit}>
+      {attach}
       <textarea
         ref={field}
         rows={1}

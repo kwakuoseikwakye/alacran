@@ -11,20 +11,27 @@ import { FirstRunHero } from "@/components/os/dashboard/first-run-hero"
 import { CompanyChat } from "@/components/os/chat/company-chat"
 import { ClearUnread } from "@/components/os/chat/clear-unread"
 import { MAX_TURN_TEXT, readRecentTurns } from "@/lib/chat/conversation"
-import { assistantDisplayName, ASSISTANT_COLOR } from "@/lib/assistant/basics"
+import { assistantDisplayName } from "@/lib/assistant/basics"
 import { listQueuedSends } from "@/lib/chat/send-later"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
-import { TURN_ID, chatTips } from "@/lib/chat/thread"
+import { TURN_ID, chatStarters, chatTips } from "@/lib/chat/thread"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { companyAiStatusImpl } from "@/lib/connect/connect-status-impl"
 import { readinessOf } from "@/lib/executor-readiness"
 import { greetingFor } from "@/lib/os/dashboard/home-copy"
 import { approvalTitle } from "@/lib/os/approval-title"
+import { listToolActions } from "@/lib/tools/actions-store"
+import { listConnectedToolsCached } from "@/lib/tools/connected"
+import { readAssistantSettings } from "@/lib/assistant/settings"
+import { actionView, trayFor } from "@/lib/os/waiting"
+import { ChatHeader } from "@/components/os/chat/chat-header"
+import { ToolsLine } from "@/components/os/chat/tools-line"
+import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
 import { noticeLines, readMigrationNotice } from "@/lib/migrate/notice"
 import { readFirstRun } from "@/lib/os/first-run-state"
-import { firstRunStage, homeHeadline, profileAnsweredFrom, type FirstRunStage } from "@/lib/os/first-run"
+import { firstRunStage, profileAnsweredFrom, savedRecently, type FirstRunStage } from "@/lib/os/first-run"
 import { openingLineFor } from "@/lib/welcome/steps"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 
@@ -37,8 +44,18 @@ type Params = { companyId: string; chatId: string }
  * on the first send (Ruling 7); a valid id with no file yet is an empty chat
  * too, since it may have been made a moment ago. Anything else (an old bot
  * address's leftover, a typo) opens a new chat rather than a 404.
+ *
+ * Everything waiting for the owner's OK shows here: a card where it was
+ * drafted, and the rest in the "Waiting for your OK" tray above the
+ * conversation (open with `?waiting=1`, where the old Approvals page lands).
  */
-export default async function ChatPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<{ draft?: string | string[] }> }) {
+export default async function ChatPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<Params>
+  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[] }>
+}) {
   const { companyId, chatId } = await params
   const isNew = chatId === "new"
   const agent = (await getEffectiveAgents()).find((candidate) => candidate.id === companyId)
@@ -49,7 +66,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const ref = { companyId: agent.id, chatId }
   const dataDir = path.join(COMPANY_COMMANDS_DATA_DIR, agent.id)
 
-  const [turns, queued, proposals, companyMemory, persona, executor, ai, voice] = await Promise.all([
+  const [turns, queued, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
     isNew ? Promise.resolve([]) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
     listProposals(agent.id),
@@ -59,27 +76,26 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
     companyAiStatusImpl(agent.id),
     // The view, never the full settings: the ElevenLabs key stays in the route.
     readVoiceSettingsViewImpl().catch(() => null),
+    // What waits, from the same file reads the sidebar's count makes: no subprocess, no network.
+    listPendingReviews([agent]).then((all) => all.filter((review) => review.agentId === agent.id)).catch(() => []),
+    listToolActions(agent.id),
+    // The Composio cache only: a cold cache is the toolkit's slug, never a network call per render.
+    listConnectedToolsCached(agent.rootPath).catch(() => []),
+    readAssistantSettings(agent.rootPath).catch(() => null),
   ])
 
   let stage: FirstRunStage = "done"
-  let headline = agent.name
   let pendingTitle: string | undefined
+  let justSaved = false
   let running = false
   let profileAnswered = true
   if (guided) {
-    const [allPending, firstRun, run, ontology] = await Promise.all([
-      listPendingReviews([agent]),
-      readFirstRun(dataDir),
-      checkRunLockStatus(dataDir),
-      getCompanyOntologyImpl(agent.id),
-    ])
-    const pending = allPending.filter((review) => review.agentId === agent.id)
+    const [firstRun, run, ontology] = await Promise.all([readFirstRun(dataDir), checkRunLockStatus(dataDir), getCompanyOntologyImpl(agent.id)])
     running = run.running
-    pendingTitle = pending[0] ? approvalTitle(pending[0].commandId) : undefined
+    pendingTitle = reviews[0] ? approvalTitle(reviews[0].commandId) : undefined
     profileAnswered = profileAnsweredFrom(ontology)
-    stage = firstRunStage({ aiConnected: ai.connected, profileAnswered, pendingCount: pending.length, running, ...firstRun })
-    // A fact waiting to be saved is waiting on the person like any review.
-    headline = homeHeadline(stage, pending.length + proposals.filter((p) => p.status === "pending").length)
+    stage = firstRunStage({ aiConnected: ai.connected, profileAnswered, pendingCount: reviews.length, running, ...firstRun })
+    justSaved = savedRecently(firstRun.firstSavedAt)
   }
   const migration = await readMigrationNotice()
 
@@ -88,7 +104,11 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/agents#ai` : null
   // The readiness dot is only known for the company's default AI.
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
-  const { draft } = await searchParams
+  const { draft, waiting } = await searchParams
+  const tray = trayFor({ reviews, facts: proposals, actions: storedActions }, chatId, turns)
+  // Every action as its card, from the store; a turn's action card shows only from here.
+  const actions = Object.fromEntries(storedActions.map((a) => [a.id, actionView(a, name, tools)]))
+  const companyPath = `/c/${encodeURIComponent(agent.id)}`
   const now = new Date()
   const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null
   const heroShowing = heroStage !== null
@@ -97,25 +117,16 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
 
   return (
     <main className="native-home home-chat-page" aria-labelledby="home-title">
-      <header className="home-chat-top">
-        <span className="home-chat-glyph" style={{ borderColor: ASSISTANT_COLOR, color: ASSISTANT_COLOR }} aria-hidden>
-          {(name.trim().charAt(0) || "?").toUpperCase()}
-        </span>
-        <div>
-          <h1 id="home-title">{name}</h1>
-          <p>{headline}</p>
-        </div>
-        <div className="ai-chip">
+      <ChatHeader name={name} companyId={agent.id}>
         {aiHref ? (
           <Link className="ai-chip-btn" href={aiHref} title={`Choose which AI ${agent.name} uses`}>
             {dot ? <span className="ai-chip-dot" data-state={dot} aria-hidden /> : null}
-            Running on {executor.label}
+            {executor.label}
           </Link>
         ) : (
-          <span className="ai-chip-btn">Running on {executor.label}</span>
+          <span className="ai-chip-btn">{executor.label}</span>
         )}
-        </div>
-      </header>
+      </ChatHeader>
 
       {migration && <MigrationNotice lines={noticeLines(migration)} />}
       {!ai.connected && <AiSetupCard status={ai} />}
@@ -123,11 +134,23 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         <FirstRunHero stage={heroStage} companyId={agent.id} companyName={agent.name} running={running} pendingTitle={pendingTitle} />
       )}
 
+      <WaitingTray companyId={agent.id} tray={tray} actions={actions} open={waiting !== undefined} />
+      {waiting !== undefined && tray.count === 0 ? (
+        <p className="home-chat-notice" role="status">
+          Nothing is waiting for your OK.
+        </p>
+      ) : null}
+      {guided && justSaved && tray.count === 0 ? (
+        <p className="home-chat-notice" role="status">
+          Saved. Alacrán keeps it in your company&apos;s files.
+        </p>
+      ) : null}
+
       {isNew ? null : <ClearUnread key={chatId} companyId={agent.id} chatId={chatId} />}
       <CompanyChat
         key={`${agent.id}/${chatId}`}
         companyId={agent.id}
-        botName={name}
+        assistantName={name}
         chatId={chatId}
         companyName={agent.name}
         greeting={greetingFor(now.getHours())}
@@ -138,7 +161,16 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         initialTurns={turns}
         proposals={proposals}
         queued={queued}
-        tips={chatTips(companyMemory, { canSave: guided, now })}
+        tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
+        actions={actions}
+        toolsLine={
+          <ToolsLine
+            tools={tools}
+            granted={settings?.tools ?? []}
+            canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
+            toolsHref={guided ? `${companyPath}/agents#tools` : null}
+          />
+        }
         openingLine={openingLine}
         dictationLocale={persona?.spokenLanguage}
         readAloud={voice?.readAloud ?? false}

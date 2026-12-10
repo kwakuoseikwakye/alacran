@@ -32,6 +32,12 @@ describe("answerLocally", () => {
     expect(await answerLocally("What's waiting for me?", deps())).toMatch(/2 changes are waiting/)
   })
 
+  // AC15: the empty chat's starter is answered here, with no AI call, and points at the chat's own tray.
+  it("answers the starter \"What's waiting for my OK?\" locally, pointing at the top of the chat", async () => {
+    const answer = await answerLocally("What's waiting for my OK?", deps())
+    expect(answer).toBe("2 changes are waiting for your OK at the top of this chat.")
+  })
+
   it("lists recent decisions", async () => {
     expect(await answerLocally("What did we decide recently?", deps())).toContain("Move clients to a monthly retainer")
   })

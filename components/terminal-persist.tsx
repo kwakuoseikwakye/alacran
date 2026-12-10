@@ -9,7 +9,7 @@ import { TerminalWorkspace } from "@/components/terminal-workspace"
  *
  * The problem: `TerminalWorkspace` uses xterm instances bound to server ptys
  * over SSE. When Next.js navigates from `/c/acme/terminal` to
- * `/c/acme/dashboard`, it unmounts the terminal page, disposing xterm and
+ * `/c/acme/chat`, it unmounts the terminal page, disposing xterm and
  * closing the EventSource. The pty keeps running server-side, but the user
  * loses visual continuity — the tab strip resets, the active session forgets
  * where it was, and xterm has to reconnect and replay the entire backlog.

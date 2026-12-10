@@ -15,7 +15,8 @@ import AssistantPage from "./page"
 import { listChats } from "@/lib/chat/conversation"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
-const open = (companyId = "acme") => AssistantPage({ params: Promise.resolve({ companyId }) })
+const open = (companyId = "acme", query: { waiting?: string | string[] } = {}) =>
+  AssistantPage({ params: Promise.resolve({ companyId }), searchParams: Promise.resolve(query) })
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -36,5 +37,17 @@ describe("/c/<id>/chat", () => {
 
   it("an unknown company is not found", async () => {
     await expect(open("nobody")).rejects.toThrow("notFound")
+  })
+
+  // AC17: the old Approvals address arrives as ?waiting=1 and opens the chat with its tray.
+  it("carries ?waiting=1 onto the chat it opens", async () => {
+    vi.mocked(listChats).mockResolvedValueOnce([{ chatId: CHAT, title: "hi", updatedAt: "2026-11-05T10:00:00.000Z", unread: false }])
+    await expect(open("acme", { waiting: "1" })).rejects.toThrow(`redirect:/c/acme/chat/${CHAT}?waiting=1`)
+    await expect(open("acme", { waiting: "1" })).rejects.toThrow("redirect:/c/acme/chat/new?waiting=1")
+  })
+
+  it("forwards nothing else", async () => {
+    await expect(open("acme", { waiting: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
+    await expect(open("acme", { waiting: ["1", "1"] })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
   })
 })

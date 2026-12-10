@@ -11,8 +11,10 @@ const input = {
 describe("buildCommands", () => {
   it("includes every nav destination", () => {
     const ids = buildCommands(input).map((c) => c.id)
-    expect(ids).toContain("nav-tasks")
+    expect(ids).toContain("nav-records")
     expect(ids).toContain("nav-terminal")
+    // The Approvals page is gone (AC17).
+    expect(ids).not.toContain("nav-tasks")
     expect(ids).toContain("nav-settings")
   })
 
@@ -25,6 +27,10 @@ describe("buildCommands", () => {
     const cmds = buildCommands(input).filter((c) => c.hint === "agent")
     expect(cmds).toHaveLength(1)
     expect(cmds[0].href).toBe("/c/acme/agents")
+  })
+
+  it("opens a company on its chat", () => {
+    expect(buildCommands(input).find((c) => c.id === "company-acme")?.href).toBe("/c/acme/chat")
   })
 
   it("points company-scoped nav at the picker when nothing is active", () => {
@@ -49,12 +55,12 @@ describe("rankCommands", () => {
   })
 
   it("ranks a label prefix above a keyword match", () => {
-    const results = rankCommands(cmds, "app")
-    expect(results[0].id).toBe("nav-tasks")
+    const results = rankCommands(cmds, "rec")
+    expect(results[0].id).toBe("nav-records")
   })
 
   it("is case-insensitive", () => {
-    expect(rankCommands(cmds, "APPROVALS")[0].id).toBe("nav-tasks")
+    expect(rankCommands(cmds, "RECORDS")[0].id).toBe("nav-records")
   })
 
   it("returns nothing when no command matches", () => {
@@ -69,7 +75,8 @@ describe("forMode", () => {
     const ids = forMode(all, false).map((c) => c.id)
     expect(ids).not.toContain("nav-doctor")
     expect(ids).not.toContain("nav-files")
-    expect(ids).toContain("nav-tasks")
+    expect(ids).not.toContain("nav-skills")
+    expect(ids).toContain("nav-records")
   })
 
   it("keeps everything in advanced mode", () => {

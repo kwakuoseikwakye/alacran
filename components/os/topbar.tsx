@@ -36,7 +36,7 @@ export function resolveTopbarBreadcrumbs(
       companyLabel: match ? match.name : "All companies",
       sectionLabel,
       section: sectionLabel,
-      targetPathForCompany: (newId: string) => `/c/${newId}/dashboard`,
+      targetPathForCompany: (newId: string) => `/c/${newId}/chat`,
     }
   }
 
@@ -93,7 +93,7 @@ export function resolveTopbarBreadcrumbs(
     companyLabel: "All companies",
     sectionLabel: "",
     section: "",
-    targetPathForCompany: (id: string) => `/c/${id}/dashboard`,
+    targetPathForCompany: (id: string) => `/c/${id}/chat`,
   }
 }
 

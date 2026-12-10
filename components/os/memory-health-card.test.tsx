@@ -62,7 +62,7 @@ describe("MemoryHealthCard", () => {
 
 describe("fixResultText", () => {
   it("says it started, or passes on the plain refusal", () => {
-    expect(fixResultText({ started: true, message: "x" })).toBe("Started. It will show up in Approvals when it is ready.")
+    expect(fixResultText({ started: true, message: "x" })).toBe("Started. It will wait for your OK in the chat when it is ready.")
     expect(fixResultText({ started: false, message: "That command isn't available for this AI." })).toBe("That command isn't available for this AI.")
   })
 })

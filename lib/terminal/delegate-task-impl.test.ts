@@ -264,7 +264,7 @@ describe("delegateTaskImpl", () => {
       const out = await delegateTaskImpl(agent, "draft the plan", session, dataRoot, TODAY)
       expect(out).toEqual({
         ok: true,
-        message: "Sent to Claude Code. Watch it in Terminal. When it saves its summary, that appears in Approvals, with a list of any other files it changed.",
+        message: "Sent to Claude Code. Watch it in Terminal. When it saves its summary, that waits for your OK in the chat, with a list of any other files it changed.",
       })
     })
 
@@ -272,7 +272,7 @@ describe("delegateTaskImpl", () => {
       const out = await delegateTaskImpl(agent, "draft the plan", ai(), dataRoot, TODAY)
       expect(out).toEqual({
         ok: true,
-        message: "Sent. Watch your agent in Terminal. When it saves its summary, that appears in Approvals, with a list of any other files it changed.",
+        message: "Sent. Watch your agent in Terminal. When it saves its summary, that waits for your OK in the chat, with a list of any other files it changed.",
       })
     })
   })

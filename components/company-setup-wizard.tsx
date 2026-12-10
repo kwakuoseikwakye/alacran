@@ -151,7 +151,7 @@ export function CompanySetupWizard({
   // Its answers went into the run, so clear the local draft with the dialog.
   function handleReviewReady() {
     resetAndClose()
-    router.push(`/c/${agentId}/tasks`)
+    router.push(`/c/${agentId}/chat?waiting=1`)
   }
 
   function goNext() {
@@ -538,7 +538,7 @@ export function CompanySetupWizard({
                 <SetupReviewActions
                   aiReady={aiReady}
                   pending={pending}
-                  connectHref={`/c/${agentId}/dashboard`}
+                  connectHref={`/c/${agentId}/chat`}
                   onDraft={handleStartAiDraft}
                   onSave={handleSave}
                 />

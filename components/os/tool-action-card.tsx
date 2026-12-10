@@ -8,7 +8,7 @@ import { approveToolAction, discardToolAction } from "@/lib/tools/approve"
 export type ToolActionView = {
   id: string
   summary: string
-  botName: string
+  assistantName: string
   toolLabel: string
   toolName: string
   arguments: Record<string, unknown>
@@ -20,12 +20,16 @@ export type ToolActionView = {
 const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v))
 const TITLES: Record<ToolActionStatus, string> = { pending: "", running: "Running now", done: "Done", failed: "Didn't finish", discarded: "Not done" }
 
-/** One action the assistant drafted for a connected tool: Approve runs exactly this call once; nothing else does. */
+/**
+ * One action the assistant drafted for a connected tool: Approve runs exactly this call once; nothing else does.
+ * Every field comes from the app's store, never the model's reply. A settled one stays in the chat as one line.
+ */
 export function ToolActionCard({ companyId, action }: { companyId: string; action: ToolActionView }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const pending = action.status === "pending"
+  const settled = action.status === "done" || action.status === "failed" || action.status === "discarded"
 
   async function decide(fn: typeof approveToolAction) {
     setBusy(true)
@@ -36,13 +40,31 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
     router.refresh()
   }
 
+  if (settled) {
+    return (
+      <section className="save-card save-card-settled" data-status={action.status} aria-label={action.summary}>
+        <p>
+          {TITLES[action.status]}: {action.summary}
+        </p>
+        {action.result ? (
+          <details>
+            <summary>What happened</summary>
+            <p>{action.result}</p>
+          </details>
+        ) : null}
+        {action.outside ? <p className="save-card-outside">Drafted after reading text from outside the company.</p> : null}
+        {message ? <p role="status">{message}</p> : null}
+      </section>
+    )
+  }
+
   return (
     <section className="save-card" data-status={action.status} aria-label={action.summary}>
       <h3>{action.summary}</h3>
       <p>
-        {action.botName} drafted this for {action.toolLabel} ({action.toolName}). {TITLES[action.status]}
+        {action.assistantName} drafted this for {action.toolLabel} ({action.toolName}). {TITLES[action.status]}
       </p>
-      {action.outside ? <p>Drafted after reading text from outside the company. Check it carefully before approving.</p> : null}
+      {action.outside ? <p className="save-card-outside">Drafted after reading text from outside the company. Check it carefully before approving.</p> : null}
       <dl>
         {Object.entries(action.arguments).map(([k, v]) => (
           <div key={k}>
