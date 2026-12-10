@@ -2,7 +2,6 @@
 
 import React, { useState } from "react"
 import {
-  X,
   RefreshCw,
   Shield,
   CheckCircle2,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react"
 import { BrandLogo } from "@/lib/os/connectors/brand-logos"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { CommandLine } from "@/components/copy-button"
 import { OutlookSetup } from "@/components/os/connectors/outlook-setup"
 import { ConnectGoogleApps, GoogleSetup, InstallButton, KeychainNote, SignInButton } from "@/components/connect-panel"
@@ -111,27 +111,16 @@ export function MachineSetupModal({
   const google = connectStatus?.google
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`${name} setup`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-      {/* Header and footer stay put; only the body scrolls, so a long setup never pushes Close off screen. */}
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col gap-5 overflow-hidden rounded-2xl border border-os-border bg-os-surface p-6 shadow-2xl">
-        {/* Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-os-border pb-4">
-          <div className="flex items-center gap-3">
-            <BrandLogo slug={slug} name={name} size={36} />
-            <div>
-              <h2 className="text-base font-semibold text-os-text">{name}</h2>
-              <p className="text-xs text-os-dim">
-                Machine & CLI integration &bull; Local-first execution
-              </p>
-            </div>
+    // The app's shared dialog: Escape, a click outside and the X close it, and focus stays inside while it is open.
+    // Header and footer stay put; only the body scrolls, so a long setup never pushes Close off screen.
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="gap-5">
+        <div className="flex shrink-0 items-center gap-3 border-b border-os-border pb-4 pr-8">
+          <BrandLogo slug={slug} name={name} size={36} />
+          <div className="min-w-0">
+            <DialogTitle className="text-base">{name}</DialogTitle>
+            <DialogDescription className="text-xs">Set up on this computer</DialogDescription>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-1.5 text-os-dim transition-colors hover:bg-os-surface2 hover:text-os-text"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">
@@ -144,12 +133,12 @@ export function MachineSetupModal({
                 {claudeTool?.connected ? (
                   <span className="flex items-center gap-1.5 font-mono text-os-ok">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Connected &amp; authenticated
+                    Connected and signed in
                   </span>
                 ) : claudeTool?.needsSignIn ? (
                   <span className="flex items-center gap-1.5 font-mono text-os-warn">
                     <AlertCircle className="h-3.5 w-3.5" />
-                    Installed, sign-in required
+                    Installed, needs you to sign in
                   </span>
                 ) : (
                   <span className="flex items-center gap-1.5 font-mono text-os-dim">
@@ -161,12 +150,12 @@ export function MachineSetupModal({
             </div>
 
             <p className="text-xs text-os-dim">
-              Claude Code is Anthropic&apos;s agentic CLI for full-stack engineering. It runs directly on your machine to execute tasks and commits.
+              Claude Code is the AI that does the work in Alacrán. It runs on this computer, signed in to your own Claude account.
             </p>
 
             {!claudeTool?.connected && (
               <div className="space-y-3 rounded-xl border border-os-border bg-os-surface2/60 p-4">
-                <h4 className="text-xs font-semibold text-os-text">Installation &amp; Setup</h4>
+                <h4 className="text-xs font-semibold text-os-text">Set it up</h4>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
@@ -182,9 +171,9 @@ export function MachineSetupModal({
                     {installBusy ? "Installing…" : "Install Claude Code for me"}
                   </Button>
                 </div>
-                <p className="text-[11px] text-os-dim">Or install via terminal:</p>
+                <p className="text-[11px] text-os-dim">Or install it from a terminal:</p>
                 <CommandLine command="curl -fsSL https://claude.ai/install.sh | bash" />
-                <p className="text-[11px] text-os-dim">Then authenticate your CLI session:</p>
+                <p className="text-[11px] text-os-dim">Then sign in:</p>
                 <CommandLine command="claude login" />
                 {installLog && (
                   <pre className="max-h-32 overflow-auto rounded bg-black/40 p-2 font-mono text-[10px] text-os-dim">
@@ -196,11 +185,11 @@ export function MachineSetupModal({
 
             {claudeTool?.connected && (
               <div className="space-y-2 rounded-xl border border-os-border bg-os-surface2/60 p-4 text-xs">
-                <p className="text-os-ok font-medium">Ready for autonomous workflows</p>
+                <p className="text-os-ok font-medium">Ready</p>
                 <p className="text-os-dim text-[11px]">
-                  Claude Code is signed in and ready. Company commands and coding subagents will automatically run through this local executor.
+                  Claude Code is signed in. Your chats, routines and company jobs run through it.
                 </p>
-                <p className="text-[11px] text-os-dim pt-2">If you experience errors, run repair:</p>
+                <p className="text-[11px] text-os-dim pt-2">If it stops working, reinstall it from a terminal:</p>
                 <CommandLine command="curl -fsSL https://claude.ai/install.sh | bash" />
               </div>
             )}
@@ -208,10 +197,10 @@ export function MachineSetupModal({
             {/* Optional ANTHROPIC_API_KEY in .env.local */}
             <div className="space-y-2 border-t border-os-border pt-3">
               <label className="block text-xs font-medium text-os-text">
-                Override Anthropic API Key (optional)
+                An Anthropic API key (optional)
               </label>
               <p className="text-[11px] text-os-dim">
-                Saved into gitignored <code className="font-mono text-os-text">.env.local</code> for direct SDK access.
+                Only if you pay for Anthropic&apos;s API separately. Most people sign in with their Claude account and leave this empty.
               </p>
               <div className="flex gap-2">
                 <input
@@ -624,31 +613,18 @@ export function MachineSetupModal({
         {checkResult === "error" && <p role="alert" className="text-xs text-os-err">Could not re-check connections. Please try again.</p>}
 
         {/* Footer */}
-        <div className="flex shrink-0 items-center justify-between border-t border-os-border pt-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="h-8 border-os-border bg-os-surface text-xs text-os-dim hover:text-os-text"
-          >
-            Close
-          </Button>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-os-border pt-4">
           {onRecheck && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleRecheck}
-              disabled={checking}
-              className="h-8 border-os-border bg-os-surface text-xs text-os-text hover:bg-os-surface2"
-            >
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+            <Button type="button" variant="outline" size="sm" onClick={handleRecheck} disabled={checking}>
+              <RefreshCw className={`size-3.5 ${checking ? "animate-spin" : ""}`} />
               {checking ? "Checking…" : "Re-check status"}
             </Button>
           )}
+          <Button type="button" size="sm" onClick={onClose}>
+            Done
+          </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

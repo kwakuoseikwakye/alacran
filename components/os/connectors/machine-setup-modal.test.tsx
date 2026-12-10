@@ -19,6 +19,13 @@ vi.mock("@/components/connect-panel", async () => {
   }
 })
 
+// The shared dialog portals its content, which a static render never mounts: render it inline here.
+vi.mock("@/components/ui/dialog", async () => {
+  const { createElement: h } = await import("react")
+  const pass = (tag: string) => (p: { children?: React.ReactNode; className?: string }) => h(tag, { className: p.className }, p.children)
+  return { Dialog: (p: { children?: React.ReactNode }) => p.children, DialogContent: pass("div"), DialogTitle: pass("h2"), DialogDescription: pass("p") }
+})
+
 import { MachineSetupModal } from "./machine-setup-modal"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
 
@@ -59,10 +66,10 @@ describe("MachineSetupModal: Google", () => {
     expect(html).not.toContain('data-probe="setup"')
   })
 
-  it("keeps header and footer on screen: the box is bounded and only the body scrolls", () => {
+  // The shared dialog bounds the box (max-h-[90dvh]); the header and footer don't shrink and only the body scrolls.
+  it("keeps header and footer on screen: only the body scrolls", () => {
     const html = render(status({ connected: true, accounts: ["ama@acme-corp.com"] }))
-    expect(html).toContain("max-h-[90vh]")
-    expect(html).toContain("max-w-2xl")
+    expect(html.match(/class="flex shrink-0 /g)).toHaveLength(2)
     expect(html).toMatch(/class="min-h-0 flex-1 [^"]*overflow-y-auto"/)
   })
 })

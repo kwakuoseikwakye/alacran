@@ -1203,13 +1203,6 @@ export function ConnectPanel({
   const socialConnectors = status.departmentConnectors?.filter((c) => c.category === "social") ?? []
   const contentConnectors = status.departmentConnectors?.filter((c) => c.category === "content") ?? []
 
-  const anyNotConnected =
-    visibleExecutors.some((t) => !t.connected) ||
-    !status.google.connected ||
-    !status.github.connected ||
-    !status.beeper.connected ||
-    (status.departmentConnectors?.some((c) => c.status !== "connected") ?? false)
-
   return (
     /* A single readable column, not the old two-up card grid: a list of rows
        has no reason to stretch to 1600px, and the eye should only ever be
@@ -1221,7 +1214,7 @@ export function ConnectPanel({
             <p className="text-sm text-muted-foreground">
               These tools live on your machine. Connect them once and every company can use them.
             </p>
-            <ConnectHelp anyNotConnected={anyNotConnected} />
+            <ConnectHelp />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={recheck} disabled={pending}>
             <RefreshCw className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />

@@ -114,12 +114,6 @@ export function UnifiedConnectionsBoard({
   const showComposio = matches(q, "Composio", COMPOSIO_TAGLINE)
   const nothing = q && !showComposio && groups.length + serverRows.length + composioRows.length === 0
 
-  const anyNotConnected =
-    connectStatus.aiExecutors.some((t) => !t.connected) ||
-    !connectStatus.google.connected ||
-    !connectStatus.github.connected ||
-    !connectStatus.beeper.connected
-
   const card = (entry: CatalogEntry) => (
     <ConnectionCard
       key={entry.slug}
@@ -149,7 +143,7 @@ export function UnifiedConnectionsBoard({
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />
               {pending ? "Checking…" : "Re-check"}
             </Button>
-            <ConnectHelp anyNotConnected={anyNotConnected} />
+            <ConnectHelp />
           </div>
         }
       />
