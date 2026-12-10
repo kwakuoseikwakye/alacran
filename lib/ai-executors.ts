@@ -260,14 +260,10 @@ export const DEFAULT_AI_EXECUTOR_ID: AiExecutorId = "claude-code"
  * the folders people outside the company wrote (a Read rule is applied to Grep
  * and Glob too, best effort). Card provenance is then decided by the app.
  */
-const CHAT_DENIED = [
-  "Edit",
-  "Write",
-  "NotebookEdit",
-  "WebFetch",
-  "WebSearch",
-  ...OUTSIDE_TEXT_DIRS.map((d) => `Read(./${d}**)`),
-]
+/** The outside-text folders, denied to every chat's file tools (the one-shot chat and the chat engine alike). */
+export const CHAT_READ_DENIES = OUTSIDE_TEXT_DIRS.map((d) => `Read(./${d}**)`)
+
+const CHAT_DENIED = ["Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", ...CHAT_READ_DENIES]
 
 function claudeCodeArgs(
   { prompt, editScopePattern, alsoEditScopePatterns = [], bashPatterns, mcpTools = [], extraDisallowedTools = [] }: AiExecutorBuildArgsInput,
@@ -317,7 +313,7 @@ export type ChatArgsOpts = {
 }
 
 /** Claude Code spells an absolute path in a permission rule with a leading `//`. */
-const absRule = (p: string) => `Read(/${p.startsWith("/") ? p : `/${p}`})`
+export const absRule = (p: string) => `Read(/${p.startsWith("/") ? p : `/${p}`})`
 
 export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
   "claude-code": {
