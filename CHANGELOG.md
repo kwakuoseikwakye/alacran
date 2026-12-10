@@ -15932,6 +15932,9 @@ call index, so every new hook lives in `ChatControls`, rendered as an element.
 (the controls sit beside "Make a skill", and the full navigation refreshes the
 sidebar); neither shell changed; the verification lives in new test files, so no
 shipped test file was edited.
+The Clear confirmation says "Removes your N messages and every reply in this
+chat" rather than the brief's "Removes the N messages in this chat", since the
+replies go too; the owner accepts or overrules the wording.
 
 **Left open.**
 - Unverified until the owner's hand test on both packaged builds: that
