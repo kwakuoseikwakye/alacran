@@ -1,0 +1,88 @@
+/**
+ * The chat engine's vocabulary: one event stream for every agent, the steps and
+ * permission requests drawn from it, and the levels that decide who answers a
+ * request. Pure types and two constants, so the page and the server share them.
+ */
+export type Level = "ask" | "auto-edits" | "approve-for-me" | "full-access"
+
+export const LEVELS: readonly Level[] = ["ask", "auto-edits", "approve-for-me", "full-access"]
+
+export const LEVEL_LABEL: Record<Level, string> = {
+  ask: "Ask",
+  "auto-edits": "Auto-accept edits",
+  "approve-for-me": "Approve for me",
+  "full-access": "Full access",
+}
+
+export type StepKind = "read" | "search" | "edit" | "create" | "delete" | "move" | "command" | "fetch" | "tool" | "other"
+
+export type Step = {
+  id: string
+  kind: StepKind
+  /** A plain verb phrase the app builds from the tool's input, never from the agent's prose. */
+  title: string
+  target?: string
+  status: "running" | "done" | "failed" | "denied"
+  detail?: { diff?: string; output?: string }
+  startedAt: string
+  endedAt?: string
+}
+
+export type PermissionRequest = {
+  requestId: string
+  stepId: string
+  kind: StepKind
+  toolName: string
+  verb: string
+  target: string
+  /** As the agent sent them (absolute, or relative to the session's folder). */
+  paths: string[]
+}
+
+export type EngineEvent =
+  | { type: "text"; delta: string }
+  | { type: "step"; step: Step }
+  | { type: "permission"; request: PermissionRequest }
+  /** `errorCode` is the spawn error's code (ENOENT: the agent isn't installed). */
+  | { type: "done"; stop: "finished" | "stopped" | "failed"; error?: string; errorCode?: string; usage?: unknown }
+
+export type Selection = { agentId: string; model: string; effort?: string; level: Level }
+
+export type Seed = { system: string; firstMessage: string; tainted: boolean }
+
+export type DriverStart = {
+  system: string
+  selection: Selection
+  cwd: string
+  /** chatKeyPaths' prefixes: never readable by a file tool. */
+  keyPaths: string[]
+  /** The session's connected read tools, when it has any. */
+  mcp?: { configPath: string; tools: string[] }
+  /** Whether the chosen model takes a separate effort (the catalog's `efforts` is non-empty). */
+  supportsEffort?: boolean
+  /** A one-off run with no tools at all (Summarize earlier messages). */
+  noTools?: boolean
+}
+
+export interface Driver {
+  start(input: DriverStart): Promise<void>
+  send(text: string): void
+  answer(requestId: string, allow: boolean, message?: string): void
+  stop(): void
+  close(): void
+  onEvent(listener: (e: EngineEvent) => void): void
+}
+
+export type GateRow = "money" | "contracts" | "irreversible" | "publication" | "credentials"
+
+/** What an engine driver spawns: stdin is a pipe, because every message and every answer goes in as one JSON line. */
+type Readable = { on: (event: "data", listener: (chunk: Buffer | string) => void) => unknown } | null
+export type EngineChild = {
+  stdin: { write: (chunk: string) => unknown; end: () => unknown; on?: (event: "error", listener: (err: Error) => void) => unknown } | null
+  stdout: Readable
+  stderr: Readable
+  on(event: "close", listener: (code: number | null) => void): unknown
+  on(event: "error", listener: (err: NodeJS.ErrnoException) => void): unknown
+  kill: (signal?: NodeJS.Signals) => boolean
+}
+export type EngineSpawnFn = (command: string, args: string[], options: { cwd: string; stdio: ["pipe", "pipe", "pipe"] }) => EngineChild

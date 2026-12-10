@@ -668,11 +668,11 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
               {card.outside ? <OutsideLine /> : null}
             </div>
           )
-        ) : (
+        ) : card.kind === "note" ? (
           <p key={`note-${i}`} className="chat-note">
             {card.text}
           </p>
-        )
+        ) : null
       )}
     </div>
   )

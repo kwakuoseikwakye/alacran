@@ -2,6 +2,7 @@ import type { ActionProposal } from "@/lib/assistant/action-envelope"
 import type { ClassifiedFailure } from "@/lib/assistant/clean-stderr"
 import type { CompanyMemory, ProposalView } from "@/lib/memory-core/proposals"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
+import type { GateRow, Level, Step } from "@/lib/chat-engine/types"
 
 /**
  * The Home chat's conversation as data: what is stored, how it reads back, and
@@ -45,6 +46,10 @@ export type ChatCard =
   | { kind: "note"; text: string }
   /** A tool action the assistant drafted: its card (from the app's store, never this turn) waits for the person's OK; nothing has run. */
   | { kind: "action"; actionId: string; summary: string; outside?: true }
+  /** A step the agent asked to take; it waits for the person while the session lives, and is `expired` once it ends. */
+  | { kind: "permission"; requestId: string; stepId: string; verb: string; target: string; outcome: "pending" | "allowed" | "denied" | "expired" }
+  /** The agent stopped at a gate row (lib/chat-engine/gate.ts): nothing happens until Approve sends the next message. */
+  | { kind: "gate"; id: string; row: GateRow; title: string; draft: string; next: string; outcome: "pending" | "approved" | "not-now" }
 export type AssistantTurn = {
   v: 1
   id: string
@@ -62,16 +67,30 @@ export type AssistantTurn = {
   /** Decided by the app: this answer may have read text written outside the company (a tool's output, an outside folder). */
   tainted?: true
   usage?: unknown
-  /** The model the chat chose for this answer (ai-executors' `chatModels`); absent is the AI's own default. */
+  /** The model the chat chose for this answer; absent is the AI's own default. */
   model?: string
+  /** What the agent did while answering (chat engine), in order. */
+  steps?: Step[]
+  effort?: string
+  /** The approval level the answer ran at. */
+  level?: Level
+  /** A routine or a send-later turn: nobody was there, so every request was denied. */
+  unattended?: true
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
-/** What the chat route streams. `text` is the visible answer so far, never a delta. */
+/** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
+export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string }
+
+/** What the chat routes stream. `text` is the visible answer so far, never a delta. */
 export type ChatEvent =
   | { type: "start"; turn: UserTurn }
   | { type: "text"; text: string }
   | { type: "end"; answer: AssistantTurn }
+  /** Sent first on every subscription: the live answer, or null when nothing is being written. */
+  | { type: "snapshot"; live: LiveAnswer | null }
+  | { type: "step"; step: Step }
+  | { type: "card"; card: ChatCard }
 
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -94,8 +113,9 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     Array.isArray(t.sources) &&
     Array.isArray(t.cards) &&
     typeof t.executorId === "string"
-  // A model that isn't a string is dropped, never shown.
+  // A model that isn't a string is dropped, never shown; so are steps that aren't a list.
   if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
+  if (ok && t.steps !== undefined && !Array.isArray(t.steps)) delete t.steps
   return ok
 }
 
