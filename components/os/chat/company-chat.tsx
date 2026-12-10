@@ -4,6 +4,7 @@ import { useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { BookOpen } from "lucide-react"
 import { Composer } from "@/components/os/composer"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { Thinking } from "@/components/os/thinking"
@@ -44,7 +45,7 @@ import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import { AiMenuBusy, SwitchAiAction } from "./ai-menu"
-import { ChatControls, SummaryNote } from "./chat-controls"
+import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 
 export type CompanyChatProps = {
   companyId: string
@@ -84,6 +85,9 @@ export type CompanyChatProps = {
   replyLanguage?: string
   /** More of this chat is saved than the page read: the address that shows all of it. */
   earlierHref?: string
+  /** The Skills button in the message box: opens (or, when open, closes) the skills list beside the chat. */
+  skillsHref?: string
+  skillsOpen?: boolean
 }
 
 type Handlers = {
@@ -139,6 +143,8 @@ export type ChatViewProps = {
   chatId?: string
   /** "Show earlier messages" at the top of the log. */
   earlierHref?: string
+  skillsHref?: string
+  skillsOpen?: boolean
 }
 
 /**
@@ -433,6 +439,8 @@ export function CompanyChat(props: CompanyChatProps) {
     on,
     chatId: props.chatId,
     earlierHref: props.earlierHref,
+    skillsHref: props.skillsHref,
+    skillsOpen: props.skillsOpen,
   })
 }
 
@@ -534,6 +542,21 @@ export function ChatView(v: ChatViewProps) {
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} onNotice={v.on.notice} /> : undefined}
+        skills={
+          v.skillsHref ? (
+            // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
+            <Link
+              href={v.skillsHref}
+              scroll={false}
+              className="composer-skills"
+              aria-label={v.skillsOpen ? "Close skills" : "Skills"}
+              aria-current={v.skillsOpen ? "true" : undefined}
+              title={v.skillsOpen ? "Close the skills list" : "Pick a skill for this message"}
+            >
+              <BookOpen aria-hidden />
+            </Link>
+          ) : undefined
+        }
         dictation={
           <DictationButton
             value={v.draft}
@@ -543,20 +566,9 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
-      {/* One wrapping row for the chat's text buttons; hidden when none shows. */}
-      <div className="chat-controls">
-        {!empty && v.canSave && v.on.makeSkill ? (
-          <button
-            type="button"
-            className="chat-make-skill"
-            onClick={v.on.makeSkill}
-            disabled={Boolean(v.live)}
-            title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
-          >
-            Make a skill from this chat
-          </button>
-        ) : null}
-        {v.chatId && v.on.announce ? (
+      {/* The ⋯ menu (Make a skill, Summarize, Clear) is drawn into the top bar; the chat owns what it does. */}
+      {v.chatId && v.on.announce ? (
+        <InTopBar>
           <ChatControls
             companyId={v.companyId}
             chatId={v.chatId}
@@ -564,11 +576,12 @@ export function ChatView(v: ChatViewProps) {
             earlier={Boolean(v.earlierHref)}
             busy={Boolean(v.live)}
             onSummarize={v.on.compact}
+            onMakeSkill={!empty && v.canSave ? v.on.makeSkill : undefined}
             onAnnounce={v.on.announce}
             onNotice={v.on.notice}
           />
-        ) : null}
-      </div>
+        </InTopBar>
+      ) : null}
       {v.toolsLine}
       {/* The chip's AI menu waits while this chat is answering. */}
       <AiMenuBusy busy={Boolean(v.live)} />

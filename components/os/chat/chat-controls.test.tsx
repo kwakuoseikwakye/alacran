@@ -32,7 +32,8 @@ vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), disca
 const actions = vi.hoisted(() => ({ clearChat: vi.fn(), rememberOpenChat: vi.fn(async () => ({ ok: true })) }))
 vi.mock("@/lib/chat/chat-actions", () => actions)
 
-import { ChatControls, CLEARED_NOTE, CLEARED_NOTE_KEY, clearCopy, type ChatControlsProps } from "./chat-controls"
+import { DropdownMenu } from "radix-ui"
+import { ChatControls, CLEAR_TITLE, CLEARED_NOTE, CLEARED_NOTE_KEY, InTopBar, MAKE_SKILL_TITLE, clearCopy, type ChatControlsProps } from "./chat-controls"
 import { ChatView, type ChatViewProps } from "./company-chat"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { buildThread, draftKey, type ChatTurn } from "@/lib/chat/thread"
@@ -52,6 +53,7 @@ const find = (node: unknown, match: (el: El) => boolean): El[] => {
 }
 const text = (n: unknown): string => (typeof n === "string" ? n : Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "props" in n ? text((n as El).props.children) : "")
 const buttons = (tree: unknown) => find(tree, (el) => el.type === "button")
+const items = (tree: unknown) => find(tree, (el) => el.type === DropdownMenu.Item)
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
 
 const props = (over: Partial<ChatControlsProps> = {}): ChatControlsProps => ({
@@ -135,24 +137,25 @@ describe("AC12: both modes", () => {
     }
     const controls = find(ChatView(v), (el) => el.type === ChatControls)[0]
     expect(controls.props).toMatchObject({ chatId: CHAT, count: 1, onSummarize: compact, onAnnounce: announce, busy: false })
-    expect(buttons(render(controls.props as ChatControlsProps)).map(text)).toEqual(["Summarize earlier messages", "Clear chat"])
+    expect(items(render(controls.props as ChatControlsProps)).map(text)).toEqual(["Summarize earlier messages", "Clear chat…"])
   })
 })
 
 describe("AC13: accessible, and each outcome said once", () => {
-  it("the controls are named buttons and the confirmation is the AlertDialog primitive", () => {
+  it("the menu opens from one named button, its items are menu items, and the confirmation is the AlertDialog primitive", () => {
     const tree = render(props())
-    const named = buttons(tree)
-    expect(named.map(text)).toEqual(["Summarize earlier messages", "Clear chat"])
-    expect(named.every((b) => b.props.type === "button")).toBe(true)
+    const trigger = buttons(tree)
+    expect(trigger).toHaveLength(1)
+    expect(trigger[0].props).toMatchObject({ type: "button", "aria-label": "More for this chat" })
+    expect(items(tree).map(text)).toEqual(["Summarize earlier messages", "Clear chat…"])
     expect(find(tree, (el) => el.type === AlertDialog)).toHaveLength(1)
     const src = readFileSync(path.join(process.cwd(), "components/os/chat/chat-controls.tsx"), "utf-8")
     expect(src).toContain('from "@/components/ui/alert-dialog"')
   })
 
-  it("busy disables both; with no chat yet there is nothing to clear", () => {
-    expect(buttons(render(props({ busy: true }))).every((b) => b.props.disabled === true)).toBe(true)
-    expect(buttons(render(props({ chatId: "new" }))).map(text)).toEqual(["Summarize earlier messages"])
+  it("busy disables every item; with no chat yet there is nothing to clear", () => {
+    expect(items(render(props({ busy: true, onMakeSkill: vi.fn() }))).every((b) => b.props.disabled === true)).toBe(true)
+    expect(items(render(props({ chatId: "new" }))).map(text)).toEqual(["Summarize earlier messages"])
     expect(render(props({ chatId: "new", onSummarize: undefined }))).toBeNull()
   })
 
@@ -196,20 +199,29 @@ describe("review round 1", () => {
     { v: 1, id: `a${n}`, role: "assistant", replyTo: `u${n}`, status: "finished", text: `answer ${n}`, sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:00:05Z" },
   ]
 
-  it("Clear chat says what it does before it is pressed", () => {
-    const clear = buttons(render(props())).find((b) => text(b) === "Clear chat")!
-    expect(clear.props.title).toBe("Removes this chat's messages after you confirm. Your company's files are not changed.")
+  it("Clear chat says what it does before it is pressed, and pressing it asks first", () => {
+    const clear = items(render(props())).find((b) => text(b) === "Clear chat…")!
+    expect(clear.props.title).toBe(CLEAR_TITLE)
+    expect(CLEAR_TITLE).toBe("Removes this chat's messages after you confirm. Your company's files are not changed.")
+    ;(clear.props.onSelect as () => void)()
+    expect(h.setters[1]).toHaveBeenCalledWith(true)
+    expect(actions.clearChat).not.toHaveBeenCalled()
   })
 
-  it("Make a skill, Summarize and Clear share one wrapping row", () => {
-    const rows = find(ChatView(view(q(1))), (el) => el.props.className === "chat-controls")
-    expect(rows).toHaveLength(1)
-    expect(find(rows[0], (el) => el.props.className === "chat-make-skill")).toHaveLength(1)
-    expect(find(rows[0], (el) => el.type === ChatControls)).toHaveLength(1)
-    // ChatControls adds no row of its own.
-    expect(find(render(props()), (el) => el.props.className === "chat-controls")).toEqual([])
+  // Item 9 (2026-12-10): occasional actions, so one ⋯ menu in the chat's top bar instead of a row on screen.
+  it("Make a skill, Summarize and Clear share one ⋯ menu, drawn into the top bar", () => {
+    const tree = ChatView(view(q(1)))
+    const bars = find(tree, (el) => el.type === InTopBar)
+    expect(bars).toHaveLength(1)
+    const controls = find(bars[0], (el) => el.type === ChatControls)
+    expect(controls).toHaveLength(1)
+    const menu = items(render(controls[0].props as ChatControlsProps))
+    expect(menu.map(text)).toEqual(["Make a skill from this chat", "Summarize earlier messages", "Clear chat…"])
+    expect(menu[0].props.title).toBe(MAKE_SKILL_TITLE)
+    // No row of text buttons is left under the message box.
+    expect(find(tree, (el) => el.props.className === "chat-controls")).toEqual([])
     const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
-    expect(css).toContain(".chat-controls:empty { display: none; }")
+    expect(css).toContain(".chat-menu-slot { display: contents; }")
   })
 
   it("the dialog's footer leaves room for the primary button's 2px halo, so nothing scrolls", () => {

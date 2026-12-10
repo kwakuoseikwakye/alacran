@@ -401,9 +401,9 @@ describe("the skills list beside the chat", () => {
     expect(readSkillsPanel).toHaveBeenCalledTimes(1)
   })
 
-  it("the tools line links to it from this chat, and an external folder's list is read-only", async () => {
-    const line = chatProps(await render()).toolsLine as React.ReactElement<{ skillsHref: string }>
-    expect(line.props.skillsHref).toBe(`/c/acme/chat/${CHAT}?skills=1`)
+  it("the Skills button in the message box opens it from this chat (and closes it once open); an external folder's list is read-only", async () => {
+    expect(chatProps(await render())).toMatchObject({ skillsHref: `/c/acme/chat/${CHAT}?skills=1`, skillsOpen: false })
+    expect(chatProps(await render({ skills: "1" }))).toMatchObject({ skillsHref: `/c/acme/chat/${CHAT}`, skillsOpen: true })
     const ext = shape(await render({ kind: "external", skills: "1" }))
     expect(ext.second.props).toMatchObject({ canWrite: false })
   })

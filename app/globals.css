@@ -2810,10 +2810,39 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-attach { background: transparent; color: var(--text-2); }
 .composer .composer-attach:not(:disabled):hover { color: var(--text); background: var(--surface-3); }
 .composer .composer-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Skills, beside the mic and as quiet: a link, so it gets the button's shape here. */
+.composer .composer-skills {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--r-pill); color: var(--text-2);
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.composer .composer-skills:hover, .composer .composer-skills[aria-current] { color: var(--text); background: var(--surface-3); }
+.composer .composer-skills:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.composer .composer-skills svg { width: 16px; height: 16px; }
+/* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
+.chat-menu-slot { display: contents; }
+.chat-menu-trigger {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); color: var(--text-2);
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.chat-menu-trigger:hover, .chat-menu-trigger[data-state="open"] { color: var(--text); background: var(--surface-2); }
+.chat-menu-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-menu-trigger svg { width: 16px; height: 16px; }
 /* Under the message bar: the tools the assistant may use, and how it uses them. */
-.chat-tools-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
-.chat-tools-line ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
-.chat-tools-line li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
+.chat-tools-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+/* A small chip; the sentence opens on its own line under the row only when tapped. */
+.chat-tools-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; padding: 1px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font: inherit;
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.chat-tools-chip:hover, .chat-tools-chip[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
+.chat-tools-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-tools-sentence { flex-basis: 100%; padding: 0 4px; }
+.chat-tools-names { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text); }
+.chat-tools-names > span { display: inline-flex; align-items: center; gap: 4px; }
+.chat-tools-line > [aria-hidden] { line-height: 26px; }
+.chat-tools-line > a { line-height: 26px; }
 .chat-tools-line a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 /* One assistant, part 3: the company's skills open beside the chat (?skills=1).
    The page keeps one shape either way — the chat column first, the panel after
@@ -2990,18 +3019,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 :root[data-theme="light"] .skill-draft-file .text-success { color: color-mix(in srgb, var(--success) 72%, black); }
 .skill-draft-file pre { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow-x: auto; }
 /* "Make a skill from this chat": a quiet text button under the message bar, like the Skills link. */
-.chat-make-skill { align-self: flex-start; padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.chat-make-skill:disabled { color: var(--text-2); cursor: default; }
-.chat-make-skill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* v268: Summarize earlier messages and Clear chat beside it, the same quiet text buttons; a summary's note;
-   "Show earlier messages" at the top of the log; Try again beside "Stopped.". */
-.chat-controls { display: flex; flex-wrap: wrap; gap: 4px 12px; align-self: flex-start; }
-.chat-controls:empty { display: none; }
-.chat-controls > button, .chat-stopped > button { padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* v268: a summary's note; "Show earlier messages" at the top of the log; Try again beside "Stopped."
+   (Make a skill, Summarize and Clear moved into the chat's ⋯ menu.) */
+.chat-stopped > button { padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* A ~32px hit area; the negative margin keeps the line exactly as tall as before. */
 .chat-stopped > button { padding: 6px 4px; margin: -6px 0; font-size: 13px; }
-.chat-controls > button:disabled, .chat-stopped > button:disabled { color: var(--text-2); cursor: default; }
-.chat-controls > button:focus-visible, .chat-stopped > button:focus-visible, .chat-earlier:focus-visible, .chat-summary-note > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-stopped > button:disabled { color: var(--text-2); cursor: default; }
+.chat-stopped > button:focus-visible, .chat-earlier:focus-visible, .chat-summary-note > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-summary-note { padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-2); font-size: 13px; }
 .chat-summary-note > summary { cursor: pointer; }
 .chat-summary-note[open] > summary { margin-bottom: 8px; }

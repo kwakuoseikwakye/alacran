@@ -211,9 +211,10 @@ export default async function ChatPage({
                 granted={settings?.tools ?? []}
                 canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
                 toolsHref={guided ? `${companyPath}/agents#tools` : null}
-                skillsHref={`${chatPath}?skills=1`}
               />
             }
+            skillsHref={skillsOpen ? chatPath : `${chatPath}?skills=1`}
+            skillsOpen={skillsOpen}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}
             readAloud={voice?.readAloud ?? false}

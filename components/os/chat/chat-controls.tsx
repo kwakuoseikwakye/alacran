@@ -1,6 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { Ellipsis } from "lucide-react"
+import { DropdownMenu } from "radix-ui"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,7 +13,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { clearChat, rememberOpenChat } from "@/lib/chat/chat-actions"
@@ -19,6 +21,25 @@ import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 /** Carried across the full navigation Clear makes, and announced once by the new chat. */
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
 export const CLEARED_NOTE = "Chat cleared. This is a new chat."
+
+/** The empty spot in the chat's top bar (ChatHeader) that the chat's ⋯ menu is drawn into. */
+export const CHAT_MENU_SLOT = "chat-menu-slot"
+
+export const MAKE_SKILL_TITLE = "Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
+export const SUMMARIZE_TITLE = "Your assistant writes a short summary of the conversation so far and works from it from now on. Every message stays on screen."
+export const CLEAR_TITLE = "Removes this chat's messages after you confirm. Your company's files are not changed."
+
+/**
+ * Draws the chat's ⋯ menu in the top bar. The chat owns what the menu does, so it
+ * renders the menu and this moves it into the header's slot once mounted; with
+ * no slot on the page it stays where the chat put it.
+ */
+export function InTopBar({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | "inline" | null>(null)
+  useEffect(() => setSlot(document.getElementById(CHAT_MENU_SLOT) ?? "inline"), [])
+  if (slot === null) return null
+  return slot === "inline" ? <>{children}</> : createPortal(children, slot)
+}
 
 /**
  * What the confirmation says goes and what stays. N is the person's own messages on screen, the number they
@@ -43,6 +64,8 @@ export type ChatControlsProps = {
   busy: boolean
   /** "Summarize earlier messages"; absent hides it. */
   onSummarize?: () => void
+  /** "Make a skill from this chat"; absent hides it. */
+  onMakeSkill?: () => void
   /** The chat's one live announcement. */
   onAnnounce: (message: string) => void
   /** The one-line message under the log. */
@@ -50,12 +73,15 @@ export type ChatControlsProps = {
 }
 
 /**
- * The open chat's Summarize and Clear controls, and the two things a mounted chat does once: remember
- * itself for the next launch, and announce a Clear that brought the person here. Every hook of the chat's
- * new behaviour lives here, never in CompanyChat or ChatView (their hooks are scripted by call index).
+ * The open chat's ⋯ menu (Make a skill, Summarize, Clear: occasional actions, so out of the way), and the
+ * two things a mounted chat does once: remember itself for the next launch, and announce a Clear that
+ * brought the person here. Every hook of the chat's new behaviour lives here, never in CompanyChat or
+ * ChatView (their hooks are scripted by call index).
  */
 export function ChatControls(p: ChatControlsProps) {
   const [clearing, setClearing] = useState(false)
+  // Clear's confirmation opens from a menu item, which closes the menu: so it is controlled, not a trigger.
+  const [confirming, setConfirming] = useState(false)
   const started = useRef(false)
   const { companyId, chatId, onAnnounce, onNotice } = p
   useEffect(() => {
@@ -100,27 +126,39 @@ export function ChatControls(p: ChatControlsProps) {
 
   const canClear = chatId !== "new" && p.count > 0
   const canSummarize = Boolean(p.onSummarize) && p.count > 0
-  if (!canClear && !canSummarize) return null
-  // A fragment: ChatView puts these in one row with Make a skill.
+  const canMakeSkill = Boolean(p.onMakeSkill) && p.count > 0
+  if (!canClear && !canSummarize && !canMakeSkill) return null
+  const waiting = p.busy || clearing
   return (
     <>
-      {canSummarize ? (
-        <button
-          type="button"
-          onClick={p.onSummarize}
-          disabled={p.busy || clearing}
-          title="Your assistant writes a short summary of the conversation so far and works from it from now on. Every message stays on screen."
-        >
-          Summarize earlier messages
-        </button>
-      ) : null}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button type="button" className="chat-menu-trigger" aria-label="More for this chat" title="More for this chat">
+            <Ellipsis aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="end" sideOffset={6} className="glass-menu">
+            {canMakeSkill ? (
+              <DropdownMenu.Item className="glass-menu-item" disabled={waiting} onSelect={p.onMakeSkill} title={MAKE_SKILL_TITLE}>
+                Make a skill from this chat
+              </DropdownMenu.Item>
+            ) : null}
+            {canSummarize ? (
+              <DropdownMenu.Item className="glass-menu-item" disabled={waiting} onSelect={p.onSummarize} title={SUMMARIZE_TITLE}>
+                Summarize earlier messages
+              </DropdownMenu.Item>
+            ) : null}
+            {canClear ? (
+              <DropdownMenu.Item className="glass-menu-item" disabled={waiting} onSelect={() => setConfirming(true)} title={CLEAR_TITLE}>
+                Clear chat…
+              </DropdownMenu.Item>
+            ) : null}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       {canClear ? (
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <button type="button" disabled={p.busy || clearing} title="Removes this chat's messages after you confirm. Your company's files are not changed.">
-              Clear chat
-            </button>
-          </AlertDialogTrigger>
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Clear this chat?</AlertDialogTitle>
