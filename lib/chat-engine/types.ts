@@ -23,7 +23,8 @@ export type Step = {
   title: string
   target?: string
   status: "running" | "done" | "failed" | "denied"
-  detail?: { diff?: string; output?: string }
+  /** Each side of a diff and an output are capped (steps.ts capDetail). `diff` is DiffView's two texts. */
+  detail?: { diff?: { before: string; after: string }; output?: string }
   startedAt: string
   endedAt?: string
 }
