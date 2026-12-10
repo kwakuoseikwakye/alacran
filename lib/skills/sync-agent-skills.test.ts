@@ -239,6 +239,39 @@ describe("syncAgentSkills", () => {
     }
   })
 
+  it("never writes the manifest through a link that points outside the company", async () => {
+    await put(".agents/skills/probe/SKILL.md", SKILL)
+    const outside = await mkdtemp(path.join(tmpdir(), "outside-"))
+    try {
+      const victim = path.join(outside, "victim.txt")
+      await writeFile(victim, "keep me")
+      await symlink(victim, path.join(root, ".agents", "mirror.json"))
+
+      const report = await syncAgentSkills(root)
+
+      expect(await readFile(victim, "utf-8")).toBe("keep me")
+      expect(report.written).toEqual([])
+      expect(report.conflicts).toEqual([{ path: MIRROR_MANIFEST, reason: "outside-company" }])
+      await expect(stat(path.join(root, ".claude"))).rejects.toThrow()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it("leaves a manifest that isn't a plain file alone, and writes a plain one by rename with no temp left", async () => {
+    await put(".agents/skills/probe/SKILL.md", SKILL)
+    await put(".agents/elsewhere.json", "{}")
+    await symlink("elsewhere.json", path.join(root, ".agents", "mirror.json"))
+    const linked = await syncAgentSkills(root)
+    expect(linked.conflicts).toEqual([{ path: MIRROR_MANIFEST, reason: "not-generated" }])
+    expect(await get(".agents/elsewhere.json")).toBe("{}")
+
+    await rm(path.join(root, ".agents", "mirror.json"))
+    await syncAgentSkills(root)
+    expect(JSON.parse(await get(MIRROR_MANIFEST)).skills.probe).toBeDefined()
+    expect((await readdir(path.join(root, ".agents"))).filter((n) => n.endsWith(".tmp"))).toEqual([])
+  })
+
   it("handles skill folders with spaces and accents", async () => {
     await put(".agents/skills/café notes/SKILL.md", "---\nname: café notes\n---\nBody\n")
     await syncAgentSkills(root)

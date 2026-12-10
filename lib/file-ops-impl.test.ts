@@ -183,3 +183,186 @@ describe("listFolderImpl", () => {
     expect("error" in r).toBe(true)
   })
 })
+
+// AC22/AC23: inside the company's own skills, every change mirrors and commits; the rules live here, so
+// no screen can get round them. Real git in a temp repo, never a real company.
+describe("inside a company's skills", () => {
+  const REAL_PACKS = path.resolve(__dirname, "../templates/packs")
+  let git: (...a: string[]) => string
+  let realExec: typeof execFn
+
+  async function put(rel: string, text: string) {
+    await mkdir(path.dirname(path.join(root, rel)), { recursive: true })
+    await writeFile(path.join(root, rel), text)
+  }
+  const exists = async (rel: string) => stat(path.join(root, rel)).then(() => true, () => false)
+  const lastFiles = () => git("show", "--no-renames", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean).sort()
+  const count = () => Number(git("rev-list", "--count", "HEAD").trim())
+  const MIRRORS = (name: string) => [".agents/mirror.json", `.claude/skills/${name}`, `.kiro/skills/${name}`]
+
+  beforeEach(async () => {
+    const { execFileSync } = await import("node:child_process")
+    const { defaultExecFile } = await import("./default-exec-file")
+    realExec = defaultExecFile
+    git = (...a: string[]) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" })
+    git("init", "-q"); git("config", "user.email", "t@t"); git("config", "user.name", "t")
+    await put(".agents/skills/mine/SKILL.md", "---\nname: mine\ndescription: Mine.\n---\nBody\n")
+    await put(".agents/skills/mine/refs/a.md", "a\n")
+    await put(".agents/skills/other/SKILL.md", "---\nname: other\ndescription: Other.\n---\n")
+    await put(".agents/skills/stray/README.md", "no SKILL.md here\n")
+    await put("notes/n.md", "note\n")
+    const { syncAgentSkills } = await import("./skills/sync-agent-skills")
+    await syncAgentSkills(root)
+    git("add", "."); git("commit", "-qm", "seed")
+  })
+
+  /** Every file in the last commit starts with one of these, and each of these is in it. */
+  const committed = (...prefixes: string[]) => {
+    const files = lastFiles()
+    for (const f of files) expect(prefixes.some((p) => f === p || f.startsWith(`${p}/`))).toBe(true)
+    for (const p of prefixes) expect([p, files.some((f) => f === p || f.startsWith(`${p}/`))]).toEqual([p, true])
+  }
+
+  it("creates a file and a folder inside an owned skill, each with its mirrors in one commit", async () => {
+    const { createEntryImpl } = await load()
+    expect(await createEntryImpl(path.join(root, ".agents/skills/mine/refs"), "b.md", "file", realExec)).toMatchObject({ ok: true })
+    committed(".agents/skills/mine/refs/b.md", ...MIRRORS("mine"))
+    expect(await exists(".claude/skills/mine/refs/b.md")).toBe(true)
+    expect(await exists(".kiro/skills/mine/refs/b.md")).toBe(true)
+    expect(await createEntryImpl(path.join(root, ".agents/skills/mine"), "templates", "folder", realExec)).toMatchObject({ ok: true })
+    committed(".agents/skills/mine/templates/.gitkeep", ...MIRRORS("mine"))
+    expect(git("status", "--porcelain")).toBe("")
+  })
+
+  it("renames, and moves into a subfolder of the same skill, as one commit with the mirrors", async () => {
+    const { moveEntryImpl } = await load()
+    expect(await moveEntryImpl(path.join(root, ".agents/skills/mine/refs/a.md"), ".agents/skills/mine/refs/renamed.md", realExec)).toMatchObject({ ok: true })
+    committed(".agents/skills/mine/refs/a.md", ".agents/skills/mine/refs/renamed.md", ...MIRRORS("mine"))
+    expect(await exists(".claude/skills/mine/refs/a.md")).toBe(false)
+    expect(await exists(".claude/skills/mine/refs/renamed.md")).toBe(true)
+    await mkdir(path.join(root, ".agents/skills/mine/deeper"))
+    expect(await moveEntryImpl(path.join(root, ".agents/skills/mine/refs/renamed.md"), ".agents/skills/mine/deeper/renamed.md", realExec)).toMatchObject({ ok: true })
+    committed(".agents/skills/mine/refs/renamed.md", ".agents/skills/mine/deeper/renamed.md", ...MIRRORS("mine"))
+    expect(git("status", "--porcelain")).toBe("")
+  })
+
+  it("deletes a file, and a whole skill, into the trash, with the removal and the mirrors' committed", async () => {
+    const { deleteEntryImpl } = await load()
+    expect(await deleteEntryImpl(path.join(root, ".agents/skills/mine/refs/a.md"), realExec, trash, "S1")).toMatchObject({ ok: true })
+    expect(await readdir(trash)).toEqual(["S1-a.md"])
+    committed(".agents/skills/mine/refs/a.md", ...MIRRORS("mine"))
+    expect(git("status", "--porcelain")).toBe("")
+    expect(await deleteEntryImpl(path.join(root, ".agents/skills/other"), realExec, trash, "S2")).toMatchObject({ ok: true })
+    expect((await readdir(trash)).sort()).toEqual(["S1-a.md", "S2-other"])
+    committed(".agents/skills/other", ...MIRRORS("other"))
+    expect(await exists(".claude/skills/other")).toBe(false)
+    expect(git("status", "--porcelain")).toBe("")
+  })
+
+  /** Refused with a sentence, nothing written and nothing committed. */
+  async function refused(result: Promise<{ ok: boolean; message: string }>) {
+    const before = count()
+    const r = await result
+    expect(r.ok).toBe(false)
+    expect(typeof r.message).toBe("string")
+    expect(r.message.length).toBeGreaterThan(10)
+    expect(count()).toBe(before)
+    expect(git("status", "--porcelain")).toBe("")
+  }
+
+  it("(a) refuses a create under a skill subfolder that links outside the company", async () => {
+    const { createEntryImpl } = await load()
+    await symlink(outside, path.join(root, ".agents/skills/mine/escape"), "dir")
+    git("add", "."); git("commit", "-qm", "link")
+    await refused(createEntryImpl(path.join(root, ".agents/skills/mine/escape"), "x.md", "file", realExec))
+    await expect(stat(path.join(outside, "x.md"))).rejects.toThrow()
+  })
+
+  it("(b) refuses anything not inside an existing skill", async () => {
+    const { createEntryImpl, moveEntryImpl, deleteEntryImpl } = await load()
+    await refused(createEntryImpl(path.join(root, ".agents/skills"), "new-skill", "folder", realExec))
+    await refused(createEntryImpl(path.join(root, ".agents/skills/stray"), "x.md", "file", realExec))
+    await refused(moveEntryImpl(path.join(root, "notes/n.md"), ".agents/skills/mine/n.md", realExec))
+    await refused(moveEntryImpl(path.join(root, ".agents/skills/mine/refs/a.md"), "notes/a.md", realExec))
+    await refused(deleteEntryImpl(path.join(root, ".agents"), realExec, trash, "S"))
+    await refused(deleteEntryImpl(path.join(root, ".agents/skills"), realExec, trash, "S"))
+    expect(await exists(".agents/skills/new-skill")).toBe(false)
+    expect(await exists(".agents/skills/stray/x.md")).toBe(false)
+    expect(await exists("notes/n.md")).toBe(true)
+    expect(await exists(".agents/skills/mine/refs/a.md")).toBe(true)
+    const { createEntryImpl: create } = await load()
+    expect((await create(path.join(root, ".agents/skills"), "x", "folder", realExec)).message).toBe("New files go inside a skill. To start one, use New skill.")
+  })
+
+  it("(c) refuses create, move and delete in an app-shipped skill", async () => {
+    const { readFile } = await import("node:fs/promises")
+    await put(".claude/commands/draft-campaign.md", "x")
+    await put(".agents/vendored/UPSTREAM-marketing.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/vendored/UPSTREAM-marketing.md"), "utf8"))
+    await put(".agents/skills/copywriting/SKILL.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/skills/copywriting/SKILL.md"), "utf8"))
+    await put(".agents/skills/copywriting/refs/r.md", "r\n")
+    git("add", "."); git("commit", "-qm", "pack")
+    const { createEntryImpl, moveEntryImpl, deleteEntryImpl } = await load()
+    const { APP_MANAGED_MESSAGE } = await import("./resolve-known-skill")
+    const dir = path.join(root, ".agents/skills/copywriting")
+    expect((await createEntryImpl(dir, "x.md", "file", realExec)).message).toBe(APP_MANAGED_MESSAGE)
+    await refused(createEntryImpl(dir, "x.md", "file", realExec))
+    await refused(moveEntryImpl(path.join(dir, "refs/r.md"), ".agents/skills/copywriting/refs/s.md", realExec))
+    await refused(deleteEntryImpl(path.join(dir, "refs/r.md"), realExec, trash, "S"))
+    await refused(deleteEntryImpl(dir, realExec, trash, "S"))
+    expect(await exists(".agents/skills/copywriting/refs/r.md")).toBe(true)
+  })
+
+  it("(d) refuses anything that would nest a skill or unmake one", async () => {
+    const { createEntryImpl, moveEntryImpl, deleteEntryImpl } = await load()
+    const refs = path.join(root, ".agents/skills/mine/refs")
+    await refused(createEntryImpl(refs, "SKILL.md", "file", realExec))
+    await refused(createEntryImpl(refs, "skill.md", "file", realExec))
+    await refused(moveEntryImpl(path.join(refs, "a.md"), ".agents/skills/mine/refs/Skill.md", realExec))
+    await refused(moveEntryImpl(path.join(root, ".agents/skills/other"), ".agents/skills/mine/other", realExec))
+    await put(".agents/skills/mine/hand/inner/SKILL.md", "---\nname: inner\n---\n")
+    git("add", "."); git("commit", "-qm", "hand-made")
+    await refused(moveEntryImpl(path.join(root, ".agents/skills/mine/hand"), ".agents/skills/mine/refs/hand", realExec))
+    await refused(moveEntryImpl(path.join(root, ".agents/skills/mine/SKILL.md"), ".agents/skills/mine/refs/SKILL.md", realExec))
+    await refused(deleteEntryImpl(path.join(root, ".agents/skills/mine/SKILL.md"), realExec, trash, "S"))
+    expect(await exists(".agents/skills/mine/SKILL.md")).toBe(true)
+    expect(await exists(".agents/skills/other/SKILL.md")).toBe(true)
+  })
+
+  it("keeps the rules when .agents/skills is itself a link inside the company: judged by the real folder", async () => {
+    const { rename } = await import("node:fs/promises")
+    await rename(path.join(root, ".agents/skills"), path.join(root, "skills-src"))
+    await symlink("../skills-src", path.join(root, ".agents/skills"), "dir")
+    git("add", "-A"); git("commit", "-qm", "link the skills folder")
+    const { createEntryImpl } = await load()
+    await refused(createEntryImpl(path.join(root, ".agents/skills/mine/refs"), "SKILL.md", "file", realExec))
+    await refused(createEntryImpl(path.join(root, "skills-src/mine/refs"), "SKILL.md", "file", realExec))
+    await refused(createEntryImpl(path.join(root, ".agents/skills"), "loose", "folder", realExec))
+    expect(await exists("skills-src/mine/refs/SKILL.md")).toBe(false)
+    expect(await exists("skills-src/loose")).toBe(false)
+
+    // An app-shipped skill behind the link stays read-only, by either path.
+    const { readFile } = await import("node:fs/promises")
+    await put(".claude/commands/draft-campaign.md", "x")
+    await put(".agents/vendored/UPSTREAM-marketing.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/vendored/UPSTREAM-marketing.md"), "utf8"))
+    await put("skills-src/copywriting/SKILL.md", await readFile(path.join(REAL_PACKS, "marketing/.agents/skills/copywriting/SKILL.md"), "utf8"))
+    git("add", "-A"); git("commit", "-qm", "pack")
+    const { APP_MANAGED_MESSAGE } = await import("./resolve-known-skill")
+    for (const dir of [".agents/skills/copywriting", "skills-src/copywriting"]) {
+      expect((await createEntryImpl(path.join(root, dir), "x.md", "file", realExec)).message).toBe(APP_MANAGED_MESSAGE)
+    }
+  })
+
+  it("says a move to the same place is already there, rather than blaming the person", async () => {
+    const { moveEntryImpl } = await load()
+    const before = count()
+    expect(await moveEntryImpl(path.join(root, ".agents/skills/mine/refs/a.md"), ".agents/skills/mine/refs/a.md", realExec)).toEqual({ ok: false, message: "That's already where it is." })
+    expect(await moveEntryImpl(path.join(root, "notes/n.md"), "/notes/n.md ", realExec)).toEqual({ ok: false, message: "That's already where it is." })
+    expect(count()).toBe(before)
+  })
+
+  it("leaves everything outside .agents/skills exactly as it was: one plain commit of the path", async () => {
+    const { createEntryImpl } = await load()
+    expect(await createEntryImpl(path.join(root, "notes"), "m.md", "file", realExec)).toMatchObject({ ok: true })
+    expect(lastFiles()).toEqual(["notes/m.md"])
+  })
+})

@@ -19,7 +19,7 @@ vi.mock("@/lib/assistant/actions", () => ({ listAssistantChats: async () => ({ o
 vi.mock("@/components/os/command-palette", () => ({ CommandPalette: () => null }))
 
 import { Shell } from "./shell"
-import { rememberCompany, rememberedCompany } from "./company-switcher"
+import { activeCompanyId, rememberCompany, rememberedCompany } from "./company-switcher"
 import { ACTIVE_COMPANY_COOKIE } from "@/lib/os/active-company"
 
 const render = (pendingReviews = 0) =>
@@ -80,6 +80,21 @@ it("reads back only a company that still exists", () => {
   expect(rememberedCompany(["acme"], { cookie: "x=1; alacran-active-company=acme" })).toBe("acme")
   expect(rememberedCompany(["north"], { cookie: "alacran-active-company=acme" })).toBeNull()
   expect(rememberedCompany(["acme"], { cookie: "" })).toBeNull()
+})
+
+// Carry-over: a malformed cookie is no company, never a crashed shell.
+it("reads a malformed cookie as no company, without throwing", () => {
+  expect(() => rememberedCompany(["acme"], { cookie: "alacran-active-company=%E0%A4%A" })).not.toThrow()
+  expect(rememberedCompany(["acme"], { cookie: "alacran-active-company=%E0%A4%A" })).toBeNull()
+})
+
+// Carry-over: the root shell starts from the server's id (no hydration mismatch), then follows the cookie.
+it("activeCompanyId prefers the re-read cookie in the root fallback only", () => {
+  expect(activeCompanyId(true, "acme", undefined)).toBe("acme")
+  expect(activeCompanyId(true, "acme", "north")).toBe("north")
+  expect(activeCompanyId(true, "acme", null)).toBeNull()
+  expect(activeCompanyId(false, "acme", "north")).toBe("acme")
+  expect(activeCompanyId(false, null, "north")).toBeNull()
 })
 
 describe("the first run", () => {

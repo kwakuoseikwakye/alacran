@@ -73,6 +73,9 @@ export async function commitFile(
   execFn: ExecFileFn = defaultExecFile
 ): Promise<void> {
   const paths = Array.isArray(relativePath) ? relativePath : [relativePath]
+  // No paths means nothing to commit: `git commit -- ` with an empty pathspec commits whatever is
+  // already staged, which is exactly the sweep this function exists to prevent.
+  if (paths.length === 0) return
   await execFn("git", ["-C", repoRoot, "add", "--", ...paths])
   await gitCommit(repoRoot, ["commit", "-m", message, "--", ...paths], execFn)
 }

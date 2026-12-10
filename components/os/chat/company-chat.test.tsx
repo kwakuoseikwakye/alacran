@@ -14,7 +14,7 @@ vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignIn
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { ChatAnswerText, ChatView, CompanyChat, afterRun, restoresDraft, type ChatViewProps } from "./company-chat"
+import { ChatAnswerText, ChatView, CompanyChat, afterRun, keptQuery, restoresDraft, type ChatViewProps } from "./company-chat"
 import { SourceChip } from "./source-chip"
 import { Composer } from "@/components/os/composer"
 import type { ToolActionView } from "@/components/os/tool-action-card"
@@ -306,6 +306,16 @@ describe("after an answer (C6 fix round 1)", () => {
     expect(restoresDraft({ isNew: true, isRetry: false, stopped: true, unmounted: false })).toBe(false)
     expect(restoresDraft({ isNew: true, isRetry: false, stopped: false, unmounted: true })).toBe(false)
     expect(restoresDraft({ isNew: false, isRetry: false, stopped: false, unmounted: false })).toBe(false)
+  })
+})
+
+// AC21: a new chat moving to its own address keeps an open Skills list open, and carries nothing else.
+describe("keptQuery", () => {
+  it("keeps ?skills=1 and drops everything else", () => {
+    expect(keptQuery("?draft=x&skills=1")).toBe("?skills=1")
+    expect(keptQuery("?waiting=1")).toBe("")
+    expect(keptQuery("?skills=yes")).toBe("")
+    expect(keptQuery("")).toBe("")
   })
 })
 

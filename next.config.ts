@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
   //
   // The Approvals page (`/tasks`) is gone too: what waits for the owner's OK
   // shows in the chat, so its address opens the chat with the tray open.
+  //
+  // So is the Skills page: the skills list opens beside the chat, so any
+  // `/skills` address (a skill's old deep link included) opens it there.
   async redirects() {
     return [
       {
@@ -40,6 +43,7 @@ const nextConfig: NextConfig = {
       },
       { source: "/c/:companyId/dashboard", destination: "/c/:companyId/chat", permanent: false },
       { source: "/c/:companyId/tasks/:rest*", destination: "/c/:companyId/chat?waiting=1", permanent: false },
+      { source: "/c/:companyId/skills/:rest*", destination: "/c/:companyId/chat?skills=1", permanent: false },
       { source: "/c/:companyId/bots/:bot/settings", destination: "/c/:companyId/chat", permanent: false },
       { source: "/c/:companyId/bots/:bot/:chatId", destination: "/c/:companyId/chat/:chatId", permanent: false },
       { source: "/c/:companyId/bots/:rest*", destination: "/c/:companyId/chat", permanent: false },

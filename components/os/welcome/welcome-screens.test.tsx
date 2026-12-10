@@ -22,6 +22,9 @@ describe("welcome screens", () => {
   // The full re-check runs the gog Keychain probes (v70); the welcome screen re-checks on every
   // focus, so it must ask about AI agents only. Runs AgentsScreen's own hooks and effects.
   it("re-checks AI agents only, never the full connection status", async () => {
+    // Runs the component's hooks without a renderer by swapping React's internal dispatcher
+    // (`__CLIENT_INTERNALS…H`). It supports useState, useRef, useCallback, useMemo and useEffect only,
+    // and is React's private API: it can break on any React upgrade, so fix it here when it does.
     const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } })
       .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
     const saved = internals.H

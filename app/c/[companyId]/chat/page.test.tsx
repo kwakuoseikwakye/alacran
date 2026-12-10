@@ -15,7 +15,7 @@ import AssistantPage from "./page"
 import { listChats } from "@/lib/chat/conversation"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
-const open = (companyId = "acme", query: { waiting?: string | string[] } = {}) =>
+const open = (companyId = "acme", query: { waiting?: string | string[]; skills?: string | string[] } = {}) =>
   AssistantPage({ params: Promise.resolve({ companyId }), searchParams: Promise.resolve(query) })
 
 beforeEach(() => vi.clearAllMocks())
@@ -46,8 +46,16 @@ describe("/c/<id>/chat", () => {
     await expect(open("acme", { waiting: "1" })).rejects.toThrow("redirect:/c/acme/chat/new?waiting=1")
   })
 
+  // AC20: the old Skills page arrives as ?skills=1 and opens the chat with its skills list.
+  it("carries ?skills=1 onto the chat it opens, with and without ?waiting=1", async () => {
+    await expect(open("acme", { skills: "1" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new\?skills=1$/)
+    await expect(open("acme", { skills: "1", waiting: "1" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new\?waiting=1&skills=1$/)
+  })
+
   it("forwards nothing else", async () => {
     await expect(open("acme", { waiting: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
     await expect(open("acme", { waiting: ["1", "1"] })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
+    await expect(open("acme", { skills: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
+    await expect(open("acme", { skills: ["1", "1"] })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
   })
 })

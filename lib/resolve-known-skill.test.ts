@@ -71,3 +71,34 @@ describe("resolveKnownSkillPath", () => {
     expect(result).toEqual({ ok: false, reason: "not-a-known-skill" })
   })
 })
+
+// AC22/AC23: inside one of the company's own skills, any file is writable — but reads keep their old rule.
+describe("resolveWritableSkillPath inside a shared skill", () => {
+  it("accepts any file inside an existing skill, while resolveKnownSkillPath still refuses it", async () => {
+    await mockAgents()
+    await mkdir(path.join(root, ".agents", "skills", "mine", "references"), { recursive: true })
+    await writeFile(path.join(root, ".agents", "skills", "mine", "SKILL.md"), "---\nname: mine\n---\n")
+    const file = path.join(root, ".agents", "skills", "mine", "references", "x.md")
+    await writeFile(file, "x")
+
+    const { resolveKnownSkillPath, resolveWritableSkillPath } = await import("./resolve-known-skill")
+    expect(await resolveWritableSkillPath(file)).toEqual({ ok: true, realPath: await realpath(file), agentRootPath: await realpath(root) })
+    expect(await resolveKnownSkillPath(file)).toEqual({ ok: false, reason: "not-a-known-skill" })
+  })
+
+  it("refuses a file in a folder that isn't a skill, and one that links out of the skill", async () => {
+    await mockAgents()
+    await mkdir(path.join(root, ".agents", "skills", "stray"), { recursive: true })
+    await writeFile(path.join(root, ".agents", "skills", "stray", "x.md"), "x")
+    await mkdir(path.join(root, ".agents", "skills", "mine"), { recursive: true })
+    await writeFile(path.join(root, ".agents", "skills", "mine", "SKILL.md"), "x")
+    await mkdir(path.join(root, "notes"), { recursive: true })
+    await writeFile(path.join(root, "notes", "n.md"), "x")
+    const { symlink } = await import("node:fs/promises")
+    await symlink(path.join(root, "notes", "n.md"), path.join(root, ".agents", "skills", "mine", "n.md"))
+
+    const { resolveWritableSkillPath } = await import("./resolve-known-skill")
+    expect(await resolveWritableSkillPath(path.join(root, ".agents", "skills", "stray", "x.md"))).toEqual({ ok: false, reason: "not-a-known-skill" })
+    expect(await resolveWritableSkillPath(path.join(root, ".agents", "skills", "mine", "n.md"))).toEqual({ ok: false, reason: "not-a-known-skill" })
+  })
+})

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement("a", { href }, children),
+  default: ({ href, children, scroll }: { href: string; children: React.ReactNode; scroll?: boolean }) =>
+    React.createElement("a", { href, "data-scroll": scroll === false ? "false" : undefined }, children),
 }))
 
 import { ToolsLine } from "./tools-line"
@@ -44,5 +45,14 @@ describe("ToolsLine", () => {
     const html = render({ canUseInChat: false })
     expect(html).toContain(TERMINAL_ONLY_NOTE)
     expect(html).not.toContain(TOOLS_IN_CHAT_RULE)
+  })
+
+  // AC20: the skills list is one click from the chat, whatever the tools line says.
+  it("links to Skills in every branch when given, kept in place", () => {
+    const href = "/c/acme/chat/abc?skills=1"
+    for (const html of [render({ skillsHref: href }), render({ skillsHref: href, granted: [] }), render({ skillsHref: href, canUseInChat: false })]) {
+      expect(html).toContain(`href="${href}" data-scroll="false">Skills</a>`)
+    }
+    expect(render({ canUseInChat: false })).not.toContain("<a")
   })
 })

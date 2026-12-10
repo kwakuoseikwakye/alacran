@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
 import { runRoutineNow } from "@/lib/routines/run"
-import { deleteRoutineImpl, saveRoutineImpl, setAssistantToolImpl } from "./mutations"
+import { addLibrarySkillImpl, addPackSkillImpl, copySkillImpl, createSkillImpl, deleteRoutineImpl, saveRoutineImpl, setAssistantToolImpl } from "./mutations"
 import { setRoutineOnImpl } from "./routines"
 
 // Thin boundaries: the Impls resolve the registered company, refuse external folders and never throw;
@@ -35,6 +35,26 @@ export async function deleteRoutine(companyId: string, routineId: string) {
 /** On this computer only: writes app data, never the company. */
 export async function setRoutineOn(companyId: string, routineId: string, on: boolean) {
   return run(companyId, () => setRoutineOnImpl(companyId, routineId, on))
+}
+
+/** "New skill": a name and one sentence on when it gets used. */
+export async function createSkill(companyId: string, name: string, description: string) {
+  return run(companyId, () => createSkillImpl(companyId, name, description))
+}
+
+/** "Make my own copy" of one of the company's skills, under a new name. */
+export async function copySkill(companyId: string, skillName: string, newName: string) {
+  return run(companyId, () => copySkillImpl(companyId, skillName, newName))
+}
+
+/** One skill from one of Alacrán's packs. */
+export async function addPackSkill(companyId: string, pack: string, skillName: string) {
+  return run(companyId, () => addPackSkillImpl(companyId, pack, skillName))
+}
+
+/** One skill from Alacrán's library on this computer. */
+export async function addLibrarySkill(companyId: string, skillName: string) {
+  return run(companyId, () => addLibrarySkillImpl(companyId, skillName))
 }
 
 /** "Run now": the runner's claim-first path. Never throws; refused while another routine runs. */

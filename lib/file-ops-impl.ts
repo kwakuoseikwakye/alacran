@@ -4,6 +4,11 @@ import path from "node:path"
 import { resolveWithinAgentRoot } from "./path-guard"
 import { commitFile, type ExecFileFn } from "./git-commit-file"
 import { dataPath } from "./data-dir"
+import { defaultExecFile } from "./default-exec-file"
+import { APP_MANAGED_MESSAGE, isSkillFolder, skillSegments } from "./resolve-known-skill"
+import { isAppManagedSkillPath } from "./vendored-skills"
+import { syncAgentSkills } from "./skills/sync-agent-skills"
+import { committablePaths } from "./portable-skills"
 
 export type FileOpResult = { ok: true; message: string; path?: string } | { ok: false; message: string }
 
@@ -34,6 +39,40 @@ function nameProblem(name: string): string | null {
   if (trimmed.includes("/") || trimmed.includes("\\")) return "A name can't contain a slash. Use Move to put it somewhere else."
   if (trimmed.includes("\0")) return "That name isn't valid."
   return null
+}
+
+/*
+ * The company's skills (`.agents/skills/<skill>/`) have rules no other folder has, and they live here, in
+ * the shared functions, so no screen can get round them. They are keyed on REAL paths, so a folder
+ * elsewhere that links into a skill is caught too. Anything outside `.agents/skills` (and `.agents`
+ * itself) behaves exactly as it always has.
+ */
+const NOT_IN_SKILL = "New files go inside a skill. To start one, use New skill."
+const ONLY_IN_SKILL = "Only files inside one of this company's skills can be changed here."
+const SAME_SKILL = "A file in a skill can only move within that same skill."
+const NESTED = "A skill can't hold another skill, so nothing inside one can be called SKILL.md."
+const MOVE_SKILL = "A skill's own folder stays where it is. Use Make my own copy to have it under another name."
+const TOP_SKILL_MD = "SKILL.md is what makes this folder a skill, so it stays where it is. Use Remove skill to remove the whole skill."
+const HOLDS_SKILL = "That folder holds a SKILL.md, so moving it would put one skill inside another."
+const SKILLS_FOLDER = "That folder holds every skill, so it can't be moved or deleted here."
+const isSkillMd = (name: string) => /^skill\.md$/i.test(name)
+
+/** Whether a folder's subtree holds anything named SKILL.md (any case). Links are not followed. */
+async function holdsSkillMd(dir: string): Promise<boolean> {
+  const names = await readdir(dir, { recursive: true }).catch(() => [] as string[])
+  return names.some((n) => isSkillMd(path.basename(n)))
+}
+
+/**
+ * After a change inside a skill: regenerate each agent's copy and the manifest, and commit them with the
+ * change, scoped to exactly those paths (only the ones git will accept). Best-effort, like every commit here.
+ */
+async function commitSkillChange(root: string, paths: string[], message: string, execFn?: ExecFileFn): Promise<void> {
+  const exec = execFn ?? defaultExecFile
+  const report = await syncAgentSkills(root).catch(() => null)
+  const posix = paths.map((p) => p.split(path.sep).join("/"))
+  const all = await committablePaths(root, [...new Set([...posix, ...(report ? [...report.written, ...report.removed] : [])])], exec)
+  await commitFile(root, all, message, exec)
 }
 
 /** Where a deleted thing goes. Inside the app's own data dir, so it works the
@@ -70,6 +109,14 @@ export async function createEntryImpl(
   if (!(await isDirectory(guard.realPath))) return { ok: false, message: "That isn't a folder." }
 
   const target = path.join(guard.realPath, trimmed)
+  const place = await skillSegments(guard.agentRootPath, target)
+  if (place.touches) {
+    if (!place.segs || place.segs.length < 2 || !(await isSkillFolder(guard.agentRootPath, place.segs[0]))) {
+      return { ok: false, message: NOT_IN_SKILL }
+    }
+    if (await isAppManagedSkillPath(guard.agentRootPath, target)) return { ok: false, message: APP_MANAGED_MESSAGE }
+    if (isSkillMd(trimmed)) return { ok: false, message: NESTED }
+  }
   try {
     await stat(target)
     return { ok: false, message: `"${trimmed}" already exists here.` }
@@ -92,7 +139,8 @@ export async function createEntryImpl(
   }
 
   const relative = path.relative(guard.agentRootPath, kind === "folder" ? path.join(target, ".gitkeep") : target)
-  await commitFile(guard.agentRootPath, relative, `Create ${relative} via Alacrán`, execFn).catch(() => {})
+  if (place.touches) await commitSkillChange(guard.agentRootPath, [relative], `Create ${relative} via Alacrán`, execFn).catch(() => {})
+  else await commitFile(guard.agentRootPath, relative, `Create ${relative} via Alacrán`, execFn).catch(() => {})
   return { ok: true, message: `Created ${trimmed}`, path: target }
 }
 
@@ -125,6 +173,15 @@ export async function moveEntryImpl(
   if (!parentGuard || parentGuard.agentRootPath !== guard.agentRootPath) {
     return { ok: false, message: "That destination folder isn't inside this company." }
   }
+  const destination = path.join(parentGuard.realPath, path.basename(target))
+  if (destination === guard.realPath) return { ok: false, message: "That's already where it is." }
+
+  const skillProblem = await moveSkillProblem(guard.agentRootPath, guard.realPath, destination)
+  if (skillProblem === undefined) {
+    // Not a skill move: exactly as before.
+  } else if (skillProblem !== null) {
+    return { ok: false, message: skillProblem }
+  }
 
   try {
     await stat(target)
@@ -144,8 +201,30 @@ export async function moveEntryImpl(
   // the addition of the new, so history shows a move rather than a delete and
   // an unrelated create.
   const toRelative = path.relative(guard.agentRootPath, target)
-  await commitFile(guard.agentRootPath, [fromRelative, toRelative], `Move ${fromRelative} to ${toRelative} via Alacrán`, execFn).catch(() => {})
+  const message = `Move ${fromRelative} to ${toRelative} via Alacrán`
+  if (skillProblem === null) await commitSkillChange(guard.agentRootPath, [fromRelative, toRelative], message, execFn).catch(() => {})
+  else await commitFile(guard.agentRootPath, [fromRelative, toRelative], message, execFn).catch(() => {})
   return { ok: true, message: `Moved to ${toRelative}`, path: target }
+}
+
+/**
+ * The skill rules for a move, by real paths: undefined when neither end touches the skills folder (an
+ * ordinary move), null when it is a permitted move inside one skill, else the refusal.
+ */
+async function moveSkillProblem(root: string, fromReal: string, toReal: string): Promise<string | null | undefined> {
+  const from = await skillSegments(root, fromReal)
+  const to = await skillSegments(root, toReal)
+  if (!from.touches && !to.touches) return undefined
+  if (from.touches && (!from.segs || from.segs.length === 0)) return SKILLS_FOLDER
+  if (!from.segs) return SAME_SKILL
+  if (!(await isSkillFolder(root, from.segs[0]))) return ONLY_IN_SKILL
+  if (from.segs.length === 1) return MOVE_SKILL
+  if (await isAppManagedSkillPath(root, fromReal)) return APP_MANAGED_MESSAGE
+  if (from.segs.length === 2 && isSkillMd(from.segs[1])) return TOP_SKILL_MD
+  if (!to.segs || to.segs.length < 2 || to.segs[0] !== from.segs[0]) return SAME_SKILL
+  if (isSkillMd(path.basename(toReal))) return NESTED
+  if ((await isDirectory(fromReal)) && (await holdsSkillMd(fromReal))) return HOLDS_SKILL
+  return null
 }
 
 /**
@@ -169,6 +248,14 @@ export async function deleteEntryImpl(
     return { ok: false, message: "That's the company's own folder. Remove the company instead." }
   }
 
+  const place = await skillSegments(guard.agentRootPath, guard.realPath)
+  if (place.touches) {
+    if (!place.segs || place.segs.length === 0) return { ok: false, message: SKILLS_FOLDER }
+    if (!(await isSkillFolder(guard.agentRootPath, place.segs[0]))) return { ok: false, message: ONLY_IN_SKILL }
+    if (await isAppManagedSkillPath(guard.agentRootPath, guard.realPath)) return { ok: false, message: APP_MANAGED_MESSAGE }
+    if (place.segs.length === 2 && isSkillMd(place.segs[1])) return { ok: false, message: TOP_SKILL_MD }
+  }
+
   const relative = path.relative(guard.agentRootPath, guard.realPath)
   const bin = path.join(trashRoot, `${stamp}-${path.basename(guard.realPath)}`)
   try {
@@ -178,7 +265,8 @@ export async function deleteEntryImpl(
     return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }
 
-  await commitFile(guard.agentRootPath, relative, `Delete ${relative} via Alacrán`, execFn).catch(() => {})
+  if (place.touches) await commitSkillChange(guard.agentRootPath, [relative], `Delete ${relative} via Alacrán`, execFn).catch(() => {})
+  else await commitFile(guard.agentRootPath, relative, `Delete ${relative} via Alacrán`, execFn).catch(() => {})
   return { ok: true, message: `Deleted ${relative}`, path: bin }
 }
 
