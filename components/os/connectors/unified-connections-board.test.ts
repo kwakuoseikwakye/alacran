@@ -243,16 +243,18 @@ describe("UnifiedConnectionsBoard", () => {
     }
   })
 
-  it("draws real marks from Simple Icons and a lettermark where none is bundled", () => {
+  it("draws real marks and a lettermark where none is bundled", () => {
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "github", name: "GitHub" }))).toContain(BRAND_ICONS.github.path)
-    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "slack", name: "Slack" }))).not.toContain("<path")
+    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "slack", name: "Slack" }))).toContain(BRAND_ICONS.slack.path)
+    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "codex", name: "Codex" }))).toContain(BRAND_ICONS.openai.path)
+    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "zzz", name: "Zed" }))).not.toContain("<path")
   })
 
-  // Looked up in simple-icons 16.39.0 by slug and title. A vendor moves off this list only by
-  // gaining a real mark in scripts/generate-brand-icons.mjs; the changelog names the rest.
-  it("letters only the catalog tools the Simple Icons dataset has no mark for", () => {
+  // A vendor moves off this list only by gaining a real mark in scripts/generate-brand-icons.mjs (2026-12-11: every
+  // catalog vendor but Canva, whose brand terms need written permission).
+  it("letters only the catalog tools with no real mark bundled", () => {
     const lettered = INTEGRATIONS.filter((i) => !renderToStaticMarkup(React.createElement(BrandLogo, { slug: i.slug, name: i.name })).includes("<path")).map((i) => i.slug).sort()
-    expect(lettered).toEqual(["canva", "codex", "docusign", "freee", "lovable", "outlook", "slack"])
+    expect(lettered).toEqual(["canva"])
     for (const slug of ["stripe", "github", "figma", "airtable", "jira", "sentry"]) {
       expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug, name: slug }))).toContain(BRAND_ICONS[slug as keyof typeof BRAND_ICONS].path)
     }
@@ -270,9 +272,8 @@ describe("UnifiedConnectionsBoard", () => {
     expect(slack).toMatch(/Slack Bot<\/div><div class="line-clamp-2[^"]*" title="A bot">A bot<\/div><div class="[^"]*flex[^"]*"><span>Not connected<\/span>/)
   })
 
-  it("paints a mark in the vendor's own colour in the light theme, not the lightened dark-ground fill", () => {
+  it("paints a mark in its lightened dark-ground fill, through CSS", () => {
     const html = renderToStaticMarkup(React.createElement(BrandLogo, { slug: "github", name: "GitHub" }))
-    expect(html).toContain(`--logo-light:${BRAND_ICONS.github.hex}`)
     expect(html).toContain(`--logo-dark:${BRAND_ICONS.github.onDark}`)
     expect(html).not.toContain("fill=")
   })
