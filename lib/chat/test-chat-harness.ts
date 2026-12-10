@@ -44,8 +44,11 @@ export function claudeLines(text: string, pieces = 3): string[] {
 /** The prompt is the longest argv token. */
 export const promptOf = (s: Spawned) => s.args.reduce((a, b) => (b.length > a.length ? b : a), "")
 
-export async function until(check: () => boolean) {
-  for (let i = 0; i < 2000 && !check(); i++) await new Promise((r) => setImmediate(r))
+// Waits on a deadline, not a count of event-loop turns: the same file and lock
+// work takes far more turns on a loaded CI runner than on a laptop.
+export async function until(check: () => boolean, ms = 4_000) {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 2))
   if (!check()) throw new Error("timed out waiting")
 }
 
