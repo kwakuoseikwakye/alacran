@@ -38,17 +38,18 @@ describe("scanThisMac — skills", () => {
     await put(".kiro/skills/kiro-one/SKILL.md", skill("kiro-one", "Kiro"))
     await put(".kimi/skills/kimi-one/SKILL.md", skill("kimi-one", "Kimi"))
     await put(".kimi-code/skills/kc-one/SKILL.md", "no frontmatter at all")
+    await put(".gemini/config/skills/agy-one/SKILL.md", skill("agy-one", "Antigravity"))
 
     const result = await scan()
     const byName = Object.fromEntries(result.skills.map((s) => [s.name, s]))
-    expect(Object.keys(byName).sort()).toEqual(["coder", "kc-one", "kimi-one", "kiro-one", "review", "shared", "syncer", "writer"])
+    expect(Object.keys(byName).sort()).toEqual(["agy-one", "coder", "kc-one", "kimi-one", "kiro-one", "review", "shared", "syncer", "writer"])
     expect(byName.writer).toMatchObject({ description: "Writes copy", source: "Claude", files: 2 })
     expect(byName.writer.blocked).toBeUndefined()
     expect(byName.writer.path).toBe(path.join(home, ".claude/skills/writer"))
     expect(byName.syncer.source).toBe("Claude (synced)")
     expect(byName.review).toMatchObject({ description: "Review a pull request", source: "Codex", files: 1 })
     expect(byName["kc-one"]).toMatchObject({ description: "", source: "Kimi Code" })
-    expect(result.sources.map((s) => s.label)).toEqual(["Claude", "Claude (synced)", "Codex", "Shared agent skills", "Kiro", "Kimi", "Kimi Code"])
+    expect(result.sources.map((s) => s.label)).toEqual(["Claude", "Claude (synced)", "Codex", "Shared agent skills", "Kiro", "Kimi", "Kimi Code", "Antigravity"])
     expect(result.sources.find((s) => s.label === "Codex")).toEqual({ label: "Codex", skills: 2, tools: 0 })
   })
 
@@ -125,6 +126,11 @@ describe("scanThisMac — tools", () => {
     await put("Library/Application Support/Claude/claude_desktop_config.json", JSON.stringify({ mcpServers: { desk: { command: "node", args: ["x.js"] } } }))
     await put(".cursor/mcp.json", JSON.stringify({ mcpServers: { cur: { url: "http://insecure.example.com/mcp" } } }))
     await put(".gemini/settings.json", JSON.stringify({ theme: "x", mcpServers: { gem: { httpUrl: "https://gem.example.com/mcp" } } }))
+    // The shape `agy mcp add` writes (measured on 1.5.26).
+    await put(
+      ".gemini/config/mcp_config.json",
+      JSON.stringify({ mcpServers: { agyweb: { disabled: false, serverUrl: "https://agy.example.com/mcp" }, agylocal: { command: "npx", args: ["-y", "x"], disabled: false, env: { K: secret } } } })
+    )
     await put(
       ".codex/config.toml",
       [
@@ -146,7 +152,7 @@ describe("scanThisMac — tools", () => {
 
     const result = await scan()
     const byName = Object.fromEntries(result.mcp.map((m) => [m.name, m]))
-    expect(Object.keys(byName).sort()).toEqual(["cur", "cx", "cxlocal", "desk", "gem", "keyed", "local", "open", "plain", "proj"])
+    expect(Object.keys(byName).sort()).toEqual(["agylocal", "agyweb", "cur", "cx", "cxlocal", "desk", "gem", "keyed", "local", "open", "plain", "proj"])
     expect(byName.open).toMatchObject({ source: "Claude Code", kind: "remote", url: "https://mcp.example.com/mcp", needsKey: false, importable: true })
     expect(byName.keyed).toMatchObject({ kind: "remote", needsKey: true, importable: true })
     expect(byName.local).toMatchObject({ kind: "stdio", importable: false, reason: "not supported yet" })
@@ -155,6 +161,8 @@ describe("scanThisMac — tools", () => {
     expect(byName.desk).toMatchObject({ source: "Claude Desktop", kind: "stdio", importable: false })
     expect(byName.cur).toMatchObject({ source: "Cursor", kind: "remote", importable: false })
     expect(byName.gem).toMatchObject({ source: "Gemini", url: "https://gem.example.com/mcp", needsKey: false, importable: true })
+    expect(byName.agyweb).toMatchObject({ source: "Antigravity", kind: "remote", url: "https://agy.example.com/mcp", needsKey: false, importable: true })
+    expect(byName.agylocal).toMatchObject({ source: "Antigravity", kind: "stdio", needsKey: true, importable: false })
     expect(byName.cx).toMatchObject({ source: "Codex", needsKey: true, importable: true })
     expect(byName.plain).toMatchObject({ source: "Codex", needsKey: false, importable: true })
     expect(byName.cxlocal).toMatchObject({ source: "Codex", kind: "stdio", needsKey: true, importable: false })

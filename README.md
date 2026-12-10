@@ -399,7 +399,7 @@ A new install opens a short first run, two screens, and then your first chat:
 
 **Bringing in skills and tools from this Mac** (offered on screen 1 and under
 **Add a skill** in Skills). Alacrán looks in the places other AI apps
-keep skills (Claude, Codex, Kiro, Kimi and the shared agents folder) and the
+keep skills (Claude, Codex, Kiro, Kimi, Antigravity and the shared agents folder) and the
 places they keep tool connections, and shows you what it found. You choose.
 
 - Your originals are never changed. Alacrán only reads them, and imported
