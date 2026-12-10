@@ -17,12 +17,20 @@ export type UserTurn = {
   at: string
   /** Sent by a routine (lib/routines/run.ts), not typed: the chat is titled by the routine's name. */
   routine?: { id: string; name: string }
-  /** "Make a skill from this chat": the app asked for a draft. Stored, so Try again and send-later ask again. */
-  request?: "skill"
+  /**
+   * "Make a skill from this chat": the app asked for a draft. Stored, so Try again and send-later ask again.
+   * "Summarize earlier messages" (compact): saved only together with its finished summary, which is then the
+   * AI's context for everything before it (sinceLastSummary).
+   */
+  request?: "skill" | "compact"
 }
 
 /** What the "Make a skill from this chat" button sends, as the person's message. */
 export const MAKE_SKILL_MESSAGE = "Make a skill from this chat."
+/** What "Summarize earlier messages" sends, as the person's message. */
+export const COMPACT_MESSAGE = "Summarize earlier messages."
+/** Where a summary sits in the chat, and what is announced when one is made. */
+export const SUMMARIZED_NOTE = "Earlier messages were summarized for the assistant."
 export type AnswerStatus = "finished" | "stopped" | "failed"
 export type SourceChip = { path: string; name: string; date?: string }
 export type ChatFailure = ClassifiedFailure & {
@@ -76,7 +84,7 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     const r = t.routine as unknown as { id?: unknown; name?: unknown } | undefined
     if (r !== undefined && (!r || typeof r !== "object" || typeof r.id !== "string" || typeof r.name !== "string")) delete t.routine
     // Only the one request the app knows; anything else is dropped, never acted on.
-    if (t.request !== undefined && t.request !== "skill") delete t.request
+    if (t.request !== undefined && t.request !== "skill" && t.request !== "compact") delete t.request
     return true
   }
   const ok =
@@ -108,6 +116,25 @@ export function buildThread(turns: ChatTurn[], answeringTurnId: string | null = 
       const answer = latest.get(user.id) ?? null
       return { user, answer, interrupted: answer === null && user.id !== answeringTurnId }
     })
+}
+
+/** The finished summary a compact request got, if this entry is one. */
+export const summaryOf = (entry: ThreadEntry): AssistantTurn | null =>
+  entry.user.request === "compact" && entry.answer?.status === "finished" ? entry.answer : null
+
+/**
+ * The latest finished summary and every turn after its request: what the AI is given in place of the
+ * turns before it. No summary: every turn.
+ */
+export function sinceLastSummary(turns: ChatTurn[]): { summary: AssistantTurn | null; after: ChatTurn[] } {
+  const latest = new Map<string, AssistantTurn>()
+  for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i]
+    const answer = t.role === "user" && t.request === "compact" ? latest.get(t.id) : undefined
+    if (answer?.status === "finished") return { summary: answer, after: turns.slice(i + 1).filter((x) => !(x.role === "assistant" && x.replyTo === t.id)) }
+  }
+  return { summary: null, after: turns }
 }
 
 /** Add-only by id, kept in time order. While an answer streams the page's own state wins, so a refresh changes nothing. */

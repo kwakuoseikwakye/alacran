@@ -62,11 +62,15 @@ export type Tray = { reviews: PendingReview[]; facts: ProposalView[]; actions: T
  * (gate or permission cards) must be counted here AND in
  * `countWaitingApprovals`, or the badge and the tray disagree.
  * `pending-approvals.test.ts` feeds both the same fixtures and fails when they do.
+ *
+ * `chats`: the chats that still exist (chatFilesView). An item drafted in a chat that was cleared is a card
+ * here, never a link to a chat that is gone; absent or null (can't tell) keeps every link.
  */
 export function trayFor(
   all: { reviews: PendingReview[]; facts: ProposalView[]; actions: ToolAction[] },
   chatId: string,
-  turns: ChatTurn[]
+  turns: ChatTurn[],
+  chats?: ReadonlySet<string> | null
 ): Tray {
   const inline = new Set<string>()
   for (const turn of turns) {
@@ -81,7 +85,7 @@ export function trayFor(
     tray.count += 1
     // A fact proposed before facts recorded their chat has no `from`; if its card is in these turns it is inline too.
     if (inline.has(key) && (from === undefined || from === chatId)) return
-    if (from && from !== chatId && TURN_ID.test(from)) tray.elsewhere.push({ chatId: from, summary })
+    if (from && from !== chatId && TURN_ID.test(from) && (!chats || chats.has(from))) tray.elsewhere.push({ chatId: from, summary })
     else list.push(item)
   }
   for (const f of all.facts) {

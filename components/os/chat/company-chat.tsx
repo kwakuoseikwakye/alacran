@@ -16,12 +16,15 @@ import { cancelChatLater, sendChatLater } from "@/lib/chat/send-later-actions"
 import {
   buildThread,
   chatReducer,
+  COMPACT_MESSAGE,
   describeTransportFailure,
   draftKey,
   failureActions,
   initialChatState,
   MAKE_SKILL_MESSAGE,
   parseSseFrames,
+  SUMMARIZED_NOTE,
+  summaryOf,
   type AssistantTurn,
   type ChatEvent,
   type ChatFailure,
@@ -41,6 +44,7 @@ import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import { AiMenuBusy, SwitchAiAction } from "./ai-menu"
+import { ChatControls, SummaryNote } from "./chat-controls"
 
 export type CompanyChatProps = {
   companyId: string
@@ -78,6 +82,8 @@ export type CompanyChatProps = {
   /** The system voice chosen in Preferences, and the language replies are in. */
   voiceURI?: string
   replyLanguage?: string
+  /** More of this chat is saved than the page read: the address that shows all of it. */
+  earlierHref?: string
 }
 
 type Handlers = {
@@ -93,6 +99,10 @@ type Handlers = {
   notice: (message: string) => void
   /** "Make a skill from this chat": asks for a draft; the button shows only where this exists. */
   makeSkill?: () => void
+  /** "Summarize earlier messages": asks for a summary; the button shows only where this exists. */
+  compact?: () => void
+  /** Says something once through the chat's live announcement. */
+  announce?: (message: string) => void
 }
 
 export type ChatViewProps = {
@@ -125,6 +135,10 @@ export type ChatViewProps = {
   announcement: string
   logRef?: Ref<HTMLDivElement>
   on: Handlers
+  /** The chat's id, or "new": the chat's controls (Summarize, Clear) show only where this is given. */
+  chatId?: string
+  /** "Show earlier messages" at the top of the log. */
+  earlierHref?: string
 }
 
 /**
@@ -217,7 +231,7 @@ export function CompanyChat(props: CompanyChatProps) {
     } else if (next === "refresh") router.refresh()
   }
 
-  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill") {
+  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact") {
     const id = chatId()
     const answerId = crypto.randomUUID()
     answerIdRef.current = answerId
@@ -271,9 +285,10 @@ export function CompanyChat(props: CompanyChatProps) {
           else if (event.type === "end") {
             ended = true
             dispatch({ type: "end", answer: event.answer })
-            // Said once, when it is finished — never word by word.
-            setAnnouncement(event.answer.failure?.message ?? event.answer.text)
-            const spoken = replyToRead(event.answer, props.readAloud === true)
+            // Said once, when it is finished — never word by word. A summary is announced as done, never read out.
+            const summarized = request === "compact" && event.answer.status === "finished"
+            setAnnouncement(summarized ? SUMMARIZED_NOTE : (event.answer.failure?.message ?? event.answer.text))
+            const spoken = request === "compact" ? null : replyToRead(event.answer, props.readAloud === true)
             if (spoken && !unmountedRef.current) {
               void readAloud(spoken, {
                 speaker: props.speaker ?? "system",
@@ -345,6 +360,17 @@ export function CompanyChat(props: CompanyChatProps) {
       dispatch({ type: "send", turn })
       void run(MAKE_SKILL_MESSAGE, turn.id, false, "skill")
     },
+    compact() {
+      if (state.live) return
+      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: COMPACT_MESSAGE, at: new Date().toISOString(), request: "compact" }
+      stickRef.current = true
+      cancelDictation()
+      stopReading()
+      // The draft box is the person's own: it is left exactly as it is.
+      dispatch({ type: "send", turn })
+      void run(COMPACT_MESSAGE, turn.id, false, "compact")
+    },
+    announce: setAnnouncement,
     async sendLater(turnId) {
       const result = await sendChatLater(companyId, chatId(), turnId)
       setNotice(result.message)
@@ -405,6 +431,8 @@ export function CompanyChat(props: CompanyChatProps) {
     announcement,
     logRef,
     on,
+    chatId: props.chatId,
+    earlierHref: props.earlierHref,
   })
 }
 
@@ -441,6 +469,11 @@ export function ChatView(v: ChatViewProps) {
   return (
     <section className="home-chat" aria-label={`Chat with ${v.assistantName}`}>
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
+        {v.earlierHref ? (
+          <Link href={v.earlierHref} scroll={false} className="chat-earlier">
+            Show earlier messages
+          </Link>
+        ) : null}
         {empty ? (
           <div className="home-chat-empty">
             <span className="home-chat-glyph" style={{ borderColor: ASSISTANT_COLOR, color: ASSISTANT_COLOR }} aria-hidden>
@@ -469,14 +502,21 @@ export function ChatView(v: ChatViewProps) {
           </div>
         ) : (
           <ol className="home-chat-turns">
-            {v.thread.map((entry) => (
-              <li key={entry.user.id}>
-                <div className="chat-user">
-                  <p>{entry.user.text}</p>
-                </div>
-                <Reply entry={entry} v={v} />
-              </li>
-            ))}
+            {v.thread.map((entry) => {
+              const summary = summaryOf(entry)
+              return summary ? (
+                <li key={entry.user.id}>
+                  <SummaryNote text={summary.text} />
+                </li>
+              ) : (
+                <li key={entry.user.id}>
+                  <div className="chat-user">
+                    <p>{entry.user.text}</p>
+                  </div>
+                  <Reply entry={entry} v={v} />
+                </li>
+              )
+            })}
           </ol>
         )}
       </div>
@@ -503,17 +543,32 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
-      {!empty && v.canSave && v.on.makeSkill ? (
-        <button
-          type="button"
-          className="chat-make-skill"
-          onClick={v.on.makeSkill}
-          disabled={Boolean(v.live)}
-          title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
-        >
-          Make a skill from this chat
-        </button>
-      ) : null}
+      {/* One wrapping row for the chat's text buttons; hidden when none shows. */}
+      <div className="chat-controls">
+        {!empty && v.canSave && v.on.makeSkill ? (
+          <button
+            type="button"
+            className="chat-make-skill"
+            onClick={v.on.makeSkill}
+            disabled={Boolean(v.live)}
+            title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
+          >
+            Make a skill from this chat
+          </button>
+        ) : null}
+        {v.chatId && v.on.announce ? (
+          <ChatControls
+            companyId={v.companyId}
+            chatId={v.chatId}
+            count={v.thread.filter((e) => !summaryOf(e)).length}
+            earlier={Boolean(v.earlierHref)}
+            busy={Boolean(v.live)}
+            onSummarize={v.on.compact}
+            onAnnounce={v.on.announce}
+            onNotice={v.on.notice}
+          />
+        ) : null}
+      </div>
       {v.toolsLine}
       {/* The chip's AI menu waits while this chat is answering. */}
       <AiMenuBusy busy={Boolean(v.live)} />
@@ -557,7 +612,15 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
     <div className="chat-answer" data-status={answer.status}>
       {answer.text ? <ChatAnswerText text={answer.text} /> : null}
       {answer.text && !answer.local ? <AnsweredBy executorId={answer.executorId} model={answer.model} /> : null}
-      {answer.status === "stopped" ? <p className="chat-stopped">Stopped.</p> : null}
+      {answer.status === "stopped" ? (
+        <p className="chat-stopped">
+          Stopped.{" "}
+          {/* The server can't tell Stop from leaving the page or a quit, so every stopped answer can be asked again. */}
+          <button type="button" onClick={() => v.on.retry(entry.user.id, entry.user.text)} disabled={Boolean(v.live)} title="Sends the same message again for a full answer.">
+            Try again
+          </button>
+        </p>
+      ) : null}
       {answer.failure ? <FailureRow failure={answer.failure} user={entry.user} executorId={answer.executorId} v={v} /> : null}
       {answer.sources.length > 0 ? (
         <div className="chat-chips">

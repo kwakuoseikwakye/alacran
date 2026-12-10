@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, chatsRoot, isChatRef, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, chatsRoot, isChatRef, READ_ALL, readRecentTurns, type ChatRef } from "./conversation"
 import { startChatAnswer, type ChatDeps } from "./answer"
 import { TURN_ID, type AssistantTurn, type ChatTurn } from "./thread"
 
@@ -104,7 +104,7 @@ const sameChat = (e: QueuedSend, ref: ChatRef) => e.companyId === ref.companyId 
 export async function queueChatSend(ref: ChatRef, turnId: string, deps?: SendLaterDeps): Promise<SendLaterResult> {
   const d = resolve(deps)
   if (!isChatRef(ref) || !TURN_ID.test(turnId)) return { ok: false, message: "That message isn't in this conversation any more." }
-  const turns = await readRecentTurns(ref, {}, { dataDir: d.dataDir })
+  const turns = await readRecentTurns(ref, READ_ALL, { dataDir: d.dataDir })
   if (!turns.some((t) => t.role === "user" && t.id === turnId)) return { ok: false, message: "That message isn't in this conversation any more." }
   const failure = latestAnswer(turns, turnId)?.failure
   if (failure?.kind !== "out-of-usage" || !failure.resetAt || !failure.resetLabel) {
@@ -153,16 +153,18 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
   for (const entry of due ?? []) {
     const convo = { dataDir: d.dataDir }
     const ref: ChatRef = { companyId: entry.companyId, chatId: entry.chatId }
-    const turns = await readRecentTurns(ref, {}, convo)
+    const turns = await readRecentTurns(ref, READ_ALL, convo)
     const user = turns.find((t) => t.role === "user" && t.id === entry.turnId)
     const latest = latestAnswer(turns, entry.turnId)
     // Gone, or answered again since it was queued (Try again worked): nothing to send.
     if (!user || (latest && (latest.status !== "failed" || latest.at > entry.queuedAt))) continue
-    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text }, { ...d.chat, dataDir: d.dataDir })
+    // `resend`: under the chat's lock, a message no longer in the chat (it was cleared) is refused, and nothing is written.
+    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text, resend: true }, { ...d.chat, dataDir: d.dataDir })
     if (started.ok) {
       await started.done
       continue
     }
+    if (started.status === 410) continue
     // Busy, or the company is gone: the outcome still lands in the chat, and nothing retries it.
     await appendTurn(
       ref,
@@ -179,7 +181,9 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
         executorId: "send-later",
         at: d.now().toISOString(),
       },
-      convo
+      convo,
+      // A chat cleared meanwhile stays cleared: this line is never what recreates it.
+      { mustExist: true }
     ).catch(() => {})
   }
 }

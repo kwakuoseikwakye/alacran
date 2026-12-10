@@ -15,6 +15,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
+import { launchResumeScript, resolveLaunchTarget } from "@/lib/chat/chat-files"
 
 // next/font downloads and self-hosts at build time, so the packaged .app still
 // renders correctly with no network. Important for a local-first product —
@@ -79,6 +80,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The badge counts the active company only, the same number its own pages show.
   const activeAgent = agents.find((a) => a.id === active)
   const pendingReviews = activeAgent ? ((await countWaitingApprovals(activeAgent)) ?? 0) : 0
+  // Where a launch lands: the chat that was open when the app quit (a file read and a stat, no subprocess).
+  const launch = await resolveLaunchTarget(agents.map((a) => a.id))
   const commands = buildCommands({
     companyId: active,
     companies: agents.map((a) => ({ id: a.id, name: a.name })),
@@ -114,10 +117,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             OVER this page (titleBarStyle "hiddenInset"), so the top strip has
             to be reserved and made draggable. Pre-paint for the same reason as
             the other two — reserving 34px after hydration would visibly drop
-            the whole page. */}
+            the whole page.
+
+            The fourth is the launch: the first document a window loads at
+            `/` goes on to the chat that was open when the app quit
+            (lib/chat/chat-files.ts). Pre-paint, so the picker never flashes. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `${THEME_INIT_SCRIPT}try{var d=document.documentElement;var sw=Number(localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_KEY)}));if(Number.isFinite(sw)&&sw>=190&&sw<=420)d.style.setProperty('--sidebar-w',sw+'px');if(localStorage.getItem(${JSON.stringify(SIDEBAR_COLLAPSED_KEY)})==='1'){d.setAttribute('data-sidebar','collapsed');d.style.setProperty('--sidebar-w','56px');}}catch(e){}try{if(window.alacran&&window.alacran.shell)document.documentElement.setAttribute('data-shell',window.alacran.shell);if(window.alacran&&window.alacran.appearance)document.documentElement.setAttribute('data-vibrancy','')}catch(e){}`,
+            __html: `${THEME_INIT_SCRIPT}try{var d=document.documentElement;var sw=Number(localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_KEY)}));if(Number.isFinite(sw)&&sw>=190&&sw<=420)d.style.setProperty('--sidebar-w',sw+'px');if(localStorage.getItem(${JSON.stringify(SIDEBAR_COLLAPSED_KEY)})==='1'){d.setAttribute('data-sidebar','collapsed');d.style.setProperty('--sidebar-w','56px');}}catch(e){}try{if(window.alacran&&window.alacran.shell)document.documentElement.setAttribute('data-shell',window.alacran.shell);if(window.alacran&&window.alacran.appearance)document.documentElement.setAttribute('data-vibrancy','')}catch(e){}${launchResumeScript(launch)}`,
           }}
         />
       </head>

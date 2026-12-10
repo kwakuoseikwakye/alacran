@@ -25,19 +25,19 @@ import { proposeFactChange, readMemory, type MemoryCoreDeps } from "@/lib/memory
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
-import { appendTurn, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, appendTurnSync, COMPANY_ID, chatLockFile, ensureChatDir, MAX_MESSAGE_LENGTH, READ_ALL, readRecentTurns, type ChatRef } from "./conversation"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
 import { composeSkillDraft } from "@/lib/assistant/mutations"
 import { chatHadOutsideText, parseSkillDraft, SKILL_DRAFT_TOOL } from "./skill-draft"
-import { buildChatPrompt } from "./prompt"
+import { buildChatPrompt, buildCompactPrompt, SUMMARY_MAX_CHARS } from "./prompt"
 import { readChatModel, recordAiLimits } from "./chat-ai-store"
 import { windowsFromEvents } from "./ai-limits"
 import { createClaudeStreamParser, stripAnsi } from "./stream"
 import { resolveSourceChips } from "./chips"
-import { TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
+import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type UserTurn } from "./thread"
 
 export { MAX_MESSAGE_LENGTH }
 /** No byte on stdout or stderr for this long ends the run: a non-streaming AI prints nothing until it is done, so this is also its whole-answer budget. */
@@ -168,7 +168,8 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
  * however it ends — finished, stopped or failed — before the lock is released.
  */
 export async function startChatAnswer(
-  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown },
+  /** `resend`: send-later's, never the route's. The message must still be in the chat (a cleared chat's is not). */
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; resend?: boolean },
   deps: ChatDeps = {},
   onEvent: (event: ChatEvent) => void = () => {},
   signal?: AbortSignal
@@ -198,14 +199,30 @@ export async function startChatAnswer(
 
   let turn: UserTurn
   let history: ChatTurn[]
+  let saved = false
+  // "Summarize earlier messages": saved only with its finished summary, so a failure leaves the chat as it was.
+  const compact = input.request === "compact"
   try {
-    const earlier = await readRecentTurns(ref, {}, convo)
+    // The whole chat: Try again finds its message however long ago it was sent, and a summary is found
+    // however far back it sits. ponytail: one full read per message; index the latest summary's offset
+    // if a real chat ever makes this measurable next to an AI call.
+    const earlier = await readRecentTurns(ref, READ_ALL, convo)
     const existing = earlier.find((t): t is UserTurn => t.role === "user" && t.id === input.turnId)
+    // A message queued to send later whose chat was cleared: nothing to send, and nothing is recreated.
+    if (input.resend && !existing) {
+      await releaseLock(lock)
+      return refuse(410, "That message isn't in this chat any more, so it wasn't sent.")
+    }
+    if (compact && !sinceLastSummary(earlier).after.some((t) => t.role === "user" && t.request !== "compact")) {
+      await releaseLock(lock)
+      return refuse(400, "There's nothing new to summarize yet, so nothing changed.")
+    }
     // Try again: the same message, never a second copy of it.
-    // A request is the app's, kept only where the company can hold what it makes (command-set).
-    const request = input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
-    turn = existing ?? { v: 1, id: input.turnId, role: "user", text, at: d.now().toISOString(), ...request }
-    if (!existing) await appendTurn(ref, turn, convo)
+    // A request is the app's, kept only where the company can hold what it makes (command-set); a summary is any chat's.
+    const request = compact ? ({ request: "compact" } as const) : input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
+    saved = existing !== undefined
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request }
+    if (!existing && !compact) await appendTurn(ref, turn, convo)
     history = earlier.filter((t) => t.id !== turn.id && !(t.role === "assistant" && t.replyTo === turn.id))
   } catch {
     await releaseLock(lock)
@@ -220,10 +237,11 @@ export async function startChatAnswer(
     }
   }
   emit({ type: "start", turn })
-  const done = answer(d, agent, ref, turn, answerId, history, emit, signal)
+  const done = (compact ? summarize(d, agent, ref, turn, saved, answerId, history, emit, signal) : answer(d, agent, ref, turn, answerId, history, emit, signal))
     .catch(async () => {
       const fallback = failedTurn(d, answerId, turn, "unknown", chatFailure("other", "The AI"), "")
-      await appendTurn(ref, fallback, convo).catch(() => {})
+      // A failed summary is never recorded: the chat stays as it was.
+      if (!compact) await appendTurn(ref, fallback, convo).catch(() => {})
       emit({ type: "end", answer: fallback })
       return fallback
     })
@@ -233,6 +251,57 @@ export async function startChatAnswer(
 
 function failedTurn(d: Deps, id: string, turn: UserTurn, executorId: string, failure: ChatFailure, text: string): AssistantTurn {
   return { v: 1, id, role: "assistant", replyTo: turn.id, status: "failed", text, sources: [], cards: [], failure, executorId, at: d.now().toISOString() }
+}
+
+/** The one fixing button a failure can carry: an installer, or a sign-in command. */
+function withFixes(executor: AiExecutor, failure: ClassifiedFailure): ChatFailure {
+  return {
+    ...failure,
+    ...(failure.kind === "not-installed" && isInstallableId(executor.id) ? { installId: executor.id } : {}),
+    ...(failure.kind === "signed-out" && executor.buildSignInArgs ? { canSignIn: true } : {}),
+  }
+}
+
+/** Every run, tools or not: the files that hold keys, and where a run's tool config is written, are never readable.
+ *  The key files are globbed so their atomic-write temp files (`composio.json.<uuid>.tmp`) are covered too. */
+const chatDenyReadPaths = (d: Deps) => [`${path.resolve(d.runTmpDir)}/**`, `${path.resolve(dataPath("composio.json"))}*`, `${path.resolve(dataPath("voice.json"))}*`]
+
+/** An AI that can read files and is not held off the outside folders in argv could have read outside text. */
+const couldReadOutside = (executor: AiExecutor, readFrom: string | null) => readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null)
+
+/**
+ * Answers being written right now, so a quitting server can keep what had already appeared (AC4). On
+ * globalThis because each route is its own bundle: one map and one exit listener per process.
+ */
+type InFlight = { ref: ChatRef; dataDir: string; turn: AssistantTurn }
+type InFlightRegistry = { entries: Map<string, InFlight>; listening: boolean }
+const IN_FLIGHT = Symbol.for("alacran.answersInFlight")
+function inFlight(): InFlightRegistry {
+  const g = globalThis as typeof globalThis & { [IN_FLIGHT]?: InFlightRegistry }
+  return (g[IN_FLIGHT] ??= { entries: new Map(), listening: false })
+}
+function trackInFlight(entry: InFlight): void {
+  const registry = inFlight()
+  registry.entries.set(entry.turn.id, entry)
+  if (!registry.listening) {
+    registry.listening = true
+    // Next's SIGTERM cleanup, an update's restart and Linux's `trap kill` all end in process.exit.
+    process.on("exit", saveAnswersInFlight)
+  }
+}
+const untrackInFlight = (answerId: string) => void inFlight().entries.delete(answerId)
+
+/**
+ * The exit flush: each answer still being written is saved as stopped with the text shown so far, so Try
+ * again sits beside it after a restart. Synchronous (it runs in `exit`), never creates a chat file, and an
+ * answer with no text yet is left to show as interrupted. Exported for tests.
+ */
+export function saveAnswersInFlight(): void {
+  const registry = inFlight()
+  for (const { ref, dataDir, turn } of registry.entries.values()) {
+    if (turn.text) appendTurnSync(ref, turn, { dataDir })
+  }
+  registry.entries.clear()
 }
 
 type RunEnd =
@@ -252,15 +321,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   // The chat's chosen model, once it is known: set before the run, saved on every turn the run ends with.
   const chosen: { model?: string } = {}
   const withModel = () => (chosen.model ? { model: chosen.model } : {})
-  const fail = (failure: ClassifiedFailure, text = "") =>
-    save({
-      ...failedTurn(d, answerId, turn, executor.id, {
-        ...failure,
-        ...(failure.kind === "not-installed" && isInstallableId(executor.id) ? { installId: executor.id } : {}),
-        ...(failure.kind === "signed-out" && executor.buildSignInArgs ? { canSignIn: true } : {}),
-      }, text),
-      ...withModel(),
-    })
+  const fail = (failure: ClassifiedFailure, text = "") => save({ ...failedTurn(d, answerId, turn, executor.id, withFixes(executor, failure), text), ...withModel() })
 
   // Status questions have exact answers on disk: no AI, no tokens. A request always goes to the AI.
   const local = turn.request ? null : await d.answerLocally(turn.text, agent).catch(() => null)
@@ -323,9 +384,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   if (signal?.aborted) {
     return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
   }
-  // Every run, tools or not: the files that hold keys, and where a run's tool config is written, are never readable.
-  // The key files are globbed so their atomic-write temp files (`composio.json.<uuid>.tmp`) are covered too.
-  const denyReadPaths = [`${path.resolve(d.runTmpDir)}/**`, `${path.resolve(dataPath("composio.json"))}*`, `${path.resolve(dataPath("voice.json"))}*`]
+  const denyReadPaths = chatDenyReadPaths(d)
   let toolOpts: ChatArgsOpts = { denyReadPaths }
   if (plan.mcpTools.length > 0) {
     try {
@@ -336,7 +395,19 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
       return fail(chatFailure("other", label, { detail: "Couldn't prepare the assistant's tools for this answer." }))
     }
   }
-  const run = await runChild(d, executor, executor.chatArgs(prompt, model ? { ...toolOpts, model } : toolOpts), cwd, signal, (text) => emit({ type: "text", text }))
+  // What has appeared so far, for the exit flush. Tainted whenever this run could have read outside text.
+  const flight: InFlight = {
+    ref,
+    dataDir: d.dataDir,
+    turn: { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...withModel(), ...(plan.mcpTools.length > 0 || couldReadOutside(executor, readFrom) ? { tainted: true as const } : {}) },
+  }
+  trackInFlight(flight)
+  const run = await runChild(d, executor, executor.chatArgs(prompt, model ? { ...toolOpts, model } : toolOpts), cwd, signal, (text) => {
+    flight.turn.text = text
+    emit({ type: "text", text })
+  })
+  // The run is over, so the exit flush stops covering it: a quit from here on must never save a complete answer as stopped.
+  untrackInFlight(answerId)
   // The run is over: the tools' config and the relay pass are not needed another second.
   await cleanupConfig()
   plan.revoke()
@@ -353,8 +424,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   // The model's own `source` can only add the label (proposeFactChange), never remove it.
   // A tool that ran brings in text written outside the company, so its cards are marked too. The same answer
   // for a stopped turn: what it read before Stop is in the history a later skill draft is written from.
-  const mayHaveReadOutside =
-    run.usedMcp || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
+  const mayHaveReadOutside = run.usedMcp || (couldReadOutside(executor, readFrom) && (await hasOutsideText(readFrom!)))
   if (run.end === "stopped") {
     // The person pressed Stop: their words so far are kept, and it is not a failure.
     return save({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: shown, sources: [], cards: [], executorId: executor.id, at: d.now().toISOString(), ...withModel(), ...(mayHaveReadOutside ? { tainted: true as const } : {}) })
@@ -420,7 +490,89 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     // Every exit (refused, failed, aborted, spawn error, thrown) removes the file and ends the relay pass.
     await cleanupConfig()
     plan.revoke()
+    untrackInFlight(answerId)
   }
+}
+
+/**
+ * "Summarize earlier messages" (AC9-AC11): the company's AI writes a summary of the conversation since the
+ * last one, under the same lock, in the chat answer's read-only scope and with no tools. Only a finished
+ * summary is recorded, as the request turn and its answer; a failed or stopped one is shown and never saved,
+ * so the chat is unchanged. Nothing in the summary becomes a card. Not in the exit flush: a half summary is
+ * not one.
+ */
+async function summarize(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, saved: boolean, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
+  const executor = await d.resolveExecutor(agent.id)
+  const label = executor.label
+  const chosen: { model?: string } = {}
+  const shownOnly = (a: AssistantTurn) => (emit({ type: "end", answer: a }), a)
+  const fail = (failure: ClassifiedFailure, text = "") => {
+    // Out of usage: the request was never saved, so there is nothing to send later; Try again and Switch AI instead.
+    const kept: ClassifiedFailure = { ...failure }
+    delete kept.resetAt
+    delete kept.resetLabel
+    return shownOnly({ ...failedTurn(d, answerId, turn, executor.id, withFixes(executor, kept), text), ...(chosen.model ? { model: chosen.model } : {}) })
+  }
+  // The one chat-eligibility question: no AI that can't answer in the chat is ever spawned for this.
+  if (!executor.chatArgs || !canChat(executor)) return fail(chatFailure("unsupported", label))
+
+  let cwd: string
+  let readFrom: string | null
+  try {
+    ;({ cwd, readFrom } = await chatCwd(executor, agent.rootPath, agent.id, d.scratchDir))
+    await prepareChatScope(executor.id, cwd)
+  } catch (err) {
+    return fail(chatFailure("other", label, { detail: `Couldn't set up a read-only answer: ${err instanceof Error ? err.message : String(err)}` }))
+  }
+  const [persona, storedModel] = await Promise.all([d.readPersona(agent.rootPath).catch(() => null), readChatModel(agent.id, { dataDir: d.dataDir }).catch(() => null)])
+  chosen.model = executor.chatModels?.find((m) => m.id === storedModel)?.id
+  const prompt = buildCompactPrompt({ companyName: agent.name, persona, turns: history, nonce: d.newNonce() })
+  const stopped = () => shownOnly({ v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "stopped", text: "", sources: [], cards: [], executorId: executor.id, at: d.now().toISOString() })
+  if (signal?.aborted) return stopped()
+  // The chat answer's own read-only scope, and never the assistant's tools.
+  const opts: ChatArgsOpts = { denyReadPaths: chatDenyReadPaths(d), ...(chosen.model ? { model: chosen.model } : {}) }
+  const run = await runChild(d, executor, executor.chatArgs(prompt, opts), cwd, signal, (text) => emit({ type: "text", text }))
+  if (run.end !== "error" && executor.chatUsageSource === "claude-rate-limit-event") {
+    await recordAiLimits(executor.id, windowsFromEvents(run.usage, d.now()), { dataDir: d.dataDir }).catch(() => {})
+  }
+  if (run.end === "error") {
+    return fail(run.error.code === "ENOENT" ? chatFailure("not-installed", label, { detail: run.error.message }) : chatFailure("other", label, { detail: run.error.message }))
+  }
+  // Fact, action, skill and sources blocks are removed: a summary never makes a card.
+  const shown = visibleAnswerText(run.text)
+  if (run.end === "stopped") return stopped()
+  if (run.end === "timed-out") return fail(chatFailure("timed-out", label))
+  if (run.end === "too-long") return fail(chatFailure("other", label, { detail: `The summary ran past ${MAX_OUTPUT_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
+  if (run.code !== 0 || run.isError || !shown) {
+    const raw = [...new Set([run.isError ? run.resultText : "", run.stderr, run.code !== 0 ? stripAnsi(run.text) : ""].map((s) => (s ?? "").trim()).filter(Boolean))].join("\n")
+    return fail(classifyAssistantFailure(raw || (run.code !== 0 ? `Process exited with code ${run.code}` : ""), label, d.now()))
+  }
+  // The summary carries the taint of what it summarized, and of anything this run could have read.
+  const { summary: previous, after } = sinceLastSummary(history)
+  const tainted = (couldReadOutside(executor, readFrom) && (await hasOutsideText(readFrom!))) || chatHadOutsideText(previous ? [previous, ...after] : after)
+  const summary: AssistantTurn = {
+    v: 1,
+    id: answerId,
+    role: "assistant",
+    replyTo: turn.id,
+    status: "finished",
+    text: shown.slice(0, SUMMARY_MAX_CHARS),
+    sources: [],
+    cards: [],
+    executorId: executor.id,
+    at: d.now().toISOString(),
+    ...(chosen.model ? { model: chosen.model } : {}),
+    ...(run.usage.length > 0 ? { usage: run.usage } : {}),
+    ...(tainted ? { tainted: true as const } : {}),
+  }
+  const convo = { dataDir: d.dataDir }
+  try {
+    if (!saved) await appendTurn(ref, turn, convo)
+    await appendTurn(ref, summary, convo)
+  } catch {
+    return fail(chatFailure("other", label, { detail: "Couldn't save the summary." }))
+  }
+  return shownOnly(summary)
 }
 
 const NOT_DRAFTED = "A skill couldn't be drafted from this chat. Try again, or use New skill in Skills."

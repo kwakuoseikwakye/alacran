@@ -1,3 +1,4 @@
+import { closeSync, constants as fsConstants, fstatSync, openSync, readSync, writeSync } from "node:fs"
 import { appendFile, mkdir, open, readdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
@@ -19,6 +20,8 @@ export const MAX_TURN_TEXT = 40_000
 export { MAX_MESSAGE_LENGTH } from "./limits"
 export const READ_MAX_BYTES = 256 * 1024
 export const READ_MAX_RECORDS = 200
+/** The whole chat, every record: `readRecentTurns(ref, READ_ALL)`. */
+export const READ_ALL = { maxBytes: Infinity, maxRecords: Infinity }
 
 export type OpenedFile = { size: number; read: (position: number, length: number) => Promise<Buffer>; close: () => Promise<void> }
 export type ConversationDeps = {
@@ -99,25 +102,68 @@ export async function ensureChatDir(ref: ChatRef, deps: ConversationDeps = {}): 
   return dir
 }
 
+/** One record's line: the text capped, and a newline first when the file's last line was torn. */
+function recordLine(turn: ChatTurn, torn: boolean): string {
+  const capped = turn.text.length > MAX_TURN_TEXT ? { ...turn, text: turn.text.slice(0, MAX_TURN_TEXT) } : turn
+  return `${torn ? "\n" : ""}${JSON.stringify(capped)}\n`
+}
+
 /**
  * Adds one turn. A file whose last line was torn (no final newline) gets one
  * first, so the torn line never swallows this record and every earlier
  * readable turn stays readable.
+ *
+ * `mustExist`: only into a chat that is still there. No folder is made and no
+ * file is created, so a chat that was cleared stays cleared (send-later's
+ * "couldn't send" line).
  */
-export async function appendTurn(ref: ChatRef, turn: ChatTurn, deps: ConversationDeps = {}): Promise<void> {
-  await ensureChatDir(ref, deps)
+export async function appendTurn(ref: ChatRef, turn: ChatTurn, deps: ConversationDeps = {}, opts: { mustExist?: boolean } = {}): Promise<void> {
+  if (!opts.mustExist) await ensureChatDir(ref, deps)
   const file = chatFile(ref, deps)
   const opened = await (deps.openFile ?? defaultOpenFile)(file)
-  let lead = ""
+  if (!opened && opts.mustExist) return
+  let torn = false
   if (opened) {
     try {
-      if (opened.size > 0 && (await opened.read(opened.size - 1, 1)).toString("utf-8") !== "\n") lead = "\n"
+      torn = opened.size > 0 && (await opened.read(opened.size - 1, 1)).toString("utf-8") !== "\n"
     } finally {
       await opened.close()
     }
   }
-  const capped = turn.text.length > MAX_TURN_TEXT ? { ...turn, text: turn.text.slice(0, MAX_TURN_TEXT) } : turn
-  await appendFile(file, `${lead}${JSON.stringify(capped)}\n`, { encoding: "utf-8", mode: 0o600 })
+  // O_APPEND without O_CREAT: a chat cleared between the check and this write is not recreated.
+  const flag = opts.mustExist ? fsConstants.O_WRONLY | fsConstants.O_APPEND : "a"
+  await appendFile(file, recordLine(turn, torn), { encoding: "utf-8", mode: 0o600, flag })
+}
+
+/**
+ * The same, synchronously, for the last moment of a quitting server (answer.ts's exit flush): one file
+ * descriptor, opened to append and never to create, so a chat that is gone stays gone and no folder is
+ * made. Never throws.
+ */
+export function appendTurnSync(ref: ChatRef, turn: ChatTurn, deps: Pick<ConversationDeps, "dataDir"> = {}): boolean {
+  let fd: number | null = null
+  try {
+    fd = openSync(chatFile(ref, deps), fsConstants.O_RDWR | fsConstants.O_APPEND)
+    const { size } = fstatSync(fd)
+    let torn = false
+    if (size > 0) {
+      const last = Buffer.alloc(1)
+      readSync(fd, last, 0, 1, size - 1)
+      torn = last.toString("utf-8") !== "\n"
+    }
+    writeSync(fd, recordLine(turn, torn))
+    return true
+  } catch {
+    return false
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // Already closed.
+      }
+    }
+  }
 }
 
 /**

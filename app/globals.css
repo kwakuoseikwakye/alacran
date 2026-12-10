@@ -2987,6 +2987,19 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-make-skill { align-self: flex-start; padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-make-skill:disabled { color: var(--text-2); cursor: default; }
 .chat-make-skill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* v268: Summarize earlier messages and Clear chat beside it, the same quiet text buttons; a summary's note;
+   "Show earlier messages" at the top of the log; Try again beside "Stopped.". */
+.chat-controls { display: flex; flex-wrap: wrap; gap: 4px 12px; align-self: flex-start; }
+.chat-controls:empty { display: none; }
+.chat-controls > button, .chat-stopped > button { padding: 8px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* A ~32px hit area; the negative margin keeps the line exactly as tall as before. */
+.chat-stopped > button { padding: 6px 4px; margin: -6px 0; font-size: 13px; }
+.chat-controls > button:disabled, .chat-stopped > button:disabled { color: var(--text-2); cursor: default; }
+.chat-controls > button:focus-visible, .chat-stopped > button:focus-visible, .chat-earlier:focus-visible, .chat-summary-note > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-summary-note { padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-2); font-size: 13px; }
+.chat-summary-note > summary { cursor: pointer; }
+.chat-summary-note[open] > summary { margin-bottom: 8px; }
+.chat-earlier { display: block; width: fit-content; margin: 0 auto 12px; color: var(--text-2); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .home-glance { margin-top: 44px; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
