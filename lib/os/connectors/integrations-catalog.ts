@@ -27,7 +27,7 @@ export type Integration = {
 /**
  * Only tools Alacrán can actually do something with. Removed on 2026-12-10 because nothing in the app
  * read them: G-Brain (its status was hard-coded "connected") and Notes Vault (it only checked that a
- * folder existed); WhatsApp (Beeper is how WhatsApp connects); and nine key-only tools whose saved key
+ * folder existed); WhatsApp (Beeper is how WhatsApp connects); and ten key-only tools whose saved key
  * no feature ever read (ManyChat, Attio, GoHighLevel, beehiiv, Meta Ads, Zernio, WebinarJam, Trakyo,
  * Miro, Arcads). Composio is the route to apps like those.
  */

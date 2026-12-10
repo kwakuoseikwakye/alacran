@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { Building2, ChevronRight, Clock, Cpu, Lock, Package, Plug, Settings2, Target, Users } from "lucide-react"
+import { Building2, ChevronRight, Clock, Cpu, Lock, Plug, Settings2 } from "lucide-react"
 import { getEffectiveAgents, getEffectiveAdapters } from "@/lib/get-effective-agents"
 import { getAllActivities, mergeAndSortActivities } from "@/lib/get-all-activities"
 import { getAgentCardFlags } from "@/lib/agent-card-flags"
@@ -23,6 +23,7 @@ import { localStamp } from "@/lib/schedules/schedules-impl"
 import { listConnectedTools } from "@/lib/tools/connected"
 import { ToolsPanel } from "@/components/os/assistant/tools-panel"
 import { RoutinesPanel } from "@/components/os/assistant/routines-panel"
+import { AdvancedOnly } from "@/components/advanced-only"
 
 export const dynamic = "force-dynamic"
 
@@ -82,12 +83,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
         <SectionTabs className="company-info-section-tabs" items={[
           ...(flags?.showAiExecutorPicker ? [{ id: "ai", label: "Your AI", icon: <Cpu /> }] : []),
           ...(commandSet ? [{ id: "tools", label: "Tools", icon: <Plug /> }, { id: "routines", label: "Routines", icon: <Clock /> }] : []),
-          { id: "basics", label: "Basics", icon: <Building2 /> },
-          { id: "customers", label: "Customers", icon: <Users /> },
-          { id: "offers", label: "Offers", icon: <Package /> },
-          { id: "work", label: "How you work", icon: <Target /> },
-          { id: "privacy", label: "Privacy", icon: <Lock /> },
-          { id: "advanced", label: "Advanced settings", icon: <Settings2 /> },
+          { id: "business", label: "Your business", icon: <Building2 /> },
         ]} />
       </aside>
 
@@ -110,7 +106,8 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
                 />
               </div>
             ) : null}
-            {flags?.showCompanyGuide ? <CompanyGuideLink /> : null}
+            {/* The guide explains the settings at the foot of the page, which only Advanced mode shows. */}
+            {flags?.showCompanyGuide ? <AdvancedOnly><CompanyGuideLink /></AdvancedOnly> : null}
           </div>
         </header>
 
@@ -155,16 +152,23 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
           </>
         ) : null}
 
-        <section id="basics"><h3>Business name</h3><div className="company-info-value">{agent.name}</div><p>The name people know your business by.</p></section>
-        <section id="customers"><h3>Who you help</h3><div className="company-info-value">{customers}</div><p>The customers and communities your work is for.</p></section>
-        <section id="offers"><h3>What you offer</h3><div className="company-info-value">{offerings}</div><p>Your main products or services.</p></section>
-        <section id="work"><h3>Team and responsibilities</h3><div className="company-info-value">{roles}</div><p>The people and roles responsible for moving work forward.</p></section>
-        <section id="privacy" className="company-info-privacy"><Lock /><div><strong>Your files stay on this computer</strong><p>When you ask Alacrán something, the relevant part of this is sent to the AI you&apos;ve connected (Claude, unless you chose another) so it can answer.</p></div></section>
+        {/* One tab for the four facts: they are one read-only profile, edited together in the wizard. */}
+        <div id="business" className="company-info-business">
+          <section><h3>Business name</h3><div className="company-info-value">{agent.name}</div><p>The name people know your business by.</p></section>
+          <section><h3>Who you help</h3><div className="company-info-value">{customers}</div><p>The customers and communities your work is for.</p></section>
+          <section><h3>What you offer</h3><div className="company-info-value">{offerings}</div><p>Your main products or services.</p></section>
+          <section><h3>Team and responsibilities</h3><div className="company-info-value">{roles}</div><p>The people and roles responsible for moving work forward.</p></section>
+        </div>
+        <section className="company-info-privacy"><Lock /><div><strong>Your files stay on this computer</strong><p>When you ask Alacrán something, the relevant part of this is sent to the AI you&apos;ve connected (Claude, unless you chose another) so it can answer.</p></div></section>
 
-        <details id="advanced" className="company-info-advanced">
-          <summary><span><Settings2 />Advanced settings</span><ChevronRight /></summary>
-          {result && flags ? <AgentCard agent={agent} latestActivity={latest} error={result.error} avatarUrl={avatar} availableGoogleAccounts={availableGoogleAccounts} terminalStatus={getCompanyTerminalStatus(agent.id)} layout="panel" {...flags} /> : null}
-        </details>
+        {/* No tab, and only in Advanced mode: per-company keys, the Google account and inbox it reads, and
+            packs have no other home, so this is kept for the people who set them rather than deleted. */}
+        <AdvancedOnly>
+          <details id="advanced" className="company-info-advanced">
+            <summary><span><Settings2 />More settings</span><ChevronRight /></summary>
+            {result && flags ? <AgentCard agent={agent} latestActivity={latest} error={result.error} avatarUrl={avatar} availableGoogleAccounts={availableGoogleAccounts} terminalStatus={getCompanyTerminalStatus(agent.id)} layout="panel" {...flags} /> : null}
+          </details>
+        </AdvancedOnly>
       </div>
     </main>
   )
