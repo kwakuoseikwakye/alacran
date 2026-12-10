@@ -75,7 +75,9 @@ describe("countWaitingApprovals", () => {
     })
     const facts = [f("p1", "pending"), f("p2", "pending", HERE), f("p3", "kept", HERE)]
     const a = (id: string, chatId: string, status: ToolAction["status"]): ToolAction => ({ id, chatId, toolId: "mcp:figma", name: "post", arguments: {}, summary: id, createdAt: "", status })
-    const actions = [a("a1", HERE, "pending"), a("a2", THERE, "pending"), a("a3", HERE, "done")]
+    // A skill drafted in chat is one more pending action: counted by both, with no kind of its own.
+    const skill = (id: string, chatId: string, status: ToolAction["status"]): ToolAction => ({ ...a(id, chatId, status), toolId: "alacran:skill", name: id, arguments: { description: "d", files: { "SKILL.md": "x" } } })
+    const actions = [a("a1", HERE, "pending"), a("a2", THERE, "pending"), a("a3", HERE, "done"), skill("s1", HERE, "pending"), skill("s2", THERE, "pending"), skill("s3", HERE, "done")]
     const turns: ChatTurn[] = [{
       v: 1, id: "t", role: "assistant", replyTo: "u", status: "finished", text: "", sources: [], executorId: "claude-code", at: "",
       cards: [{ kind: "action", actionId: "a1", summary: "x" }, { kind: "fact", proposal: facts[1] }],
@@ -86,6 +88,6 @@ describe("countWaitingApprovals", () => {
     listToolActions.mockResolvedValueOnce(actions)
     const badge = await countWaitingApprovals(agent)
     expect(badge).toBe(trayFor({ reviews, facts, actions }, HERE, turns).count)
-    expect(badge).toBe(6)
+    expect(badge).toBe(8)
   })
 })

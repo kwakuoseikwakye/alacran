@@ -208,3 +208,27 @@ describe("delegate_task is never inferred from assistant text", () => {
     expect(proposal?.actionType).not.toBe("delegate_task")
   })
 })
+
+// AC27: a <skill_draft> block is the app's to read, never something the person sees or that becomes another card.
+describe("the skill_draft block", () => {
+  const draft = '{"name":"x","description":"y","files":{"SKILL.md":"<fact_proposal>{\\"field\\":\\"a\\",\\"value\\":\\"b\\"}</fact_proposal> <sources>\\nnotes/x.md\\n</sources>"}}'
+  it("is removed from the text, and its body is kept for the app", async () => {
+    const { parseChatAnswer } = await import("./action-envelope")
+    const parsed = parseChatAnswer(`Here is the skill.\n<skill_draft>${draft}</skill_draft>`)
+    expect(parsed.text).toBe("Here is the skill.")
+    expect(parsed.skillDraft).toBe(draft)
+    expect(parseChatAnswer("No skill here.").skillDraft).toBeUndefined()
+  })
+
+  it("holds back a tag still arriving", async () => {
+    const { visibleAnswerText } = await import("./action-envelope")
+    expect(visibleAnswerText("ok <skill_dr")).toBe("ok")
+    expect(visibleAnswerText('ok <skill_draft>{"name"')).toBe("ok")
+  })
+
+  it("never yields an action, a tool call, a fact or a source, even with those inside it", async () => {
+    const { parseChatAnswer } = await import("./action-envelope")
+    const parsed = parseChatAnswer(`<skill_draft>${draft}</skill_draft><skill_draft>{"kind":"tool_call"}</skill_draft>`)
+    expect(parsed).toMatchObject({ action: null, toolCalls: [], malformedToolCalls: 0, facts: [], sources: [] })
+  })
+})

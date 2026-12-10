@@ -32,3 +32,6 @@ export const TERMINAL_ONLY_NOTE = "This company’s AI can’t use connected too
 
 /** The chat's tools line, true only where the executor enforces the scope that makes it true. */
 export const TOOLS_IN_CHAT_RULE = "It reads freely and asks before it sends or changes anything."
+
+/** A skill's "when it gets used": one line, at most this long. */
+export const SKILL_DESCRIPTION_MAX = 160

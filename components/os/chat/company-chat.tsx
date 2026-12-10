@@ -20,6 +20,7 @@ import {
   draftKey,
   failureActions,
   initialChatState,
+  MAKE_SKILL_MESSAGE,
   parseSseFrames,
   type AssistantTurn,
   type ChatEvent,
@@ -88,6 +89,8 @@ type Handlers = {
   scrolled: () => void
   /** A one-line message under the log (the paperclip's outcome). */
   notice: (message: string) => void
+  /** "Make a skill from this chat": asks for a draft; the button shows only where this exists. */
+  makeSkill?: () => void
 }
 
 export type ChatViewProps = {
@@ -212,7 +215,7 @@ export function CompanyChat(props: CompanyChatProps) {
     } else if (next === "refresh") router.refresh()
   }
 
-  async function run(text: string, turnId: string, isRetry: boolean) {
+  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill") {
     const id = chatId()
     const answerId = crypto.randomUUID()
     answerIdRef.current = answerId
@@ -225,12 +228,13 @@ export function CompanyChat(props: CompanyChatProps) {
       res = await fetch(`/api/chat/${[companyId, id].map(encodeURIComponent).join("/")}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnId, answerId, text }),
+        body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}) }),
         signal: controller.signal,
       })
     } catch (error) {
       if (!stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ error }) })
-      if (restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) storeDraft(text)
+      // The fixed request text was never typed, so it never goes in the box.
+      if (!request && restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) storeDraft(text)
       return
     }
     if (!res.ok || !res.body) {
@@ -240,7 +244,7 @@ export function CompanyChat(props: CompanyChatProps) {
         dispatch({ type: "refused", turnId, unsaved: !isRetry })
         setNotice(body.message)
         setAnnouncement(body.message)
-        if (!isRetry) storeDraft(text)
+        if (!isRetry && !request) storeDraft(text)
       } else {
         dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ status: res.status }) })
       }
@@ -325,7 +329,19 @@ export function CompanyChat(props: CompanyChatProps) {
       if (state.live) return
       stopReading()
       dispatch({ type: "retry", turnId })
-      void run(text, turnId, true)
+      // The request goes again too, for a first send that never reached the server (the saved turn holds it otherwise).
+      const asked = state.turns.find((t): t is UserTurn => t.role === "user" && t.id === turnId)?.request
+      void run(text, turnId, true, asked)
+    },
+    makeSkill() {
+      if (state.live) return
+      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: MAKE_SKILL_MESSAGE, at: new Date().toISOString(), request: "skill" }
+      stickRef.current = true
+      cancelDictation()
+      stopReading()
+      // The draft box is the person's own: it is left exactly as it is.
+      dispatch({ type: "send", turn })
+      void run(MAKE_SKILL_MESSAGE, turn.id, false, "skill")
     },
     async sendLater(turnId) {
       const result = await sendChatLater(companyId, chatId(), turnId)
@@ -485,6 +501,17 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
+      {!empty && v.canSave && v.on.makeSkill ? (
+        <button
+          type="button"
+          className="chat-make-skill"
+          onClick={v.on.makeSkill}
+          disabled={Boolean(v.live)}
+          title="Ask the assistant to draft a reusable skill from this conversation. Nothing is saved until you approve it."
+        >
+          Make a skill from this chat
+        </button>
+      ) : null}
       {v.toolsLine}
     </section>
   )

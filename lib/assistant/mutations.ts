@@ -15,7 +15,9 @@ import { DEFAULT_PACKS_ROOT, packSkillsSource, shipsSkill, VENDORED_SKILL_PACKS 
 import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
 import { forgetRoutineOn, refreshRoutineOn } from "./routines"
 import { ASSISTANT_SETTINGS_FILE, readAssistantSettings } from "./settings"
-import { isSlug, oneLine } from "./basics"
+import { isSlug, oneLine, SKILL_DESCRIPTION_MAX } from "./basics"
+import { looksLikeCredential } from "@/lib/os/preferences/outcomes"
+import { skillFrontmatter, storedSkillDraft, type SkillDraft } from "@/lib/chat/skill-draft"
 
 type Company = { id: string; rootPath: string; kind: string }
 /** `libraryDir`: Alacrán's own skills library, where a skill the company lacks is copied from. */
@@ -133,10 +135,15 @@ export async function setAssistantToolImpl(companyId: string, toolId: string, on
 function pickSlug(name: string, fallback: string, free: (slug: string) => boolean): string {
   const base = slugify(name) || fallback
   for (let n = 1; ; n++) {
-    const suffix = n === 1 ? "" : `-${n}`
-    const slug = `${base.slice(0, 40 - suffix.length).replace(/-+$/, "")}${suffix}`
+    const slug = slugWithSuffix(base, n)
     if (free(slug)) return slug
   }
+}
+
+/** `base` for n = 1, else `base-<n>`, within the 40-char slug limit. */
+const slugWithSuffix = (base: string, n: number) => {
+  const suffix = n === 1 ? "" : `-${n}`
+  return `${base.slice(0, 40 - suffix.length).replace(/-+$/, "")}${suffix}`
 }
 
 /** The settings document's `routines:` list node (created when absent). */
@@ -293,10 +300,10 @@ export async function addLibrarySkillImpl(companyId: string, skillName: string, 
   })
 }
 
-const packsRootOf = (deps: AssistantWriteDeps) => deps.packsRoot ?? DEFAULT_PACKS_ROOT
+const packsRootOf = (deps: Pick<AssistantWriteDeps, "packsRoot">) => deps.packsRoot ?? DEFAULT_PACKS_ROOT
 
 /** A name the company may give a new skill: not one it holds in any agent's folder, and not one a pack ships. */
-async function nameProblem(root: string, name: string, deps: AssistantWriteDeps): Promise<Fail | null> {
+async function nameProblem(root: string, name: string, deps: Pick<AssistantWriteDeps, "packsRoot">): Promise<Fail | null> {
   if (await companySkillFile(root, name)) return fail(`This company already has a skill called ${name}, so nothing was changed.`)
   if (await fs.lstat(path.join(root, ...CANONICAL_SKILLS_DIR.split("/"), name)).then(() => true, () => false)) {
     return fail(`Something called ${name} is already in this company's skills folder, so nothing was changed.`)
@@ -307,12 +314,16 @@ async function nameProblem(root: string, name: string, deps: AssistantWriteDeps)
   return null
 }
 
-/** One line, at most this long: "when it gets used", as one short sentence. */
-export const SKILL_DESCRIPTION_MAX = 160
+export { SKILL_DESCRIPTION_MAX }
 
-/** The SKILL.md a new skill starts with. JSON-quoted description: valid YAML that nothing typed can break out of. */
-export function newSkillMarkdown(slug: string, title: string, description: string): string {
-  return `---\nname: ${slug}\ndescription: ${JSON.stringify(description)}\n---\n\n# ${title}\n\nWrite here, in plain words, what your assistant should do when this skill is used.\n`
+/**
+ * The SKILL.md a new skill starts with. JSON-quoted description: valid YAML that nothing typed can break out of.
+ * With a `body` (a skill drafted in chat), the body follows the app's own frontmatter: the model never writes one.
+ */
+export function newSkillMarkdown(slug: string, title: string, description: string, body?: string): string {
+  if (body === undefined) return `${skillFrontmatter(slug, description)}\n# ${title}\n\nWrite here, in plain words, what your assistant should do when this skill is used.\n`
+  const text = body.replace(/^\s+/, "")
+  return `${skillFrontmatter(slug, description)}\n${text}${text.endsWith("\n") ? "" : "\n"}`
 }
 
 const md = (text: string): Tree => new Map([["SKILL.md", { data: Buffer.from(text, "utf8"), mode: 0o644 }]])
@@ -424,4 +435,65 @@ export async function addPackSkillImpl(companyId: string, pack: string, skill: s
     }
     return { ok: true as const, ...(await commit(root, touched, `Add skill ${skill} from Alacrán's ${pack} pack`, deps)) }
   })
+}
+
+const CREDENTIAL_DRAFT = "That draft looks like it holds a password or a key, so it wasn't kept. Ask again without it."
+
+/**
+ * A skill drafted in chat, made ready to wait for Approve: a free folder name (`<slug>`, then `-2`, `-3`… — never
+ * one the company holds in any agent's folder or a pack ships) and a SKILL.md that starts with the app's own
+ * frontmatter. Writes nothing; Approve re-checks everything (installDraftedSkillImpl).
+ */
+export async function composeSkillDraft(
+  root: string,
+  input: SkillDraft,
+  deps: Pick<AssistantWriteDeps, "packsRoot"> = {}
+): Promise<{ ok: true; slug: string; files: Record<string, string> } | Fail> {
+  if ([input.title, input.description, ...Object.values(input.files)].some(looksLikeCredential)) return fail(CREDENTIAL_DRAFT)
+  const base = slugify(input.title) || "skill-from-chat"
+  let slug: string | null = null
+  for (let n = 1; n <= 20 && slug === null; n++) {
+    const candidate = slugWithSuffix(base, n)
+    if (isSkillName(candidate) && !(await nameProblem(root, candidate, deps))) slug = candidate
+  }
+  if (slug === null) return fail("This company already has skills by that name, so the draft wasn't kept. Ask again with another name.")
+  const files = { ...input.files, "SKILL.md": newSkillMarkdown(slug, input.title, input.description, input.files["SKILL.md"]) }
+  // The frontmatter adds bytes: the record must still pass exactly the check Approve runs.
+  if (!storedSkillDraft(slug, { description: input.description, files })) return fail("That draft is too big or can't be read, so it wasn't kept. Ask for a shorter skill.")
+  return { ok: true, slug, files }
+}
+
+/**
+ * Approve for a skill drafted in chat. Under the company lock, in order: the stored record re-checked, the name
+ * still free, the paths clean, THEN `claim()` (pending → running, or a sentence why not), then the write and one
+ * commit. A refusal before the claim leaves the draft pending; `claimed` says whether the claim happened.
+ */
+export async function installDraftedSkillImpl(
+  companyId: string,
+  name: string,
+  args: Record<string, unknown>,
+  claim: () => Promise<string | null>,
+  deps: AssistantWriteDeps = realAssistantDeps
+): Promise<({ ok: true; claimed: true } & Committed) | (Fail & { claimed?: true })> {
+  let claimed = false
+  const result = await locked(companyId, deps, "add the skill", async (root) => {
+    const draft = storedSkillDraft(name, args)
+    if (!draft) return fail("That draft can't be read any more, so nothing was changed. Ask for it again.")
+    const taken = await nameProblem(root, name, deps)
+    if (taken) return taken
+    const unsafe = await refuseUnsafe(root, [...skillCopyPaths(name), MIRROR_MANIFEST], deps)
+    if (unsafe) return unsafe
+    const refused = await claim()
+    if (refused !== null) return fail(refused)
+    claimed = true
+    const tree: Tree = new Map(Object.entries(draft.files).map(([rel, text]) => [rel, { data: Buffer.from(text, "utf8"), mode: 0o644 }]))
+    let touched: string[]
+    try {
+      touched = await installSkillTree(root, name, tree, deps)
+    } catch (err) {
+      return fail(`Couldn't add the skill: ${errText(err)}`)
+    }
+    return { ok: true as const, claimed: true as const, ...(await commit(root, touched, `Add skill ${name}, drafted in chat`, deps)) }
+  })
+  return result.ok ? result : { ...result, ...(claimed ? { claimed: true as const } : {}) }
 }

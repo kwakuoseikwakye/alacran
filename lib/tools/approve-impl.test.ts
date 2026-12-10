@@ -1,7 +1,11 @@
 import { mkdtemp, readdir, stat, readFile } from "node:fs/promises"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { composeSkillDraft, realAssistantDeps, type AssistantWriteDeps } from "@/lib/assistant/mutations"
+import { SKILL_DRAFT_TOOL } from "@/lib/chat/skill-draft"
 import { parseChatAnswer } from "@/lib/assistant/action-envelope"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
 import type { Agent } from "@/lib/adapters/types"
@@ -280,5 +284,110 @@ describe("approve: detection of a call that differs from the approval", () => {
     deps.spawn = fakeSpawn(0, `${line}\n${line}\n${JSON.stringify({ type: "result", result: "posted" })}\n`)
     const a = await add()
     expect((await approveToolActionImpl("acme", a.id, deps)).ok).toBe(true)
+  })
+})
+
+// AC27: Approve on a skill drafted in chat writes exactly what the card showed, under the company lock, once.
+describe("approve: a skill drafted in chat", () => {
+  const SKILL_MD = "# Invoices\n\nDraft the bill; never send it.\n"
+  let company: string
+  let git: (...a: string[]) => string
+  let write: AssistantWriteDeps
+  let files: Record<string, string>
+
+  beforeEach(async () => {
+    company = await mkdtemp(path.join(tmpdir(), "h4-skill-company-"))
+    git = (...a: string[]) => execFileSync("git", ["-C", company, ...a], { encoding: "utf8" })
+    git("init", "-q"); git("config", "user.email", "t@t"); git("config", "user.name", "t")
+    writeFileSync(path.join(company, "README.md"), "x"); git("add", "."); git("commit", "-qm", "init")
+    write = { ...realAssistantDeps, agents: async () => [{ id: "acme", rootPath: company, kind: "command-set" }] }
+    const composed = await composeSkillDraft(company, { title: "Invoices", description: "When a bill is due.", files: { "SKILL.md": SKILL_MD, "refs/terms.md": "Net 30.\n" } })
+    if (!composed.ok) throw new Error(composed.message)
+    files = composed.files
+    deps = { ...deps, readSettings: granted([]), listTools: async () => [], write }
+  })
+  afterEach(() => rmSync(company, { recursive: true, force: true }))
+
+  const addDraft = async (args: Record<string, unknown> = { description: "When a bill is due.", files }, name = "invoices") =>
+    (await addToolAction("acme", { chatId: "c1", toolId: SKILL_DRAFT_TOOL, name, arguments: args, summary: `New skill: ${name}` }, deps.store))!
+  const statusOf = async (id: string) => (await listToolActions("acme", deps.store)).find((a) => a.id === id)!.status
+  const listing = () => readdirSync(company, { recursive: true }).map(String).filter((p) => !p.startsWith(".git")).sort()
+
+  it("writes the stored files byte for byte, with every agent's copy, in one commit; once", async () => {
+    const a = await addDraft()
+    const r = await approveToolActionImpl("acme", a.id, deps)
+    expect(r).toEqual({ ok: true, message: "Added the skill invoices." })
+    for (const [rel, text] of Object.entries(files)) expect(readFileSync(path.join(company, ".agents/skills/invoices", rel), "utf8")).toBe(text)
+    expect(readFileSync(path.join(company, ".agents/skills/invoices/SKILL.md"), "utf8").startsWith('---\nname: invoices\ndescription: "When a bill is due."\n---\n')).toBe(true)
+    for (const p of [".claude/skills/invoices/SKILL.md", ".kiro/skills/invoices/SKILL.md", ".agents/mirror.json"]) expect(existsSync(path.join(company, p))).toBe(true)
+    const committed = git("show", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean).sort()
+    expect(committed).toEqual([
+      ".agents/mirror.json",
+      ".agents/skills/invoices/SKILL.md",
+      ".agents/skills/invoices/refs/terms.md",
+      ".claude/skills/invoices/SKILL.md",
+      ".claude/skills/invoices/refs/terms.md",
+      ".kiro/skills/invoices/SKILL.md",
+      ".kiro/skills/invoices/refs/terms.md",
+    ])
+    expect(git("log", "-1", "--format=%s").trim()).toBe("Add skill invoices, drafted in chat")
+    expect(git("status", "--porcelain")).toBe("")
+    expect(await statusOf(a.id)).toBe("done")
+    const commits = git("rev-list", "--count", "HEAD")
+    expect((await approveToolActionImpl("acme", a.id, deps)).message).toMatch(/^Already done/)
+    expect(git("rev-list", "--count", "HEAD")).toBe(commits)
+  })
+
+  it("a name taken meanwhile is refused; the existing skill is unchanged and the draft still waits", async () => {
+    const a = await addDraft()
+    mkdirSync(path.join(company, ".agents/skills/invoices"), { recursive: true })
+    writeFileSync(path.join(company, ".agents/skills/invoices/SKILL.md"), "mine")
+    git("add", "."); git("commit", "-qm", "mine")
+    const r = await approveToolActionImpl("acme", a.id, deps)
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("already has a skill called invoices") })
+    expect(readFileSync(path.join(company, ".agents/skills/invoices/SKILL.md"), "utf8")).toBe("mine")
+    expect(await statusOf(a.id)).toBe("pending")
+  })
+
+  it("tampered stored files are refused, nothing is written, and the draft still waits", async () => {
+    const before = listing()
+    const a = await addDraft({ description: "When a bill is due.", files: { ...files, "../x.md": "escape" } })
+    expect(await approveToolActionImpl("acme", a.id, deps)).toEqual({ ok: false, message: "That draft can't be read any more, so nothing was changed. Ask for it again." })
+    const b = await addDraft({ description: "When a bill is due.", files }, "../x")
+    expect((await approveToolActionImpl("acme", b.id, deps)).ok).toBe(false)
+    expect(listing()).toEqual(before)
+    expect(await statusOf(a.id)).toBe("pending")
+    expect(await statusOf(b.id)).toBe("pending")
+  })
+
+  it("a company the app doesn't manage gets a sentence, and the draft still waits", async () => {
+    const a = await addDraft()
+    const r = await approveToolActionImpl("acme", a.id, { ...deps, write: { ...write, agents: async () => [{ id: "acme", rootPath: company, kind: "external" }] } })
+    expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/^Alacrán doesn't manage this folder/) })
+    expect(await statusOf(a.id)).toBe("pending")
+  })
+
+  // Code review, round 1: the skill is installed and committed, so a busy store at the end must not strand it "running".
+  it("records done even when the store is busy for the whole first try at the end", async () => {
+    const a = await addDraft()
+    const lock = path.join(deps.store!.dir!, ".acme.lock")
+    let sleeps = 0
+    const r = await approveToolActionImpl("acme", a.id, {
+      ...deps,
+      // Something else holds the store from the commit until the first final write has given up (30 waits).
+      store: { ...deps.store, sleep: async () => void (++sleeps === 30 && rmSync(lock)) },
+      write: { ...write, exec: async (cmd, args) => { if (args.includes("commit")) writeFileSync(lock, String(process.pid)); return write.exec(cmd, args) } },
+    })
+    expect(r).toEqual({ ok: true, message: "Added the skill invoices." })
+    expect(sleeps).toBe(30)
+    expect(await statusOf(a.id)).toBe("done")
+  })
+
+  it("Not now writes nothing and says so", async () => {
+    const before = listing()
+    const a = await addDraft()
+    expect(await discardToolActionImpl("acme", a.id, deps)).toEqual({ ok: true, message: "Discarded. Nothing was done." })
+    expect(listing()).toEqual(before)
+    expect(await statusOf(a.id)).toBe("discarded")
   })
 })

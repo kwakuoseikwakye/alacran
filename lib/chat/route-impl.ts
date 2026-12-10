@@ -20,7 +20,7 @@ export async function handleChatPost(request: Request, companyId: string, chatId
     const refusal = refuseNonLocal(request)
     if (refusal) return refusal
 
-    let body: { turnId?: unknown; text?: unknown; answerId?: unknown }
+    let body: { turnId?: unknown; text?: unknown; answerId?: unknown; request?: unknown }
     try {
       body = (await request.json()) as typeof body
     } catch {
@@ -51,7 +51,7 @@ export async function handleChatPost(request: Request, companyId: string, chatId
       }
     }
 
-    const started = await startChatAnswer({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId }, deps, send, stop.signal)
+    const started = await startChatAnswer({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId, request: body.request }, deps, send, stop.signal)
     if (!started.ok) {
       open = false
       void stream.cancel().catch(() => {})

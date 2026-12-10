@@ -48,7 +48,7 @@ export const APP_MANAGED_MESSAGE =
  * Where a real path sits in the company's shared skills folder: `segs` are its segments after
  * `.agents/skills` (empty for that folder itself), or null when it is outside it. `.agents` itself counts
  * as touching the folder too (`segs` null, `touches` true), because moving or deleting it moves or
- * deletes every skill. Both arguments must be realpath'd, as path-guard's are, and so is the base:
+ * deletes every skill; so does any folder inside the company that holds the real `.agents` or skills folder. Both arguments must be realpath'd, as path-guard's are, and so is the base:
  * `.agents` or `.agents/skills` may itself be a link, and a path reached through it is still in the
  * skills folder.
  */
@@ -59,7 +59,10 @@ export async function skillSegments(realRoot: string, realPath: string): Promise
   const rel = path.relative(realSkills, realPath)
   if (rel === "") return { segs: [], touches: true }
   if (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) return { segs: rel.split(path.sep), touches: true }
-  return { segs: null, touches: realPath === realAgents || realPath === agents }
+  // An ancestor of the real `.agents` or skills folder (one reached through a link, say `.agents` -> vault/agents)
+  // holds every skill too: moving or deleting it is moving or deleting them all. The root itself is never one.
+  const holds = realPath !== realRoot && [realAgents, realSkills].some((p) => p.startsWith(realPath + path.sep))
+  return { segs: null, touches: realPath === realAgents || realPath === agents || holds }
 }
 
 /** True when `<realRoot>/.agents/skills/<name>` is a skill: its folder holds a SKILL.md file. */

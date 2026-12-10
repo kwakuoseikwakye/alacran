@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ToolActionStatus } from "@/lib/tools/actions-store"
 import { approveToolAction, discardToolAction } from "@/lib/tools/approve"
+import { DiffView } from "@/components/diff-view"
 
 export type ToolActionView = {
   id: string
@@ -15,6 +16,8 @@ export type ToolActionView = {
   status: ToolActionStatus
   outside?: boolean
   result?: string
+  /** A skill drafted in chat: every file it would add, in full, from the app's store. */
+  files?: { path: string; text: string }[]
 }
 
 const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v))
@@ -53,6 +56,36 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
           </details>
         ) : null}
         {action.outside ? <p className="save-card-outside">Drafted after reading text from outside the company.</p> : null}
+        {message ? <p role="status">{message}</p> : null}
+      </section>
+    )
+  }
+
+  if (action.files) {
+    return (
+      <section className="save-card" data-status={action.status} aria-label={action.summary}>
+        <h3>{action.summary}</h3>
+        <p>
+          {action.assistantName} drafted this skill from your chat. Every AI your company uses would follow it. Nothing is in your company until you approve it.
+        </p>
+        {action.outside ? <p className="save-card-outside">Drafted after reading text from outside the company. Check it carefully before approving.</p> : null}
+        {action.files.map((file) => (
+          <figure key={file.path} className="skill-draft-file">
+            <figcaption>{file.path}</figcaption>
+            <DiffView oldText="" newText={file.text} />
+          </figure>
+        ))}
+        {action.result ? <p>{action.result}</p> : null}
+        {pending ? (
+          <div className="save-card-actions">
+            <button type="button" className="save-card-keep" disabled={busy} onClick={() => decide(approveToolAction)} title="Writes these files into your company and saves them">
+              Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => decide(discardToolAction)} title="Throws this draft away. Nothing is written">
+              Not now
+            </button>
+          </div>
+        ) : null}
         {message ? <p role="status">{message}</p> : null}
       </section>
     )

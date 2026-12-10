@@ -15188,3 +15188,210 @@ closes. The thin bar seen under the file dialogs' buttons is attributed to the p
 button's invisible liquid layer reaching 2px past its edge inside the dialog's
 scrolling body; the dialogs give it that room from their own className. QA could
 not reproduce the bar in headless Chromium, so the fix is measured, not seen.
+
+## v265 (2026-12-03): one assistant per company, part 4 of 5
+
+### What's new for you (feature, v1.0.0)
+Turn a conversation into a skill, and choose how a new company starts.
+- Make a skill from this chat, under the message box, asks your assistant to write what you worked out together as a skill. You see every file it would add, in full, before anything is saved. Approve adds it to your company and gives it to every AI the company uses; Not now leaves your company as it was.
+- If the chat included text from someone outside your company, such as a message or an email, the draft says so, so you can check it carefully first.
+- A new company starts with company memory by default: folders for its facts, decisions and notes, plus starter skills. In Advanced mode you can choose Start empty instead, which makes a private folder with its own history and nothing else.
+- A company with no company memory yet offers Add company memory in its chat. It only adds what's missing and never changes a file you already have.
+- Your assistant still asks before anything risky, even in a company that started empty.
+
+Part 4 of the five from the 2026-12-02 decision: AC27, AC30, AC31, the part-4
+slice of AC32, the two layout fixes deferred from part 3, and part 3's notes
+(b) and (d). AC29 and AC33 (GitHub import) are part 5.
+
+**A chat-drafted skill is a pending tool action the model cannot produce.**
+"Make a skill from this chat" sends a user turn carrying `request: "skill"`
+(kept by `isChatTurn` only with that exact value, and only stored for a
+`command-set` company). Only that turn gets the "Making a skill from this
+conversation" prompt section, after `ASSISTANT_RULES`, and only that turn's
+answer is read for a `<skill_draft>` block (`lib/chat/skill-draft.ts`). The
+same block in an ordinary answer is stripped from the text and ignored, and
+nothing inside a draft becomes a fact, action or source card. A request turn
+is never answered from the records. The block is validated when it arrives —
+Markdown only, a top-level `SKILL.md`, at most 6 files and 32,000 UTF-8 bytes,
+paths at most one folder deep, no nested `SKILL.md` in any case, no
+case-insensitive duplicate names (macOS folders are case-insensitive), no
+invisible or control characters (by Unicode category, see the review round
+below), no credential-looking text — and the
+model's own frontmatter is dropped. `composeSkillDraft` picks a free slug
+(`-2`, `-3`… past the company's skills and every pack's names), writes the
+frontmatter itself through the same `skillFrontmatter` New skill uses (its
+output with no body is byte-identical to before), re-validates the result and
+returns it without writing. The draft is then stored as a pending
+`alacran:skill` action in app data. Nothing touches the company until Approve.
+The tool id is the store's own and no prompt section offers it, so a
+`tool_call` in an answer cannot name it.
+
+**Approve re-checks everything, under the company lock.**
+`installDraftedSkillImpl` re-validates the stored record (`storedSkillDraft`:
+the name, the files, the frontmatter exactly as the app wrote it, credentials),
+checks the name is still free, refuses unsafe paths, then claims the action
+(pending → running) and only then writes through `installSkillTree` and
+commits the canonical files, the `.claude/skills`/`.kiro/skills` copies and
+`.agents/mirror.json` pathspec-scoped ("Add skill <name>, drafted in chat"). A
+refusal before the claim leaves the draft pending; a second Approve says
+"Already done" and makes no second commit. Not now is the existing discard and
+writes nothing. The card (`actionView` → `files`) shows every file in full, as
+added lines, `SKILL.md` first, with no "Show exact data" fold. A skill draft is
+one more pending action to `trayFor` and `countWaitingApprovals`, and the
+parity test now includes them.
+
+**"Outside" for a skill is the whole chat, not one run.** A draft is marked
+outside when this run may have read outside text (`mayHaveReadOutside`) or any
+earlier turn in the chat did. For that, a finished or stopped answer that may
+have read outside text (the same `mayHaveReadOutside` rule either way) is now
+saved with `tainted: true`, and `chatHadOutsideText`
+also counts any card the app already marked outside. Turns saved before this
+change carry no flag (only their cards do); a failed turn after an MCP read is
+not flagged; text the person pastes in themselves can't be detected.
+
+**Three ways to start a company.** "Start with company memory" is the default
+and unchanged. "Start empty" (`createEmptyCompanyImpl`) makes the folder, runs
+`git init`, makes one empty commit (through `gitCommit`, so a machine with no
+git identity still works) and registers it as made by the app. It is
+Advanced-only, per the standing rule for new features. "Add company memory"
+(`addCompanyMemoryImpl`) runs the adopt flow's additive copy — extracted as
+`addStarterFiles`, so `adoptFolderImpl`'s tests pass unchanged — under the
+company lock, never overwriting a file and never re-registering. The chat shows
+it in place of the first-run card whenever a company has neither `AGENTS.md`
+nor `CLAUDE.md`, in both modes, because that is state, not a feature. **Neither
+new path writes Claude Code workspace trust** (v101's boundary: trust only for
+a scaffold from the bundled template). The cost is one trust prompt in a
+terminal; chat is unaffected. The gate rows are in the app's own prompt, so a
+chat in an empty company is gated too, and a route test pins every row.
+
+**The two layout fixes, measured live** (headless Chromium, both themes, with
+the rules removed for "before"):
+
+- Phone first-run card. At 390x844 in the describe stage it was 267.5 tall and
+  pushed the starters down; folded to its title, its button and "I know how
+  this works" it is 123 tall, and all three starters show with the waiting tray
+  open above them. Status lines keep their role and stay visible.
+- Tray cap. The open tray was capped at 70% of the window, which ignores where
+  the tray starts. With the first-run card above it, its line ends 325 down at
+  1280x898, so the body ran to 953 (55 past the window) and the last card's
+  buttons ended at 923, off screen. At 390x844 it ran to 873, under the
+  bottom strip that starts at 772. The design asked for a fixed offset from a
+  measurement; the measurement showed the line moves with whatever is above it
+  (the first-run card, the AI setup card), so no fixed number is right. A small
+  client measurer (`TrayFit`) sets `--tray-top` to where the line ends, on open
+  and on resize, and the body stops 16 above the window, or 16 above the strip
+  on a phone (128 stands in until it has measured). After: the body ends at 882
+  of 898 and the last buttons at 851; at 390 it ends at 756 and the buttons at
+  726. Three full skill drafts still need the tray's own scroll; ordinary cards
+  fit. (Superseded in review round 1, below: the body now stops above the
+  message box.)
+
+**Part 3's notes.** (b) A move into a folder that doesn't exist yet now says
+"That folder doesn't exist yet. Create it first." instead of blaming
+containment; a real escape keeps the old sentence. (d) A folder that holds the
+real `.agents` or skills folder (reached through a link, say `vault/skills`)
+counts as the skills folder, so moving or deleting it is refused like moving or
+deleting every skill. (a) and (c) are left, for the reasons in part 3.
+
+**Rejected.** Detecting "empty" by `AGENTS.md` alone (a pre-v86 company with
+only `CLAUDE.md` would be offered a second, conflicting agreement); letting the
+model write frontmatter (it could add `allowed-tools`); writing the draft into
+the company and asking for a revert (Not now must write nothing); and a fixed
+tray offset, for the reason above.
+
+**Left open.** Mirror conflicts stay silent here as in every other sync caller.
+Two drafts made back to back can pick the same free slug; the second Approve is
+refused with "already has a skill called…" and the card offers no rename. A
+draft is written from the prompt's recent-turns window, so a long chat is
+drafted from its recent part. A discarded draft's text stays in app data (the
+store keeps 50 decided entries, mode 0600), never in the company. `TrayFit`
+re-measures on open and resize only, so a card above (or the message box)
+changing height while the tray is open keeps the old figure until the next
+toggle.
+
+**Review, round 1.** Code and security review asked for changes; design
+approved with notes. Every finding is fixed:
+
+- **Invisible text in drafts.** The hidden-character check listed BMP ranges
+  with no `u` flag, so Unicode tag characters (U+E0000–E007F, invisible copies
+  of ASCII letters), U+2060–2064, the soft hyphen, U+061C, U+2028/2029, U+0085,
+  variation selectors and the Hangul fillers all got through, in the files and
+  in the description. It now refuses by Unicode category (`Cc`, `Cf`, `Co`,
+  `Cs`, `Zl`, `Zp` and `Default_Ignorable_Code_Point`), letting tab, LF and CR
+  back in, at draft time and on Approve (`storedSkillDraft` shares it). One
+  test per class. Emoji written with a variation selector (⚠️) are refused
+  too, so the drafting prompt now asks for no emoji. No other part-3 or part-4
+  text path reused the narrow check; `memory-core/proposals.ts`'s `CONTROL`
+  (facts, older than this slice) has its own, also narrower, list and is left
+  for its own slice.
+- **"Add company memory" followed links out of the company.** A linked
+  `notes`, a `.claude` linked to a home folder's own (which wrote the user's
+  global Claude Code settings) and a dangling `HANDOFF.md` all wrote outside.
+  `addStarterFiles`, shared with adopt, now checks every path the template
+  could write (each file under each manifest entry, the commands' landing
+  places in `.agents/skills`, `HANDOFF.md`) with `contained` before writing
+  any, and refuses with a sentence naming the path. The security reviewer's
+  three probes now write nothing; a link that stays inside the company still
+  works. `add-company-pack.ts` copies with the same `copyNew` and the same
+  exposure; it predates this slice and is left for its own.
+- **A move's "doesn't exist yet" told whether a folder outside existed.** It
+  is said only when the nearest existing folder resolves inside the company;
+  `link/missing/a.md` through an outside link now gets the outside sentence.
+- **A stopped turn** is marked `tainted` by the same `mayHaveReadOutside` rule
+  as a finished one (a stopped Kiro turn in a company holding messages used to
+  go unmarked).
+- **The chat page sent every stored action's full text.** It now builds views
+  only for the tray's cards and the cards inline in the loaded turns
+  (`actionViews`), and a settled draft carries no files. Another chat's drafts
+  and the 50 decided ones no longer reach the browser.
+- **"<Company> started empty"** was untrue for an existing folder registered
+  as is. The card now says the company "has no company memory yet".
+- **The final done/failed write** is retried once when the store lock is busy
+  past its own ~3 seconds, so an installed, committed skill is not left
+  "running" (which reads as "Didn't finish" ten minutes later). Both the skill
+  and the MCP paths use it.
+- **Design notes.** Tooltips on "Make a skill from this chat", Approve, Not now
+  and "Add company memory"; the skill button's hit area is 34 tall (8px
+  padding); added-line text is one step darker in the light theme; the phone
+  "Add company memory" card keeps "Nothing you already have is changed." The
+  Add-a-company form's 4px right padding (a `pr-1` after `px-4`, and the same
+  on the onboarding variant) and the empty scrollbar rail in both confirm
+  dialogs (the primary button's 2px layer overflowing the dialog's scroll
+  body, fixed with the `ROOM_FOR_BUTTON` className `file-actions.tsx` already
+  uses) both predate part 4; both are consumer-className fixes.
+- **The open tray stops above the message box.** `TrayFit` also sets
+  `--tray-room`, the space from the tray's line down to the message box less
+  12, when that is at least 200; on a shorter window the old rule stands. With
+  the first-run card above it and four drafts open, measured live: at 1280x800
+  the body ends at 648 against the message box's text field at 671 (it used to
+  end at 784, over it), and the last card's buttons reach 554–586 once the tray
+  is scrolled; at 1280x898 it ends at 746 (field at 769, buttons 652–684); at
+  390x844 at 578 (field at 601, buttons 485–517), above the bottom strip. A cap
+  at 60% of the height was tried on paper first and dropped: with the first-run
+  card above, the tray starts at 325, so 60% (480) is never the binding limit
+  and the box stays covered.
+
+**Review, round 2.** Code, security and design approved. What round 2 found
+that is not fixed here:
+
+- **The hidden-character rule is broader than emoji.** Besides emoji written
+  with a variation selector or joiner, it also refuses Persian text that uses
+  the zero-width non-joiner, the zero-width joiner in Indic scripts and
+  Malayalam, and the left-to-right and right-to-left direction marks in
+  mixed-direction text. A skill in one of those languages is refused on every
+  try, and the note gives no reason. Not changed in this slice; the review's
+  suggestion is to allow the two joiners only between letters, or to name the
+  reason in the note.
+- **`addStarterFiles` does not check `.git`.** Every other path it could write
+  is checked; a linked or dangling `.git` on the adopt path is not, so `git
+  init` can create its files where the link points. It is not reachable from
+  Add company memory, whose company must already have a `.git` that resolves.
+  One token and one test would close it; `AGENTS.md` now says what it checks.
+- **Also left open, older than this slice.** `add-company-pack.ts`'s `copyNew`
+  follows a linked `.claude/commands` or `.agents/skills` out of the company.
+  `memory-core/proposals.ts`'s `CONTROL` lets invisible tag characters into
+  `company.yaml` through a fact proposal; it needs a shared hidden-character
+  rule with its own decision on ZWJ, ZWNJ and VS16.
+- **A company holding a link to an existing outside file it would never write**
+  (say `AGENTS.md` linked from a parent folder) is still refused by Add company
+  memory. That is the safe direction.
