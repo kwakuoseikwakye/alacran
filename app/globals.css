@@ -517,7 +517,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .company-info-section-tabs a svg { width:17px; }
 .company-info-section-tabs a:hover,.company-info-section-tabs a.active { background:var(--surface-2); color:var(--text); }
 .company-info-section-tabs a.active { box-shadow:inset 2px 0 var(--accent); }
-.company-info-section-tabs li:last-child a { margin-top:24px; }
 .company-info-editor { padding:58px 62px 80px; }
 .company-info-editor > header { margin-bottom:42px; }
 .company-info-editor > header > p { color:var(--text-3); font-size:12px; }
@@ -625,7 +624,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .company-info-index header { min-width:180px; margin:0 18px 0 0; }
   .company-info-section-tabs ul { display:flex; }
   .company-info-section-tabs a { min-width:max-content; }
-  .company-info-section-tabs li:last-child a { margin-top:2px; padding-top:0; border-top:0; border-radius:8px; }
   .company-info-editor { padding:34px 24px 70px; }
   .native-approvals-list > p { display:none; }
 }
