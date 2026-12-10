@@ -2349,7 +2349,9 @@ select option {
   color: var(--text); font: 15px/22px var(--typeface-body);
   transition: height .26s var(--spring);
 }
-.composer textarea::placeholder { color: var(--text-2); }
+/* One line, cut with "…": a narrow box (a phone, with the approvals pill) would
+   otherwise wrap the placeholder, and an empty box would show its scrollbar. */
+.composer textarea::placeholder { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer button {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none;
   border-radius: var(--r-pill); background: var(--primary); color: var(--primary-foreground);

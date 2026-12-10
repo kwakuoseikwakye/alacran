@@ -40,6 +40,13 @@ describe("Composer", () => {
     expect(css).toContain(`max-height: min(${COMPOSER_MAX_H}px, 30dvh)`)
   })
 
+  it("keeps an empty box one line, so a narrow one never shows its scrollbar", () => {
+    // A wrapped placeholder counts toward the box's height: at phone width, beside the approvals pill, the
+    // empty box overflowed and drew its scrollbar.
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8")
+    expect(css).toMatch(/\.composer textarea::placeholder \{[^}]*white-space: nowrap/)
+  })
+
   it("is Stop while an answer is being written (AC24)", () => {
     const html = renderToStaticMarkup(React.createElement(Composer, props({ busy: true, value: "next question" })))
     expect(html).toContain('aria-label="Stop the answer"')
