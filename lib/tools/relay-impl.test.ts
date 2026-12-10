@@ -49,7 +49,7 @@ beforeEach(async () => {
 
 /** A real pass for gmail only, naming its one read tool. */
 function pass(ttlMs = 60_000) {
-  return issueRelayToken({ companyId: "acme", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs })!
+  return issueRelayToken({ companyId: "acme", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs })!
 }
 const rpc = (method: string, params?: unknown, id: unknown = 1) => ({ jsonrpc: "2.0", id, method, params })
 const deps = () => ({ fetch, settingsPath: file })
@@ -63,7 +63,7 @@ describe("relay passes", () => {
     p.revoke()
     p.revoke()
     expect(checkRelayToken(p.token)).toBeNull()
-    const old = issueRelayToken({ companyId: "a", botSlug: "b", toolkits: [], ttlMs: 10 }, () => 1000)!
+    const old = issueRelayToken({ companyId: "a", toolkits: [], ttlMs: 10 }, () => 1000)!
     expect(checkRelayToken(old.token, 1009)).not.toBeNull()
     expect(checkRelayToken(old.token, 1010)).toBeNull()
   })
@@ -112,7 +112,7 @@ describe("handleRelay", () => {
     expect(executed).toEqual([])
   })
   it("a pass that somehow named a write tool is still refused at call time", async () => {
-    const p = issueRelayToken({ companyId: "a", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_SEND_EMAIL"] }, ttlMs: 60_000 })!
+    const p = issueRelayToken({ companyId: "a", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_SEND_EMAIL"] }, ttlMs: 60_000 })!
     const r = await handleRelay(`Bearer ${p.token}`, rpc("tools/call", { name: "GMAIL_SEND_EMAIL", arguments: {} }), deps())
     expect(r.body).toMatchObject({ error: { message: NOT_IN_CHAT } })
     expect(executed).toEqual([])
@@ -151,9 +151,9 @@ describe("the relay's host gate", () => {
 describe("relay pass needs a real port", () => {
   it("issues no pass (and leaves none live) when PORT isn't a valid port", () => {
     for (const port of ["", "abc", "0", "70000", "3000.5"]) {
-      expect(issueRelayToken({ companyId: "a", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, port)).toBeNull()
+      expect(issueRelayToken({ companyId: "a", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, port)).toBeNull()
     }
-    const ok = issueRelayToken({ companyId: "a", botSlug: "b", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, "4319")!
+    const ok = issueRelayToken({ companyId: "a", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, ttlMs: 60_000 }, Date.now, "4319")!
     expect(ok.url).toBe("http://127.0.0.1:4319/api/tools/relay")
     ok.revoke()
   })

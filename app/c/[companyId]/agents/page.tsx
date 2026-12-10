@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { Building2, ChevronRight, Cpu, Lock, Package, Settings2, Target, Users } from "lucide-react"
+import { Building2, ChevronRight, Clock, Cpu, Lock, Package, Plug, Settings2, Target, Users } from "lucide-react"
 import { getEffectiveAgents, getEffectiveAdapters } from "@/lib/get-effective-agents"
 import { getAllActivities, mergeAndSortActivities } from "@/lib/get-all-activities"
 import { getAgentCardFlags } from "@/lib/agent-card-flags"
@@ -12,11 +12,17 @@ import { AgentCard } from "@/components/agent-card"
 import { CompanySetupWizard } from "@/components/company-setup-wizard"
 import { CompanyGuideLink } from "@/components/company-guide"
 import { AiExecutorPicker } from "@/components/ai-executor-picker"
-import { DEFAULT_AI_EXECUTOR_ID } from "@/lib/ai-executors"
+import { DEFAULT_AI_EXECUTOR_ID, getAiExecutor } from "@/lib/ai-executors"
 import { SectionTabs } from "@/components/section-tabs"
 import { readProfile } from "@/lib/company-profile"
 import { aiExecutorStatusesImpl, companyAiStatusImpl } from "@/lib/connect/connect-status-impl"
 import { readinessMap } from "@/lib/executor-readiness"
+import { readAssistantSettings } from "@/lib/assistant/settings"
+import { isRoutineOn, readRoutineState, routineKey } from "@/lib/assistant/routines"
+import { localStamp } from "@/lib/schedules/schedules-impl"
+import { listConnectedTools } from "@/lib/tools/connected"
+import { ToolsPanel } from "@/components/os/assistant/tools-panel"
+import { RoutinesPanel } from "@/components/os/assistant/routines-panel"
 
 export const dynamic = "force-dynamic"
 
@@ -49,12 +55,33 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
   const complete = [agent.name, profile.customers.length, profile.offerings.length, profile.roles.length].filter(Boolean).length
   const avatar = avatars.find((item) => item.agentId === agent.id)?.imageUrl ?? null
 
+  // The assistant's tools and routines: definitions/integrations/assistant.yaml, plus this computer's on-switches.
+  // Plain file reads (listConnectedTools reads config files), no CLI. Only a company Alacrán manages has them.
+  const commandSet = agent.kind === "command-set"
+  const [settings, tools, routineState] = commandSet
+    ? await Promise.all([readAssistantSettings(agent.rootPath), listConnectedTools(agent.rootPath).catch(() => []), readRoutineState()])
+    : [null, [], null]
+  const executor = getAiExecutor(flags?.aiExecutorId ?? DEFAULT_AI_EXECUTOR_ID)
+  const today = localStamp(new Date()).date
+  const onIds = settings && routineState ? settings.routines.filter((r) => isRoutineOn(routineState, agent.id, r.id)).map((r) => r.id) : []
+  const tomorrowIds = onIds.filter((id) => {
+    const on = routineState?.on[routineKey(agent.id, id) ?? ""]
+    return typeof on === "object" && on.skipDate === today
+  })
+  const lastRuns = Object.fromEntries(
+    (settings?.routines ?? []).flatMap((r) => {
+      const run = routineState?.lastRun[routineKey(agent.id, r.id) ?? ""]
+      return run ? [[r.id, run]] : []
+    })
+  )
+
   return (
     <main className="company-info-native">
       <aside className="company-info-index" aria-label="Company information sections">
         <header><h1>Company profile</h1><p>{complete} of 4 essentials added</p></header>
         <SectionTabs className="company-info-section-tabs" items={[
           ...(flags?.showAiExecutorPicker ? [{ id: "ai", label: "Your AI", icon: <Cpu /> }] : []),
+          ...(commandSet ? [{ id: "tools", label: "Tools", icon: <Plug /> }, { id: "routines", label: "Routines", icon: <Clock /> }] : []),
           { id: "basics", label: "Basics", icon: <Building2 /> },
           { id: "customers", label: "Customers", icon: <Users /> },
           { id: "offers", label: "Offers", icon: <Package /> },
@@ -96,6 +123,36 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
             <AiExecutorPicker agentId={agent.id} currentExecutorId={flags.aiExecutorId ?? DEFAULT_AI_EXECUTOR_ID} readiness={readiness} />
             <p>Pick the AI that answers your questions and does the work for this company, using your own account. Switch any time.</p>
           </section>
+        ) : null}
+
+        {settings ? (
+          <>
+            <section id="tools" className="company-info-assistant">
+              <h3>What your assistant may use</h3>
+              <p>Connected tools the assistant may read with in chat. Anything that sends or changes something waits for your OK.</p>
+              <ToolsPanel
+                companyId={agent.id}
+                tools={tools}
+                granted={settings.tools}
+                canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
+                editable
+              />
+            </section>
+            <section id="routines" className="company-info-assistant">
+              <h3>Routines</h3>
+              <p>Messages the assistant sends itself on a schedule. Each runs as a new chat.</p>
+              <RoutinesPanel
+                companyId={agent.id}
+                routines={settings.routines}
+                onIds={onIds}
+                tomorrowIds={tomorrowIds}
+                lastRuns={lastRuns}
+                today={today}
+                skipped={settings.routinesSkipped}
+                editable
+              />
+            </section>
+          </>
         ) : null}
 
         <section id="basics"><h3>Business name</h3><div className="company-info-value">{agent.name}</div><p>The name people know your business by.</p></section>

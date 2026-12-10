@@ -7,7 +7,6 @@ import { acquireLock, releaseLock } from "@/lib/file-lock"
 export type ToolActionStatus = "pending" | "running" | "done" | "failed" | "discarded"
 export type ToolAction = {
   id: string
-  botSlug: string
   chatId: string
   toolId: string
   name: string
@@ -113,7 +112,7 @@ export async function listToolActions(companyId: string, deps: ActionStoreDeps =
 
 export async function addToolAction(
   companyId: string,
-  draft: Pick<ToolAction, "botSlug" | "chatId" | "toolId" | "name" | "arguments" | "summary"> & { outside?: boolean },
+  draft: Pick<ToolAction, "chatId" | "toolId" | "name" | "arguments" | "summary"> & { outside?: boolean },
   deps: ActionStoreDeps = {}
 ): Promise<ToolAction | null> {
   const x = d(deps)

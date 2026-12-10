@@ -5,7 +5,7 @@ import type { ConnectedTool } from "./connected"
 import { isReadTool } from "./read-tools"
 import { RELAY_SERVER } from "./relay-tokens"
 
-/** What a chat run gets from the bot's grants: the servers to load and the exact tool names to allow. */
+/** What a chat run gets from the assistant's grants: the servers to load and the exact tool names to allow. */
 export type ChatToolPlan = {
   servers: Array<{ name: string; url: string }>
   /** `mcp__<server>__<tool>`, read tools only. */
@@ -20,7 +20,7 @@ export type ChatToolPlan = {
 
 /** lib/tools/relay-tokens.ts supplies the real one. `readTools`: each toolkit's read-only tool slugs. */
 export type RelayIssuer = (
-  input: { companyId: string; botSlug: string; toolkits: string[]; readTools?: Record<string, string[]>; ttlMs: number },
+  input: { companyId: string; toolkits: string[]; readTools?: Record<string, string[]>; ttlMs: number },
   now?: () => number,
   port?: string
 ) => { url: string; token: string; tools: string[]; revoke: () => void } | null
@@ -33,7 +33,7 @@ export const NO_TOOLS: ChatToolPlan = { servers: [], mcpTools: [], reads: [], gr
  * allowlisted read tools are ever named. A custom server (no read tools) is granted but never loaded.
  */
 export function planChatTools(
-  input: { companyId: string; botSlug: string; granted: string[]; connected: ConnectedTool[]; ttlMs: number },
+  input: { companyId: string; granted: string[]; connected: ConnectedTool[]; ttlMs: number },
   issueRelayToken: RelayIssuer | null = null
 ): ChatToolPlan {
   const usable = input.connected.filter((t) => input.granted.includes(t.id))
@@ -49,7 +49,7 @@ export function planChatTools(
   }
   const toolkits = usable.filter((t) => t.kind === "composio")
   if (toolkits.length > 0 && issueRelayToken) {
-    const issued = issueRelayToken({ companyId: input.companyId, botSlug: input.botSlug, toolkits: toolkits.map((t) => t.name), readTools: Object.fromEntries(toolkits.map((t) => [t.name, t.readTools])), ttlMs: input.ttlMs })
+    const issued = issueRelayToken({ companyId: input.companyId, toolkits: toolkits.map((t) => t.name), readTools: Object.fromEntries(toolkits.map((t) => [t.name, t.readTools])), ttlMs: input.ttlMs })
     if (issued && issued.tools.length === 0) issued.revoke() // a pass nobody can use is not left live
     if (issued && issued.tools.length > 0) {
       plan.relay = { url: issued.url, token: issued.token }

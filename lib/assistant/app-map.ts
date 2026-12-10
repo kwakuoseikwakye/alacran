@@ -12,11 +12,10 @@ import { NAV_GROUPS } from "../os/nav"
  * adding a page never makes the assistant claim it doesn't exist.
  */
 const PAGE_PURPOSE: Record<string, string> = {
-  dashboard: "Home: opens the company's first bot's chat.",
-  bots: "Bots: each bot has its own chats at /c/<id>/bots/<bot>, its own instructions and its own AI agent. The person writes questions about the company and gets written answers from its own files; telling a bot something new offers a Save card, and nothing reaches the company file until they press Keep.",
+  chat: "Chat: the company's assistant, with its chats at /c/<id>/chat. It knows every skill the company has and runs on the company's AI. The person writes questions about the company and gets written answers from its own files; telling the assistant something new offers a Save card, and nothing reaches the company file until they press Keep.",
   tasks: "Approvals: every draft a job wrote and every fact the chat suggested saving, waiting for the person to keep or discard. Nothing is saved to the company until it is approved here.",
   records: "Records: the company's own record folders and any departments the person added, kept up to date by jobs.",
-  agents: "Company profile: the company's details, and which AI agent runs its jobs.",
+  agents: "Company profile: the company's details, which AI agent runs its chats and jobs, which connected tools the assistant may use, and its routines (messages it sends itself on a schedule, at most five).",
   connectors: "Connected tools: Google, GitHub, Notion, chats and the other tools jobs can read from.",
   settings: "Preferences, in four groups. You: profile and language, appearance, and voice (whether replies are read to you, by this Mac's voice or by ElevenLabs with your own key, and dictation, which works in the Mac app and turns speech into text on this Mac). AI: AI agents (which are ready, installing one, signing in), the skills library (bring skills in from this computer or remove one), and a link to Connected tools. Your data: where Alacrán keeps its files, the list of companies (open one or remove it from Alacrán, which never deletes its folder), and backup to GitHub. App: updates, help and about, advanced mode.",
   files: "Files: the company's folder, browsable.",
@@ -28,11 +27,11 @@ const PAGE_PURPOSE: Record<string, string> = {
 
 const NAV_LABEL = new Map(NAV_GROUPS.flatMap((g) => g.items).map((i) => [i.slug, i.label]))
 
-/** `/c/acme/records` → `records`; `/settings` → `settings`; `/c/acme` → `dashboard`. */
+/** `/c/acme/records` → `records`; `/settings` → `settings`; `/c/acme` → `chat`. */
 export function pageSlugFromPath(pathname: string | undefined): string | null {
   if (!pathname) return null
   const parts = pathname.split("?")[0].split("/").filter(Boolean)
-  if (parts[0] === "c") return parts[2] ?? (parts[1] ? "dashboard" : null)
+  if (parts[0] === "c") return parts[2] ?? (parts[1] ? "chat" : null)
   return parts[0] ?? null
 }
 

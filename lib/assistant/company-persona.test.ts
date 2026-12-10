@@ -7,7 +7,7 @@ describe("readCompanyPersona", () => {
       expect(p).toContain(COMPANY_PERSONA_RELATIVE_PATH)
       return "assistantName: Alacrán\nuserName: Alex\nspokenLanguage: en-GB\nreplyLanguage: en-GB\n"
     }
-    const persona = await readCompanyPersona("/tmp/company", read)
+    const persona = await readCompanyPersona("/tmp/company", read, async (p) => p)
     expect(persona?.assistantName).toBe("Alacrán")
     expect(persona?.userName).toBe("Alex")
   })

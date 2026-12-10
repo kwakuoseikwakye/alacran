@@ -223,7 +223,7 @@ function ComposioApps({
                 </div>
               ))}
               {list.length > 1 && !chosen[slug] && (
-                <p className="text-xs text-muted-foreground">Choose which account your bots use for this app.</p>
+                <p className="text-xs text-muted-foreground">Choose which account your assistant uses for this app.</p>
               )}
             </div>
           </div>

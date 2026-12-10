@@ -12,10 +12,6 @@ export function buildCommands(input: {
   companyId: string | null
   companies: { id: string; name: string }[]
   agents: { id: string; name: string }[]
-  /** The company's bots, first one first. */
-  bots?: { slug: string; name: string }[]
-  /** False for a folder the app only opens (external): nothing is ever written to it. */
-  canAddBot?: boolean
 }): PaletteCommand[] {
   const nav: PaletteCommand[] = NAV_GROUPS.flatMap((group) =>
     group.items.map((item) => ({
@@ -45,24 +41,11 @@ export function buildCommands(input: {
       }))
     : []
 
-  const companyId = input.companyId
-  const bots: PaletteCommand[] = companyId
-    ? (input.bots ?? []).map((b) => ({
-        id: `bot-${b.slug}`,
-        label: `Chat with ${b.name}`,
-        hint: "bot",
-        href: `/c/${companyId}/bots/${b.slug}`,
-        keywords: `bot chat ${b.slug}`,
-      }))
+  const newChat: PaletteCommand[] = input.companyId
+    ? [{ id: "new-chat", label: "New chat", hint: "chat", href: `/c/${input.companyId}/chat/new`, keywords: "chat assistant ask new" }]
     : []
-  // The palette can only navigate; the sidebar opens the new-bot dialog on ?newBot=1.
-  const first = input.bots?.[0]
-  const newBot: PaletteCommand[] =
-    companyId && input.canAddBot && first
-      ? [{ id: "new-bot", label: "New bot", hint: "add", href: `/c/${companyId}/bots/${first.slug}/new?newBot=1`, keywords: "add create bot" }]
-      : []
 
-  return [...nav, ...bots, ...newBot, ...companies, ...agents]
+  return [...nav, ...newChat, ...companies, ...agents]
 }
 
 /**

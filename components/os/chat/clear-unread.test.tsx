@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   effects: [] as Array<() => void>,
   ref: { current: false },
 }))
-vi.mock("@/lib/bots/actions", () => ({ markChatRead: h.markChatRead }))
+vi.mock("@/lib/assistant/actions", () => ({ markChatRead: h.markChatRead }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: h.refresh }) }))
 // No DOM in this suite: run the component as a function and collect its effect.
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), useRef: () => h.ref, useEffect: (fn: () => void) => void h.effects.push(fn) }))
@@ -22,7 +22,7 @@ import { UnreadDot, rowLabel } from "@/components/os/sidebar"
 const mount = () => {
   h.effects.length = 0
   h.ref.current = false
-  ClearUnread({ companyId: "acme", botSlug: "sales", chatId: "c1" })
+  ClearUnread({ companyId: "acme", chatId: "c1" })
   // Strict Mode runs the effect twice.
   h.effects[0]()
   h.effects[0]()
@@ -42,14 +42,14 @@ describe("unread", () => {
     walk(path.join(process.cwd(), "app")); walk(path.join(process.cwd(), "components"))
     const using = (re: RegExp) => files.filter((f) => re.test(fs.readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f).split(path.sep).join("/")).sort()
     expect(using(/\bmarkChatRead\b/)).toEqual(["components/os/chat/clear-unread.tsx"])
-    expect(using(/\bClearUnread\b/)).toEqual(["app/c/[companyId]/bots/[botSlug]/[chatId]/page.tsx", "components/os/chat/clear-unread.tsx"])
+    expect(using(/\bClearUnread\b/)).toEqual(["app/c/[companyId]/chat/[chatId]/page.tsx", "components/os/chat/clear-unread.tsx"])
   })
   it("mounting calls the action once with the chat's ids, and refreshes only when a marker was removed", async () => {
     h.markChatRead.mockResolvedValue({ ok: true, cleared: true })
     mount()
     await new Promise((r) => setTimeout(r))
     expect(h.markChatRead).toHaveBeenCalledTimes(1)
-    expect(h.markChatRead).toHaveBeenCalledWith("acme", "sales", "c1")
+    expect(h.markChatRead).toHaveBeenCalledWith("acme", "c1")
     expect(h.refresh).toHaveBeenCalledTimes(1)
   })
   it("does not refresh when the chat was already read, or on a refusal", async () => {
@@ -63,7 +63,7 @@ describe("unread", () => {
   })
   it("the dot has a text label, and the collapsed rail's aria-label says unread", () => {
     expect(renderToStaticMarkup(<UnreadDot />)).toContain("(unread)")
-    expect(rowLabel("Sales", true)).toBe("Sales (unread)")
-    expect(rowLabel("Sales", false)).toBe("Sales")
+    expect(rowLabel("Pricing", true)).toBe("Pricing (unread)")
+    expect(rowLabel("Pricing", false)).toBe("Pricing")
   })
 })

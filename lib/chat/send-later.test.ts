@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { appendTurn, readRecentTurns, type ChatRef } from "./conversation"
@@ -9,12 +9,12 @@ import type { AssistantTurn, UserTurn } from "./thread"
 
 const TURN = "11111111-2222-4333-8444-555555555555"
 const RESET = "2026-11-05T15:00:00.000Z"
-const CHAT: ChatRef = { companyId: "acme", botSlug: "assistant", chatId: "aaaaaaaa-2222-4333-8444-555555555555" }
+const CHAT: ChatRef = { companyId: "acme", chatId: "aaaaaaaa-2222-4333-8444-555555555555" }
 const OTHER: ChatRef = { ...CHAT, chatId: "bbbbbbbb-2222-4333-8444-555555555555" }
 
 let dataDir: string
 let clock: Date
-let started: Array<{ companyId: string; botSlug: unknown; chatId: unknown; turnId: unknown; text: unknown; queueAtStart: number }>
+let started: Array<{ companyId: string; chatId: unknown; turnId: unknown; text: unknown; queueAtStart: number }>
 let next: ChatStart | null
 let ids: number
 
@@ -59,6 +59,18 @@ describe("queueChatSend (AC35)", () => {
     expect(await listQueuedSends(CHAT, { dataDir })).toEqual([{ ...CHAT, turnId: TURN, sendAt: RESET, label: "3:00 pm", queuedAt: clock.toISOString() }])
     expect(await queueChatSend(CHAT, TURN, deps())).toMatchObject({ ok: true })
     expect(await listQueuedSends(CHAT, { dataDir })).toHaveLength(1)
+  })
+
+  // Risk note 9: the queue's filter must not require the bot slug it no longer writes, or every new entry is dropped.
+  it("a new entry carries no bot slug and is still kept; an entry saved with one (from before) is kept and sent too", async () => {
+    await queueChatSend(CHAT, TURN, deps())
+    const raw = JSON.parse(await readFile(path.join(dataDir, "send-later.json"), "utf-8"))
+    expect(raw.entries[0]).not.toHaveProperty("botSlug")
+    await writeFile(path.join(dataDir, "send-later.json"), JSON.stringify({ v: 1, entries: [{ ...raw.entries[0], botSlug: "assistant" }] }))
+    expect(await listQueuedSends(CHAT, { dataDir })).toHaveLength(1)
+    clock = new Date("2026-11-05T16:00:00.000Z")
+    await runDueChatSends(deps())
+    expect(started).toEqual([expect.objectContaining({ ...CHAT, text: "Plan my week" })])
   })
 
   it("refuses when the failure named no time", async () => {
@@ -139,7 +151,7 @@ describe("send-later is per chat", () => {
   })
 
   it("refuses an id that would not be a chat, before reading anything", async () => {
-    expect(await queueChatSend({ ...CHAT, botSlug: "../x" }, TURN, deps())).toMatchObject({ ok: false })
+    expect(await queueChatSend({ ...CHAT, companyId: "../x" }, TURN, deps())).toMatchObject({ ok: false })
     expect(await queueChatSend({ ...CHAT, chatId: "../../x" }, TURN, deps())).toMatchObject({ ok: false })
   })
 

@@ -15,7 +15,7 @@ describe("POST /api/tools/relay", () => {
     expect((await POST(req)).status).toBe(401)
   })
   it("refuses a body over 1 MB, by Content-Length and by size", async () => {
-    const { token, revoke } = issueRelayToken({ companyId: "a", botSlug: "b", toolkits: [], ttlMs: 60_000 })!
+    const { token, revoke } = issueRelayToken({ companyId: "a", toolkits: [], ttlMs: 60_000 })!
     const auth = { authorization: `Bearer ${token}` }
     expect((await POST(post({ ...auth, "content-length": String(2 * 1024 * 1024) }))).status).toBe(413)
     expect((await POST(post(auth, JSON.stringify({ x: "y".repeat(1024 * 1024 + 1) })))).status).toBe(413)

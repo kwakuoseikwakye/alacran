@@ -19,17 +19,26 @@ const nextConfig: NextConfig = {
   // Both packaging scripts also copy the package explicitly; this is the half
   // that stops Next bundling it in the first place.
   serverExternalPackages: ["@homebridge/node-pty-prebuilt-multiarch"],
-  // 1.0: these pages are gone. A bookmark, at any depth, lands on the Home
-  // chat instead of a 404. Runs before the filesystem, so only the removed
-  // slugs may appear here (never brain, files, activity, ask, ...).
+  // 1.0: these pages are gone. A bookmark, at any depth, lands on the
+  // assistant's chat instead of a 404. Runs before the filesystem, so only the
+  // removed slugs may appear here (never brain, files, activity, ask, ...).
+  //
+  // One assistant: Home and every old bot address land in its chat. ORDER
+  // MATTERS — the first matching rule wins, so a bot's settings page must be
+  // matched before `:chatId` would take "settings" as a chat id, and the
+  // catch-all comes last. `?tab=` passes through harmlessly.
   async redirects() {
     return [
       {
         source:
           "/c/:companyId/(org|personas|workflows|jobs|analytics|roadmap|doctor|content|content-social|social|funnel|finances|comms)/:rest*",
-        destination: "/c/:companyId/dashboard",
+        destination: "/c/:companyId/chat",
         permanent: false,
       },
+      { source: "/c/:companyId/dashboard", destination: "/c/:companyId/chat", permanent: false },
+      { source: "/c/:companyId/bots/:bot/settings", destination: "/c/:companyId/chat", permanent: false },
+      { source: "/c/:companyId/bots/:bot/:chatId", destination: "/c/:companyId/chat/:chatId", permanent: false },
+      { source: "/c/:companyId/bots/:rest*", destination: "/c/:companyId/chat", permanent: false },
     ]
   },
 }

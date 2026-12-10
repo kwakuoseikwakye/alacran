@@ -91,14 +91,11 @@ export function confirmDraft(node: Pick<MemoryNode, "label" | "summary">): strin
 
 export function MemoryMap({
   companyId,
-  firstBotSlug,
   graph,
   initialSelectedId = null,
   initialNote,
 }: {
   companyId: string
-  /** The company's first bot, from the server; the chat that opens with the question. */
-  firstBotSlug: string
   graph: MemoryGraph
   /** Lets a static render show the side panel; the page leaves it unset. */
   initialSelectedId?: string | null
@@ -153,7 +150,7 @@ export function MemoryMap({
 
   const confirmFact = () => {
     if (!selected) return
-    router.push(`/c/${companyId}/bots/${firstBotSlug}/new?draft=${encodeURIComponent(confirmDraft(selected))}`)
+    router.push(`/c/${companyId}/chat/new?draft=${encodeURIComponent(confirmDraft(selected))}`)
   }
 
   // Selecting a node and focusing a stat clear each other, so whichever the person did last is what lights up.

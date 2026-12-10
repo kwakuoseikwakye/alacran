@@ -38,9 +38,7 @@ import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 
 export type CompanyChatProps = {
   companyId: string
-  /** Which bot answers, and in which of its chats. */
-  botSlug: string
-  /** Who answers, as the person knows it (botDisplayName). */
+  /** Who answers, as the person knows it (assistantDisplayName). */
   botName: string
   /** "new": no chat yet; its id is made on the first send. */
   chatId: string | "new"
@@ -48,7 +46,7 @@ export type CompanyChatProps = {
   greeting: string
   /** The company holds saved facts (command-set): only then do Save cards exist. */
   canSave: boolean
-  /** The bot's AI tab; null where nothing may be edited (an external company). */
+  /** The company profile's AI section; null where nothing may be edited (an external company). */
   aiHref: string | null
   executorId: string
   nowIso: string
@@ -59,11 +57,11 @@ export type CompanyChatProps = {
   tips: string[]
   /** From ?draft=: fills the box when nothing is stored for this chat. Never sent on its own. */
   initialDraft?: string
-  /** The first bot's opening question while the company file is empty (static, no AI call). */
+  /** The assistant's opening question while the company file is empty (static, no AI call). */
   openingLine?: string
   /** BCP-47 tag the mic listens in (persona.spokenLanguage). */
   dictationLocale?: string
-  /** This bot's replies are read aloud (effectiveReadAloud). Off when absent. */
+  /** Replies are read aloud (the Preferences setting). Off when absent. */
   readAloud?: boolean
   speaker?: Speaker
   /** The system voice chosen in Preferences, and the language replies are in. */
@@ -121,7 +119,7 @@ export type ChatViewProps = {
  * never re-keyed, so the 15-second refresh changes none of them.
  */
 export function CompanyChat(props: CompanyChatProps) {
-  const { companyId, botSlug, executorId } = props
+  const { companyId, executorId } = props
   const draftChat = props.chatId
   const isNew = props.chatId === "new"
   // A new chat gets its id on the first send (Ruling 7) and keeps it for every send after.
@@ -144,12 +142,12 @@ export function CompanyChat(props: CompanyChatProps) {
   // Text typed and not sent comes back after a reload or another page.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(draftKey({ companyId, botSlug, chatId: draftChat }))
+      const saved = localStorage.getItem(draftKey({ companyId, chatId: draftChat }))
       if (saved) setDraft(saved)
     } catch {
       // Storage can be off; the box simply starts empty.
     }
-  }, [companyId, botSlug, draftChat])
+  }, [companyId, draftChat])
 
   // Leaving the page ends the answer's process.
   const unmountedRef = useRef(false)
@@ -177,7 +175,7 @@ export function CompanyChat(props: CompanyChatProps) {
   function storeDraft(value: string) {
     setDraft(value)
     try {
-      const key = draftKey({ companyId, botSlug, chatId: draftChat })
+      const key = draftKey({ companyId, chatId: draftChat })
       if (value) localStorage.setItem(key, value)
       else localStorage.removeItem(key)
     } catch {
@@ -194,7 +192,7 @@ export function CompanyChat(props: CompanyChatProps) {
   function settle() {
     const next = afterRun({ unmounted: unmountedRef.current, isNew, fromDraftLink: props.initialDraft !== undefined })
     if (next === "replace") {
-      const target = `/c/${encodeURIComponent(companyId)}/bots/${encodeURIComponent(botSlug)}/${chatId()}`
+      const target = `/c/${encodeURIComponent(companyId)}/chat/${chatId()}`
       replacingRef.current = isNew ? target : null
       router.replace(target)
     } else if (next === "refresh") router.refresh()
@@ -210,7 +208,7 @@ export function CompanyChat(props: CompanyChatProps) {
     setNotice(null)
     let res: Response
     try {
-      res = await fetch(`/api/chat/${[companyId, botSlug, id].map(encodeURIComponent).join("/")}`, {
+      res = await fetch(`/api/chat/${[companyId, id].map(encodeURIComponent).join("/")}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnId, answerId, text }),
@@ -316,12 +314,12 @@ export function CompanyChat(props: CompanyChatProps) {
       void run(text, turnId, true)
     },
     async sendLater(turnId) {
-      const result = await sendChatLater(companyId, botSlug, chatId(), turnId)
+      const result = await sendChatLater(companyId, chatId(), turnId)
       setNotice(result.message)
       if (result.ok) router.refresh()
     },
     async cancelLater(turnId) {
-      const result = await cancelChatLater(companyId, botSlug, chatId(), turnId)
+      const result = await cancelChatLater(companyId, chatId(), turnId)
       setNotice(result.message)
       router.refresh()
     },
@@ -573,7 +571,7 @@ function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; us
                 </button>
               )
             case "switch-ai":
-              // The bot's own AI tab: a bot can run on a different AI from the company's default.
+              // The company's AI: the assistant runs on it.
               return v.aiHref ? (
                 <Link key={button} href={v.aiHref}>
                   Switch AI

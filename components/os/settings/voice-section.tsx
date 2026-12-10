@@ -105,7 +105,7 @@ export function VoiceSection({ initial }: { initial: VoiceSettingsView }) {
 
   return (
     <Section id="voice" title="Voice">
-      <Row title="Read replies aloud" description="Each bot can override this in its Voice tab.">
+      <Row title="Read replies aloud" description="Your assistant reads its chat replies aloud, in every company.">
         <Switch
           checked={readAloud}
           disabled={busy}

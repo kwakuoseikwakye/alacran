@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-const route = { pathname: "/c/acme/bots/sales/new" }
+const route = { pathname: "/c/acme/chat/new" }
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useSearchParams: () => new URLSearchParams(),
@@ -15,7 +15,7 @@ vi.mock("next/link", () => ({
     React.createElement("a", { href, ...rest }, children),
 }))
 vi.mock("@/components/alacran-mark", () => ({ AlacranMark: () => null }))
-vi.mock("@/lib/bots/actions", () => ({ listBotChats: async () => ({ ok: true, chats: [] }) }))
+vi.mock("@/lib/assistant/actions", () => ({ listAssistantChats: async () => ({ ok: true, chats: [] }) }))
 vi.mock("@/components/os/command-palette", () => ({ CommandPalette: () => null }))
 
 import { Shell } from "./shell"
@@ -27,7 +27,7 @@ const strip = (html: string) => html.slice(html.indexOf('aria-label="Mobile navi
 // Ruling 9, fix round 1: the phone strip is never a dead end.
 describe("Shell's phone strip", () => {
   beforeEach(() => {
-    route.pathname = "/c/acme/bots/sales/new"
+    route.pathname = "/c/acme/chat/new"
   })
 
   it("is Chat, Approvals, Records and Menu", () => {
@@ -36,10 +36,10 @@ describe("Shell's phone strip", () => {
     expect(html).not.toContain(">More<")
   })
 
-  it("Chat goes to the bot you're in", () => {
-    expect(strip(render())).toContain('href="/c/acme/bots/sales"')
+  it("Chat goes to the assistant's chat from anywhere", () => {
+    expect(strip(render())).toContain('href="/c/acme/chat"')
     route.pathname = "/c/acme/records"
-    expect(strip(render())).toContain('href="/c/acme/dashboard"')
+    expect(strip(render())).toContain('href="/c/acme/chat"')
   })
 
   it("Menu opens the sidebar as a dialog, closed to begin with", () => {
@@ -57,7 +57,7 @@ describe("Shell's phone strip", () => {
 
 describe("the first run", () => {
   afterEach(() => {
-    route.pathname = "/c/acme/bots/sales/new"
+    route.pathname = "/c/acme/chat/new"
   })
 
   it("/welcome is full-screen: no sidebar and no phone strip", () => {

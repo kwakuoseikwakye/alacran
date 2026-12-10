@@ -5,15 +5,15 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { dataPath } from "@/lib/data-dir"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { localStamp } from "@/lib/schedules/schedules-impl"
-import { readBot, type BotDef } from "@/lib/bots/bots"
-import type { Routine } from "@/lib/bots/routine-def"
-import { readRoutineState, routineKey, stampRoutineRun, type RoutineOutcome } from "@/lib/bots/routines"
+import { readAssistantSettings } from "@/lib/assistant/settings"
+import type { Routine, RoutineOutcome } from "@/lib/assistant/routine-def"
+import { readRoutineState, routineKey, stampRoutineRun } from "@/lib/assistant/routines"
 import { startChatAnswer, type ChatDeps, type ChatStart } from "@/lib/chat/answer"
 import { appendTurn, markChatUnread, type ChatRef } from "@/lib/chat/conversation"
 
 /**
- * Bot routines (Ruling 5): each ON routine whose time has passed today, on one
- * of its days, runs once as a NEW chat of its bot, through startChatAnswer
+ * The assistant's routines: each ON routine whose time has passed today, on one
+ * of its days, runs once as a NEW assistant chat, through startChatAnswer
  * unchanged — the same read-only argv, executor and fences as a typed message.
  *
  * Claim before start: today's last-run stamp is written before the chat or the
@@ -22,8 +22,8 @@ import { appendTurn, markChatUnread, type ChatRef } from "@/lib/chat/conversatio
  * run one at a time, and "Run now" waits its turn rather than running beside one.
  *
  * ponytail: one global lock, so a slow answer delays every later routine (at
- * most 10 per tick, each bounded by the chat's own 5-minute limit). Per-bot
- * locks if people ever stack enough routines at one time for that to matter.
+ * most 10 per tick, each bounded by the chat's own 5-minute limit). Per-
+ * company locks if people ever stack enough routines at one time for that to matter.
  */
 export type RoutineRunDeps = {
   now?: () => Date
@@ -52,7 +52,7 @@ const resolve = (deps: RoutineRunDeps) => {
   }
 }
 type Deps = ReturnType<typeof resolve>
-type Target = { agent: Agent; bot: BotDef; routine: Routine }
+type Target = { agent: Agent; routine: Routine }
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
 
@@ -63,12 +63,11 @@ async function takeRunnerLock(d: Deps): Promise<(() => Promise<void>) | null> {
 }
 
 /** Gone, or a folder Alacrán doesn't manage: no routine to run. */
-async function findTarget(agents: Agent[], companyId: string, botSlug: string, routineId: string): Promise<Target | null> {
+async function findTarget(agents: Agent[], companyId: string, routineId: string): Promise<Target | null> {
   const agent = agents.find((a) => a.id === companyId)
   if (!agent || agent.kind !== "command-set") return null
-  const bot = await readBot(agent.rootPath, botSlug).catch(() => null)
-  const routine = bot?.routines.find((r) => r.id === routineId)
-  return bot && routine ? { agent, bot, routine } : null
+  const routine = (await readAssistantSettings(agent.rootPath)).routines.find((r) => r.id === routineId)
+  return routine ? { agent, routine } : null
 }
 
 /**
@@ -82,7 +81,7 @@ async function runOne(d: Deps, key: string, t: Target, date: string): Promise<{ 
   const state = { dataDir: d.dataDir }
   // Throws before anything ran when the claim can't be recorded: an unrecorded run could fire twice.
   await stampRoutineRun(key, { date, chatId, outcome: "claimed" }, state)
-  const ref: ChatRef = { companyId: t.agent.id, botSlug: t.bot.slug, chatId }
+  const ref: ChatRef = { companyId: t.agent.id, chatId }
   const convo = { dataDir: d.chatsDir }
   const finish = async (outcome: RoutineOutcome) => {
     await markChatUnread(ref, convo).catch(() => {})
@@ -147,8 +146,8 @@ export async function runDueRoutines(deps: RoutineRunDeps = {}): Promise<void> {
       // Switched on (or retimed) after its time today: waits for tomorrow, and nothing is stamped.
       const on = state.on[key]
       if (on !== true && on.skipDate === date) continue
-      const [companyId, botSlug, routineId] = key.split(":")
-      const t = await findTarget(agents, companyId, botSlug, routineId)
+      const [companyId, routineId] = key.split(":")
+      const t = await findTarget(agents, companyId, routineId)
       if (!t) {
         await stampRoutineRun(key, { date, outcome: "skipped" }, stateDeps)
         continue
@@ -175,9 +174,9 @@ export async function runDueRoutines(deps: RoutineRunDeps = {}): Promise<void> {
  * day. It counts as today's run, so the scheduled one won't also fire today.
  * Returns once the answer has started; the runner lock is held until it ends.
  */
-export async function runRoutineNow(companyId: string, botSlug: string, routineId: string, deps: RoutineRunDeps = {}): Promise<{ ok: true; chatId: string } | { ok: false; message: string; chatId?: string }> {
+export async function runRoutineNow(companyId: string, routineId: string, deps: RoutineRunDeps = {}): Promise<{ ok: true; chatId: string } | { ok: false; message: string; chatId?: string }> {
   const fail = (message: string, chatId?: string) => ({ ok: false as const, message, ...(chatId ? { chatId } : {}) })
-  const key = routineKey(companyId, botSlug, routineId)
+  const key = routineKey(companyId, routineId)
   if (!key) return fail("That isn't a routine.")
   const d = resolve(deps)
   let release: (() => Promise<void>) | null
@@ -189,7 +188,7 @@ export async function runRoutineNow(companyId: string, botSlug: string, routineI
   if (!release) return fail("A routine is running right now. Try again when it has finished.")
   let handedOff = false
   try {
-    const t = await findTarget(await d.agents(), companyId, botSlug, routineId)
+    const t = await findTarget(await d.agents(), companyId, routineId)
     if (!t) return fail("That routine doesn't exist any more, or this folder has no routines.")
     const run = await runOne(d, key, t, localStamp(d.now()).date)
     handedOff = true

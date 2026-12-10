@@ -1,9 +1,6 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises"
+import { readFile, realpath as fsRealpath } from "node:fs/promises"
 import path from "node:path"
-import { parse, stringify } from "yaml"
-import { getEffectiveAgents } from "../get-effective-agents"
-import { commitFile } from "../git-commit-file"
-import type { ExecFileFn } from "../git-commit-file"
+import { parse } from "yaml"
 import { normalizePersona, type AssistantPersona } from "./persona"
 
 export type ReadFileFn = (filePath: string) => Promise<string>
@@ -15,42 +12,36 @@ const defaultReadFile: ReadFileFn = (filePath) => readFile(filePath, "utf-8")
  * one falls back to the machine persona and behaves exactly as before.
  *
  * Committed, unlike .env: a persona is a company fact, not a secret.
+ *
+ * The same file holds the assistant's tool grants and routines (settings.ts),
+ * which this reader ignores. Its writers edit one key at a time
+ * (mutations.ts), so nothing here may rewrite the whole file.
  */
 export const COMPANY_PERSONA_RELATIVE_PATH = "definitions/integrations/assistant.yaml"
 
+export type AssistantFileDeps = { readFile?: ReadFileFn; realpath?: (p: string) => Promise<string> }
+
+/**
+ * The assistant file's text, for both readers (persona here, grants and routines in settings.ts). Throws when it is
+ * absent or unreadable, and when it resolves outside the company: a symlinked file or folder must never put another
+ * folder's grants, routines or names in a prompt.
+ */
+export async function readAssistantFile(agentRootPath: string, deps: AssistantFileDeps = {}): Promise<string> {
+  const realpath = deps.realpath ?? fsRealpath
+  const rootReal = await realpath(agentRootPath)
+  const file = await realpath(path.join(agentRootPath, ...COMPANY_PERSONA_RELATIVE_PATH.split("/")))
+  if (!file.startsWith(rootReal + path.sep)) throw new Error(`${COMPANY_PERSONA_RELATIVE_PATH} leads outside the company`)
+  return (deps.readFile ?? defaultReadFile)(file)
+}
+
 export async function readCompanyPersona(
   agentRootPath: string,
-  readFileFn: ReadFileFn = defaultReadFile
+  readFileFn: ReadFileFn = defaultReadFile,
+  realpath?: (p: string) => Promise<string>
 ): Promise<AssistantPersona | null> {
   try {
-    const raw = await readFileFn(path.join(agentRootPath, COMPANY_PERSONA_RELATIVE_PATH))
-    return normalizePersona(parse(raw))
+    return normalizePersona(parse(await readAssistantFile(agentRootPath, { readFile: readFileFn, realpath })))
   } catch {
     return null
   }
-}
-
-export async function saveCompanyPersonaImpl(
-  agentId: string,
-  persona: AssistantPersona,
-  execFn?: ExecFileFn
-): Promise<{ ok: true } | { ok: false; message: string }> {
-  const agent = (await getEffectiveAgents()).find((a) => a.id === agentId)
-  if (!agent) return { ok: false, message: "Unknown company" }
-  const normalized = normalizePersona(persona)
-  if (!normalized) return { ok: false, message: "That persona isn't usable." }
-
-  const target = path.join(agent.rootPath, COMPANY_PERSONA_RELATIVE_PATH)
-  await mkdir(path.dirname(target), { recursive: true })
-  await writeFile(target, stringify(normalized), "utf-8")
-  // A failed commit is not a failed save — same rule as saveGoogleAccountsImpl.
-  try {
-    await commitFile(
-      agent.rootPath,
-      COMPANY_PERSONA_RELATIVE_PATH,
-      "Update assistant persona via AI-Native control panel",
-      execFn
-    )
-  } catch {}
-  return { ok: true }
 }

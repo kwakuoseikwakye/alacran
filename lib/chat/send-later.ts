@@ -16,7 +16,7 @@ import { TURN_ID, type AssistantTurn, type ChatTurn } from "./thread"
  * A message queued while the app was closed goes at the first check after the
  * time — the person's "send it then".
  */
-export type QueuedSend = { companyId: string; botSlug: string; chatId: string; turnId: string; sendAt: string; label: string; queuedAt: string }
+export type QueuedSend = { companyId: string; chatId: string; turnId: string; sendAt: string; label: string; queuedAt: string }
 type Queue = { v: 1; entries: QueuedSend[] }
 
 export type SendLaterDeps = {
@@ -49,11 +49,12 @@ async function readQueue(d: Deps): Promise<Queue> {
   try {
     const o = JSON.parse(await readFile(queueFile(d), "utf-8")) as Queue
     if (o && o.v === 1 && Array.isArray(o.entries)) {
-      // An entry from before chats were per bot has no botSlug/chatId: dropped here, never thrown on (the 1.0 migration rewrites them first).
+      // An entry from before chats had ids has no chatId: dropped here, never thrown on (the 1.0 migration rewrites them first).
+      // One saved with a `botSlug` is the assistant's: the field is ignored, and a chat that isn't the assistant's is "gone" when it comes due.
       return {
         v: 1,
         entries: o.entries.filter(
-          (e) => e && typeof e.companyId === "string" && typeof e.botSlug === "string" && typeof e.chatId === "string" && typeof e.turnId === "string" && typeof e.sendAt === "string" && isChatRef(e)
+          (e) => e && typeof e.companyId === "string" && typeof e.chatId === "string" && typeof e.turnId === "string" && typeof e.sendAt === "string" && isChatRef(e)
         ),
       }
     }
@@ -98,7 +99,7 @@ export async function mergeQueuedSends(entries: QueuedSend[], deps?: SendLaterDe
 
 export type SendLaterResult = { ok: true; message: string; sendAt: string; label: string } | { ok: false; message: string }
 
-const sameChat = (e: QueuedSend, ref: ChatRef) => e.companyId === ref.companyId && e.botSlug === ref.botSlug && e.chatId === ref.chatId
+const sameChat = (e: QueuedSend, ref: ChatRef) => e.companyId === ref.companyId && e.chatId === ref.chatId
 
 export async function queueChatSend(ref: ChatRef, turnId: string, deps?: SendLaterDeps): Promise<SendLaterResult> {
   const d = resolve(deps)
@@ -109,7 +110,7 @@ export async function queueChatSend(ref: ChatRef, turnId: string, deps?: SendLat
   if (failure?.kind !== "out-of-usage" || !failure.resetAt || !failure.resetLabel) {
     return { ok: false, message: "There's no reset time to wait for, so use Try again instead." }
   }
-  const entry: QueuedSend = { companyId: ref.companyId, botSlug: ref.botSlug, chatId: ref.chatId, turnId, sendAt: failure.resetAt, label: failure.resetLabel, queuedAt: d.now().toISOString() }
+  const entry: QueuedSend = { companyId: ref.companyId, chatId: ref.chatId, turnId, sendAt: failure.resetAt, label: failure.resetLabel, queuedAt: d.now().toISOString() }
   const done = await withQueueLock(d, async () => {
     const queue = await readQueue(d)
     if (!queue.entries.some((e) => e.turnId === turnId)) {
@@ -151,7 +152,7 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
   })
   for (const entry of due ?? []) {
     const convo = { dataDir: d.dataDir }
-    const ref: ChatRef = { companyId: entry.companyId, botSlug: entry.botSlug, chatId: entry.chatId }
+    const ref: ChatRef = { companyId: entry.companyId, chatId: entry.chatId }
     const turns = await readRecentTurns(ref, {}, convo)
     const user = turns.find((t) => t.role === "user" && t.id === entry.turnId)
     const latest = latestAnswer(turns, entry.turnId)
@@ -162,7 +163,7 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
       await started.done
       continue
     }
-    // Busy, or the company or bot is gone: the outcome still lands in the chat, and nothing retries it.
+    // Busy, or the company is gone: the outcome still lands in the chat, and nothing retries it.
     await appendTurn(
       ref,
       {

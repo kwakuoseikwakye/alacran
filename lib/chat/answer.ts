@@ -6,9 +6,9 @@ import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { dataPath } from "@/lib/data-dir"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
-import { AI_EXECUTORS, canChat, type AiExecutor, type ChatArgsOpts } from "@/lib/ai-executors"
-import { listBots, isBotSlug, type BotDef } from "@/lib/bots/bots"
-import { readEnabledSkills, type EnabledSkill } from "@/lib/bots/skills"
+import { canChat, type AiExecutor, type ChatArgsOpts } from "@/lib/ai-executors"
+import { readCompanySkills, type EnabledSkill } from "@/lib/assistant/skills"
+import { readAssistantSettings, type AssistantSettings } from "@/lib/assistant/settings"
 import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
 import { hasChatScopeWriter, prepareChatScope } from "@/lib/executor-scope"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
@@ -73,11 +73,11 @@ export type ChatDeps = {
   memory?: MemoryCoreDeps
   answerLocally?: (question: string, agent: Agent) => Promise<string | null>
   newNonce?: () => string
-  /** A company's bot by slug; the implicit Assistant when the company has no bots folder. */
-  readBot?: (rootPath: string, slug: string) => Promise<BotDef | null>
+  /** The assistant's settings (tool grants, routines): definitions/integrations/assistant.yaml. */
+  readSettings?: (rootPath: string) => Promise<AssistantSettings>
   sharedKnowledge?: (agentId: string) => Promise<string>
-  /** The bot's switched-on skills that exist in the company (name, description, SKILL.md path). */
-  readSkills?: (rootPath: string, names: string[]) => Promise<EnabledSkill[]>
+  /** The company's skills (name, description, SKILL.md path): every one in .agents/skills, no switch. */
+  readSkills?: (rootPath: string) => Promise<EnabledSkill[]>
   /** The company's connected tools (listConnectedTools). */
   listTools?: (rootPath: string) => Promise<ConnectedTool[]>
   /** Where a run's temporary MCP config is written. */
@@ -87,9 +87,6 @@ export type ChatDeps = {
   /** Where drafted tool actions wait for Approve. */
   actions?: ActionStoreDeps
 }
-
-/** listBots, not readBot: a company with no bots/ still has its implicit Assistant. */
-const defaultReadBot = async (rootPath: string, slug: string) => (await listBots(rootPath)).find((b) => b.slug === slug) ?? null
 
 const resolve = (deps: ChatDeps) => ({
   agents: deps.agents ?? getEffectiveAgents,
@@ -113,9 +110,9 @@ const resolve = (deps: ChatDeps) => ({
     deps.answerLocally ??
     ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
   newNonce: deps.newNonce ?? newFenceNonce,
-  readBot: deps.readBot ?? defaultReadBot,
+  readSettings: deps.readSettings ?? readAssistantSettings,
   sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
-  readSkills: deps.readSkills ?? readEnabledSkills,
+  readSkills: deps.readSkills ?? readCompanySkills,
   listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
   runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
   issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
@@ -128,7 +125,7 @@ type Deps = ReturnType<typeof resolve>
  * rather than a list of ids: an AI whose read-only scope is in its argv
  * (Claude Code) runs in the company folder; every other one runs in its own
  * empty folder for this company (`<scratchDir>/<company>/<executor>`, apart
- * from the chats so a bot slug can never name it), so an AI that cannot be
+ * from the chats), so an AI that cannot be
  * held to read-only never has the company's files under it.
  */
 export async function chatCwd(executor: AiExecutor, rootPath: string, companyId: string, scratchDir: string): Promise<{ cwd: string; readFrom: string | null }> {
@@ -160,16 +157,6 @@ function theirQuote(quote: string | undefined, said: string[]): string | undefin
 }
 
 /**
- * The bot's own AI when it names one that can answer read-only in the chat;
- * otherwise (none set, retired, or no chat mode) the company's default. The
- * same answer() path either way, so the read-only rules cannot differ.
- */
-export async function botExecutor(agentId: string, bot: Pick<BotDef, "agent">, resolveExecutor: (agentId: string) => Promise<AiExecutor> = resolveAiExecutorForAgent): Promise<AiExecutor> {
-  const own = bot.agent && Object.hasOwn(AI_EXECUTORS, bot.agent) ? AI_EXECUTORS[bot.agent] : null
-  return own && canChat(own) ? own : resolveExecutor(agentId)
-}
-
-/**
  * One chat answer. Everything that can refuse does so BEFORE the message is
  * saved, with a status and one plain sentence, so the text goes back in the
  * box. After that the message is saved first (AC14), the answer is written
@@ -177,7 +164,7 @@ export async function botExecutor(agentId: string, bot: Pick<BotDef, "agent">, r
  * however it ends — finished, stopped or failed — before the lock is released.
  */
 export async function startChatAnswer(
-  input: { companyId: string; botSlug: unknown; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown },
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown },
   deps: ChatDeps = {},
   onEvent: (event: ChatEvent) => void = () => {},
   signal?: AbortSignal
@@ -185,7 +172,7 @@ export async function startChatAnswer(
   const d = resolve(deps)
   const agent = COMPANY_ID.test(input.companyId) ? (await d.agents()).find((a) => a.id === input.companyId) : undefined
   if (!agent) return refuse(404, "I can't find that company.")
-  if (!isBotSlug(input.botSlug) || typeof input.chatId !== "string" || !TURN_ID.test(input.chatId)) return refuse(400, "That chat couldn't be found, so nothing was sent.")
+  if (typeof input.chatId !== "string" || !TURN_ID.test(input.chatId)) return refuse(400, "That chat couldn't be found, so nothing was sent.")
   if (typeof input.turnId !== "string" || !TURN_ID.test(input.turnId)) return refuse(400, "That message couldn't be sent, so try again.")
   // The page names its answer up front, so its own "stopped" copy and the saved one are the same turn.
   const answerId = typeof input.answerId === "string" && TURN_ID.test(input.answerId) ? input.answerId : d.newId()
@@ -195,10 +182,7 @@ export async function startChatAnswer(
     return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
   }
   if (text.includes("\0")) return refuse(400, "That message has a character that can't be sent, so it's still in the box.")
-  const bot = await d.readBot(agent.rootPath, input.botSlug).catch(() => null)
-  if (!bot) return refuse(404, "I can't find that bot.")
-
-  const ref: ChatRef = { companyId: agent.id, botSlug: bot.slug, chatId: input.chatId }
+  const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
   const convo = { dataDir: d.dataDir }
   const lock = chatLockFile(ref, convo)
   try {
@@ -230,7 +214,7 @@ export async function startChatAnswer(
     }
   }
   emit({ type: "start", turn })
-  const done = answer(d, agent, bot, ref, turn, answerId, history, emit, signal)
+  const done = answer(d, agent, ref, turn, answerId, history, emit, signal)
     .catch(async () => {
       const fallback = failedTurn(d, answerId, turn, "unknown", chatFailure("other", "The AI"), "")
       await appendTurn(ref, fallback, convo).catch(() => {})
@@ -249,14 +233,15 @@ type RunEnd =
   | { end: "error"; error: NodeJS.ErrnoException }
   | { end: "exited" | "stopped" | "timed-out" | "too-long"; code: number | null; text: string; stderr: string; isError: boolean; resultText?: string; usage: unknown[]; usedMcp: boolean }
 
-async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
+async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answerId: string, history: ChatTurn[], emit: (e: ChatEvent) => void, signal?: AbortSignal): Promise<AssistantTurn> {
   const convo = { dataDir: d.dataDir }
   const save = async (a: AssistantTurn) => {
     await appendTurn(ref, a, convo).catch(() => {})
     emit({ type: "end", answer: a })
     return a
   }
-  const executor = await botExecutor(agent.id, bot, d.resolveExecutor)
+  // The company's AI is the only source: there is no per-assistant override.
+  const executor = await d.resolveExecutor(agent.id)
   const label = executor.label
   const fail = (failure: ClassifiedFailure, text = "") =>
     save(
@@ -284,20 +269,21 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
   }
 
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [memory, context, persona, shared, skills] = await Promise.all([
+  const [memory, context, persona, shared, skills, settings] = await Promise.all([
     readMemory(agent.id, memDeps),
     d.gatherContext(agent.rootPath, turn.text).catch(() => ""),
     d.readPersona(agent.rootPath).catch(() => null),
     d.sharedKnowledge(agent.id).catch(() => ""),
-    bot.skills.length ? d.readSkills(agent.rootPath, bot.skills).catch(() => []) : Promise.resolve([]),
+    d.readSkills(agent.rootPath).catch(() => []),
+    d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
   ])
   const canSave = agent.kind === "command-set"
   // Tools in chat: only an AI that enforces a tool scope AND can allowlist MCP tools by name. Anything else gets none.
   const toolsCapable = executor.enforcesToolScope && executor.supportsMcpToolAllowlist
   const plan =
-    toolsCapable && bot.tools.length > 0
+    toolsCapable && settings.tools.length > 0
       ? planChatTools(
-          { companyId: agent.id, botSlug: bot.slug, granted: bot.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: TOTAL_LIMIT_MS + 60_000 },
+          { companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: TOTAL_LIMIT_MS + 60_000 },
           d.issueRelayToken
         )
       : NO_TOOLS
@@ -307,7 +293,6 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     companyId: agent.id,
     companyName: agent.name,
     persona,
-    bot: { slug: bot.slug, name: bot.name, soul: bot.soul, implicit: bot.implicit },
     memory,
     context,
     shared,
@@ -333,7 +318,7 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
       cleanupConfig = written.cleanup
       toolOpts = { mcpConfigPath: written.path, mcpTools: plan.mcpTools, denyReadPaths }
     } catch {
-      return fail(chatFailure("other", label, { detail: "Couldn't prepare this bot's tools for this answer." }))
+      return fail(chatFailure("other", label, { detail: "Couldn't prepare the assistant's tools for this answer." }))
     }
   }
   const run = await runChild(d, executor, executor.chatArgs(prompt, toolOpts), cwd, signal, (text) => emit({ type: "text", text }))
@@ -366,15 +351,15 @@ async function answer(d: Deps, agent: Agent, bot: BotDef, ref: ChatRef, turn: Us
     (run.end === "exited" && run.usedMcp) || (readFrom !== null && (!executor.enforcesToolScope || executor.chatStream === null) && (await hasOutsideText(readFrom)))
   const cards: ChatCard[] = []
   if (parsed.action && canSave) cards.push({ kind: "job", proposal: { ...parsed.action, companyId: agent.id }, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
-  // Drafted tool actions: kept only for a tool this bot is granted AND that is connected right now (plan.grants);
+  // Drafted tool actions: kept only for a tool the assistant is granted AND that is connected right now (plan.grants);
   // nothing runs here, the card just points at Approvals.
   // Stored regardless of canSave and for routine turns too: nothing runs without an Approve click.
   for (const call of parsed.toolCalls) {
     if (!plan.grants.some((g) => g.id === call.tool)) {
-      cards.push({ kind: "note", text: "This bot can't use that tool, so the drafted action wasn't kept." })
+      cards.push({ kind: "note", text: "The assistant can't use that tool, so the drafted action wasn't kept." })
       continue
     }
-    const saved = await addToolAction(agent.id, { botSlug: bot.slug, chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary, ...(mayHaveReadOutside ? { outside: true } : {}) }, d.actions).catch(() => null)
+    const saved = await addToolAction(agent.id, { chatId: ref.chatId, toolId: call.tool, name: call.name, arguments: call.arguments, summary: call.summary, ...(mayHaveReadOutside ? { outside: true } : {}) }, d.actions).catch(() => null)
     if (saved) cards.push({ kind: "action", actionId: saved.id, summary: call.summary, ...(mayHaveReadOutside ? { outside: true as const } : {}) })
     else cards.push({ kind: "note", text: "The drafted action couldn't be saved. Ask again in a moment." })
   }

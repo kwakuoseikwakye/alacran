@@ -1,31 +1,71 @@
 import { describe, it, expect } from "vitest"
 // @ts-expect-error Next ships this compiled copy without types; it is the matcher redirects() uses
-import { pathToRegexp } from "next/dist/compiled/path-to-regexp"
+import { pathToRegexp, compile } from "next/dist/compiled/path-to-regexp"
 import nextConfig from "../next.config"
 
 const SLUGS = "org personas workflows jobs analytics roadmap doctor content content-social social funnel finances comms".split(" ")
 
+/** The first rule that matches, as Next applies them: in order, first wins. */
 async function match(path: string) {
   const rules = (await nextConfig.redirects?.()) ?? []
   for (const r of rules) {
-    const m = pathToRegexp(r.source).exec(path)
+    const keys: Array<{ name: string }> = []
+    const m = pathToRegexp(r.source, keys).exec(path)
     if (m) return r
   }
   return null
 }
 
-describe("removed company pages redirect to the Home chat", () => {
+/** Where a path actually lands: the first matching rule's destination, filled in. */
+async function land(path: string) {
+  const rules = (await nextConfig.redirects?.()) ?? []
+  for (const r of rules) {
+    const keys: Array<{ name: string | number }> = []
+    const m = pathToRegexp(r.source, keys).exec(path)
+    if (!m) continue
+    const params = Object.fromEntries(keys.map((k, i) => [k.name, m[i + 1]]))
+    return compile(r.destination)(params)
+  }
+  return null
+}
+
+describe("removed company pages redirect to the assistant's chat", () => {
   it.each(SLUGS)("%s, bare and nested", async (slug) => {
     for (const p of [`/c/acme/${slug}`, `/c/acme/${slug}/x/y`]) {
       const r = await match(p)
-      expect(r?.destination).toBe("/c/:companyId/dashboard")
+      expect(r?.destination).toBe("/c/:companyId/chat")
       expect(r?.permanent).toBe(false)
     }
   })
 
   it("leaves kept routes alone", async () => {
-    for (const p of ["/c/acme/brain", "/c/acme/dashboard", "/c/acme/ask", "/c/acme/records", "/c/acme/tasks", "/c/acme/files", "/c/acme/social-x"]) {
+    for (const p of ["/c/acme/brain", "/c/acme/ask", "/c/acme/records", "/c/acme/tasks", "/c/acme/files", "/c/acme/social-x", "/c/acme/chat", "/c/acme/chat/new"]) {
       expect(await match(p)).toBeNull()
     }
+  })
+})
+
+// AC6: Home and every old bot address land in the assistant's chat, never a 404.
+describe("old bot addresses", () => {
+  const CHAT = "cccccccc-2222-4333-8444-555555555555"
+  it.each([
+    ["/c/acme/dashboard", "/c/acme/chat"],
+    ["/c/acme/bots", "/c/acme/chat"],
+    ["/c/acme/bots/sales", "/c/acme/chat"],
+    ["/c/acme/bots/sales/settings", "/c/acme/chat"],
+    [`/c/acme/bots/assistant/${CHAT}`, `/c/acme/chat/${CHAT}`],
+    [`/c/acme/bots/sales/${CHAT}`, `/c/acme/chat/${CHAT}`],
+    ["/c/acme/bots/sales/new", "/c/acme/chat/new"],
+    [`/c/acme/bots/sales/${CHAT}/extra`, "/c/acme/chat"],
+  ])("%s lands on %s", async (from, to) => {
+    expect(await land(from)).toBe(to)
+    expect((await match(from))?.permanent).toBe(false)
+  })
+
+  // Risk note 9: the settings rule must come before the :chatId rule, or "settings" is taken for a chat id.
+  it("matches a bot's settings page before it could be read as a chat", async () => {
+    const rules = ((await nextConfig.redirects?.()) ?? []).map((r) => r.source)
+    expect(rules.indexOf("/c/:companyId/bots/:bot/settings")).toBeLessThan(rules.indexOf("/c/:companyId/bots/:bot/:chatId"))
+    expect(rules.indexOf("/c/:companyId/bots/:bot/:chatId")).toBeLessThan(rules.indexOf("/c/:companyId/bots/:rest*"))
   })
 })

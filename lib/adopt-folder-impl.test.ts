@@ -54,6 +54,8 @@ describe("adoptFolderImpl", () => {
     expect(await readdir(path.join(folder, ".claude", "skills"))).toContain("decision")
     expect(await readdir(path.join(folder, ".kiro", "skills"))).toContain("decision")
     expect(await readFile(path.join(folder, "HANDOFF.md"), "utf-8")).toContain("brand-new company")
+    // One assistant (AC2): adopting with the real template adds no bots/.
+    expect(await readdir(folder)).not.toContain("bots")
 
     // No `kind`, so getEffectiveAgents maps it to command-set: the full set.
     const entries = JSON.parse(await readFile(registry, "utf-8"))

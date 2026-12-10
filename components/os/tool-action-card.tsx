@@ -20,7 +20,7 @@ export type ToolActionView = {
 const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v))
 const TITLES: Record<ToolActionStatus, string> = { pending: "", running: "Running now", done: "Done", failed: "Didn't finish", discarded: "Not done" }
 
-/** One action a bot drafted for a connected tool: Approve runs exactly this call once; nothing else does. */
+/** One action the assistant drafted for a connected tool: Approve runs exactly this call once; nothing else does. */
 export function ToolActionCard({ companyId, action }: { companyId: string; action: ToolActionView }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)

@@ -8,7 +8,7 @@ import { checkRelayToken, issueRelayToken } from "./relay-tokens"
 
 const gmail: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
 const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["whoami", "make_everything"], inChat: "reads" }
-const input = (granted: string[]) => ({ companyId: "acme", botSlug: "b", granted, connected: [gmail, figma], ttlMs: 60_000 })
+const input = (granted: string[]) => ({ companyId: "acme", granted, connected: [gmail, figma], ttlMs: 60_000 })
 
 describe("planChatTools", () => {
   it("names only allowlisted read tools, and ignores a grant that is not connected", () => {

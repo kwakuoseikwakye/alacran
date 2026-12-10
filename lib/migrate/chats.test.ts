@@ -41,7 +41,7 @@ describe("migrateLegacyChatsOnce", () => {
 
   it("carries queued sends over, leaves old files intact, and a second run returns null", async () => {
     await migrateLegacyChatsOnce({ dataDir: dir, markerPath: marker, newId: mk([ID1, ID2]) })
-    const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
+    const q = await listQueuedSends({ companyId: "acme", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
     expect(q.map((e) => e.turnId)).toEqual(["t1"])
     const all = JSON.parse(await readFile(path.join(dir, "chats", "send-later.json"), "utf-8")).entries
     expect(all.map((e: { turnId: string }) => e.turnId)).toEqual(["t1"]) // "nobody" has no conversation
@@ -91,7 +91,7 @@ describe("migrateLegacyChatsOnce", () => {
     expect(r2?.copied.sort()).toEqual(["acme", "beta"])
     expect(await readdir(path.join(dir, "chats", "acme", "assistant"))).toEqual([`${ID1}.jsonl`])
     expect(await readdir(path.join(dir, "chats", "beta", "assistant"))).toHaveLength(1)
-    const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
+    const q = await listQueuedSends({ companyId: "acme", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
     expect(q).toHaveLength(1)
   })
 
@@ -102,7 +102,7 @@ describe("migrateLegacyChatsOnce", () => {
     }
     const deps = { dataDir: dir, markerPath: marker, newId: mk([ID1, ID2, ID1, ID2]), copy: bad }
     await migrateLegacyChatsOnce(deps)
-    const ref = { companyId: "acme", botSlug: "assistant", chatId: ID1 }
+    const ref = { companyId: "acme", chatId: ID1 }
     await cancelChatSend(ref, "t1", { dataDir: path.join(dir, "chats") })
     await migrateLegacyChatsOnce(deps)
     expect(await listQueuedSends(ref, { dataDir: path.join(dir, "chats") })).toEqual([])
@@ -117,7 +117,7 @@ describe("migrateLegacyChatsOnce", () => {
     await migrateLegacyChatsOnce({ ...deps, merge: async () => false })
     expect(JSON.parse(await readFile(`${marker}.progress`, "utf-8")).merged).toEqual([])
     await migrateLegacyChatsOnce(deps)
-    const q = await listQueuedSends({ companyId: "acme", botSlug: "assistant", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
+    const q = await listQueuedSends({ companyId: "acme", chatId: ID1 }, { dataDir: path.join(dir, "chats") })
     expect(q.map((e) => e.turnId)).toEqual(["t1"])
   })
 })
