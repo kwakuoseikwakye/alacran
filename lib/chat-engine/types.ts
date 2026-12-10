@@ -8,6 +8,9 @@ export type Level = "ask" | "auto-edits" | "approve-for-me" | "full-access"
 
 export const LEVELS: readonly Level[] = ["ask", "auto-edits", "approve-for-me", "full-access"]
 
+/** A chat's level until someone picks one, where the agent offers it (else Ask). */
+export const DEFAULT_LEVEL: Level = "auto-edits"
+
 export const LEVEL_LABEL: Record<Level, string> = {
   ask: "Ask",
   "auto-edits": "Auto-accept edits",
@@ -26,6 +29,8 @@ export type Step = {
   status: "running" | "done" | "failed" | "denied"
   /** Each side of a diff and an output are capped (steps.ts capDetail). `diff` is DiffView's two texts. */
   detail?: { diff?: { before: string; after: string }; output?: string }
+  /** The step's result named a folder of outside text (a search across the company): the session is tainted. */
+  outside?: true
   startedAt: string
   endedAt?: string
 }

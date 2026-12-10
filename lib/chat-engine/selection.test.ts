@@ -31,12 +31,12 @@ const agents = async () => [{ id: "acme" }]
 // v99: a guard outlives the configuration that makes it unreachable. This one array is what keeps the floors the
 // higher levels still lack out of reach, so widening it fails here first.
 describe("VERIFIED_LEVELS", () => {
-  it("offers Ask only, on Claude Code only", () => {
+  it("offers Ask and Auto-accept edits, on Claude Code only", () => {
     expect(
       VERIFIED_LEVELS,
-      "Before a level above Ask is added: at Approve for me, a tainted session must switch to manual mode or close and reseed; " +
-        "a read or search that reaches the outside-text folders must taint the session; and the owner's §10 check 7 must pass for that level."
-    ).toEqual({ "claude-code": ["ask"] })
+      "Before Approve for me or Full access is added: at Approve for me, a tainted session must switch to manual mode or close and reseed; " +
+        "and the owner's §10 check 7 must pass for that level. (A search that reaches the outside-text folders taints: claude-driver.)"
+    ).toEqual({ "claude-code": ["ask", "auto-edits"] })
   })
 })
 
@@ -95,6 +95,26 @@ describe("readSelection and saveSelectionImpl", () => {
     expect((await saveSelectionImpl(REF, { agentId: "nope", model: "opus", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
     expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "--dangerously-skip-permissions", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
     expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
+  })
+})
+
+describe("Auto-accept edits is the default (2026-12-11)", () => {
+  const AUTO: AgentChoice = { ...CLAUDE, levels: ["ask", "auto-edits"] }
+  it("a chat nobody chose a level for runs at Auto-accept edits", async () => {
+    expect(resolveSelection(null, [AUTO])?.level).toBe("auto-edits")
+    expect(await readSelection(REF, [AUTO], { dataDir })).toMatchObject({ selection: { level: "auto-edits" }, source: "fallback" })
+  })
+  it("an Ask stored before 1.2 was never a choice, so it takes the default", async () => {
+    const meta = chatFile(REF, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+    await mkdir(path.dirname(meta), { recursive: true })
+    await writeFile(meta, JSON.stringify({ v: 1, selection: { agentId: "claude-code", model: "opus", level: "ask" } }))
+    expect(await readSelection(REF, [AUTO], { dataDir })).toMatchObject({ selection: { model: "opus", level: "auto-edits" }, source: "chat" })
+  })
+  it("an Ask chosen now is kept, for the chat and as the company default", async () => {
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat+company", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [AUTO], { dataDir })).toMatchObject({ selection: { level: "ask" }, source: "chat" })
+    const other = { ...REF, chatId: "eeeeeeee-2222-4333-8444-555555555555" }
+    expect(await readSelection(other, [AUTO], { dataDir })).toMatchObject({ selection: { level: "ask" }, source: "company" })
   })
 })
 

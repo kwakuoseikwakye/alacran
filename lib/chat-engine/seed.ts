@@ -44,7 +44,8 @@ export type SeedInput = {
 }
 
 export const CAN_ACT_LINE =
-  "You can read, search, edit files and run commands in this company's folder. Changes may need the person's approval first; when one is refused, accept it."
+  "You can read, search, edit files and run commands in this company's folder. Changes may need the person's approval first; when one is refused, accept it. " +
+  "Look at files with Read, Grep and Glob, never a command such as cat, ls, head or grep: every command waits for the person's OK, and a file read doesn't."
 
 /** A turn's steps beyond this read as one "and N more" line, so one busy answer can't push the rest of the conversation out. */
 const STEPS_PER_TURN = 20

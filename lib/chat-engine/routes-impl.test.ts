@@ -148,14 +148,14 @@ describe("the chat engine's routes", () => {
     const stranger: AgentChoice = { ...CLAUDE_CHOICE, agentId: "google-antigravity", label: "Antigravity", levels: ["ask", "full-access"] }
     const loose: AgentChoice = { ...CLAUDE_CHOICE, levels: ["ask", "approve-for-me", "full-access"] }
     const agents = await chatAgents({ catalogs: async () => [loose, stranger] })
-    expect(agents.map((a) => [a.agentId, a.levels])).toEqual([["claude-code", ["ask"]]])
+    expect(agents.map((a) => [a.agentId, a.levels])).toEqual([["claude-code", ["ask", "auto-edits"]]])
 
     const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme", chatId: CHAT } }), { catalogs: async () => [loose, stranger], dataDir: h.chatDir })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.agents.map((a: AgentChoice) => a.agentId)).toEqual(["claude-code"])
-    expect(body.agents[0].levels).toEqual(["ask"])
-    expect(body.selection).toMatchObject({ agentId: "claude-code", level: "ask" })
+    expect(body.agents[0].levels).toEqual(["ask", "auto-edits"])
+    expect(body.selection).toMatchObject({ agentId: "claude-code", level: "auto-edits" })
     expect(body.source).toBe("fallback")
     // No company default saved: the default row still names one, the first suggested model.
     expect(body.companyDefault).toEqual(body.selection)
@@ -164,7 +164,7 @@ describe("the chat engine's routes", () => {
   it("agents for a new chat, with no id yet, gives the company's default", async () => {
     const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme" } }), { catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir })
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ ok: true, selection: { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }, source: "fallback" })
+    expect(await res.json()).toMatchObject({ ok: true, selection: { agentId: "claude-code", model: "opus", effort: "high", level: "auto-edits" }, source: "fallback" })
   })
 
   it(`a malformed body is 400 with "${UNREADABLE}"`, async () => {

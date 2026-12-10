@@ -1,5 +1,6 @@
 import { spawn as nodeSpawn } from "node:child_process"
 import { absRule, CHAT_READ_DENIES } from "@/lib/ai-executors"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { capDetail, pathsFromClaudeInput, permissionVerb, STEP_DETAIL_MAX, stepFromClaudeToolUse } from "./steps"
 import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Selection, Step } from "./types"
@@ -64,6 +65,8 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     ...(mcp ? ["--mcp-config", mcp.configPath, "--allowedTools", mcp.tools.join(",")] : []),
   ]
 }
+
+const OUTSIDE_MARKERS = [...OUTSIDE_TEXT_DIRS, SHARED_FILE]
 
 const defaultSpawn: EngineSpawnFn = (command, args, options) => nodeSpawn(command, args, options) as unknown as EngineChild
 const MAX_STDERR = 20_000
@@ -196,9 +199,13 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
           if (b?.type !== "tool_result" || typeof b.tool_use_id !== "string") continue
           const known = tools.get(b.tool_use_id)
           if (!known) continue
-          const output = capDetail(resultText(b.content))
+          const full = resultText(b.content)
+          const output = capDetail(full)
           const diff = diffOf(known.name, known.input)
-          known.step = { ...known.step, status: b.is_error === true ? "failed" : "done", endedAt: now(), detail: { ...(output ? { output } : {}), ...(diff ? { diff } : {}) } }
+          // Read rules reach Grep only best-effort, so a search whose result names an outside-text folder may have
+          // put someone else's words in front of the agent: the whole result is checked, not the capped copy.
+          const outside = known.name === "Grep" && OUTSIDE_MARKERS.some((m) => full.includes(m))
+          known.step = { ...known.step, status: b.is_error === true ? "failed" : "done", endedAt: now(), detail: { ...(output ? { output } : {}), ...(diff ? { diff } : {}) }, ...(outside ? { outside: true as const } : {}) }
           emit({ type: "step", step: known.step })
         }
         return

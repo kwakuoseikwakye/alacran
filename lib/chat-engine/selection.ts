@@ -8,7 +8,7 @@ import { withFileLock } from "@/lib/os/records/write"
 import { chatFile, chatsRoot, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import { readChatModel } from "@/lib/chat/chat-ai-store"
 import type { AgentCatalog } from "./catalog"
-import type { Level, Selection } from "./types"
+import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
 
 /**
  * Which agent, model, effort and approval level a chat runs on. The chat's own
@@ -20,8 +20,12 @@ import type { Level, Selection } from "./types"
  */
 export type AgentChoice = AgentCatalog & { levels: Level[] }
 
-/** The levels each agent has passed its live check at (spec §10 check 7). A level is offered only once it is here. */
-export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask"] }
+/**
+ * The levels each agent offers. A level is offered only once it is here. Auto-accept edits is the app's own
+ * realpath check in `decide()` (spec §6.5), so the agent's judgement plays no part in it; the owner made it the
+ * default on 2026-12-11. Approve for me and Full access still wait on their live checks.
+ */
+export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"] }
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"
@@ -44,7 +48,9 @@ function partial(o: unknown): Partial<Selection> | null {
   if (typeof r.agentId === "string") out.agentId = r.agentId
   if (typeof r.model === "string") out.model = r.model
   if (typeof r.effort === "string") out.effort = r.effort
-  if (typeof r.level === "string") out.level = r.level as Level
+  // ponytail: until 1.2, Ask was the only level, so every stored "ask" was written with no choice made. Only an Ask
+  // saved since then (askChosen) counts as one; the rest take the default. Drop this once no pre-1.2 file is left.
+  if (typeof r.level === "string" && (r.level !== "ask" || r.askChosen === true)) out.level = r.level as Level
   return out
 }
 
@@ -55,7 +61,7 @@ export function resolveSelection(saved: Partial<Selection> | null, catalogs: Age
   const model = agent.models.find((m) => m.id === saved?.model) ?? agent.models.find((m) => m.suggested) ?? agent.models[0]
   const efforts = model?.efforts ?? []
   const effort = saved?.effort && efforts.includes(saved.effort) ? saved.effort : efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : efforts[0]
-  const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : "ask"
+  const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : agent.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
   return { agentId: agent.agentId, model: model?.id ?? "", ...(effort ? { effort } : {}), level }
 }
 
@@ -120,13 +126,14 @@ export async function saveSelectionImpl(
     if (typeof s.level !== "string" || !(VERIFIED_LEVELS[s.agentId] ?? []).includes(s.level as Level)) return { ok: false, message: "That approval level isn't available for this AI yet." }
     if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
     const clean: Selection = { agentId: s.agentId, model: s.model, ...(s.effort ? { effort: s.effort as string } : {}), level: s.level as Level }
-    await writeJsonAtomic(metaFile(ref, deps.dataDir), { v: 1, selection: clean })
+    const stored = clean.level === "ask" ? { ...clean, askChosen: true } : clean
+    await writeJsonAtomic(metaFile(ref, deps.dataDir), { v: 1, selection: stored })
     if (scope === "chat+company") {
       const file = defaultsFile(deps.dataDir)
       await withFileLock(file, async () => {
         const current = await readJson(file)
         const map = current && typeof current === "object" && !Array.isArray(current) ? (current as Record<string, unknown>) : {}
-        map[ref.companyId] = clean
+        map[ref.companyId] = stored
         await writeJsonAtomic(file, map)
       })
     }
