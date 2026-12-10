@@ -15955,3 +15955,99 @@ replies go too; the owner accepts or overrules the wording.
 - The chat-engine plan's Task 14 deletes `answer.ts`; it must carry over the
   `READ_ALL` read, `resend`/410, `summarize()`, the exit flush and send-later's
   `mustExist`.
+
+## v269 (2026-12-10): dictation in the chat
+
+### What's new for you (improvement, v1.0.0)
+Talking instead of typing in the Mac app is ready for its first real try.
+- After you press the microphone you stay in the message box, so you can keep typing and the Enter key sends your message.
+- Dictation stops when you hide or minimise the Alacrán window, as well as when you close it or quit.
+- There is no microphone button on Linux or in a web browser, and nothing you say leaves your Mac.
+
+**What the work actually was.** Integration and checking, not new UI. The page
+half (the mic in the chat's message box, the live transcript, typing while
+dictating, Send, Stop and leaving all cancelling with a generation counter, the
+plain-language end messages) shipped in v259 and was traced through again at
+this stack's head. The Mac half lived on an unpushed shell branch,
+`feat/voice-dictation` in `alacran-desktop-mac`. Neither half had been run
+together, and in a browser, `next dev` or Linux there is deliberately no mic,
+which is why the owner had never seen it.
+
+**One real gap on the page: Enter after a mouse press on the mic.** Chromium
+focuses a button on click, so after pressing the mic the caret left the box and
+Enter pressed the mic again — stopping dictation instead of sending, and a
+second Enter started it again. `DictationButtonView`'s button now prevents
+default on `mousedown`, so a mouse press never takes focus. Keyboard users can
+still Tab to it and press Space or Enter. The Brain's mics share the view and
+get the same fix. No hook was added anywhere (`dictation-session.test.tsx`
+scripts `CompanyChat`'s hooks by call index), and no shipped test file changed;
+the new tests are in `components/os/chat/chat-dictation.test.tsx`.
+
+**The shell (`alacran-desktop-mac`, `feat/voice-dictation`, one new commit).**
+A session was cancelled on close (Cmd+W only hides), `closed`, navigation and
+render-process-gone, but not on hide (Cmd+H) or minimise, where nobody sees the
+words land. `speech.js` gained `endSessionWith(win, wc, cancel)` for all six
+events, replacing four inline cancels in `main.js`, so `node --test` covers it.
+A second new test pins that `main.swift` sets `requiresOnDeviceRecognition =
+true` on every recognition request, never `false`, and keeps the
+`on-device-unavailable` guard. `origin/main` was fetched and is still 9b52e66
+(0.97.1), so no merge was needed.
+
+**What was verified.**
+- Shell `npm test`: 29 pass, including the two new ones, each seen failing with
+  the change reverted.
+- The helper built with `build-speech-helper.sh`, and `--probe --locale en-US`
+  (status reads only, never a session) printed
+  `{"locale":"en-US","onDevice":true,"speechAuth":"notDetermined"}`, both on
+  `resources/` and on the packaged copy.
+- The payload was built from this branch and confirmed by a string only v268
+  has ("Summarize earlier messages"), plus the new `onMouseDown` in the chat's
+  client chunk. In the packaged `Alacran.app`: `codesign --verify --deep
+  --strict` passes; the nested `Alacran Speech.app` verifies `--strict`, is
+  `Identifier=app.alacran.desktop.mac.speech` with `flags=0x10002(adhoc,runtime)`,
+  carries only `com.apple.security.device.audio-input`, and is universal
+  (`x86_64 arm64`); `app.asar` holds the preload's `dictation` bridge
+  (`speech:start`) and `endSessionWith`. `npm run package` built the app, the
+  `.dmg` and the `.zip`, then stopped at the release-signature hook because this
+  machine has no release key — the hook doing its job, and nothing was
+  published.
+- A live pass on a production build with a scratch data folder, a disposable
+  company, no AI on the `PATH`, every chat request answered by a canned reply
+  and a fake `window.alacran.dictation`, at 1280 and 390 wide in dark and light
+  (76 checks, all passing): no mic and no console error in a plain tab; the
+  Fn-twice sentence from a Mac shell without the bridge; the listening state,
+  "Hi" plus one space plus the words, a second press finishing without
+  cancelling or sending; the caret staying in the box, so Enter sends while
+  dictating and a late transcript does not refill the emptied box; leaving the
+  chat cancelling; typing mid-dictation kept; `en-US` with no language set; the
+  no-on-device-model sentence naming English and System Settings with no "Fn";
+  the denied sentence linking to Preferences › Voice, whose Reset calls the
+  shell and says macOS will ask again; switching AI from the chat's AI menu
+  leaving the box and the listening state alone, with the mic and Send inside
+  the message box at both widths; and after a reload, the mic idle, nothing
+  started, and the words that had landed back as the unsent draft (v268).
+
+**Linux has no dictation, on purpose.** WebKitGTK exposes no bridge, Linux has
+no on-device dictation service the shell could call, and the Web Speech API is
+banned because it streams audio to Google. The only route is bundling a
+recognizer and its model (Vosk, whisper.cpp): a new native dependency and tens
+of megabytes, which needs its own decision. README and SECURITY.md already say
+Mac only, on-device, no Web Speech, no mic on Linux or in a browser, and still
+do; neither changed.
+
+**Left open.**
+- The owner hand test, §2 of the 1.0 hand-test plan, is the release gate for
+  dictation and is still pending. No automated pass started a real session: the
+  helper was only ever run with `--probe`, and the built app was never
+  launched. §2 was corrected so it cannot fail falsely: 30 seconds of silence
+  keeps listening and the helper ends itself after about two minutes with no
+  message; turning off Wi-Fi cannot cause an error, because recognition is on
+  the Mac; and the quit check now covers hide, minimise and quit.
+- Whether Cmd+H really fires Electron's `hide` is for that hand test. If it does
+  not, the fallback is a custom Hide menu item that cancels first.
+- Words that had landed before a quit come back as the unsent draft, per v268;
+  dictation itself never resumes.
+- Quitting mid-dictation can leave an `alacran-speech-*` temp folder (0700,
+  this Mac only). Sweep them at shell startup if one is ever found.
+- Pushing `feat/voice-dictation`, merging it to the shell's `main`, building
+  arm64 and x64, signing and uploading the release are each the owner's call.
