@@ -158,11 +158,13 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
     const latest = latestAnswer(turns, entry.turnId)
     // Gone, or answered again since it was queued (Try again worked): nothing to send.
     if (!user || (latest && (latest.status !== "failed" || latest.at > entry.queuedAt))) continue
-    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text }, { ...d.chat, dataDir: d.dataDir })
+    // `resend`: under the chat's lock, a message no longer in the chat (it was cleared) is refused, and nothing is written.
+    const started = await d.start({ ...ref, turnId: entry.turnId, text: user.text, resend: true }, { ...d.chat, dataDir: d.dataDir })
     if (started.ok) {
       await started.done
       continue
     }
+    if (started.status === 410) continue
     // Busy, or the company is gone: the outcome still lands in the chat, and nothing retries it.
     await appendTurn(
       ref,
@@ -179,7 +181,9 @@ export async function runDueChatSends(deps?: SendLaterDeps): Promise<void> {
         executorId: "send-later",
         at: d.now().toISOString(),
       },
-      convo
+      convo,
+      // A chat cleared meanwhile stays cleared: this line is never what recreates it.
+      { mustExist: true }
     ).catch(() => {})
   }
 }

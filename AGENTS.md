@@ -26,7 +26,8 @@ specific promises about what leaves a user's machine.
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
   skill from this chat" ships with the chat. So does the AI menu on the chat's
-  AI chip: switching the AI and model, and the usage Claude Code reports.
+  AI chip: switching the AI and model, and the usage Claude Code reports. So
+  do Summarize earlier messages and Clear chat.
   "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).
@@ -45,6 +46,12 @@ specific promises about what leaves a user's machine.
   unreleased bots is never read, changed or deleted. Chats are app data in
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
+- **A chat's AI context is rebuilt from its transcript on every message**, so
+  a restart, an AI or model switch and Summarize are one mechanism, never a
+  native agent session. A summary is the finished answer to a
+  `request: "compact"` turn, fenced like the rest of the history and carrying
+  the taint of what it summarized. **Clear moves the chat file to the app
+  trash and never deletes it.**
 - **Routine definitions live in that settings file and travel with the
   company; their ON state never does** (`routines-on.json` in app data, keyed
   `<company>:<routine>`, absent = paused, on every computer). The runner stamps

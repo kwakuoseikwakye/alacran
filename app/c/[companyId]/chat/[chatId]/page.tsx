@@ -12,7 +12,8 @@ import { AddMemoryCard } from "@/components/os/dashboard/add-memory-card"
 import { isEmptyCompany } from "@/lib/adopt-folder-impl"
 import { CompanyChat } from "@/components/os/chat/company-chat"
 import { ClearUnread } from "@/components/os/chat/clear-unread"
-import { MAX_TURN_TEXT, readRecentTurns } from "@/lib/chat/conversation"
+import { MAX_TURN_TEXT, READ_ALL, readRecentTurns } from "@/lib/chat/conversation"
+import { chatFilesView } from "@/lib/chat/chat-files"
 import { assistantDisplayName } from "@/lib/assistant/basics"
 import { listQueuedSends } from "@/lib/chat/send-later"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
@@ -61,13 +62,16 @@ type Params = { companyId: string; chatId: string }
  * key — so opening or closing Skills never remounts the chat: a typed draft,
  * a live answer and the scroll position all survive. The list is read only
  * while it is open.
+ *
+ * `?earlier=1` reads the whole chat. Without it the page reads the newest part, and offers "Show earlier
+ * messages" when the chat holds more; the chat merges the older turns in without remounting.
  */
 export default async function ChatPage({
   params,
   searchParams,
 }: {
   params: Promise<Params>
-  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[]; skills?: string | string[] }>
+  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[]; skills?: string | string[]; earlier?: string | string[] }>
 }) {
   const { companyId, chatId } = await params
   const isNew = chatId === "new"
@@ -78,9 +82,11 @@ export default async function ChatPage({
   const guided = agent.kind === "command-set"
   const ref = { companyId: agent.id, chatId }
   const dataDir = path.join(COMPANY_COMMANDS_DATA_DIR, agent.id)
+  const { draft, waiting, skills, earlier } = await searchParams
+  const all = earlier === "1"
 
   const [turns, queued, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
-    isNew ? Promise.resolve([]) : readRecentTurns(ref),
+    isNew ? Promise.resolve([]) : all ? readRecentTurns(ref, READ_ALL) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
     listProposals(agent.id),
     readMemory(agent.id),
@@ -125,10 +131,11 @@ export default async function ChatPage({
   const aiHref = guided ? `/c/${encodeURIComponent(agent.id)}/agents#ai` : null
   // The readiness dot is only known for the company's default AI.
   const dot = ai.id === executor.id ? readinessOf(ai) : undefined
-  const { draft, waiting, skills } = await searchParams
   const skillsOpen = skills === "1"
   const panel = skillsOpen ? await readSkillsPanel(agent) : null
-  const tray = trayFor({ reviews, facts: proposals, actions: storedActions }, chatId, turns)
+  // Which chats still exist (a card drafted in a cleared chat stays in the tray, never a link to it), and whether this one holds more.
+  const files = await chatFilesView(ref, turns.length, all)
+  const tray = trayFor({ reviews, facts: proposals, actions: storedActions }, chatId, turns, files.chats)
   // Each action card this page shows, from the store; a turn's action card shows only from here.
   const actions = actionViews(storedActions, tray, turns, name, tools)
   const companyPath = `/c/${encodeURIComponent(agent.id)}`
@@ -140,6 +147,7 @@ export default async function ChatPage({
   const openingLine = openingLineFor({ commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })
 
   const chatPath = `${companyPath}/chat/${chatId}`
+  const earlierHref = files.earlier ? `${chatPath}?earlier=1${skillsOpen ? "&skills=1" : ""}` : undefined
 
   return (
     <div className="chat-split">
@@ -213,6 +221,7 @@ export default async function ChatPage({
             voiceURI={voice?.persona?.voiceURI || undefined}
             replyLanguage={persona?.replyLanguage}
             initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
+            earlierHref={earlierHref}
           />
         </AiMenuProvider>
       </main>

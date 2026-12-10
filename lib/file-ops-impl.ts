@@ -83,7 +83,7 @@ async function commitSkillChange(root: string, paths: string[], message: string,
  *  doesn't apply and nothing empties it. Move to a real OS trash if someone
  *  asks; it needs a per-platform spawn that can be absent, which is exactly
  *  what this avoids. */
-function trashDir(): string {
+export function trashDir(): string {
   return dataPath("trash")
 }
 

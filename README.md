@@ -111,6 +111,18 @@ no address bar.
   Each answer says which AI wrote it. With Claude Code the menu also shows how
   much of its usage limits you've used, read only from what Claude Code itself
   printed during your last chat answer, so nothing extra is sent anywhere.
+  Chats come back as you left them after you quit and reopen Alacrán: it opens
+  on the chat you had open, with anything you had typed but not sent still in
+  the box. An answer cut off by the quit keeps the words already written,
+  marked Stopped, with **Try again** beside it, and a long chat offers **Show
+  earlier messages** at the top. Under the message box, **Summarize earlier
+  messages** has your AI write a short summary of the conversation so far; the
+  messages stay on screen, a note marks the spot (open it to read the
+  summary), and from then on the assistant works from the summary plus what
+  came after. **Clear chat** asks first, then moves that chat to Alacrán's own
+  trash (in its data folder, so it can be recovered by hand) and opens a new
+  one; your company's files and anything you already kept or approved are not
+  changed.
 - **Create a company.** One folder holding everything an AI should know
   about a business. By default it starts with company memory, scaffolded from
   one of 7 starter packs (General, Software engineering, Sales, Marketing,
