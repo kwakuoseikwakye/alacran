@@ -103,7 +103,8 @@ no address bar.
   it was drafted, and anything else waiting for your OK sits in a tray at the
   top of the chat. What Alacrán knows and Records open from the company
   switcher, or from the menu on the assistant's name above the chat; Company
-  profile is in the sidebar, just above Connected tools. With Claude Code the words appear as they are written;
+  profile is in the sidebar, just above Connected tools. With Claude Code the
+  words appear as they are written;
   Kiro and Codex CLI show the whole answer at once; Kimi Code and Google
   Antigravity can't answer in the chat yet. If your AI's allowance runs out,
   the chat can send your message for you when it resets. The AI chip above the
