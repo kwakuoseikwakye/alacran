@@ -64,6 +64,9 @@ export function Composer({
     if (!el) return
     el.style.height = "auto"
     el.style.height = `${composerHeight(el.scrollHeight)}px`
+    // Typing at the end keeps the newest line in view, its padding included
+    // (the browser's own caret scroll stops a few pixels short).
+    if (el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight
   }, [value])
 
   function submit(event?: FormEvent) {

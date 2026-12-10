@@ -2352,7 +2352,9 @@ select option {
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover,
 .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus {
-  flex: 1; min-width: 0; height: 32px; max-height: 168px; padding: 5px 0;
+  /* 168px matches COMPOSER_MAX_H; a short window caps it lower, and past the
+     cap the text scrolls inside the box rather than growing it off-screen. */
+  flex: 1; min-width: 0; height: 32px; max-height: min(168px, 30dvh); padding: 5px 0;
   resize: none; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent;
   color: var(--text); font: 15px/22px var(--typeface-body);
   transition: height .26s var(--spring);
@@ -2792,7 +2794,11 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat-name #home-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .home-chat-glyph { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 24px; font-weight: 650; }
 .home-chat-top .ai-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; }
-.home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 280px; }
+.home-chat { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: min(280px, 45dvh); }
+/* The box keeps its full height as it grows; the conversation above gives way.
+   Shrinkable (the flex default), a grown box was squeezed and its last lines
+   drew below its own border, out of view. */
+.home-chat > .composer { flex: none; }
 /* No box any more, but still its own scroller: the scroll-stick reads it. */
 .home-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .home-chat-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 100%; padding: 28px 8px; text-align: center; }
