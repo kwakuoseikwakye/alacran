@@ -703,7 +703,12 @@ function OutsideLine() {
 /** A card that waits on the person: a permission request (live) or a gate (in a saved answer). */
 function EngineCard({ card, v }: { card: PermissionCardData | GateCardData; v: ChatViewProps }) {
   return card.kind === "permission" ? (
-    <PermissionCard card={card} protectedPaths={PROTECTED_PATHS} onAnswer={(allow) => v.on.permission?.(card.requestId, allow)} />
+    <PermissionCard
+      card={card}
+      protectedPaths={PROTECTED_PATHS}
+      diff={v.live?.steps?.find((s) => s.id === card.stepId)?.detail?.diff}
+      onAnswer={(allow) => v.on.permission?.(card.requestId, allow)}
+    />
   ) : (
     <GateCard card={card} onSettle={(approve) => v.on.gate?.(card, approve)} />
   )

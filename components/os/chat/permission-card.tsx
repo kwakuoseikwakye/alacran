@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { DiffView } from "@/components/diff-view"
 import type { ChatCard } from "@/lib/chat/thread"
 import { permissionVerb } from "@/lib/chat-engine/types"
 
@@ -18,7 +19,18 @@ function marked(text: string, protectedPaths: string[]): { node: ReactNode; hit:
  * One step the agent asked to take, waiting on the person. Pending: what it wants to do, Deny and Allow. Settled:
  * one line. A command that names a protected path (the key files, the company memory, outside text) says so.
  */
-export function PermissionCard({ card, protectedPaths, onAnswer }: { card: PermissionCardData; protectedPaths: string[]; onAnswer: (allow: boolean) => void }) {
+export function PermissionCard({
+  card,
+  protectedPaths,
+  diff,
+  onAnswer,
+}: {
+  card: PermissionCardData
+  protectedPaths: string[]
+  /** The change an edit or create asks to make, so Allow covers what was shown. */
+  diff?: { before: string; after: string }
+  onAnswer: (allow: boolean) => void
+}) {
   const isCommand = card.verb === permissionVerb("command")
   const { node, hit } = isCommand ? marked(card.target, protectedPaths) : { node: card.target, hit: false }
   if (card.outcome !== "pending") {
@@ -36,6 +48,7 @@ export function PermissionCard({ card, protectedPaths, onAnswer }: { card: Permi
         Your assistant wants to {card.verb} {isCommand ? <code>{node}</code> : node}
       </p>
       {hit ? <p className="save-card-outside">This names a protected file.</p> : null}
+      {diff ? <DiffView oldText={diff.before} newText={diff.after} /> : null}
       <div className="save-card-actions">
         <button type="button" onClick={() => onAnswer(false)}>
           Deny

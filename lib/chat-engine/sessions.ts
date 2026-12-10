@@ -464,6 +464,8 @@ export async function sendMessage(
   opts: { selection: Selection; unattended: boolean; message?: string; answerId?: string },
   deps: EngineDeps = {}
 ): Promise<SendResult> {
+  // Nobody is there, so the agent never runs in a mode where it approves itself: every request reaches the policy, which denies it.
+  if (opts.unattended && opts.selection.level !== "ask") opts = { ...opts, selection: { ...opts.selection, level: "ask" } }
   const d = resolve(deps)
   const reg = registry()
   const key = keyOf(ref)

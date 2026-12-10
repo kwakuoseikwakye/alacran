@@ -186,6 +186,19 @@ describe("the chat page on the engine (Task 13)", () => {
     expect(html).toContain('aria-label="Stop the answer"')
   })
 
+  it("the pending card shows the change from its live step", () => {
+    const withDiff: LiveAnswer = { ...LIVE, steps: [{ ...LIVE.steps[0], detail: { diff: { before: "old line", after: "new line" } } }] }
+    const v: ChatViewProps = {
+      companyId: "acme", companyName: "Acme", assistantName: "Ama", aiHref: null, greeting: "Hi.", canSave: true, executorId: "claude-code",
+      now: new Date("2026-12-10T12:00:00Z"), thread: buildThread([user], "u1"), live: withDiff, liveAnswers: [], dropped: {},
+      proposals: {}, queued: {}, tips: [], draft: "", notice: null, announcement: "",
+      on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn() },
+    }
+    const card = renderToStaticMarkup(ChatView(v)).match(/<section class="save-card permission-card"[\s\S]*?<\/section>/)?.[0] ?? ""
+    expect(card).toContain("Your assistant wants to edit")
+    expect(card).toContain("new line")
+  })
+
   it("a new chat opens no events until it has an id", () => {
     const fetched = vi.fn(async () => new Response("", { status: 200 }))
     vi.stubGlobal("fetch", fetched)

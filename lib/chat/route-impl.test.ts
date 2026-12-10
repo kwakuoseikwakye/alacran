@@ -544,7 +544,8 @@ describe("H3: granted tools can read during a chat", () => {
     expect(arg(s, "--permission-prompt-tool")).toBe("stdio")
     expect(arg(s, "--permission-mode")).toBe("manual")
     expect(arg(s, "--tools")).toBe("Read,Edit,Write,Glob,Grep,Bash")
-    expect(arg(s, "--disallowedTools").split(",")).toEqual(["Read(./secrets/**)", ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`)])
+    const engineDenies = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)"]
+    expect(arg(s, "--disallowedTools").split(",")).toEqual([...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`)])
     expect(s.args.join(" ")).not.toMatch(/dangerously|bypassPermissions|acceptEdits/)
     expect(systemOf(s)).not.toContain("Tools you can use")
     expect(s.args).not.toContain("--mcp-config")

@@ -229,6 +229,11 @@ describe("sessions", () => {
     expect(events.filter((e) => e.type === "step").pop()).toMatchObject({ step: { id: "s-r1", status: "denied" } })
   })
 
+  it("an unattended turn never starts the agent in a mode that approves itself", async () => {
+    const { driver } = await send({ unattended: true, selection: { ...SEL, level: "approve-for-me" } })
+    expect(driver.started?.selection.level).toBe("ask")
+  })
+
   it("a finished command taints the session, so a later auto-edits edit is carded", async () => {
     const { events } = listen()
     const { driver } = await send({ selection: { ...SEL, level: "auto-edits" } })
@@ -322,10 +327,10 @@ describe("sessions", () => {
       expect(await settleGate(REF, "nope", true, d)).toEqual({ ok: false, status: 404 })
       expect(await settleGate(REF, "g1", true, d)).toEqual({ ok: true })
       await until(() => drivers.length === 1 && drivers[0].sent.length === 1)
-      expect(drivers[0].sent[0]).toBe("SEED:Approved: Email Ama. Go ahead with what you said happens next.")
+      expect(drivers[0].sent[0]).toBe('SEED:Approved: the card "Email Ama". Go ahead with what you said happens next.')
       const latest = answers().filter((a) => a.id === "a1").pop()!
       expect(latest.cards.map((c) => (c as { outcome: string }).outcome)).toEqual(["approved", "not-now"])
-      expect(saved.filter((t) => t.role === "user").pop()).toMatchObject({ text: "Approved: Email Ama. Go ahead with what you said happens next." })
+      expect(saved.filter((t) => t.role === "user").pop()).toMatchObject({ text: 'Approved: the card "Email Ama". Go ahead with what you said happens next.' })
     } finally {
       await rm(dataDir, { recursive: true, force: true })
     }

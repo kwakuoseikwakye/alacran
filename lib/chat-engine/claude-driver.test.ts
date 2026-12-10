@@ -61,13 +61,15 @@ describe("claudeEngineArgs", () => {
     expect(after(args(), "--model")).toBe("opus")
   })
 
-  it("key files and outside-text folders are denied", () => {
-    const denied = after(args(), "--disallowedTools").split(",")
-    for (const rule of ["Read(./secrets/**)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) expect(denied).toContain(rule)
+  it.each(LEVELS)("key files, .env files and outside-text folders are denied, and secrets/ is never written, at %s", (level) => {
+    const denied = after(args({ selection: { ...SELECTION, level } }), "--disallowedTools").split(",")
+    for (const rule of ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) {
+      expect(denied).toContain(rule)
+    }
   })
 
-  it("settings ask for every command and every memory edit", () => {
-    expect(JSON.parse(claudeEngineSettings())).toEqual({ permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
+  it("settings ask for every command and every memory edit, with auto memory off", () => {
+    expect(JSON.parse(claudeEngineSettings())).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
     expect(after(args(), "--settings")).toBe(claudeEngineSettings())
   })
 
@@ -104,6 +106,8 @@ describe("createClaudeDriver", () => {
       "step:toolu_read:running",
       "step:toolu_read:done",
       "step:toolu_edit:running",
+      // The same step again, now carrying the change, so the card shows what Allow approves.
+      "step:toolu_edit:running",
       "permission:req-1",
       "step:toolu_edit:done",
       "text:\n\n",
@@ -116,6 +120,15 @@ describe("createClaudeDriver", () => {
     expect(edited.step).toMatchObject({ title: "Edited notes/plan.md", detail: { diff: { before: "- duplicate\n", after: "" } } })
     const done = events.pop() as Extract<EngineEvent, { type: "done" }>
     expect(done.usage).toEqual(expect.arrayContaining([expect.objectContaining({ type: "rate_limit_event" })]))
+  })
+
+  it("an edit's change is on its step before the permission is asked, so the card can show it", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    child.lines([JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Edit", tool_use_id: "t1", input: { file_path: "/c/notes/plan.md", old_string: "old line", new_string: "new line" } } })])
+    const asked = events.findIndex((e) => e.type === "permission")
+    const step = events.slice(0, asked).filter((e) => e.type === "step").pop()
+    expect(step).toMatchObject({ type: "step", step: { id: "t1", detail: { diff: { before: "old line", after: "new line" } } } })
   })
 
   it("answer(allow) writes a success control_response echoing the input", async () => {

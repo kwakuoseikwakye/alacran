@@ -20,6 +20,13 @@ describe("PermissionCard", () => {
     expect(out).toMatch(/<button[^>]*>Allow<\/button>/)
   })
 
+  it("shows the change an edit asks to make, so Allow covers what was shown", () => {
+    const out = renderToStaticMarkup(<PermissionCard card={card()} protectedPaths={PROTECTED} diff={{ before: "old line", after: "new line" }} onAnswer={() => {}} />)
+    expect(out).toContain("old line")
+    expect(out).toContain("new line")
+    expect(html(card())).not.toContain("<pre")
+  })
+
   it("Allow and Deny answer with true and false", () => {
     const onAnswer = vi.fn()
     const tree = PermissionCard({ card: card(), protectedPaths: PROTECTED, onAnswer }) as React.ReactElement<{ children: React.ReactNode }>

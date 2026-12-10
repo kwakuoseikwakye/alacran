@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest"
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { decide, taints, type PolicyInput } from "./policy"
 import { LEVELS, type Level, type Step } from "./types"
 
@@ -34,6 +37,44 @@ describe("decide: one rule per step of the order", () => {
   it("11. full-access allows every file change, cards anything else", async () => {
     for (const kind of ["edit", "create", "delete", "move"] as const) expect(await run({ level: "full-access", kind })).toBe("allow")
     expect(await run({ level: "full-access", kind: "tool", paths: [] })).toBe("card")
+  })
+})
+
+describe("decide: the security review's cases", () => {
+  it("a dangling link inside the company is a card at every level, never an allow", async () => {
+    // notes/link.md is there (lstat finds it) but has no real path: it points outside, at nothing yet.
+    const realpath = async (p: string) => (p === "/c/notes/link.md" ? null : p)
+    for (const level of LEVELS) {
+      expect(await decide({ kind: "create", paths: ["/c/notes/link.md"], level, unattended: false, tainted: false, root: "/c", keyPaths: [] }, { realpath, exists: async (p) => p === "/c/notes/link.md" })).toBe("card")
+    }
+  })
+  it("on a real disk: a write through a dangling link to outside the company is never allowed", async () => {
+    const base = await realpath(await mkdtemp(path.join(os.tmpdir(), "policy-link-")))
+    try {
+      const root = path.join(base, "co")
+      await mkdir(path.join(root, "notes"), { recursive: true })
+      await symlink(path.join(base, "outside", "planted.sh"), path.join(root, "notes", "link.md"))
+      for (const level of LEVELS) {
+        expect(await decide({ kind: "create", paths: [path.join(root, "notes", "link.md")], level, unattended: false, tainted: false, root, keyPaths: [] }), level).toBe("card")
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+  it("a path that isn't there yet still resolves through its parent", async () => {
+    const realpath = async (p: string) => (p === "/c/notes/new.md" ? null : p)
+    expect(await decide({ kind: "create", paths: ["/c/notes/new.md"], level: "full-access", unattended: false, tainted: false, root: "/c", keyPaths: [] }, { realpath, exists: async () => false })).toBe("allow")
+  })
+  it("a .env file is denied, at the root or nested, read or written", async () => {
+    for (const p of ["/c/.env", "/c/app/.env.local", "/c/.envrc"]) {
+      for (const kind of ["read", "edit"] as const) expect(await run({ kind, paths: [p], level: "full-access" })).toBe("deny")
+    }
+  })
+  it("other companies' shared knowledge is never read by a file tool", async () => {
+    expect(await run({ kind: "read", paths: ["/c/state/shared-knowledge.md"], level: "full-access" })).toBe("deny")
+  })
+  it("the instruction files an agent loads by itself are a card at full access", async () => {
+    for (const p of ["/c/CLAUDE.local.md", "/c/GEMINI.md", "/c/AGENTS.override.md"]) expect(await run({ level: "full-access", paths: [p] })).toBe("card")
   })
 })
 

@@ -1,5 +1,6 @@
 import { spawn as nodeSpawn } from "node:child_process"
 import { absRule, CHAT_READ_DENIES } from "@/lib/ai-executors"
+import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { capDetail, pathsFromClaudeInput, permissionVerb, STEP_DETAIL_MAX, stepFromClaudeToolUse } from "./steps"
 import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Selection, Step } from "./types"
 
@@ -15,12 +16,21 @@ import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Sele
  */
 export const CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
 
-/** Every command and every change to the company memory asks, even where Claude's own auto mode would decide. */
-const ENGINE_SETTINGS = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+/**
+ * Every command and every change to the company memory asks, even where Claude's own auto mode would decide. Auto
+ * memory is off: it writes outside the company folder (`~/.claude/projects/<folder>/memory/`), into the store the
+ * terminal sessions in the same folder read.
+ */
+const ENGINE_SETTINGS = { autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+/**
+ * Claude's own refusals, held whatever the level: no write to the key folder, no read of a `.env`, and no read of
+ * other companies' shared knowledge (it is in the seed already, fenced).
+ */
+const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
 export const claudeEngineSettings = (): string => JSON.stringify(ENGINE_SETTINGS)
 
 export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean }): string[] {
-  const denies = ["Read(./secrets/**)", ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
+  const denies = [...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -203,7 +213,14 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
         }
         const input = asInput(o.request.input)
         const stepId = typeof o.request.tool_use_id === "string" ? o.request.tool_use_id : `request-${id}`
-        const step = stepFor(stepId, o.request.tool_name, input)
+        let step = stepFor(stepId, o.request.tool_name, input)
+        // The card shows the change it asks about: approval covers what was shown.
+        const diff = diffOf(o.request.tool_name, input)
+        const known = tools.get(stepId)
+        if (diff && known && !step.detail?.diff) {
+          step = known.step = { ...step, detail: { ...step.detail, diff } }
+          emit({ type: "step", step })
+        }
         pending.set(id, input)
         emit({
           type: "permission",

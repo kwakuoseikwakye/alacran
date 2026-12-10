@@ -44,4 +44,9 @@ export function parseGateBlocks(text: string, newId: () => string): { text: stri
   return { text: text.replace(GATE_BLOCK, "").replace(/\n{3,}/g, "\n\n").trim(), gates }
 }
 
-export const gateApprovalMessage = (card: { title: string }): string => `Approved: ${card.title}. Go ahead with what you said happens next.`
+/**
+ * Sent as the person's own words, so the agent-written title is quoted, on one line and capped: whatever it says is
+ * the card's name, never something the person said.
+ */
+export const gateApprovalMessage = (card: { title: string }): string =>
+  `Approved: the card "${card.title.replace(/\s+/g, " ").replaceAll('"', "'").slice(0, 120)}". Go ahead with what you said happens next.`
