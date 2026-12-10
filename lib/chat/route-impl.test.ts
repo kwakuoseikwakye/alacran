@@ -122,8 +122,12 @@ function request(companyId: string, body: unknown, init: { headers?: Record<stri
   })
 }
 
-async function until(check: () => boolean) {
-  for (let i = 0; i < 2000 && !check(); i++) await new Promise((r) => setImmediate(r))
+// Waits on a deadline, not a count of event-loop turns: the same file and lock
+// work takes far more turns on a loaded CI runner than on a laptop, so a turn
+// count passed locally and timed out in CI.
+async function until(check: () => boolean, ms = 4_000) {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 2))
   if (!check()) throw new Error("timed out waiting")
 }
 

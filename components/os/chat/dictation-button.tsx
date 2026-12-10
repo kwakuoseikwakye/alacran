@@ -104,6 +104,8 @@ export function DictationButtonView({
         aria-pressed={listening}
         aria-label={listening ? "Stop dictating" : "Dictate"}
         title={listening ? "Stop dictating" : "Dictate"}
+        // A mouse press doesn't take focus, so the caret stays in the box and Enter sends.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onClick}
       >
         {listening ? <span className="dictation-dot" aria-hidden /> : <Mic aria-hidden />}

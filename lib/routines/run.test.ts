@@ -19,6 +19,13 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
+// Waits on a deadline, not a count of event-loop turns (a turn count passed
+// locally and ran out on a loaded CI runner). The caller's expect still decides.
+async function settle(done: () => boolean, ms = 4_000) {
+  const end = Date.now() + ms
+  while (!done() && Date.now() < end) await new Promise((r) => setTimeout(r, 2))
+}
+
 // Monday 9 Nov 2026, local time. Never the real clock.
 const at = (h: number, m: number, day = 9) => new Date(2026, 10, day, h, m)
 const MONDAY = at(7, 0).getDay()
@@ -104,7 +111,7 @@ describe("runDueRoutines", () => {
     const s = setup()
     const f = fakeStart(s.dataDir)
     const first = runDueRoutines(deps(s, at(7, 1), f.start))
-    for (let i = 0; i < 200 && f.calls.length === 0; i++) await new Promise((r) => setImmediate(r))
+    await settle(() => f.calls.length > 0)
     expect(f.calls).toHaveLength(1)
     await runDueRoutines(deps(s, at(7, 2), f.start))
     expect(f.calls).toHaveLength(1)
@@ -251,7 +258,7 @@ describe("runRoutineNow", () => {
     expect(r).toEqual({ ok: true, chatId: f.calls[0].input.chatId })
     expect(f.calls[0].lastRunAtStart["acme:morning"]).toMatchObject({ outcome: "claimed" })
     f.calls[0].end()
-    for (let i = 0; i < 200 && lastRun(s.dataDir)["acme:morning"].outcome !== "done"; i++) await new Promise((r) => setImmediate(r))
+    await settle(() => lastRun(s.dataDir)["acme:morning"].outcome === "done")
     expect(lastRun(s.dataDir)["acme:morning"].outcome).toBe("done")
     // Switched on later the same day: the 18:00 run doesn't also fire.
     fs.writeFileSync(path.join(s.dataDir, ROUTINES_ON_FILE), JSON.stringify({ "acme:morning": true }))
