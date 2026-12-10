@@ -40,16 +40,6 @@ export type AiExecutorId = "claude-code" | "kiro" | "kimi" | "google-antigravity
  */
 export const KIRO_AGENT_NAME = "alacran"
 
-/**
- * The agent the Home chat runs Kiro under: read-only, and its own name and
- * folder, so a chat run never races a command run's scope file and never
- * shows up in the company folder's session list (lib/executor-scope.ts).
- */
-export const KIRO_CHAT_AGENT_NAME = "alacran-chat"
-
-/** What a chat answer never writes to: Edit() needs a pattern, so it names a path nothing writes (Ask's idiom). */
-const NEVER_WRITTEN = ".alacran-never-written/**"
-
 export type AiExecutorBuildArgsInput = {
   prompt: string
   editScopePattern: string
@@ -140,19 +130,10 @@ export type AiExecutor = {
    */
   interactiveResumeArgs: string[] | null
   /**
-   * argv for one READ-ONLY Home chat answer, or `null` where no read-only mode
-   * has been established for this CLI — and then the chat spawns nothing and
-   * says so. Required, so a new executor fails `tsc` until someone answers.
-   * Never `--dangerously-skip-permissions` and never a resume flag: earlier
-   * turns travel in the prompt, the same way on every executor.
-   */
-  chatArgs: ((prompt: string, opts?: ChatArgsOpts) => string[]) | null
-  /** How a chat answer arrives as it is written, or `null` for the whole answer at once. */
-  chatStream: "claude-stream-json" | null
-  /**
-   * The models the chat's AI menu offers, each passed to `chatArgs` as `opts.model`, or `null` where no model
-   * list has been measured from this CLI (null is "not measured", not "has none"). Required, so a new executor
-   * fails `tsc` until someone answers.
+   * The models this CLI is known to take, by alias, or `null` where no model list has been measured from it
+   * (null is "not measured", not "has none"). The chat's picker reads the agent's own catalog; this is only the
+   * label an answer falls back to before that has loaded. Required, so a new executor fails `tsc` until someone
+   * answers.
    */
   chatModels: readonly ChatModel[] | null
   /**
@@ -255,15 +236,11 @@ export const DEFAULT_AI_EXECUTOR_ID: AiExecutorId = "claude-code"
  * conversation that had no allowlist at all, being the worse half to get wrong.
  */
 /**
- * What the chat can never do, however the machine's or the company's Claude Code
- * settings allow it (deny beats allow): write, run, reach the network, and read
- * the folders people outside the company wrote (a Read rule is applied to Grep
- * and Glob too, best effort). Card provenance is then decided by the app.
+ * The outside-text folders, denied to the chat's file tools however the machine's or the company's Claude Code
+ * settings allow them (deny beats allow; a Read rule is applied to Grep and Glob too, best effort). Card provenance
+ * is then decided by the app.
  */
-/** The outside-text folders, denied to every chat's file tools (the one-shot chat and the chat engine alike). */
 export const CHAT_READ_DENIES = OUTSIDE_TEXT_DIRS.map((d) => `Read(./${d}**)`)
-
-const CHAT_DENIED = ["Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", ...CHAT_READ_DENIES]
 
 function claudeCodeArgs(
   { prompt, editScopePattern, alsoEditScopePatterns = [], bashPatterns, mcpTools = [], extraDisallowedTools = [] }: AiExecutorBuildArgsInput,
@@ -302,16 +279,6 @@ const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
   { id: "sonnet", label: "Sonnet" },
 ]
 
-/** Per-run tools for a chat: only Claude Code reads these; every other chatArgs ignores them. */
-export type ChatArgsOpts = {
-  /** The chat's chosen model: honoured only when it is in the executor's own `chatModels`. */
-  model?: string
-  mcpConfigPath?: string
-  mcpTools?: string[]
-  /** Absolute paths the agent must never Read, in every chat run (the run-config dir, the files holding keys). */
-  denyReadPaths?: string[]
-}
-
 /** Claude Code spells an absolute path in a permission rule with a leading `//`. */
 export const absRule = (p: string) => `Read(/${p.startsWith("/") ? p : `/${p}`})`
 
@@ -321,35 +288,6 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: (input) => claudeCodeArgs(input, "stream-json"),
     streamingResumeArgs: (input) => ["--continue", ...claudeCodeArgs(input, "stream-json")],
     interactiveResumeArgs: ["--continue"],
-    // Ask's measured allowlist (Read, Grep, Glob, an Edit of a path nothing
-    // writes, Bash disallowed, manual permission mode), streamed word by word.
-    // `-p` makes the transcript `sdk-cli`, never a conversation to write up, and
-    // `--no-session-persistence` keeps it out of ~/.claude/projects entirely.
-    // Both flags are listed by the installed 2.1.317's --help; the event shape
-    // they produce is a parked live check.
-    chatArgs: (prompt, opts) => {
-      // Fail closed: a config file with no allowed tool names, or tool names with no file, adds nothing.
-      const granted = opts?.mcpConfigPath && opts.mcpTools?.length ? opts : null
-      // Every chat runs --restricted, which drops the company's own project settings, so its `Read(./secrets/**)` deny is restated here.
-      const toolDenies = ["Read(./secrets/**)", ...(opts?.denyReadPaths ?? []).map(absRule)]
-      return [
-        ...claudeCodeArgs({ prompt, editScopePattern: NEVER_WRITTEN, bashPatterns: [], mcpTools: granted?.mcpTools, extraDisallowedTools: [...CHAT_DENIED, ...toolDenies] }, "stream-json"),
-        "--include-partial-messages",
-        "--no-session-persistence",
-        // Only the file the app wrote for this one run (granted servers) loads; --strict-mcp-config ignores every other source.
-        "--strict-mcp-config",
-        // Every chat, tools or not: ignore every settings file (an "allow mcp__x" rule from a past sign-in must not
-        // re-enable a write tool), deny anything that would prompt, and confine the file tools to the working
-        // directory, which is the company root (the run's cwd; no --add-dir).
-        "--restricted",
-        "--permission-prompts",
-        "none",
-        ...(granted ? ["--mcp-config", granted.mcpConfigPath!] : []),
-        // Last, and only a listed alias: anything else (a stale or hand-edited choice) runs today's default.
-        ...(opts?.model && CLAUDE_CHAT_MODELS.some((m) => m.id === opts.model) ? ["--model", opts.model] : []),
-      ]
-    },
-    chatStream: "claude-stream-json",
     chatModels: CLAUDE_CHAT_MODELS,
     // The `rate_limit_event` the CLI prints during a stream-json answer; nothing is fetched.
     chatUsageSource: "claude-rate-limit-event",
@@ -387,11 +325,6 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // Under its own fs_read-only agent, written before every chat run in the
-    // chat's own folder (prepareChatScope). An unknown --agent runs UNSCOPED,
-    // so a failed write must stop the run — the caller refuses to spawn.
-    chatArgs: (prompt) => ["chat", "--no-interactive", "--agent", KIRO_CHAT_AGENT_NAME, prompt],
-    chatStream: null,
     // Not measured on this machine: no model list, no usage reading.
     chatModels: null,
     chatUsageSource: null,
@@ -449,10 +382,6 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // `-p` auto-approves every tool (see buildArgs below) and no read-only mode
-    // has been measured, so the chat does not run here.
-    chatArgs: null,
-    chatStream: null,
     // Not measured on this machine: no model list, no usage reading.
     chatModels: null,
     chatUsageSource: null,
@@ -537,14 +466,6 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // `read-only` is one of the three values 0.147.0's own argument error
-    // lists; never `workspace-write` for a chat. A completed read-only answer
-    // has not been run from this app (a parked live check), and the chat runs
-    // it in a per-company empty folder, never the company's own.
-    // `-c mcp_servers={}` (a TOML override) empties the machine-global MCP list in ~/.codex/config.toml:
-    // MCP calls run outside the sandbox. Not verified against a binary (codex is not installed here).
-    chatArgs: (prompt) => ["exec", "-c", "mcp_servers={}", "--skip-git-repo-check", "--sandbox", "read-only", prompt],
-    chatStream: null,
     // Not measured on this machine: no model list, no usage reading.
     chatModels: null,
     chatUsageSource: null,
@@ -623,10 +544,6 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // Its headless argv carries --dangerously-skip-permissions. `--mode plan`
-    // is listed by agy 1.4.12 but has never been run, so no chat until it is.
-    chatArgs: null,
-    chatStream: null,
     // Not measured on this machine: no model list, no usage reading.
     chatModels: null,
     chatUsageSource: null,
@@ -678,15 +595,15 @@ export const MCP_READER_LABELS: string[] = Object.values(AI_EXECUTORS)
   .map((e) => e.label)
 
 /**
- * Ruling 9 (1.0 §4.2): the agents admitted to the assistant's chat. Starts as every agent with `chatArgs` today; the
- * owner's hand-test removes any whose real chat run fails — a one-line change here, never a deletion of the
- * agent. One not listed is not offered in the company's AI picker, `setAiExecutorImpl` refuses it, and its
- * chat refuses with "can't answer in chat".
+ * The agents admitted to the assistant's chat: those the chat engine has a driver for and the owner has run end to
+ * end. Claude Code only, decided 2026-12-03; another agent joins with its driver and its own live check, a one-line
+ * change here. One not listed is not offered in the chat's picker or the company's AI picker, `setAiExecutorImpl`
+ * refuses it, and its chat refuses with "can't answer in chat".
  */
-export const ADMITTED_CHAT_AGENTS: ReadonlySet<AiExecutorId> = new Set<AiExecutorId>(["claude-code", "kiro", "codex"])
+export const ADMITTED_CHAT_AGENTS: ReadonlySet<AiExecutorId> = new Set<AiExecutorId>(["claude-code"])
 
-/** The one chat-eligibility question: a read-only chat mode AND admitted. */
-export const canChat = (e: AiExecutor): boolean => e.chatArgs !== null && ADMITTED_CHAT_AGENTS.has(e.id)
+/** The one chat-eligibility question: membership of ADMITTED_CHAT_AGENTS. */
+export const canChat = (e: AiExecutor): boolean => ADMITTED_CHAT_AGENTS.has(e.id)
 
 /**
  * The company AI picker's tiles: every agent that can chat, plus the one the company already uses even when it

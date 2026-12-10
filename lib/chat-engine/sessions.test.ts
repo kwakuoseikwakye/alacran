@@ -18,6 +18,7 @@ import {
   type SessionSetup,
 } from "./sessions"
 import { DENY_MESSAGE } from "./policy"
+import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
 
 class FakeDriver implements Driver {
@@ -375,5 +376,41 @@ describe("sessions", () => {
     second.driver.emit({ type: "step", step: step("s1", "edit", "done") })
     second.driver.emit({ type: "done", stop: "finished", usage: [] })
     expect(await second.done).toMatchObject({ status: "finished", steps: [expect.objectContaining({ id: "s1" })] })
+  })
+})
+
+// Carried from the one-shot chat's tests: the reading is kept per AI, failed answers included.
+describe("the usage reading is recorded from the answer's own events", () => {
+  const rateLimit = (status: string) => ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType: "five_hour", utilization: 0.4, resetsAt: 1_900_000_000 } })
+  let dataDir: string
+  beforeEach(async () => {
+    dataDir = await mkdtemp(path.join(os.tmpdir(), "alacran-engine-usage-"))
+  })
+  afterEach(async () => {
+    await rm(dataDir, { recursive: true, force: true })
+  })
+
+  it("a Claude Code answer's rate_limit_event lands in ai-limits.json", async () => {
+    const { driver, done } = await send({ d: deps({ dataDir }) })
+    driver.emit({ type: "text", delta: "Hello." })
+    driver.emit({ type: "done", stop: "finished", usage: [rateLimit("allowed")] })
+    await done
+    expect(await readAiLimits("claude-code", { dataDir })).toEqual([
+      { type: "five_hour", at: "2026-12-03T10:00:00.000Z", status: "allowed", utilization: 0.4, resetsAt: new Date(1_900_000_000_000).toISOString() },
+    ])
+  })
+
+  it("a failed answer's reading is kept too", async () => {
+    const { driver, done } = await send({ d: deps({ dataDir }) })
+    driver.emit({ type: "done", stop: "failed", error: "boom", usage: [rateLimit("rejected")], exited: true })
+    expect((await done).status).toBe("failed")
+    expect((await readAiLimits("claude-code", { dataDir }))[0]).toMatchObject({ status: "rejected" })
+  })
+
+  it("an answer with no reading writes nothing", async () => {
+    const { driver, done } = await send({ d: deps({ dataDir }) })
+    finished(driver)
+    await done
+    expect(await readAiLimits("claude-code", { dataDir })).toEqual([])
   })
 })

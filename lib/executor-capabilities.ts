@@ -26,7 +26,7 @@ export type Need =
   | "sign-in"
   /** Reading the company's connected tools (MCP servers) from its folder. */
   | "mcp-servers"
-  /** Answering in the company chat (read-only chat mode, `chatArgs`). */
+  /** Answering in the company chat (admitted to it: `canChat`). */
   | "chat"
 
 export function cannotNote(executor: AiExecutor, need: Need): string | null {
