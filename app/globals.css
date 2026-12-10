@@ -2933,6 +2933,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-writing { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
 .chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
 .chat-by { color: var(--text-3); font-size: 12px; }
+/* Copy and the byline under an answer: there on hover or focus (always on touch), with the room kept so nothing moves. */
+.chat-answer-actions { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: -4px; opacity: 0; transition: opacity .15s var(--ease); }
+.chat-answer:hover > .chat-answer-actions, .chat-answer:focus-within > .chat-answer-actions { opacity: 1; }
+@media (hover: none) { .chat-answer-actions { opacity: 1; } }
+.chat-answer-actions button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 6px; color: var(--text-2); font-size: 12px; }
+.chat-answer-actions button:hover { background: var(--surface-2); color: var(--text); }
+.chat-answer-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chat-failure { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
 .chat-failure[data-kind="other"] { border-left-color: var(--destructive); }
 .chat-failure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -2988,6 +2995,10 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-step pre, .chat-step > details > pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
 .chat-step-title { color: var(--text); }
 .chat-step-status { color: var(--text-3); font-size: 12px; }
+.chat-step-count { color: var(--text-2); font-size: 12px; }
+/* While it works: the indicator and what it is doing now, on the one folded line. */
+.chat-steps[data-live] > summary .thinking { margin-right: 4px; vertical-align: middle; }
+.chat-steps-now { color: var(--text-2); }
 .chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
 .chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */
@@ -3018,7 +3029,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .chat-writing .thinking i, .chat-chip, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
+  .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
   .home-chat-name { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {

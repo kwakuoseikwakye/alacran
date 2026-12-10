@@ -295,11 +295,11 @@ describe("in the chat", () => {
 
   it("the answered-by line names agent and model", () => {
     // The model's label comes from the agent's own catalog once it has loaded…
-    expect(inPage(view(answer({ model: "opus" })), [CLAUDE])).toContain('<p class="chat-by">Answered by Claude Code · Opus 5.5</p>')
+    expect(inPage(view(answer({ model: "opus" })), [CLAUDE])).toContain('<span class="chat-by">Answered by Claude Code · Opus 5.5</span>')
     // …the registry's before then, and the id for a model neither knows.
-    expect(inPage(view(answer({ model: "opus" })))).toContain('<p class="chat-by">Answered by Claude Code · Opus</p>')
-    expect(inPage(view(answer({ model: "claude-x-9" })))).toContain('<p class="chat-by">Answered by Claude Code · claude-x-9</p>')
-    expect(inPage(view(answer({})))).toContain('<p class="chat-by">Answered by Claude Code</p>')
+    expect(inPage(view(answer({ model: "opus" })))).toContain('<span class="chat-by">Answered by Claude Code · Opus</span>')
+    expect(inPage(view(answer({ model: "claude-x-9" })))).toContain('<span class="chat-by">Answered by Claude Code · claude-x-9</span>')
+    expect(inPage(view(answer({})))).toContain('<span class="chat-by">Answered by Claude Code</span>')
     for (const over of [{ local: true }, { executorId: "send-later" }, { executorId: "unknown" }, { text: "" }]) {
       expect(inPage(view(answer(over))), JSON.stringify(over)).not.toContain("chat-by")
     }

@@ -140,7 +140,8 @@ export default async function ChatPage({
   const companyPath = `/c/${encodeURIComponent(agent.id)}`
   const now = new Date()
   const left = percentLeft(limits, now)
-  const heroStage = stage === "describe" || stage === "review" || stage === "first-draft" ? stage : null
+  // The setup card leads an empty chat only: above a conversation it pushed the messages down on every visit (2026-12-11).
+  const heroStage = turns.length === 0 && (stage === "describe" || stage === "review" || stage === "first-draft") ? stage : null
   const heroShowing = heroStage !== null || empty
   // Ruling 8: the assistant opens an empty chat by asking what the company file is missing.
   const openingLine = openingLineFor({ commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })

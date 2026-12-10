@@ -252,6 +252,11 @@ describe("setup leads on the assistant's chat (Ruling 8)", () => {
     expect(ofType(tree, FirstRunHero)[0].props).toMatchObject({ stage: "review", running: true })
   })
 
+  it("a chat that already has messages: no hero, so the conversation isn't pushed down", async () => {
+    vi.mocked(readRecentTurns).mockResolvedValueOnce([{ v: 1, id: "t1", role: "user", text: "hello", at: "2026-11-05T10:00:00Z" }] as never)
+    expect(ofType(await render({ answered: false }), FirstRunHero)).toHaveLength(0)
+  })
+
   it("after the first approval or a dismissal: no hero", async () => {
     expect(ofType(await render({ firstRun: { firstSavedAt: longAgo } }), FirstRunHero)).toHaveLength(0)
     expect(ofType(await render({ firstRun: { dismissedAt: longAgo } }), FirstRunHero)).toHaveLength(0)

@@ -267,6 +267,16 @@ describe("the chat page on the engine (Task 13)", () => {
     await vi.waitFor(() => expect(h.setters[1]).toHaveBeenCalledWith("That was already answered, so nothing changed."))
   })
 
+  // 2026-12-11: an answered permission is already its step's "Done" / "Not allowed"; a second card for it was clutter.
+  it("a saved answer shows no card for a permission already answered, and still shows its gate", () => {
+    const allowed: ChatCard = { ...PENDING, outcome: "allowed" }
+    const saved: AssistantTurn = { v: 1, id: "a1", role: "assistant", replyTo: "u1", status: "finished", text: "Done.", sources: [], cards: [allowed, GATE], executorId: "claude-code", at: "2026-12-10T10:01:00Z" }
+    h.chatOver = { turns: [user, saved] }
+    const tree = expand(mount())
+    expect(find(tree, (el) => el.type === PermissionCard)).toHaveLength(0)
+    expect(find(tree, (el) => el.type === GateCard)).toHaveLength(1)
+  })
+
   it("Approve on a gate card posts it and settles the card on the page", async () => {
     const fetched = vi.fn(async () => Response.json({ ok: true }))
     vi.stubGlobal("fetch", fetched)

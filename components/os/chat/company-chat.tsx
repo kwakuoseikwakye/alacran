@@ -4,7 +4,8 @@ import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BookOpen } from "lucide-react"
+import { BookOpen, Check, Copy } from "lucide-react"
+import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { Thinking } from "@/components/os/thinking"
@@ -726,12 +727,15 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
         {engineCards(v.live.cards ?? []).map((card) => (
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
         ))}
-        <p className="chat-writing">
-          <span aria-hidden>
-            <Thinking label="Writing" />
-          </span>
-          Writing…
-        </p>
+        {/* Once there are steps, their folded line says what it's doing; this is for an answer that has none yet. */}
+        {(v.live.steps ?? []).length === 0 ? (
+          <p className="chat-writing">
+            <span aria-hidden>
+              <Thinking label="Writing" />
+            </span>
+            Writing…
+          </p>
+        ) : null}
       </div>
     )
   }
@@ -751,7 +755,6 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   return (
     <div className="chat-answer" data-status={answer.status}>
       {answer.text ? <ChatAnswerText text={answer.text} /> : null}
-      {answer.text && !answer.local ? <AnsweredBy executorId={answer.executorId} model={answer.model} /> : null}
       <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
@@ -800,10 +803,32 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
           <p key={`note-${i}`} className="chat-note">
             {card.text}
           </p>
-        ) : card.kind === "permission" || card.kind === "gate" ? (
+        ) : (card.kind === "permission" && card.outcome === "pending") || card.kind === "gate" ? (
+          // A permission once answered is already its step's "Done" / "Not allowed": no second card for it.
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
         ) : null
       )}
+      {answer.text ? <AnswerActions text={answer.text} byline={answer.local ? null : <AnsweredBy executorId={answer.executorId} model={answer.model} />} /> : null}
+    </div>
+  )
+}
+
+/** Under an answer, shown on hover or focus (always on touch): Copy, and which AI and model wrote it. */
+function AnswerActions({ text, byline }: { text: string; byline: ReactNode }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="chat-answer-actions">
+      <button
+        type="button"
+        onClick={async () => {
+          setCopied(await copyText(text))
+          setTimeout(() => setCopied(false), 1500)
+        }}
+      >
+        {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      {byline}
     </div>
   )
 }
@@ -816,7 +841,7 @@ function AnsweredBy({ executorId, model }: { executorId: string; model?: string 
   const agents = useContext(AiMenuContext)?.loaded?.agents ?? []
   if (!Object.hasOwn(AI_EXECUTORS, executorId)) return null
   const label = AI_EXECUTORS[executorId as AiExecutorId].label
-  return <p className="chat-by">{model ? `Answered by ${label} · ${modelLabel(agents, executorId, model)}` : `Answered by ${label}`}</p>
+  return <span className="chat-by">{model ? `Answered by ${label} · ${modelLabel(agents, executorId, model)}` : `Answered by ${label}`}</span>
 }
 
 /** The answer's own words: markdown structure as React text nodes, never HTML. */

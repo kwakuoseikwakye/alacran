@@ -1,4 +1,5 @@
 import { DiffView } from "@/components/diff-view"
+import { Thinking } from "@/components/os/thinking"
 import { capDetail, type Step } from "@/lib/chat-engine/types"
 
 /** "38s", "2m 05s". */
@@ -18,19 +19,44 @@ export function stepsSummary(steps: Step[], startedAt?: string, endedAt?: string
 const STATUS_WORD: Record<Step["status"], string> = { running: "Working", done: "Done", failed: "Didn't work", denied: "Not allowed" }
 
 /**
- * What the agent did while answering, as plain steps: open while it works, then one collapsed line under the
- * answer. A step's detail (a diff, a command's output) opens under it. Every detail is capped again here, so a
- * stored turn written before the cap still renders without hanging.
+ * Back-to-back steps with the same title and outcome, as one line with a count ("Ran cat LEARNINGS.md ×3"). The
+ * group keeps its last step, so the detail it opens is the newest.
+ */
+export function groupSteps(steps: Step[]): Array<{ step: Step; count: number }> {
+  const out: Array<{ step: Step; count: number }> = []
+  for (const step of steps) {
+    const last = out.at(-1)
+    if (last && last.step.title === step.title && last.step.status === step.status) out[out.length - 1] = { step, count: last.count + 1 }
+    else out.push({ step, count: 1 })
+  }
+  return out
+}
+
+/**
+ * What the agent did while answering, folded to one line. While it works the line is what it is doing now (the
+ * running step, else "Writing…"), so the answer doesn't jump as steps arrive; after, "<n> steps · <time>". Opening
+ * it lists the steps, and a step's detail (a diff, a command's output) opens under it. Every detail is capped again
+ * here, so a stored turn written before the cap still renders without hanging.
  */
 export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; live: boolean; startedAt?: string; endedAt?: string }) {
   if (steps.length === 0) return null
+  const now = steps.findLast((s) => s.status === "running")
   return (
-    <details className="chat-steps" open={live || undefined}>
-      <summary>{live ? `Working · ${steps.length} ${steps.length === 1 ? "step" : "steps"}` : stepsSummary(steps, startedAt, endedAt)}</summary>
+    <details className="chat-steps" data-live={live || undefined}>
+      <summary>
+        {live ? (
+          <>
+            <Thinking label="Working" />
+            <span className="chat-steps-now">{now ? now.title : "Writing…"}</span>
+          </>
+        ) : (
+          stepsSummary(steps, startedAt, endedAt)
+        )}
+      </summary>
       <ol>
-        {steps.map((step) => (
+        {groupSteps(steps).map(({ step, count }) => (
           <li key={step.id} className="chat-step" data-status={step.status}>
-            <StepRow step={step} />
+            <StepRow step={step} count={count} />
           </li>
         ))}
       </ol>
@@ -38,8 +64,12 @@ export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; l
   )
 }
 
-function StepRow({ step }: { step: Step }) {
-  const status = <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
+function StepRow({ step, count }: { step: Step; count: number }) {
+  const status = (
+    <>
+      {count > 1 ? <span className="chat-step-count">×{count}</span> : null} <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
+    </>
+  )
   const diff = (step.kind === "edit" || step.kind === "create") && step.detail?.diff ? step.detail.diff : null
   const output = step.kind === "command" && step.detail?.output ? step.detail.output : null
   if (!diff && !output) {
