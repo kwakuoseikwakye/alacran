@@ -29,7 +29,8 @@ export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask",
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"
-const metaFile = (ref: ChatRef, dataDir?: string) => chatFile(ref, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+/** The chat's own choice. Not the marks file (`<chat>.marks.json`, chat/meta.ts): each rewrites its whole file. */
+export const chatSelectionFile = (ref: ChatRef, dataDir?: string) => chatFile(ref, { dataDir }).replace(/\.jsonl$/, ".meta.json")
 const defaultsFile = (dataDir?: string) => path.join(chatsRoot({ dataDir }), DEFAULTS_FILE)
 
 async function readJson(file: string): Promise<unknown> {
@@ -72,7 +73,7 @@ export async function readSelection(
   deps: { dataDir?: string } = {}
 ): Promise<{ selection: Selection; source: "chat" | "company" | "fallback" } | null> {
   if (catalogs.length === 0 || !isChatRef(ref)) return null
-  const meta = partial(((await readJson(metaFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
+  const meta = partial(((await readJson(chatSelectionFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
   if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
   const company = await readCompanyDefault(ref.companyId, catalogs, deps)
   if (company) return { selection: company, source: "company" }
@@ -109,7 +110,7 @@ export async function saveSelectionImpl(
     if (scope !== "chat" && scope !== "chat+company" && scope !== "default") return { ok: false, message: "That couldn't be read, so nothing changed." }
     if (scope === "default") {
       if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
-      await rm(metaFile(ref, deps.dataDir), { force: true })
+      await rm(chatSelectionFile(ref, deps.dataDir), { force: true })
       return { ok: true }
     }
     const s = selection as Partial<Record<keyof Selection, unknown>> | null
@@ -127,7 +128,7 @@ export async function saveSelectionImpl(
     if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
     const clean: Selection = { agentId: s.agentId, model: s.model, ...(s.effort ? { effort: s.effort as string } : {}), level: s.level as Level }
     const stored = clean.level === "ask" ? { ...clean, askChosen: true } : clean
-    await writeJsonAtomic(metaFile(ref, deps.dataDir), { v: 1, selection: stored })
+    await writeJsonAtomic(chatSelectionFile(ref, deps.dataDir), { v: 1, selection: stored })
     if (scope === "chat+company") {
       const file = defaultsFile(deps.dataDir)
       await withFileLock(file, async () => {

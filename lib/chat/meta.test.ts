@@ -3,7 +3,8 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, chatLockFile, chatMetaFile, chatMetaLockFile, type ChatRef } from "./conversation"
+import { appendTurn, chatLockFile, chatMarksFile, chatMarksLockFile, type ChatRef } from "./conversation"
+import { readSelection, saveSelectionImpl, type AgentChoice } from "@/lib/chat-engine/selection"
 import type { ChatTurn } from "./thread"
 import { readMeta, writeMeta, takeReactedSince, toggleReaction, togglePin } from "./meta"
 
@@ -61,19 +62,19 @@ describe("chat meta", () => {
   })
 
   it("retries the meta lock briefly, then refuses with a sentence", async () => {
-    await acquireLock(chatMetaLockFile(REF, deps))
+    await acquireLock(chatMarksLockFile(REF, deps))
     const t = Date.now()
     const r = await toggleReaction(REF, C0, "👍", deps)
     expect(r.ok).toBe(false)
     expect(r.message).toBeTruthy()
     expect(Date.now() - t).toBeLessThan(1500)
-    await releaseLock(chatMetaLockFile(REF, deps))
+    await releaseLock(chatMarksLockFile(REF, deps))
   })
 
   it("the write is atomic: a failed rename leaves no partial file", async () => {
     const r = await toggleReaction(REF, C0, "👍", { ...deps, rename: async () => { throw new Error("boom") } })
     expect(r.ok).toBe(false)
-    expect((await readdir(path.dirname(chatMetaFile(REF, deps)))).filter((n) => n.includes(".meta"))).toEqual([])
+    expect((await readdir(path.dirname(chatMarksFile(REF, deps)))).filter((n) => n.includes(".marks"))).toEqual([])
   })
 
   it("takeReactedSince returns the entries still on and clears them", async () => {
@@ -101,5 +102,23 @@ describe("chat meta title", () => {
     await writeMeta(REF, { v: 1, title: "Kept", reactions: {}, pins: [], reactedSince: [] }, deps)
     await toggleReaction(REF, C0, "👍", deps)
     expect((await readMeta(REF, deps)).title).toBe("Kept")
+  })
+})
+
+// The chat's AI choice (selection.ts) has its own file beside the marks; neither side may rewrite the other.
+describe("marks and the chat's AI choice", () => {
+  const CATALOG: AgentChoice[] = [{ agentId: "claude-code", label: "Claude Code", version: null, levels: ["ask", "auto-edits"], models: [{ id: "opus", label: "Opus", efforts: [], suggested: true, supportsAuto: true }] }]
+  const agents = async () => [{ id: "acme" }]
+
+  it("a reaction keeps a chat set to Ask", async () => {
+    expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { ...deps, agents })).ok).toBe(true)
+    expect((await toggleReaction(REF, C0, "👍", deps)).ok).toBe(true)
+    expect(await readSelection(REF, CATALOG, deps)).toMatchObject({ source: "chat", selection: { level: "ask" } })
+  })
+
+  it("saving a choice keeps the reactions", async () => {
+    await toggleReaction(REF, C0, "👍", deps)
+    await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { ...deps, agents })
+    expect((await readMeta(REF, deps)).reactions[C0]).toEqual(["👍"])
   })
 })

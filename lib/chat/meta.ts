@@ -2,11 +2,11 @@ import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { chatMetaFile, chatMetaLockFile, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
+import { chatMarksFile, chatMarksLockFile, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
 import { CARD_ID, cardsOf, REACTIONS, type Reaction } from "./thread"
 
 /**
- * A chat's marks, beside its record file: reactions and pins per card, the reactions the AI has not yet
+ * A chat's marks, beside its record file (`<chat>.marks.json`): reactions and pins per card, the reactions the AI has not yet
  * been told about, and a stored title. Its own lock, never the chat's, so a toggle succeeds while an
  * answer is being written. Lock order: chat lock (if the caller holds it), then this one.
  */
@@ -24,7 +24,7 @@ const isReaction = (e: unknown): e is Reaction => (REACTIONS as readonly string[
 
 export async function readMeta(ref: ChatRef, deps: MetaDeps = {}): Promise<ChatMeta> {
   try {
-    const p = JSON.parse(await readFile(chatMetaFile(ref, deps), "utf-8"))
+    const p = JSON.parse(await readFile(chatMarksFile(ref, deps), "utf-8"))
     if (!p || p.v !== 1) return empty()
     const reactions: ChatMeta["reactions"] = {}
     for (const [id, list] of Object.entries(p.reactions ?? {})) {
@@ -47,7 +47,7 @@ export async function readMeta(ref: ChatRef, deps: MetaDeps = {}): Promise<ChatM
 
 /** Temp file then rename, so a failed write leaves the old file whole and no partial one behind. */
 export async function writeMeta(ref: ChatRef, meta: ChatMeta, deps: MetaDeps = {}): Promise<void> {
-  const file = chatMetaFile(ref, deps)
+  const file = chatMarksFile(ref, deps)
   const tmp = `${file}.tmp-${randomBytes(6).toString("hex")}`
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   try {
@@ -78,7 +78,7 @@ function prune(meta: ChatMeta, valid: Set<string>): ChatMeta {
 }
 
 async function withMetaLock<T>(ref: ChatRef, deps: MetaDeps, fn: () => Promise<T>): Promise<T | null> {
-  const lock = chatMetaLockFile(ref, deps)
+  const lock = chatMarksLockFile(ref, deps)
   for (let i = 0; i < 5; i++) {
     if (await acquireLock(lock)) {
       try {

@@ -6,6 +6,7 @@ import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { appendTurn, chatLockFile, readRecentTurns, READ_ALL, type ChatRef } from "./conversation"
 import { forkChatImpl, GATE_NOTE, STILL_ANSWERING_FORK } from "./fork"
 import { readMeta, writeMeta } from "./meta"
+import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
 import type { AssistantTurn, ChatCard, ChatTurn } from "./thread"
 
 const REF: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
@@ -74,6 +75,14 @@ describe("fork", () => {
     expect(m.pins).toEqual([`${A1}#0`])
     expect(m.reactedSince).toEqual([])
     expect(m.title).toBe("Hello (fork)")
+  })
+
+  it("keeps the source chat's AI choice", async () => {
+    await seed(user(1), ans(1, 1, "one"))
+    expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", deps)).ok).toBe(true)
+    await forkChatImpl(REF.companyId, REF.chatId, `${A1}#0`, deps)
+    const catalog = [{ agentId: "claude-code", label: "C", version: null, levels: ["ask" as const, "auto-edits" as const], models: [{ id: "opus", label: "O", efforts: [], suggested: true, supportsAuto: true }] }]
+    expect(await readSelection({ companyId: "acme", chatId: NEW }, catalog, deps)).toMatchObject({ source: "chat", selection: { level: "ask" } })
   })
 
   it("is refused while the source chat is answering", async () => {

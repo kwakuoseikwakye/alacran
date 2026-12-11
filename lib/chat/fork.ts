@@ -1,8 +1,9 @@
-import { unlink } from "node:fs/promises"
+import { copyFile, unlink } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, chatFile, chatLockFile, chatMetaFile, chatTitle, ensureChatDir, isChatRef, readRecentTurns, READ_ALL, type ChatRef } from "./conversation"
+import { chatSelectionFile } from "@/lib/chat-engine/selection"
+import { appendTurn, chatFile, chatLockFile, chatMarksFile, chatTitle, ensureChatDir, isChatRef, readRecentTurns, READ_ALL, type ChatRef } from "./conversation"
 import { readMeta, writeMeta, type MetaDeps } from "./meta"
 import { CARD_ID, cardsOf, type AssistantTurn, type ChatCard, type ChatTurn } from "./thread"
 
@@ -103,11 +104,16 @@ export async function forkChatImpl(
           },
           deps,
         )
+        // The fork runs on the same AI, model and approval level the person chose for the source.
+        await copyFile(chatSelectionFile(ref, deps.dataDir), chatSelectionFile(forkRef, deps.dataDir)).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== "ENOENT") throw err
+        })
         return { ok: true, chatId: forkRef.chatId }
       } catch (err) {
         // No half-written chat is left in the list.
         await unlink(chatFile(forkRef, deps)).catch(() => {})
-        await unlink(chatMetaFile(forkRef, deps)).catch(() => {})
+        await unlink(chatMarksFile(forkRef, deps)).catch(() => {})
+        await unlink(chatSelectionFile(forkRef, deps.dataDir)).catch(() => {})
         throw err
       }
     } finally {
