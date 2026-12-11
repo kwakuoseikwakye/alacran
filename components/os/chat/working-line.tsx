@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { doingOf } from "@/lib/chat-engine/doing"
 import type { Step } from "@/lib/chat-engine/types"
 import type { Activity } from "@/lib/chat/thread"
-import { StepItems } from "./step-list"
+import { runningNow, StepItems } from "./step-list"
 
 export const THINKING_PHRASES = ["Thinking it through", "Working it out", "Mulling it over", "Putting it together", "Checking the details", "Getting there"]
 
@@ -18,18 +18,20 @@ export const phraseIndex = (elapsed: number, reduce: boolean): number => (reduce
 export const showTimer = (seconds: number): boolean => seconds >= 3
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
+const doingLine = ({ step, child }: NonNullable<ReturnType<typeof runningNow>>) => (child ? `${doingOf(step)} — ${doingOf(child)}` : doingOf(step))
+
 /** What the line says: the running step, a rotating phrase, "Writing…", or that it is waiting. */
 export function wordsFor(activity: Activity, steps: Step[], phrase: number): string {
-  const running = steps.findLast((s) => s.status === "running")
+  const running = runningNow(steps)
   if (activity === "waiting") return "Waiting for you"
   if (activity === "thinking") return `${THINKING_PHRASES[phrase % THINKING_PHRASES.length]}…`
-  return activity === "step" && running ? `${doingOf(running)}…` : "Writing…"
+  return activity === "step" && running ? `${doingLine(running)}…` : "Writing…"
 }
 
 /** What a screen reader hears: the running step (so each new one is announced), else the kind word. No phrase, no timer. */
 export function announcedFor(activity: Activity, steps: Step[]): string {
-  const running = steps.findLast((s) => s.status === "running")
-  return activity === "step" && running ? doingOf(running) : KIND_WORD[activity]
+  const running = runningNow(steps)
+  return activity === "step" && running ? doingLine(running) : KIND_WORD[activity]
 }
 
 /** One live line while the bot works: its badge, what it is doing now, and (after 3s) how long. */

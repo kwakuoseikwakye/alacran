@@ -96,3 +96,15 @@ describe("waiting stills the badge", () => {
   })
 })
 
+
+describe("wordsFor with a subagent", () => {
+  const agent = step({ id: "a", kind: "agent", title: "Ran a subagent: X", doing: "Running a subagent: X" } as Partial<Step>)
+  const kid = step({ id: "k", parent: "a" })
+  it("names the subagent and what it's doing", () => {
+    expect(wordsFor("step", [agent, kid], 0)).toBe("Running a subagent: X — Reading notes.md…")
+    expect(announcedFor("step", [agent, kid])).toBe("Running a subagent: X — Reading notes.md")
+  })
+  it("with only the subagent running", () => {
+    expect(wordsFor("step", [agent], 0)).toBe("Running a subagent: X…")
+  })
+})

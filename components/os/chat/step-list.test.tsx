@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-import { groupSteps, StepList, stepsSummary } from "./step-list"
+import { groupSteps, nestSteps, StepList, stepsSummary } from "./step-list"
 import { STEP_DETAIL_MAX, type Step } from "@/lib/chat-engine/types"
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 10, 10, 0, s)).toISOString()
@@ -64,5 +64,23 @@ describe("StepList", () => {
     const out = html({ steps: [step({ id: "1", status: "failed" }), step({ id: "2", status: "denied" })], live: false })
     expect(out).toContain("Didn&#x27;t work")
     expect(out).toContain("Not allowed")
+  })
+})
+
+describe("subagent steps", () => {
+  const agent = (over: Partial<Step> = {}) => step({ id: "a", kind: "agent", title: "Ran a subagent: X", ...over })
+  const kid = (id: string, over: Partial<Step> = {}) => step({ id, parent: "a", ...over })
+  it("nestSteps puts each subagent step under its parent, in order; an orphan stays top-level", () => {
+    const n = nestSteps([agent(), kid("1"), step({ id: "o", parent: "gone" }), kid("2")])
+    expect(n.map((x) => [x.step.id, x.children.map((c) => c.id)])).toEqual([["a", ["1", "2"]], ["o", []]])
+  })
+  it("a finished subagent step shows the count and folds; a running one is open", () => {
+    const done = html({ steps: [agent(), kid("1"), kid("2")], live: false })
+    expect(done).toContain("Ran a subagent: X</span> · 2 steps")
+    expect(done).not.toMatch(/<details class="chat-step-group" open/)
+    expect(html({ steps: [agent({ status: "running" }), kid("1")], live: false })).toMatch(/<details class="chat-step-group" open/)
+  })
+  it("stepsSummary counts top-level steps only", () => {
+    expect(stepsSummary([agent(), kid("1"), kid("2"), kid("3")])).toMatch(/^1 step/)
   })
 })
