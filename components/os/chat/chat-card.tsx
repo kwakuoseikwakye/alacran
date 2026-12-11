@@ -34,6 +34,7 @@ export const cardDomId = (cardId: string) => `card-${cardId.replace("#", "-")}`
 /** One card of a saved answer, with its reactions and, on hover or focus, the smiley and the "…" menu. */
 export function ChatCard(p: ChatCardProps) {
   const [raw, setRaw] = useState(false)
+  const [copied, setCopied] = useState(false)
   return (
     <div className="chat-card-wrap" id={cardDomId(p.cardId)}>
       <div className="chat-card">{raw ? <pre className="chat-card-raw">{p.text}</pre> : <ChatAnswerText text={p.text} />}</div>
@@ -46,13 +47,21 @@ export function ChatCard(p: ChatCardProps) {
           ))}
         </div>
       ) : null}
-      <div className="chat-card-row">
+      <div className="chat-card-row" data-copied={copied || undefined}>
+        {copied ? (
+          <span className="chat-card-copied" role="status">
+            Copied
+          </span>
+        ) : null}
         <ReactionPicker onPick={p.onReact} />
         <CardMenu
           pinned={p.pinned}
           raw={raw}
           onReply={p.onReply}
-          onCopy={() => void copyText(p.text)}
+          onCopy={async () => {
+            setCopied(await copyText(p.text))
+            setTimeout(() => setCopied(false), 1500)
+          }}
           onRead={() => void readAloud(speakableText(p.text), p.readOptions)}
           onRaw={() => setRaw(!raw)}
           onPin={p.onPin}

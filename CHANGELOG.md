@@ -16391,13 +16391,18 @@ the "(fork)" copy. `WorkingLine` was rendered for thinking, writing, a running
 step and waiting, with motion and with reduced motion. No chat message was sent
 and no AI was run.
 
+**Three things the browser pass found, fixed before merge.** The card row hung
+20px below its card and covered the next card's top edge; each card now has
+16px under it and the row is placed from the card's content, so it clears the
+next card by 4px (`top: 100%` counts the padding, which is why the row's
+margin is -30px and not -14px). Reactions and pins are read by the page and
+are in the first HTML, so the chips no longer appear a moment after load; the
+client read remains only for a page that didn't supply them. Copy message now
+says "Copied" inside the row for 1.5s, as a status, and keeps the row up while
+it does.
+
 **Left open.** Owner's live check: one real chat with a step in the middle
 shows two cards, the line says "Reading ..." during the read, and a thumbs-up
-followed by a new message makes the bot say which part. Found by the browser
-pass and not fixed here: the card row, when the card above has reaction chips,
-sits below the chips and overlaps about 9px of the next card's top edge on the
-right (it never covers text); a reaction chip appears a moment after the page
-loads rather than with it, because the marks are read on the client; the
-per-answer row beside the cards says "Copy", not "Copy all"; and the live
-answer's cards have no row until the answer is saved (ids are not valid before
-then).
+followed by a new message makes the bot say which part. The per-answer row
+beside the cards says "Copy", not "Copy all"; and the live answer's cards have
+no row until the answer is saved (ids are not valid before then).

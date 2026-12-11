@@ -15,6 +15,7 @@ import { MAX_TURN_TEXT, READ_ALL, readRecentTurns } from "@/lib/chat/conversatio
 import { chatFilesView } from "@/lib/chat/chat-files"
 import { assistantDisplayName } from "@/lib/assistant/basics"
 import { listQueuedSends } from "@/lib/chat/send-later"
+import { getChatMeta } from "@/lib/chat/meta-actions"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
 import { TURN_ID, chatStarters, chatTips } from "@/lib/chat/thread"
 import { resolveAiExecutorForAgent } from "@/lib/ai-executor-registry"
@@ -85,9 +86,11 @@ export default async function ChatPage({
   const { draft, waiting, skills, earlier } = await searchParams
   const all = earlier === "1"
 
-  const [turns, queued, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
+  const [turns, queued, marks, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
     isNew ? Promise.resolve([]) : all ? readRecentTurns(ref, READ_ALL) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
+    // Read here rather than after the page opens, so reactions and pins are on the first paint.
+    isNew ? Promise.resolve(undefined) : getChatMeta(agent.id, chatId).then((r) => r.meta),
     listProposals(agent.id),
     readMemory(agent.id),
     readPersonaForCompany(agent.rootPath).catch(() => null),
@@ -195,6 +198,7 @@ export default async function ChatPage({
             executorId={executor.id}
             nowIso={now.toISOString()}
             initialTurns={turns}
+            initialMeta={marks}
             proposals={proposals}
             queued={queued}
             tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}

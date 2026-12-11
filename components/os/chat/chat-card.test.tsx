@@ -91,6 +91,15 @@ describe("the … menu", () => {
     expect(copy.copyText).toHaveBeenCalledWith("Second **part**.")
   })
 
+  it("after Copy message the card says Copied for a moment, as a status", async () => {
+    ;(item(menuOf(render(props())), "Copy message").props.onSelect as () => void)()
+    await vi.waitFor(() => expect(h.setters[1]).toHaveBeenCalledWith(true))
+    expect(find(render(props()), (el) => el.props.role === "status")).toHaveLength(0)
+    h.states[1] = true
+    const status = find(render(props()), (el) => el.props.role === "status")
+    expect(status.map(text)).toEqual(["Copied"])
+  })
+
   it("Read this aloud reads that card, as speech rather than markdown, with the chosen speaker", () => {
     ;(item(menuOf(render(props())), "Read this aloud").props.onSelect as () => void)()
     expect(reader.readAloud).toHaveBeenCalledWith("Second part.", READ)

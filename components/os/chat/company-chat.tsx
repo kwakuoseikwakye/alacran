@@ -85,6 +85,8 @@ export type CompanyChatProps = {
   executorId: string
   nowIso: string
   initialTurns: ChatTurn[]
+  /** The chat's reactions and pins, read by the page so they show on the first paint. */
+  initialMeta?: ChatMeta
   /** Every proposal the core has for this company, so each card shows its real state. */
   proposals: ProposalView[]
   queued: QueuedSend[]
@@ -209,7 +211,7 @@ export function CompanyChat(props: CompanyChatProps) {
   const [draft, setDraft] = useState(props.initialDraft ?? "")
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
-  const [meta, setMeta] = useState<ChatMeta | null>(null)
+  const [meta, setMeta] = useState<ChatMeta | null>(props.initialMeta ?? null)
   const [replyTo, setReplyTo] = useState<Required<Reply> | null>(null)
   // Once a mark has come back, the open-time read is older than what is shown and is dropped.
   const markedRef = useRef(false)
@@ -513,8 +515,9 @@ export function CompanyChat(props: CompanyChatProps) {
   }
 
   // The chat's reactions and pins, read once when it opens; each mark after that returns the new set.
+  const hasInitialMeta = props.initialMeta !== undefined
   useEffect(() => {
-    if (isNew) return
+    if (isNew || hasInitialMeta) return
     let current = true
     void getChatMeta(companyId, props.chatId)
       .then((r) => {
@@ -524,7 +527,7 @@ export function CompanyChat(props: CompanyChatProps) {
     return () => {
       current = false
     }
-  }, [companyId, props.chatId, isNew])
+  }, [companyId, props.chatId, isNew, hasInitialMeta])
 
   /** A reaction or a pin: the returned marks replace the shown ones; a refusal is said under the chat. */
   function marked(result: Promise<{ ok: boolean; message?: string; meta?: ChatMeta }>) {

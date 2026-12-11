@@ -2958,18 +2958,24 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-answer-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* Message cards: an answer split where the bot ran a step. The smiley and "…" sit over the card's bottom-right
    edge on hover or focus (and while their menu is open), in the flow under the card on touch. */
-.chat-card-wrap { position: relative; display: grid; gap: 6px; scroll-margin: 24px; }
+/* The row is 34px tall and overlaps the card's last 14px, so it hangs 20px below. The 16px under each card plus the
+   answer's 8px gap leaves 4px before the next card. Its margin-top is -(14 + 16): top: 100% counts the padding. */
+.chat-card-wrap { position: relative; display: grid; gap: 6px; scroll-margin: 24px; padding-bottom: 16px; }
 .chat-card { background: var(--surface-2); border-radius: var(--r-panel); padding: 12px 14px; min-width: 0; }
 .chat-card-wrap[data-flash] > .chat-card { animation: card-flash .9s var(--ease); }
 @keyframes card-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--focus); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .chat-card-raw { overflow-x: auto; font-family: var(--typeface-mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .chat-card-row {
-  position: absolute; right: 10px; top: 100%; z-index: 2; display: flex; gap: 2px; margin-top: -14px; padding: 2px;
+  position: absolute; right: 10px; top: 100%; z-index: 2; display: flex; gap: 2px; margin-top: -30px; padding: 2px;
   border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
   opacity: 0; pointer-events: none; transition: opacity .15s var(--ease);
 }
 .chat-card-wrap:hover > .chat-card-row, .chat-card-wrap:focus-within > .chat-card-row, .chat-card-row:has([data-state="open"]) { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .chat-card-wrap { padding-bottom: 0; } }
 @media (hover: none) { .chat-card-row { position: static; justify-self: end; margin-top: 0; opacity: 1; pointer-events: auto; } }
+/* "Copied" shows in the row for a moment, and keeps the row up while it does. */
+.chat-card-row[data-copied] { opacity: 1; pointer-events: auto; }
+.chat-card-copied { display: flex; align-items: center; padding: 0 6px 0 8px; color: var(--text-2); font-size: 12px; }
 .chat-card-button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); color: var(--text-2); }
 .chat-card-button:hover, .chat-card-button[data-state="open"] { background: var(--surface-2); color: var(--text); }
 .chat-card-button svg { width: 15px; height: 15px; }

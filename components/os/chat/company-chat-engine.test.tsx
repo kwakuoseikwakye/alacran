@@ -1,3 +1,4 @@
+import type { ChatMeta } from "@/lib/chat/meta"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -328,6 +329,18 @@ describe("message cards on the page (reply, reactions, pins, fork)", () => {
     for (const effect of h.effects) effect()
     await vi.waitFor(() => expect(setValues()).toContainEqual(META))
     expect(metaActions.getChatMeta).toHaveBeenCalledWith("acme", CHAT)
+  })
+
+  it("marks the page already read show on the first paint, with no second read", async () => {
+    h.chatOver = { turns: [user, saved] }
+    metaActions.getChatMeta.mockClear()
+    const tree = mount({ initialMeta: META as ChatMeta })
+    for (const effect of h.effects) effect()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(metaActions.getChatMeta).not.toHaveBeenCalled()
+    const cards = find(expand(tree), (el) => el.type === MessageCard)
+    expect(cards[1].props.reactions).toEqual(["👍"])
+    expect(cards[0].props.pinned).toBe(true)
   })
 
   it("a slow first load never overwrites marks a reaction already returned", async () => {

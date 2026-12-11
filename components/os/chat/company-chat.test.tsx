@@ -448,6 +448,10 @@ describe("message cards (cards, reactions, pins, reply)", () => {
     expect(css.match(/\.chat-card-row \{[^}]*\}/)![0]).toMatch(/opacity: 0; pointer-events: none;/)
     expect(css).toMatch(/\.chat-card-wrap:hover > \.chat-card-row, \.chat-card-wrap:focus-within > \.chat-card-row[^{]*\{ opacity: 1; pointer-events: auto; \}/)
     expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-row \{[^}]*opacity: 1; pointer-events: auto;/)
+    // The row is 34px tall and hangs 20px below its card; the space under each card keeps it off the next one.
+    expect(css).toMatch(/\.chat-card-wrap \{[^}]*padding-bottom: 16px;/)
+    expect(css.match(/\.chat-card-row \{[^}]*\}/)![0]).toMatch(/margin-top: -30px;/)
+    expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-wrap \{ padding-bottom: 0; \}/)
     expect(css).toMatch(/\.chat-card \{ background: var\(--surface-2\); border-radius: var\(--r-panel\); padding: 12px 14px;/)
   })
 })
