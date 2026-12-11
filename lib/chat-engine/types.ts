@@ -18,7 +18,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
   "full-access": "Full access",
 }
 
-export type StepKind = "read" | "search" | "edit" | "create" | "delete" | "move" | "command" | "fetch" | "tool" | "other"
+export type StepKind = "read" | "search" | "edit" | "create" | "delete" | "move" | "command" | "fetch" | "tool" | "agent" | "skill" | "plan" | "other"
 
 export type Step = {
   id: string
@@ -28,6 +28,8 @@ export type Step = {
   /** Present tense for the live line, no trailing ellipsis. Absent on steps saved before it existed: read it with doingOf. */
   doing?: string
   target?: string
+  /** The id of the subagent step this one ran inside (set by the driver). */
+  parent?: string
   status: "running" | "done" | "failed" | "denied"
   /** Each side of a diff and an output are capped (steps.ts capDetail). `diff` is DiffView's two texts. */
   detail?: { diff?: { before: string; after: string }; output?: string }
@@ -118,6 +120,9 @@ const VERB: Record<StepKind, string> = {
   delete: "delete",
   move: "move",
   tool: "use",
+  agent: "run a subagent",
+  skill: "use a skill",
+  plan: "plan",
   fetch: "fetch",
   read: "read",
   search: "search",

@@ -58,6 +58,17 @@ export function stepFromClaudeToolUse(id: string, name: string, input: Record<st
       return step("fetch", `Fetched ${oneLine(str(input.url))}`, oneLine(str(input.url)), `Opening ${hostOf(str(input.url))}`)
     case "WebSearch":
       return step("fetch", `Searched the web for "${oneLine(str(input.query))}"`, undefined, `Searching the web for '${oneLine(str(input.query))}'`)
+    case "Task":
+    case "Agent": {
+      const d = oneLine(str(input.description))
+      return step("agent", d ? `Ran a subagent: ${d}` : "Ran a subagent", d || undefined, d ? `Running a subagent: ${d}` : "Running a subagent")
+    }
+    case "Skill": {
+      const n = oneLine(str(input.skill) || str(input.command) || str(input.name))
+      return step("skill", n ? `Used the ${n} skill` : "Used a skill", n || undefined, n ? `Using the ${n} skill` : "Using a skill")
+    }
+    case "TodoWrite":
+      return step("plan", "Planned the steps", undefined, "Planning the steps")
   }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
   if (mcp) return step("tool", `Used ${mcp[1]}: ${mcp[2]}`, undefined, `Using ${mcp[1]}`)

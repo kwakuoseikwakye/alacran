@@ -48,5 +48,8 @@ export function doingOf(step: Step): string {
   const verb: Partial<Record<StepKind, string>> = { read: "Reading", edit: "Editing", create: "Writing", delete: "Deleting", move: "Moving" }
   if (verb[step.kind]) return t ? `${verb[step.kind]} ${t}` : step.title
   if (step.kind === "fetch") return t ? `Opening ${hostOf(t)}` : step.title
+  if (step.kind === "agent") return t ? `Running a subagent: ${t}` : "Running a subagent"
+  if (step.kind === "skill") return t ? `Using the ${t} skill` : "Using a skill"
+  if (step.kind === "plan") return "Planning the steps"
   return step.title
 }

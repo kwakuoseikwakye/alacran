@@ -133,3 +133,35 @@ describe("present-tense labels", () => {
     expect(stepFromAcpToolCall({ toolCallId: "d", kind: "delete", locations: [{ path: "/c/a.md" }] }, "/c", NOW).doing).toBe("Deleting a.md")
   })
 })
+
+describe("subagent, skill and plan steps", () => {
+  const full = (name: string, input: Record<string, unknown>) => stepFromClaudeToolUse("t1", name, input, "/c", NOW)
+  it("Task and Agent are a subagent step", () => {
+    for (const name of ["Task", "Agent"]) {
+      const s = full(name, { description: "Summarise the decisions", prompt: "SECRET PROMPT", subagent_type: "general-purpose" })
+      expect([s.kind, s.title, s.doing, s.target]).toEqual(["agent", "Ran a subagent: Summarise the decisions", "Running a subagent: Summarise the decisions", "Summarise the decisions"])
+      expect(JSON.stringify(s)).not.toContain("SECRET PROMPT")
+    }
+    const bare = full("Task", { prompt: "x" })
+    expect([bare.title, bare.doing]).toEqual(["Ran a subagent", "Running a subagent"])
+  })
+  it("Skill names the skill", () => {
+    const s = full("Skill", { skill: "verify" })
+    expect([s.kind, s.title, s.doing, s.target]).toEqual(["skill", "Used the verify skill", "Using the verify skill", "verify"])
+    expect(full("Skill", { command: "digest" }).title).toBe("Used the digest skill")
+    expect(full("Skill", { name: "retro" }).title).toBe("Used the retro skill")
+    const none = full("Skill", {})
+    expect([none.title, none.doing]).toEqual(["Used a skill", "Using a skill"])
+  })
+  it("TodoWrite is planning", () => {
+    const s = full("TodoWrite", { todos: [] })
+    expect([s.kind, s.title, s.doing]).toEqual(["plan", "Planned the steps", "Planning the steps"])
+    expect(permissionVerb("plan")).toBe("plan")
+  })
+  it("doingOf derives the new kinds for a step saved without doing", () => {
+    const base = { id: "a", title: "t", status: "done" as const, startedAt: NOW }
+    expect(doingOf({ ...base, kind: "agent", target: "X" })).toBe("Running a subagent: X")
+    expect(doingOf({ ...base, kind: "skill", target: "verify" })).toBe("Using the verify skill")
+    expect(doingOf({ ...base, kind: "plan" })).toBe("Planning the steps")
+  })
+})
