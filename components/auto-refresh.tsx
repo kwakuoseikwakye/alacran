@@ -9,7 +9,8 @@ export function AutoRefresh() {
   const router = useRouter()
 
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), REFRESH_INTERVAL_MS)
+    // A hidden window has nobody to show fresh state to: every refresh is a full server render.
+    const id = setInterval(() => document.hidden || router.refresh(), REFRESH_INTERVAL_MS)
     return () => clearInterval(id)
   }, [router])
 
