@@ -280,6 +280,8 @@ type Session = {
   tainted: boolean
   /** Answers this session has seen: its seed's history, then each answer it wrote. */
   contextIds: Set<string>
+  /** The kind of turn that started it: a routine or Send later's session never carries a person's setup, and the reverse. */
+  unattended: boolean
   createdAt: number
   lastUsed: number
   live: Live | null
@@ -297,7 +299,7 @@ function registry(): Registry {
   return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
-const reusable = (s: Session, selection: Selection, d: Deps) => sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
+const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps) => s.unattended === unattended && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
 const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
 
 function emit(key: string, event: ChatEvent): void {
@@ -522,7 +524,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
-  if (s && !reusable(s, opts.selection, d)) {
+  if (s && !reusable(s, opts.selection, opts.unattended, d)) {
     await closeSession(s)
     s = undefined
   }
@@ -548,7 +550,7 @@ export async function sendMessage(
   }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -573,7 +575,7 @@ export async function sendMessage(
     session.tainted = setup.seed.tainted
     session.contextIds = new Set(setup.contextIds ?? [])
     if (session.closed) return { ok: true, done }
-    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
+    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(opts.unattended ? { unattended: true } : {}), ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
     if (live.stopping) {
       // Stop pressed while the session was starting: nothing is sent.
       await finishAnswer(session, { type: "done", stop: "stopped" })
@@ -814,13 +816,13 @@ export async function startChat(
  * ponytail: cleared before the send is known to succeed, so a failed send loses the reaction hint (the reaction
  * itself stays on the card). Upgrade path: push the taken entries back into reactedSince when the send fails.
  */
-async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, selection: Selection): Promise<string[]> {
+async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, selection: Selection, unattended: boolean): Promise<string[]> {
   const reactions = await takeReactedSince(ref, { dataDir: d.dataDir })
   if (reactions.length === 0 && !turn.replyTo) return []
   const turns = await d.readTurns(ref).catch((): ChatTurn[] => [])
   const s = registry().sessions.get(keyOf(ref))
   // A live session has seen what it has seen; a new one will be seeded from the same selection of history.
-  const seen = s && reusable(s, selection, d) ? s.contextIds : new Set(seededAnswerIds(withoutTurn(turns, turn.id), (await d.readPersona(agent.rootPath).catch(() => null))?.userName || "The person"))
+  const seen = s && reusable(s, selection, unattended, d) ? s.contextIds : new Set(seededAnswerIds(withoutTurn(turns, turn.id), (await d.readPersona(agent.rootPath).catch(() => null))?.userName || "The person"))
   return referenceLines({ reactions, ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), turns, inContext: (id) => seen.has(id) })
 }
 
@@ -839,7 +841,7 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     const persona = await d.readPersona(agent.rootPath).catch(() => null)
     message = `${turn.text}\n\n${skillDraftSection(persona?.userName || "the person")}`
   }
-  const lines = await referencesFor(d, agent, ref, turn, selection)
+  const lines = await referencesFor(d, agent, ref, turn, selection, unattended)
   if (lines.length > 0) message = [...lines, message].join("\n\n")
   const sent = await sendMessage(ref, turn, { selection, unattended, message, answerId }, d)
   if (sent.ok) {
@@ -896,7 +898,7 @@ async function summarize(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, sa
   reg.oneOffs.set(key, driver)
   let e: Extract<EngineEvent, { type: "done" }>
   try {
-    await driver.start({ system: "", selection, cwd: agent.rootPath, keyPaths: chatKeyPaths(d.runTmpDir), noTools: true, supportsEffort: Boolean(selection.effort) })
+    await driver.start({ system: "", selection, cwd: agent.rootPath, keyPaths: chatKeyPaths(d.runTmpDir), noTools: true, unattended: true, supportsEffort: Boolean(selection.effort) })
     driver.send(prompt)
     e = await ended
   } finally {

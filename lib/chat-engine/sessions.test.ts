@@ -254,6 +254,40 @@ describe("sessions", () => {
     expect(driver.answers).toHaveLength(2)
   })
 
+  it("driver.start gets unattended: true for a routine or Send later turn, false for a person's", async () => {
+    expect((await send({ unattended: true })).driver.started?.unattended).toBe(true)
+    _resetForTests()
+    expect((await send()).driver.started?.unattended).toBeFalsy()
+  })
+
+  it("a Send later turn never reuses a session a person started", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    const second = await send({ turnId: "u2", unattended: true })
+    expect(first.driver.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
+    expect(second.driver.started?.unattended).toBe(true)
+  })
+
+  it("a person's turn never reuses an unattended session", async () => {
+    const first = await send({ unattended: true })
+    finished(first.driver)
+    await first.done
+    const second = await send({ turnId: "u2" })
+    expect(first.driver.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
+    expect(second.driver.started?.unattended).toBeFalsy()
+  })
+
+  it("same kind, same selection: reused as before", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    await send({ turnId: "u2" })
+    expect(drivers).toHaveLength(1)
+  })
+
   it("a changed selection closes the session and the next message reseeds", async () => {
     const first = await send()
     finished(first.driver)
@@ -562,6 +596,13 @@ describe("reference lines in the prompt", () => {
     finished(driver)
     await r.done
   }
+  it("the summary run starts unattended", async () => {
+    const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId: U3, text: "Summarize", request: "compact" }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => drivers.length === 1 && drivers[0].started !== null)
+    expect(drivers[0].started?.unattended).toBe(true)
+    expect(drivers[0].started?.noTools).toBe(true)
+  })
   it("reactedSince is read once and cleared; a removed reaction is not reported", async () => {
     await toggleReaction(REFC, `${A1}#1`, "👍", { dataDir })
     await toggleReaction(REFC, `${A1}#0`, "🎉", { dataDir })
