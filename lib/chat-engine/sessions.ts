@@ -39,8 +39,9 @@ import { chatHadOutsideText } from "@/lib/chat/skill-draft"
 import { buildCompactPrompt, skillDraftSection, SUMMARY_MAX_CHARS } from "@/lib/chat/prompt"
 import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
+import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
-import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { claudeCatalog } from "./catalog"
 import { createClaudeDriver } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
@@ -323,6 +324,12 @@ async function recordUsage(d: Deps, agentId: string, usage: unknown): Promise<vo
   await recordAiLimits(agentId, windowsFromEvents(usage, d.now()), { dataDir: d.dataDir }).catch(() => {})
 }
 
+/** A saved turn's text, its card breaks turned into offsets. */
+function savedText(text: string): { text: string; breaks?: number[] } {
+  const w = withBreaks(text, MAX_TURN_TEXT)
+  return { text: w.text, ...(w.breaks.length > 0 ? { breaks: w.breaks } : {}) }
+}
+
 /** The answer's stored turn, however it ended. Builds cards only for a finished answer. */
 async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { type: "done" }>): Promise<AssistantTurn> {
   const d = s.d
@@ -345,9 +352,9 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
   }
   const tainted = s.tainted ? { tainted: true as const } : {}
   const cards = expired(live.cards)
-  const failed = (failure: ClassifiedFailure): AssistantTurn => ({ ...base, status: "failed", text: visibleAnswerText(live.text), cards, failure: withFixes(sel.agentId, failure), ...tainted })
+  const failed = (failure: ClassifiedFailure): AssistantTurn => ({ ...base, status: "failed", ...savedText(visibleAnswerText(live.text)), cards, failure: withFixes(sel.agentId, failure), ...tainted })
   if (live.stopping === "too-long") return failed(chatFailure("other", label, { detail: `The answer ran past ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
-  if (e.stop === "stopped") return { ...base, status: "stopped", text: visibleAnswerText(live.text), cards, ...tainted }
+  if (e.stop === "stopped") return { ...base, status: "stopped", ...savedText(visibleAnswerText(live.text)), cards, ...tainted }
   if (e.stop === "failed") {
     return failed(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now()))
   }
@@ -360,7 +367,7 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
   )
   // The empty-answer check: nothing to show and nothing done is a failure, as it always was.
   if (built.empty && gates.gates.length === 0 && live.steps.length === 0) return failed(classifyAssistantFailure(e.error ?? "", label, d.now()))
-  return { ...base, status: "finished", text: built.text, sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
+  return { ...base, status: "finished", ...savedText(built.text), sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
 }
 
 async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }>): Promise<void> {
@@ -411,8 +418,19 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
     emit(s.key, { type: "step", step: e.step })
     return
   }
-  // Card breaks and thinking are read by later tasks; nothing to do with them yet.
-  if (e.type === "break" || e.type === "thinking") return
+  if (e.type === "break") {
+    if (visibleAnswerText(live.text).replace(CARD_BREAK, "").trim() && !live.text.endsWith(CARD_BREAK)) {
+      live.text += CARD_BREAK
+      const shown = visibleAnswerText(live.text)
+      if (shown !== live.shown) {
+        live.shown = shown
+        emit(s.key, { type: "text", text: shown })
+      }
+    }
+    return
+  }
+  // Read by a later task.
+  if (e.type === "thinking") return
   // A permission request: the app decides, never the agent.
   const r = e.request
   const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [] }).catch(() => "deny" as const)
@@ -631,7 +649,7 @@ export function closeAll(): void {
           role: "assistant",
           replyTo: live.turn.id,
           status: "stopped",
-          text: live.shown,
+          ...savedText(live.shown),
           sources: [],
           cards: expired(live.cards),
           executorId: sel.agentId,
@@ -647,7 +665,7 @@ export function closeAll(): void {
       )
     }
     // Its waiters (the chat's lock among them) are let go with what was kept; one already being saved finishes itself.
-    if (live && !live.finishing) live.resolve({ v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", text: live.shown, sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString() })
+    if (live && !live.finishing) live.resolve({ v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", ...savedText(live.shown), sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString() })
     // ponytail: a session's MCP config file is removed asynchronously, which `exit` can't wait for; it is 0600 and its relay pass dies with the process.
   }
   reg.sessions.clear()

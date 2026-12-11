@@ -57,6 +57,8 @@ export type AssistantTurn = {
   replyTo: string
   status: AnswerStatus
   text: string
+  /** Offsets in `text` where the answer splits into cards (where a tool step fell between two runs of text). */
+  breaks?: number[]
   sources: SourceChip[]
   cards: ChatCard[]
   failure?: ChatFailure
@@ -78,6 +80,32 @@ export type AssistantTurn = {
   unattended?: true
 }
 export type ChatTurn = UserTurn | AssistantTurn
+
+/** Marks a card break in the LIVE answer text only; saved text uses `breaks` offsets instead. */
+export const CARD_BREAK = "\uE000"
+
+/** The live text's cards, split on CARD_BREAK. */
+export const splitLive = (text: string): string[] => text.split(CARD_BREAK).map((p) => p.trim()).filter(Boolean)
+
+/** A saved answer's cards: its text cut at `breaks`, each trimmed, none empty. */
+export function cardsOf(answer: Pick<AssistantTurn, "text" | "breaks">): string[] {
+  const cuts = [0, ...(answer.breaks ?? []), answer.text.length]
+  return cuts.slice(1).map((end, i) => answer.text.slice(cuts[i], end).trim()).filter(Boolean)
+}
+
+/** Sentinels become "\n\n" (so the text reads as it always did) plus the offset just after each one. */
+export function withBreaks(text: string, maxLength: number): { text: string; breaks: number[] } {
+  if (!text.includes(CARD_BREAK)) return { text, breaks: [] }
+  const parts = splitLive(text)
+  const breaks: number[] = []
+  let at = 0
+  for (const p of parts.slice(0, -1)) {
+    at += p.length + 2
+    breaks.push(at)
+  }
+  const joined = parts.join("\n\n")
+  return { text: joined, breaks: breaks.filter((b) => b < Math.min(joined.length, maxLength)) }
+}
 
 /** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
 export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string }
@@ -116,6 +144,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
   // A model that isn't a string is dropped, never shown; so are steps that aren't a list.
   if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
   if (ok && t.steps !== undefined && !Array.isArray(t.steps)) delete t.steps
+  // Breaks must be strictly ascending positive integers inside the text, or the answer is one card.
+  if (ok && t.breaks !== undefined && !(Array.isArray(t.breaks) && t.breaks.every((b, i) => Number.isInteger(b) && b > 0 && b < t.text.length && (i === 0 || b > t.breaks![i - 1])))) delete t.breaks
   return ok
 }
 

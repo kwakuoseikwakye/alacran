@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import type { AssistantTurn, ChatEvent, ChatTurn, UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, cardsOf, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
   answerPermission,
@@ -313,6 +313,41 @@ describe("sessions", () => {
     expect(answer.text).toBe("Drafted.")
     expect(answer.cards).toEqual([{ kind: "gate", id: expect.any(String), row: "publication", title: "Email Ama", draft: "Hi Ama", next: "Send it", outcome: "pending" }])
     expect(JSON.stringify(answer)).not.toContain("<gate>")
+  })
+
+  it("an answer with a break between two runs of text is saved with one break and no sentinel in text", async () => {
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: "First." })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Second." })
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    const answer = await done
+    expect(answer.text).not.toContain(CARD_BREAK)
+    expect(answer.breaks).toEqual([8])
+    expect(cardsOf(answer)).toEqual(["First.", "Second."])
+  })
+
+  it("the live text event carries the sentinel", async () => {
+    const { events } = listen()
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: "First." })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Second." })
+    const texts = events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text)
+    expect(texts[texts.length - 1]).toBe(`First.${CARD_BREAK}Second.`)
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    await done
+  })
+
+  it("a gate block and a card block before the break do not shift the break", async () => {
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: 'One.\n<gate>\n{"row":"publication","title":"T","draft":"D","next":"N"}\n</gate>\n' })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Two." })
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    const answer = await done
+    expect(cardsOf(answer)).toEqual(["One.", "Two."])
   })
 
   it("settleGate approve sends the approval message as the next turn; not-now sends nothing", async () => {

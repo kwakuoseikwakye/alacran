@@ -22,6 +22,7 @@ import {
   describeTransportFailure,
   draftKey,
   failureActions,
+  CARD_BREAK,
   initialChatState,
   MAKE_SKILL_MESSAGE,
   parseSseFrames,
@@ -722,7 +723,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">
-        {v.live.text ? <ChatAnswerText text={v.live.text} /> : null}
+        {v.live.text ? <ChatAnswerText text={v.live.text.replaceAll(CARD_BREAK, "\n\n")} /> : null}
         <StepList steps={v.live.steps ?? []} live />
         {engineCards(v.live.cards ?? []).map((card) => (
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
