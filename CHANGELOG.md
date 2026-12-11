@@ -16406,3 +16406,59 @@ shows two cards, the line says "Reading ..." during the read, and a thumbs-up
 followed by a new message makes the bot say which part. The per-answer row
 beside the cards says "Copy", not "Copy all"; and the live answer's cards have
 no row until the answer is saved (ids are not valid before then).
+
+## v275 (2026-12-11): the chat does what the terminal does
+
+An attended chat now loads the person's whole Claude Code setup: their settings,
+skills, agents, plugins, MCP servers and auto memory, as the terminal does.
+`--restricted`, `--setting-sources`, `--strict-mcp-config` and `--tools` are
+gone from the attended argv. Routines, Send later turns and chat summaries keep
+the lockdown (`--setting-sources ""`, `--strict-mcp-config`, `--tools
+Read,Edit,Write,Glob,Grep,Bash`, summaries `--tools ""`, auto memory off) and
+never reuse a session a person started. `AskUserQuestion`, `EnterPlanMode` and
+`ExitPlanMode` are disallowed in every chat, since nobody can answer them.
+
+**The owner's decision, and its cost.** Anything the person's Claude Code
+settings (or a skill's `allowed-tools`) allow runs with no card, even after web
+text has arrived. The app's deny list still wins. That is what "the terminal's
+behaviour" means and it is written in SECURITY.md plainly.
+
+**Policy.** Agent, skill and plan requests are allowed when attended and denied
+unattended. Claude Code's memory folder is readable, and writable until outside
+text arrives, then a card; there is no exemption if that folder resolves inside
+the company. A finished web fetch or search taints the session. The memory path
+is computed from the company's real path, so a symlinked company path fails safe
+to a card.
+
+**Subagents** show as one step ("Ran a subagent: ... · 2 steps") with their own
+tool calls folded under it as child steps, never as answer text; the working
+line says "Running a subagent: ... - Reading ...". A subagent's `result` line
+never ends the main turn. Plain words for skills and planning steps. WebFetch
+keeps its "Opening <host>" wording (a deviation from the spec's "Reading
+<host>").
+
+**Starting level.** A new chat opens on the chat's own choice, else the
+company's default, else Claude Code's `permissions.defaultMode`
+(company `settings.local.json`, `settings.json`, then user `settings.json`,
+first file that sets it wins; `acceptEdits` is Auto-accept edits, `default` is
+Ask, anything else the app default), for Claude Code only.
+
+**Review catches.** A subagent's `result` line ran the end-of-turn path
+mid-turn; two same-title subagent steps were merged and dropped the first's
+children; the new-chat picker ignored `defaultMode`; and the tests that read the
+defaults were not hermetic, so the reader is now an injected seam.
+
+**Left open.** Owner's live checks: (1) "use a subagent to list the files in
+notes/" shows one subagent step with its reads under it and an answer holding
+only the main agent's words; (2) "search the web for today's date" shows
+"Searching the web for ..." and a card unless settings allow it; (3) an MCP
+server added with `claude mcp add` in the terminal is listed when the chat is
+asked what tools it has; (4) something told to the chat is remembered in a new
+terminal session in the same folder, and whether writing memory raised a card;
+(5) with `"defaultMode": "acceptEdits"` in `~/.claude/settings.json` and no chat
+choice saved, a new chat opens on Auto-accept edits, and an allow rule like
+`Edit(./notes/**)` lets an edit there run with no card even after a web search.
+The subagent wire shape is unrecorded on Claude Code 2.1.345 (parsed
+defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
+in intent and used only for unattended runs; recommended order is merge #36,
+then #37, then this branch rebased on both, or close #36 as folded into this one.

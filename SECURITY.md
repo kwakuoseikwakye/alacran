@@ -113,8 +113,10 @@ to revoke the app's credentials.
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. Every chat runs with `--restricted`, so a settings file cannot
-  widen what the agent may call.
+  a write. An unattended run (a routine or a
+  send-later turn) uses `--setting-sources ""`, so no settings file can
+  widen what the agent may call; an attended chat loads the person's own
+  Claude Code setup (see "The chat acts behind cards").
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
@@ -150,6 +152,38 @@ so every request is refused. Approve for me and Full access exist in the code
 but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
+
+**An attended chat loads your whole Claude Code setup.** Like the terminal, it
+reads your settings, skills, agents, plugins, MCP servers and auto memory.
+Anything your settings (or a skill's `allowed-tools`) allow runs with no card,
+**even after the session has read web text**; that is the accepted cost of the
+chat doing what the terminal does. What still holds whatever your settings say:
+Alacrán's own deny list (the key files, `.env`, `secrets/`, the outside-message
+folders), a card for outside-the-folder or unresolvable paths, and
+`AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`, which are disallowed in
+every chat because nobody could answer them. A request to start a subagent,
+run a skill or plan is allowed when someone is there and refused when not; the
+subagent's own tool calls are asked about one by one like any other. Text that
+arrives from the web (a finished fetch or search) counts as outside text, so
+requests that reach Alacrán after it become cards.
+
+**Claude Code's memory folder** (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<the
+company's path, encoded>/memory`) is readable, and writable until outside text
+has arrived, after which a write is a card. If that folder resolves inside the
+company there is no exemption. The path is computed from the company's real
+path, so a company reached through a symlink fails safe to a card.
+
+**Unattended runs keep the lockdown and never reuse a session a person
+started.** Routines, send-later turns and chat summaries run with
+`--setting-sources ""` and `--strict-mcp-config`, with auto memory off and only
+the built-in tools `Read, Edit, Write, Glob, Grep, Bash` (summaries get none),
+so no user setting, plugin or MCP server reaches them.
+
+A new chat starts at the level you chose for it, else the company's default,
+else the one your Claude Code `permissions.defaultMode` implies (`acceptEdits`
+is Auto-accept edits, `default` is Ask, anything else the app's default),
+read from the company's `settings.local.json`, `settings.json`, then your user
+`settings.json`, the first that sets it. This applies to Claude Code only.
 
 **Reactions, replies and pins are references.** A thumbs-up or a reply is told
 to the assistant as one line naming the part, the time and the person's own
