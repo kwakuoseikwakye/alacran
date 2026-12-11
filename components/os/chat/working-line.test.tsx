@@ -4,7 +4,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import type { Step } from "@/lib/chat-engine/types"
-import { mmss, THINKING_PHRASES, WorkingLine, wordsFor } from "./working-line"
+import { elapsedSeconds, mmss, phraseIndex, showTimer, THINKING_PHRASES, WorkingLine, wordsFor } from "./working-line"
 
 globalThis.React = React
 const step = (o: Partial<Step> = {}): Step => ({ id: "1", kind: "read", title: "Read notes.md", target: "notes.md", status: "running", startedAt: "2026-01-01T00:00:00Z", ...o })
@@ -26,6 +26,25 @@ describe("wordsFor", () => {
     expect(wordsFor("thinking", [], THINKING_PHRASES.length)).toBe(wordsFor("thinking", [], 0))
   })
   it("waiting says so", () => expect(wordsFor("waiting", [], 0)).toBe("Waiting for you"))
+})
+
+describe("time logic", () => {
+  it("phraseIndex advances every 3s, wraps, and holds on reduced motion", () => {
+    expect(phraseIndex(0, false)).toBe(0)
+    expect(phraseIndex(3, false)).toBe(1)
+    expect(phraseIndex(18, false)).toBe(0)
+    expect(phraseIndex(99, true)).toBe(0)
+  })
+  it("elapsedSeconds is empty-safe and floors", () => {
+    expect(elapsedSeconds("", 0)).toBe(0)
+    expect(elapsedSeconds("nope", 5000)).toBe(0)
+    expect(elapsedSeconds("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:01:05.900Z"))).toBe(65)
+    expect(elapsedSeconds("2026-01-01T00:00:10Z", Date.parse("2026-01-01T00:00:00Z"))).toBe(0)
+  })
+  it("the timer shows from 3s", () => {
+    expect(showTimer(2)).toBe(false)
+    expect(showTimer(3)).toBe(true)
+  })
 })
 
 describe("timer format", () => {

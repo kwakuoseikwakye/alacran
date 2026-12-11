@@ -181,6 +181,8 @@ describe("the chat page on the engine (Task 13)", () => {
     const html = renderToStaticMarkup(ChatView(v))
     expect(html.replace(/<[^>]+>/g, "")).toContain("Your assistant wants to edit notes/plan.md")
     expect(html).toMatch(/<button[^>]*>Allow<\/button>/)
+    // The working line says it is waiting on the person while the card is up.
+    expect(html).toContain('<span class="working-words" aria-hidden="true">Waiting for you</span>')
     // Busy while it lives: the box shows Stop.
     expect(html).toContain('aria-label="Stop the answer"')
   })

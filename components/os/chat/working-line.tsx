@@ -9,6 +9,13 @@ import { StepItems } from "./step-list"
 export const THINKING_PHRASES = ["Thinking it through", "Working it out", "Mulling it over", "Putting it together", "Checking the details", "Getting there"]
 
 const KIND_WORD: Record<Activity, string> = { thinking: "Thinking", step: "Working", writing: "Writing", waiting: "Waiting for you" }
+export const elapsedSeconds = (startedAt: string, nowMs: number): number => {
+  const from = Date.parse(startedAt)
+  return Number.isFinite(from) ? Math.max(0, Math.floor((nowMs - from) / 1000)) : 0
+}
+/** One phrase per 3 seconds of the answer's life; held on the first under reduced motion. */
+export const phraseIndex = (elapsed: number, reduce: boolean): number => (reduce ? 0 : Math.floor(elapsed / 3) % THINKING_PHRASES.length)
+export const showTimer = (seconds: number): boolean => seconds >= 3
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
 /** What the line says: the running step, a rotating phrase, "Writing…", or that it is waiting. */
@@ -21,29 +28,22 @@ export function wordsFor(activity: Activity, steps: Step[], phrase: number): str
 
 /** One live line while the bot works: its badge, what it is doing now, and (after 3s) how long. */
 export function WorkingLine({ activity, steps, startedAt, glyph, color }: { activity: Activity; steps: Step[]; startedAt: string; glyph: string; color: string }) {
-  const [phrase, setPhrase] = useState(0)
   const [seconds, setSeconds] = useState(0)
   const [open, setOpen] = useState(false)
   // Read in an effect, never in render: a render-time matchMedia is a hydration mismatch.
-  const [still, setStill] = useState(true)
+  const [reduce, setReduce] = useState(true)
 
   useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    setStill(reduce)
-    const from = Date.parse(startedAt)
-    const tick = () => setSeconds(Number.isFinite(from) ? Math.max(0, Math.floor((Date.now() - from) / 1000)) : 0)
-    const clock = setInterval(tick, 1000)
-    const words = reduce ? undefined : setInterval(() => setPhrase((n) => (n + 1) % THINKING_PHRASES.length), 3000)
+    setReduce(window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    const tick = () => setSeconds(elapsedSeconds(startedAt, Date.now()))
     tick()
-    return () => {
-      clearInterval(clock)
-      if (words) clearInterval(words)
-    }
+    const clock = setInterval(tick, 1000)
+    return () => clearInterval(clock)
   }, [startedAt])
 
-  const words = wordsFor(activity, steps, phrase)
+  const words = wordsFor(activity, steps, phraseIndex(seconds, reduce))
   return (
-    <div className="working-line" data-still={still || undefined}>
+    <div className="working-line">
       <span className="working-badge" style={{ borderColor: color, color }} aria-hidden>
         {glyph}
       </span>
@@ -53,7 +53,7 @@ export function WorkingLine({ activity, steps, startedAt, glyph, color }: { acti
           {words}
         </span>
       </span>
-      {seconds >= 3 ? (
+      {showTimer(seconds) ? (
         <span className="working-time" aria-hidden>
           {mmss(seconds)}
         </span>

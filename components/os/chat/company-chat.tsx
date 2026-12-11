@@ -721,6 +721,8 @@ const engineCards = (cards: ChatCard[]) => cards.filter((c): c is PermissionCard
 const engineCardKey = (c: PermissionCardData | GateCardData) => (c.kind === "permission" ? `permission-${c.requestId}` : `gate-${c.id}`)
 
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
+  // Fallback clock for a live answer that arrived without a start time.
+  const mountedAt = useRef(new Date().toISOString())
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">
@@ -731,7 +733,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
         <WorkingLine
           activity={v.live.activity ?? "thinking"}
           steps={v.live.steps ?? []}
-          startedAt={v.live.startedAt ?? ""}
+          startedAt={v.live.startedAt ?? mountedAt.current}
           glyph={(v.assistantName.trim().charAt(0) || "?").toUpperCase()}
           color={ASSISTANT_COLOR}
         />
