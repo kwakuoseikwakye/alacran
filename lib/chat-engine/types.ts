@@ -75,6 +75,8 @@ export type DriverStart = {
   supportsEffort?: boolean
   /** A one-off run with no tools at all (Summarize earlier messages). */
   noTools?: boolean
+  /** Nobody is watching (routines, Send later): the locked-down argv, not the person's whole setup. */
+  unattended?: boolean
 }
 
 export interface Driver {

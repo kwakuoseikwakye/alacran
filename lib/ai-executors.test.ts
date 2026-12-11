@@ -482,13 +482,13 @@ describe("every guard the one-shot chat had is still asserted", () => {
   const LEVELS = ["ask", "auto-edits", "approve-for-me", "full-access"] as const
   const runs = LEVELS.flatMap((level) =>
     [undefined, { configPath: "/t/run.mcp.json", tools: ["mcp__figma__whoami"] }].map((mcp) =>
-      claudeEngineArgs({ system: "RULES", selection: { agentId: "claude-code", model: "opus", effort: "high", level }, supportsEffort: true, keyPaths: ["/d/run-tmp/", "/d/composio.json"], ...(mcp ? { mcp } : {}) })
+      claudeEngineArgs({ system: "RULES", selection: { agentId: "claude-code", model: "opus", effort: "high", level }, supportsEffort: true, keyPaths: ["/d/run-tmp/", "/d/composio.json"], unattended: true, ...(mcp ? { mcp } : {}) })
     )
   )
 
-  it("--restricted and --strict-mcp-config on every run", () => {
+  it("--setting-sources \"\" and --strict-mcp-config on every run", () => {
     for (const args of runs) {
-      expect(args).toContain("--restricted")
+      expect(args[args.indexOf("--setting-sources") + 1]).toBe("")
       expect(args).toContain("--strict-mcp-config")
     }
   })

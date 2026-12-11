@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
-import { claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
+import { CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
 import { LEVELS, type EngineEvent, type Selection } from "./types"
 
 class FakeChild extends EventEmitter {
@@ -40,8 +40,8 @@ afterEach(() => vi.useRealTimers())
 
 describe("claudeEngineArgs", () => {
   it.each(LEVELS)("args never grant more than asked, at %s", (level) => {
-    const a = args({ selection: { ...SELECTION, level } })
-    for (const flag of ["--restricted", "--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
+    const a = args({ selection: { ...SELECTION, level }, unattended: true })
+    for (const flag of ["--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
     expect(after(a, "--permission-prompt-tool")).toBe("stdio")
     expect(after(a, "--permission-prompts")).toBe("host")
     const joined = a.join(" ")
@@ -69,8 +69,8 @@ describe("claudeEngineArgs", () => {
   })
 
   it("settings ask for every command and every memory edit, with auto memory off", () => {
-    expect(JSON.parse(claudeEngineSettings())).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
-    expect(after(args(), "--settings")).toBe(claudeEngineSettings())
+    expect(JSON.parse(claudeEngineSettings({ unattended: true }))).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
+    expect(after(args({ unattended: true }), "--settings")).toBe(claudeEngineSettings({ unattended: true }))
   })
 
   it("the standing rules go in --append-system-prompt", () => {
@@ -82,8 +82,44 @@ describe("claudeEngineArgs", () => {
     expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] } })).not.toContain("--mcp-config")
   })
 
-  it("a summary run gets no tools at all", () => {
-    expect(after(args({ noTools: true }), "--tools")).toBe("")
+  it("a summary run gets no tools at all, in both shapes", () => {
+    for (const unattended of [true, false]) expect(after(args({ noTools: true, unattended }), "--tools")).toBe("")
+  })
+
+  it("attended: loads every setting source, MCP server and default tool", () => {
+    const a = args()
+    for (const flag of ["--restricted", "--setting-sources", "--strict-mcp-config", "--tools"]) expect(a).not.toContain(flag)
+    for (const flag of ["--no-session-persistence", "--permission-prompt-tool", "--settings", "--disallowedTools"]) expect(a).toContain(flag)
+    expect(after(a, "--permission-prompt-tool")).toBe("stdio")
+  })
+
+  it("unattended: today's lockdown exactly", () => {
+    const a = args({ unattended: true })
+    expect(after(a, "--setting-sources")).toBe("")
+    expect(a).toContain("--strict-mcp-config")
+    expect(after(a, "--tools")).toBe(CLAUDE_TOOLS)
+  })
+
+  it("both shapes disallow the questions and plan-mode tools, alongside the existing denies", () => {
+    for (const unattended of [true, false]) {
+      const denied = after(args({ unattended }), "--disallowedTools").split(",")
+      for (const n of ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "Read(./secrets/**)"]) expect(denied).toContain(n)
+    }
+    expect(CHAT_DISALLOWED).toEqual(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"])
+  })
+
+  it("auto memory: the person's setting when attended, off when unattended", () => {
+    const att = JSON.parse(claudeEngineSettings({ unattended: false }))
+    const un = JSON.parse(claudeEngineSettings({ unattended: true }))
+    expect(att).not.toHaveProperty("autoMemoryEnabled")
+    expect(un.autoMemoryEnabled).toBe(false)
+    expect(att.permissions.ask).toEqual(un.permissions.ask)
+  })
+
+  it("the app's own MCP config is still added when attended", () => {
+    const a = args({ mcp: { configPath: "/tmp/run.json", tools: ["mcp__figma__get"] } })
+    expect(after(a, "--mcp-config")).toBe("/tmp/run.json")
+    expect(after(a, "--allowedTools")).toBe("mcp__figma__get")
   })
 })
 

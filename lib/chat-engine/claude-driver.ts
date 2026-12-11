@@ -22,16 +22,20 @@ export const CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
  * memory is off: it writes outside the company folder (`~/.claude/projects/<folder>/memory/`), into the store the
  * terminal sessions in the same folder read.
  */
-const ENGINE_SETTINGS = { autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+const ENGINE_ASK = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+/** Questions and plan mode need a person at a terminal's prompt; the chat has no such prompt, in either shape. */
+export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
 /**
  * Claude's own refusals, held whatever the level: no write to the key folder, no read of a `.env`, and no read of
  * other companies' shared knowledge (it is in the seed already, fenced).
  */
 const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
-export const claudeEngineSettings = (): string => JSON.stringify(ENGINE_SETTINGS)
+// Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
+export const claudeEngineSettings = (o: { unattended: boolean }): string => JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : ENGINE_ASK)
 
-export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean }): string[] {
-  const denies = [...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
+export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean }): string[] {
+  const unattended = o.unattended === true
+  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -49,17 +53,19 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     // "manual" is 2.1.341's name for the mode that asks (its --help lists no "default"); "auto" only where the level is Approve for me.
     "--permission-mode",
     o.selection.level === "approve-for-me" ? "auto" : "manual",
-    "--restricted",
-    "--strict-mcp-config",
+    // Two shapes (spec 4.1, 4.4). Attended, someone is watching: load the person's whole Claude Code setup (settings,
+    // MCP servers, default tools) and let the host answer every prompt. Unattended (routines, Send later) nobody can
+    // approve, so today's lockdown: no setting sources, only the app's MCP config, only these six tools.
+    ...(unattended ? ["--setting-sources", "", "--strict-mcp-config"] : []),
     "--no-session-persistence",
-    "--tools",
-    o.noTools ? "" : CLAUDE_TOOLS,
+    // A tool-less summary run passes an empty list in both shapes.
+    ...(unattended || o.noTools ? ["--tools", o.noTools ? "" : CLAUDE_TOOLS] : []),
     ...(o.selection.model ? ["--model", o.selection.model] : []),
     ...(o.supportsEffort && o.selection.effort ? ["--effort", o.selection.effort] : []),
     "--append-system-prompt",
     o.system,
     "--settings",
-    claudeEngineSettings(),
+    claudeEngineSettings({ unattended }),
     "--disallowedTools",
     denies.join(","),
     ...(mcp ? ["--mcp-config", mcp.configPath, "--allowedTools", mcp.tools.join(",")] : []),
@@ -276,7 +282,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     },
     async start(input: DriverStart) {
       cwd = input.cwd
-      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools })
+      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools, unattended: input.unattended })
       try {
         child = spawn("claude", args, { cwd: input.cwd, stdio: ["pipe", "pipe", "pipe"] })
       } catch (err) {
