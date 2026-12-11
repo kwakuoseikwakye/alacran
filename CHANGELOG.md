@@ -16193,7 +16193,7 @@ at 10,000 characters per side. Antigravity (Phase B) waits on check 2.
 
 ## v272 (2026-12-11): smoother chat, faster clicks, pictures in the chat, dark only
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.2.0)
 The chat flows on its own now, the app answers clicks faster, and you can attach a picture to a message.
 - Your assistant edits files in your company as it goes, without stopping at a card for each edit. It still asks before it deletes, moves or runs anything, or changes your company memory. To approve every edit, switch the message box back to Ask.
 - While it works you see one line saying what it's doing, instead of a growing list. Repeated steps show once with a count.
