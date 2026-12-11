@@ -46,7 +46,9 @@ import { claudeCatalog } from "./catalog"
 import { createClaudeDriver } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
-import { buildSeed } from "./seed"
+import { buildSeed, seededAnswerIds } from "./seed"
+import { referenceLines } from "@/lib/chat/references"
+import { CARD_ID, takeReactedSince } from "@/lib/chat/meta"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
 
@@ -84,6 +86,8 @@ export type SessionSetup = {
   mcp?: { configPath: string; tools: string[] }
   agent: { id: string; rootPath: string; canSave: boolean }
   grants: Array<{ id: string }>
+  /** The answers the seed's history carries: what this session has already seen. */
+  contextIds?: string[]
   /** Removes the session's tool config and revokes its relay pass. Never throws; safe to call twice. */
   close: () => Promise<void>
 }
@@ -231,6 +235,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
   })
   return {
     seed,
+    contextIds: seededAnswerIds(history, persona?.userName || "The person"),
     cwd: agent.rootPath,
     keyPaths: chatKeyPaths(d.runTmpDir),
     ...(mcp ? { mcp } : {}),
@@ -273,6 +278,8 @@ type Session = {
   /** The real path of the company root, for the policy. */
   root: string
   tainted: boolean
+  /** Answers this session has seen: its seed's history, then each answer it wrote. */
+  contextIds: Set<string>
   createdAt: number
   lastUsed: number
   live: Live | null
@@ -290,6 +297,7 @@ function registry(): Registry {
   return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
+const reusable = (s: Session, selection: Selection, d: Deps) => sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
 const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
 
 function emit(key: string, event: ChatEvent): void {
@@ -514,7 +522,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
-  if (s && (!sameSelection(s.selection, opts.selection) || d.now().getTime() - s.createdAt > SESSION_MAX_MS)) {
+  if (s && !reusable(s, opts.selection, d)) {
     await closeSession(s)
     s = undefined
   }
@@ -540,7 +548,7 @@ export async function sendMessage(
   }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -563,6 +571,7 @@ export async function sendMessage(
     session.setup = setup
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
     session.tainted = setup.seed.tainted
+    session.contextIds = new Set(setup.contextIds ?? [])
     if (session.closed) return { ok: true, done }
     await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
     if (live.stopping) {
@@ -727,7 +736,7 @@ async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
  */
 export async function startChat(
   /** `resend`: send-later's, never the route's. `unattended`: a routine or send-later; nobody is there to approve. */
-  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; resend?: boolean; unattended?: boolean },
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; replyTo?: unknown; resend?: boolean; unattended?: boolean },
   deps: EngineDeps = {}
 ): Promise<ChatStart> {
   const d = resolve(deps)
@@ -776,7 +785,9 @@ export async function startChat(
     // hold what it makes (command-set); a summary is any chat's.
     const request = compact ? ({ request: "compact" } as const) : input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
     saved = existing !== undefined
-    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request }
+    // A reply names a card; one that isn't a card id is ignored, never a refusal.
+    const replyTo = typeof input.replyTo === "string" && CARD_ID.test(input.replyTo) && !compact ? { replyTo: input.replyTo } : {}
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request, ...replyTo }
     if (!existing && !compact) await d.appendTurn(ref, turn)
     history = withoutTurn(earlier, turn.id)
   } catch {
@@ -797,6 +808,20 @@ export async function startChat(
   return { ok: true, turn, done }
 }
 
+/**
+ * What the person did to earlier answers since the AI last heard, by reference only. The chat lock is held, and the
+ * meta lock is taken inside it (never the reverse). Reactions are read here, once: they are cleared as they are taken.
+ */
+async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, selection: Selection): Promise<string[]> {
+  const reactions = await takeReactedSince(ref, { dataDir: d.dataDir })
+  if (reactions.length === 0 && !turn.replyTo) return []
+  const turns = await d.readTurns(ref).catch((): ChatTurn[] => [])
+  const s = registry().sessions.get(keyOf(ref))
+  // A live session has seen what it has seen; a new one will be seeded from the same selection of history.
+  const seen = s && reusable(s, selection, d) ? s.contextIds : new Set(seededAnswerIds(withoutTurn(turns, turn.id), (await d.readPersona(agent.rootPath).catch(() => null))?.userName || "The person"))
+  return referenceLines({ reactions, ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), turns, inContext: (id) => seen.has(id) })
+}
+
 async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answerId: string, unattended: boolean): Promise<AssistantTurn> {
   const selection = await chatSelection(d, ref)
   // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) always goes to the AI.
@@ -812,8 +837,14 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     const persona = await d.readPersona(agent.rootPath).catch(() => null)
     message = `${turn.text}\n\n${skillDraftSection(persona?.userName || "the person")}`
   }
+  const lines = await referencesFor(d, agent, ref, turn, selection)
+  if (lines.length > 0) message = [...lines, message].join("\n\n")
   const sent = await sendMessage(ref, turn, { selection, unattended, message, answerId }, d)
-  if (sent.ok) return sent.done
+  if (sent.ok) {
+    const a = await sent.done
+    registry().sessions.get(keyOf(ref))?.contextIds.add(a.id)
+    return a
+  }
   const failed: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: { ...chatFailure("other", labelOf(selection.agentId)), message: sent.message }, executorId: selection.agentId, at: d.now().toISOString() }
   await d.appendTurn(ref, failed).catch(() => {})
   emit(keyOf(ref), { type: "end", answer: failed })

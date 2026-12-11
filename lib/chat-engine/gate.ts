@@ -50,3 +50,6 @@ export function parseGateBlocks(text: string, newId: () => string): { text: stri
  */
 export const gateApprovalMessage = (card: { title: string }): string =>
   `Approved: the card "${card.title.replace(/\s+/g, " ").replaceAll('"', "'").slice(0, 120)}". Go ahead with what you said happens next.`
+
+/** True for the message `gateApprovalMessage` produces: the app's words, not the person's. */
+export const isGateApproval = (text: string): boolean => /^Approved: the card ".*"\. Go ahead with what you said happens next\.$/.test(text)

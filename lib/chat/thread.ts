@@ -24,6 +24,8 @@ export type UserTurn = {
    * AI's context for everything before it (sinceLastSummary).
    */
   request?: "skill" | "compact"
+  /** The card (`<answer id>#<index>`) this message replies to. Not an AssistantTurn's `replyTo`, which is a message id. */
+  replyTo?: string
 }
 
 /** What the "Make a skill from this chat" button sends, as the person's message. */
@@ -126,6 +128,9 @@ export type ChatEvent =
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** `<answer id>#<card index>` */
+export const CARD_ID = new RegExp(`^${TURN_ID.source.slice(1, -1)}#\\d{1,3}$`, "i")
+
 export function isChatTurn(o: unknown): o is ChatTurn {
   const t = o as ChatTurn
   if (!t || typeof t !== "object" || t.v !== 1 || typeof t.id !== "string" || typeof t.at !== "string" || typeof t.text !== "string") return false
@@ -135,6 +140,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     if (r !== undefined && (!r || typeof r !== "object" || typeof r.id !== "string" || typeof r.name !== "string")) delete t.routine
     // Only the one request the app knows; anything else is dropped, never acted on.
     if (t.request !== undefined && t.request !== "skill" && t.request !== "compact") delete t.request
+    // A reply names a card or nothing; anything else is dropped and the turn kept.
+    if (t.replyTo !== undefined && !(typeof t.replyTo === "string" && CARD_ID.test(t.replyTo))) delete t.replyTo
     return true
   }
   const ok =

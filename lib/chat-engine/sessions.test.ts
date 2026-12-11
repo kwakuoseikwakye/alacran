@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { CARD_BREAK, cardsOf, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
+import { appendTurn } from "@/lib/chat/conversation"
+import { toggleReaction } from "@/lib/chat/meta"
+import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
   answerPermission,
@@ -12,6 +14,7 @@ import {
   MAX_SESSIONS,
   sendMessage,
   settleGate,
+  startChat,
   stopAnswer,
   subscribe,
   type EngineDeps,
@@ -517,5 +520,82 @@ describe("the usage reading is recorded from the answer's own events", () => {
     finished(driver)
     await done
     expect(await readAiLimits("claude-code", { dataDir })).toEqual([])
+  })
+})
+
+describe("reference lines in the prompt", () => {
+  const A1 = "aaaaaaaa-2222-4333-8444-555555555551"
+  const U1 = "bbbbbbbb-2222-4333-8444-555555555551"
+  const U2 = "bbbbbbbb-2222-4333-8444-555555555552"
+  const U3 = "bbbbbbbb-2222-4333-8444-555555555553"
+  const REFC = { companyId: "acme", chatId: CHAT(1) }
+  let dataDir: string
+  beforeEach(async () => {
+    dataDir = await mkdtemp(path.join(os.tmpdir(), "refs-"))
+    const seeded: ChatTurn[] = [
+      { v: 1, id: U1, role: "user", text: "How do we price?", at: "2026-12-03T09:00:00Z" },
+      { v: 1, id: A1, role: "assistant", replyTo: U1, status: "finished", text: "Charge 10.\n\nOr 12.", breaks: [11], sources: [], cards: [], executorId: "claude-code", at: "2026-12-03T09:00:05Z" },
+    ]
+    saved.push(...seeded)
+    // The meta file validates card ids against the chat's own file on disk.
+    for (const t of seeded) await appendTurn(REFC, t, { dataDir })
+  })
+  afterEach(() => rm(dataDir, { recursive: true, force: true }))
+  const d = () =>
+    deps({
+      dataDir,
+      agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never],
+      answerLocally: async () => null,
+      readPersona: async () => null,
+      catalogs: async () => [],
+    })
+  async function chat(turnId: string, text: string, extra: { replyTo?: unknown } = {}) {
+    const sentCount = () => drivers.reduce((n, x) => n + x.sent.length, 0)
+    const before = sentCount()
+    const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId, text, ...extra }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => sentCount() > before)
+    const driver = drivers[drivers.length - 1]
+    return { r, driver }
+  }
+  const finish = async (r: { done: Promise<AssistantTurn> }, driver: FakeDriver) => {
+    finished(driver)
+    await r.done
+  }
+  it("reactedSince is read once and cleared; a removed reaction is not reported", async () => {
+    await toggleReaction(REFC, `${A1}#1`, "👍", { dataDir })
+    await toggleReaction(REFC, `${A1}#0`, "🎉", { dataDir })
+    await toggleReaction(REFC, `${A1}#0`, "🎉", { dataDir })
+    const first = await chat(U2, "next")
+    const text1 = first.driver.sent.join("\n")
+    expect(text1).toContain("(The person reacted 👍 to part 2 of your answer at ")
+    expect(text1).not.toContain("🎉")
+    await finish(first.r, first.driver)
+    const second = await chat(U3, "again")
+    expect(second.driver.sent.at(-1)).toBe("again")
+  })
+  it("the reply reference precedes the person's text and turn.text is saved unchanged", async () => {
+    const { r, driver } = await chat(U2, "Make it 12", { replyTo: `${A1}#0` })
+    const sent = driver.sent.join("\n")
+    expect(sent.indexOf("(The person is replying to part 1 of")).toBeGreaterThan(-1)
+    expect(sent.indexOf("(The person is replying to")).toBeLessThan(sent.indexOf("Make it 12"))
+    expect(saved.find((t) => t.id === U2)).toMatchObject({ text: "Make it 12", replyTo: `${A1}#0` })
+    await finish(r, driver)
+  })
+  it("a malformed replyTo is ignored, not refused", async () => {
+    const { r, driver } = await chat(U2, "hello", { replyTo: "not-a-card" })
+    expect(driver.sent.join("\n")).not.toContain("replying")
+    expect(saved.find((t) => t.id === U2)).not.toHaveProperty("replyTo")
+    await finish(r, driver)
+  })
+})
+
+describe("isChatTurn and replyTo", () => {
+  it("drops a malformed replyTo and keeps the turn", () => {
+    const t = { v: 1, id: "u", role: "user", text: "hi", at: "x", replyTo: "nope" }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t).not.toHaveProperty("replyTo")
+    const ok = { v: 1, id: "u", role: "user", text: "hi", at: "x", replyTo: "aaaaaaaa-2222-4333-8444-555555555551#2" }
+    expect(isChatTurn(ok) && ok.replyTo).toBe("aaaaaaaa-2222-4333-8444-555555555551#2")
   })
 })

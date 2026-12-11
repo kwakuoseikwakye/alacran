@@ -3,7 +3,7 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { chatMetaFile, chatMetaLockFile, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
-import { cardsOf, TURN_ID } from "./thread"
+import { CARD_ID, cardsOf } from "./thread"
 
 /**
  * A chat's marks, beside its record file: reactions and pins per card, the reactions the AI has not yet
@@ -13,8 +13,7 @@ import { cardsOf, TURN_ID } from "./thread"
 export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const
 export type Reaction = (typeof REACTIONS)[number]
 export type ChatMeta = { v: 1; title?: string; reactions: Record<string, Reaction[]>; pins: string[]; reactedSince: Array<{ cardId: string; emoji: Reaction; at: string }> }
-/** `<answer id>#<card index>` */
-export const CARD_ID = new RegExp(`^${TURN_ID.source.slice(1, -1)}#\\d{1,3}$`, "i")
+export { CARD_ID }
 
 export type MetaDeps = ConversationDeps & { rename?: typeof rename; now?: () => string }
 type Result = { ok: boolean; message?: string; meta?: ChatMeta }

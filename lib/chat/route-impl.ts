@@ -19,7 +19,7 @@ export async function handleChatPost(request: Request, companyId: string, chatId
     const refusal = refuseNonLocal(request)
     if (refusal) return refusal
 
-    let body: { turnId?: unknown; text?: unknown; answerId?: unknown; request?: unknown }
+    let body: { turnId?: unknown; text?: unknown; answerId?: unknown; request?: unknown; replyTo?: unknown }
     try {
       body = (await request.json()) as typeof body
     } catch {
@@ -27,7 +27,7 @@ export async function handleChatPost(request: Request, companyId: string, chatId
     }
     if (!body || typeof body !== "object") return json(400, "That message couldn't be read, so nothing was sent.")
 
-    const started = await startChat({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId, request: body.request }, deps)
+    const started = await startChat({ companyId, chatId, turnId: body.turnId, text: body.text, answerId: body.answerId, request: body.request, replyTo: body.replyTo }, deps)
     if (!started.ok) return json(started.status, started.message)
     return sseFromSubscription({ companyId, chatId }, request.signal, { first: [{ type: "start", turn: started.turn }], done: started.done })
   } catch {
