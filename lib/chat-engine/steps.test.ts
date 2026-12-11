@@ -88,6 +88,12 @@ describe("present-tense labels", () => {
     ["npm i x", "Installing"],
     ["pnpm install", "Installing"],
     ["yarn", "Installing"],
+    ["yarn install", "Installing"],
+    ["yarn add x", "Installing"],
+    ["yarn test", "Running tests"],
+    ["yarn build", "Building"],
+    ["cd x", "Running cd x"],
+    ["git clone --depth 1 https://github.com/a/repo.git", "Cloning repo"],
     ["pip install x", "Installing"],
     ["brew install x", "Installing"],
     ["npm test", "Running tests"],
@@ -111,5 +117,19 @@ describe("present-tense labels", () => {
     expect(doingOf({ ...base, kind: "read", target: "a.md", title: "Read a.md" })).toBe("Reading a.md")
     expect(doingOf({ ...base, kind: "command", target: "git push", title: "Ran git push" })).toBe("Pushing")
     expect(doingOf({ ...base, kind: "other", title: "Frobnicate" })).toBe("Frobnicate")
+  })
+  it("doingOf covers edit, create, fetch and empty targets", () => {
+    const base = { id: "1", status: "done" as const, startedAt: NOW, title: "T" }
+    expect(doingOf({ ...base, kind: "edit", target: "a.md" })).toBe("Editing a.md")
+    expect(doingOf({ ...base, kind: "create", target: "a.md" })).toBe("Writing a.md")
+    expect(doingOf({ ...base, kind: "fetch", target: "https://example.com/x" })).toBe("Opening example.com")
+    expect(doingOf({ ...base, kind: "fetch" })).toBe("T")
+  })
+
+  it("ACP steps never get an empty-target label", () => {
+    expect(stepFromAcpToolCall({ toolCallId: "a", kind: "execute", title: "ls" }, "/c", NOW).doing).toBe("Looking through files")
+    expect(stepFromAcpToolCall({ toolCallId: "b", kind: "execute" }, "/c", NOW).doing).toBe("Ran a command")
+    expect(stepFromAcpToolCall({ toolCallId: "c", kind: "read", title: "Reading" }, "/c", NOW).doing).toBe("Reading")
+    expect(stepFromAcpToolCall({ toolCallId: "d", kind: "delete", locations: [{ path: "/c/a.md" }] }, "/c", NOW).doing).toBe("Deleting a.md")
   })
 })
