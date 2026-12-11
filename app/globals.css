@@ -2924,7 +2924,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat-turns { display: grid; gap: 18px; list-style: none; }
 .home-chat-turns > li { display: grid; gap: 10px; }
 .chat-user { justify-self: end; max-width: 80%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); color: var(--text); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-answer { display: grid; gap: 10px; max-width: 100%; color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.chat-answer { display: grid; gap: 8px; max-width: 100%; color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .chat-md { display: grid; gap: 10px; }
 .chat-md ul, .chat-md ol { display: grid; gap: 4px; padding-left: 22px; }
 .chat-md ul { list-style: disc; }
@@ -2955,6 +2955,43 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-answer-actions button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 6px; color: var(--text-2); font-size: 12px; }
 .chat-answer-actions button:hover { background: var(--surface-2); color: var(--text); }
 .chat-answer-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Message cards: an answer split where the bot ran a step. The smiley and "…" sit over the card's bottom-right
+   edge on hover or focus (and while their menu is open), in the flow under the card on touch. */
+.chat-card-wrap { position: relative; display: grid; gap: 6px; scroll-margin: 24px; }
+.chat-card { background: var(--surface-2); border-radius: var(--r-panel); padding: 12px 14px; min-width: 0; }
+.chat-card-wrap[data-flash] > .chat-card { animation: card-flash .9s var(--ease); }
+@keyframes card-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--focus); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.chat-card-raw { overflow-x: auto; font-family: var(--typeface-mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.chat-card-row {
+  position: absolute; right: 10px; top: 100%; z-index: 2; display: flex; gap: 2px; margin-top: -14px; padding: 2px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
+  opacity: 0; transition: opacity .15s var(--ease);
+}
+.chat-card-wrap:hover > .chat-card-row, .chat-card-wrap:focus-within > .chat-card-row, .chat-card-row:has([data-state="open"]) { opacity: 1; }
+@media (hover: none) { .chat-card-row { position: static; justify-self: end; margin-top: 0; opacity: 1; } }
+.chat-card-button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); color: var(--text-2); }
+.chat-card-button:hover, .chat-card-button[data-state="open"] { background: var(--surface-2); color: var(--text); }
+.chat-card-button svg { width: 15px; height: 15px; }
+.chat-reaction-picker { display: flex; gap: 2px; min-width: 0; padding: 4px; }
+.chat-reaction-picker button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-control); font-size: 18px; }
+.chat-reaction-picker button:hover { background: var(--accent-soft); }
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-reactions button { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text-2); font-size: 12px; }
+.chat-reactions button:hover { background: var(--surface-2); color: var(--text); }
+.chat-card-button:focus-visible, .chat-reaction-picker button:focus-visible, .chat-reactions button:focus-visible,
+.pinned-strip > summary:focus-visible, .pinned-strip button:focus-visible, .chat-replying button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chat-reply-ref { display: block; margin-bottom: 2px; color: var(--text-2); font-size: 12px; }
+.chat-replying { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 12px; color: var(--text-2); font-size: 13px; }
+.chat-replying > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-replying button, .pinned-strip li > button:last-child { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-pill); color: var(--text-2); }
+.chat-replying button:hover, .pinned-strip li > button:last-child:hover { background: var(--surface-2); color: var(--text); }
+.chat-replying svg, .pinned-strip svg { width: 14px; height: 14px; }
+.pinned-strip { flex: none; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); font-size: 13px; }
+.pinned-strip > summary { padding: 6px 12px; color: var(--text-2); cursor: pointer; list-style: none; }
+.pinned-strip ul { display: grid; gap: 2px; max-height: 30dvh; overflow-y: auto; padding: 0 6px 6px; list-style: none; }
+.pinned-strip li { display: flex; align-items: center; gap: 4px; }
+.pinned-strip li > button:first-child { flex: 1; min-width: 0; min-height: 30px; padding: 0 8px; border-radius: var(--r-control); overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.pinned-strip li > button:first-child:hover { background: var(--surface-2); }
 .chat-failure { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
 .chat-failure[data-kind="other"] { border-left-color: var(--destructive); }
 .chat-failure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3045,7 +3082,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .working-badge, .working-words[data-shimmer], .working-chevron,
-  .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
+  .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .chat-card-row, .chat-card, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
   .home-chat-name { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {

@@ -41,7 +41,10 @@ vi.mock("@/components/assistant/proposal-card", () => ({ ProposalCard: () => nul
 vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignInButton: () => null, TOOL_BRAND: {} }))
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
-vi.mock("@/lib/chat/chat-actions", () => ({ clearChat: vi.fn(), rememberOpenChat: vi.fn(async () => ({ ok: true })) }))
+const chatActions = vi.hoisted(() => ({ clearChat: vi.fn(), rememberOpenChat: vi.fn(async () => ({ ok: true })), forkChat: vi.fn() }))
+vi.mock("@/lib/chat/chat-actions", () => chatActions)
+const metaActions = vi.hoisted(() => ({ getChatMeta: vi.fn(async () => ({ ok: true, meta: undefined as unknown })), reactToCard: vi.fn(), pinCard: vi.fn() }))
+vi.mock("@/lib/chat/meta-actions", () => metaActions)
 const save = vi.hoisted(() => ({ saveChatSelection: vi.fn(async () => ({ ok: true })) }))
 vi.mock("@/lib/chat-engine/selection-actions", () => save)
 vi.mock("@/lib/voice/reader", async (orig) => {
@@ -51,6 +54,7 @@ vi.mock("@/lib/voice/reader", async (orig) => {
 
 import { CompanyChat, ChatView, PROTECTED_PATHS, type ChatViewProps, type CompanyChatProps } from "./company-chat"
 import { PermissionCard } from "./permission-card"
+import { ChatCard as MessageCard } from "./chat-card"
 import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
 import { Composer } from "@/components/os/composer"
@@ -74,7 +78,7 @@ const expand = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(expand)
   if (!node || typeof node !== "object" || !("props" in node)) return node
   const el = node as El
-  if (typeof el.type === "function" && el.type !== PermissionCard && el.type !== GateCard && el.type !== LevelPill && el.type !== Composer) {
+  if (typeof el.type === "function" && el.type !== PermissionCard && el.type !== GateCard && el.type !== LevelPill && el.type !== Composer && el.type !== MessageCard) {
     return expand((el.type as (p: unknown) => unknown)(el.props))
   }
   return { ...el, props: { ...el.props, children: expand(el.props.children) } }
@@ -304,5 +308,63 @@ describe("the chat page on the engine (Task 13)", () => {
 
   it("no level pill until the chat's choice has loaded", () => {
     expect(find(mount(), (el) => el.type === Composer)[0].props.level).toBeUndefined()
+  })
+})
+
+describe("message cards on the page (reply, reactions, pins, fork)", () => {
+  const A = "aaaaaaaa-1111-4222-8333-444444444444"
+  const saved: AssistantTurn = { v: 1, id: A, role: "assistant", replyTo: "u1", status: "finished", text: "One.\n\nTwo.", breaks: [6], sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:01:00Z" }
+  const META = { v: 1, reactions: { [`${A}#1`]: ["👍"] }, pins: [`${A}#0`], reactedSince: [] }
+  // State slots: 0 draft, 1 notice, 2 announcement, 3 marks, 4 the card being replied to, 5 reading (the last).
+  const card = (i: number) => find(expand(mount()), (el) => el.type === MessageCard)[i]
+
+  it("the chat's marks load once when it opens", async () => {
+    metaActions.getChatMeta.mockResolvedValueOnce({ ok: true, meta: META })
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })))
+    mount()
+    for (const effect of h.effects) effect()
+    await vi.waitFor(() => expect(h.setters[3]).toHaveBeenCalledWith(META))
+    expect(metaActions.getChatMeta).toHaveBeenCalledWith("acme", CHAT)
+  })
+
+  it("Reply puts the card above the box; sending carries replyTo and clears it", async () => {
+    h.chatOver = { turns: [user, saved] }
+    ;(card(1).props.onReply as () => void)()
+    expect(h.setters[4]).toHaveBeenCalledWith({ cardId: `${A}#1`, label: "Replying to: Two." })
+
+    const fetched = vi.fn(async (_url: string, _init?: RequestInit) => new Response(sse(), { status: 200 }))
+    vi.stubGlobal("fetch", fetched)
+    h.states = ["why?", null, "", null, { cardId: `${A}#1`, label: "Replying to: Two." }, false]
+    ;(find(mount(), (el) => el.type === Composer)[0].props.onSend as () => void)()
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalled())
+    expect(JSON.parse(fetched.mock.calls[0][1]!.body as string)).toMatchObject({ text: "why?", replyTo: `${A}#1` })
+    expect(h.dispatch.mock.calls[0][0]).toMatchObject({ type: "send", turn: { text: "why?", replyTo: `${A}#1` } })
+    expect(h.setters[4]).toHaveBeenCalledWith(null)
+  })
+
+  it("a reaction or a pin saves and the chips follow the returned marks; a refusal is said under the chat", async () => {
+    h.chatOver = { turns: [user, saved] }
+    metaActions.reactToCard.mockResolvedValueOnce({ ok: true, meta: META })
+    ;(card(1).props.onReact as (e: string) => void)("👍")
+    await vi.waitFor(() => expect(h.setters[3]).toHaveBeenCalledWith(META))
+    expect(metaActions.reactToCard).toHaveBeenCalledWith("acme", CHAT, `${A}#1`, "👍")
+    metaActions.pinCard.mockResolvedValueOnce({ ok: false, message: "That's busy for a moment. Try again." })
+    ;(card(0).props.onPin as () => void)()
+    await vi.waitFor(() => expect(h.setters[1]).toHaveBeenCalledWith("That's busy for a moment. Try again."))
+    expect(metaActions.pinCard).toHaveBeenCalledWith("acme", CHAT, `${A}#0`)
+  })
+
+  it("Fork opens the new chat on ok and says the refusal otherwise", async () => {
+    const assigned: string[] = []
+    vi.stubGlobal("window", { location: { assign: (to: string) => void assigned.push(to) } })
+    h.chatOver = { turns: [user, saved] }
+    const NEW = "eeeeeeee-1111-4222-8333-444444444444"
+    chatActions.forkChat.mockResolvedValueOnce({ ok: true, chatId: NEW })
+    ;(card(0).props.onFork as () => void)()
+    await vi.waitFor(() => expect(assigned).toEqual([`/c/acme/chat/${NEW}`]))
+    expect(chatActions.forkChat).toHaveBeenCalledWith("acme", CHAT, `${A}#0`)
+    chatActions.forkChat.mockResolvedValueOnce({ ok: false, message: "Wait for the answer to finish first." })
+    ;(card(0).props.onFork as () => void)()
+    await vi.waitFor(() => expect(h.setters[1]).toHaveBeenCalledWith("Wait for the answer to finish first."))
   })
 })

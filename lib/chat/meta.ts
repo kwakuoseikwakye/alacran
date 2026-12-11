@@ -3,17 +3,16 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { chatMetaFile, chatMetaLockFile, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
-import { CARD_ID, cardsOf } from "./thread"
+import { CARD_ID, cardsOf, REACTIONS, type Reaction } from "./thread"
 
 /**
  * A chat's marks, beside its record file: reactions and pins per card, the reactions the AI has not yet
  * been told about, and a stored title. Its own lock, never the chat's, so a toggle succeeds while an
  * answer is being written. Lock order: chat lock (if the caller holds it), then this one.
  */
-export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const
-export type Reaction = (typeof REACTIONS)[number]
 export type ChatMeta = { v: 1; title?: string; reactions: Record<string, Reaction[]>; pins: string[]; reactedSince: Array<{ cardId: string; emoji: Reaction; at: string }> }
-export { CARD_ID }
+export { CARD_ID, REACTIONS }
+export type { Reaction }
 
 export type MetaDeps = ConversationDeps & { rename?: typeof rename; now?: () => string }
 type Result = { ok: boolean; message?: string; meta?: ChatMeta }

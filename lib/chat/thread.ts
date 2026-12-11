@@ -83,6 +83,10 @@ export type AssistantTurn = {
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
+/** The six reactions a card can carry. Here rather than in meta.ts so the client can use them (meta.ts reads files). */
+export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const
+export type Reaction = (typeof REACTIONS)[number]
+
 /** Marks a card break in the LIVE answer text only; saved text uses `breaks` offsets instead. */
 export const CARD_BREAK = "\uE000"
 

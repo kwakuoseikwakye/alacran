@@ -33,6 +33,8 @@ vi.mock("react", async (orig) => {
   }
 })
 const nav = vi.hoisted(() => ({ replace: (() => {}) as (href: string) => void }))
+// The chat reads its marks on open; never the real data directory here.
+vi.mock("@/lib/chat/meta-actions", () => ({ getChatMeta: vi.fn(async () => ({ ok: false })), reactToCard: vi.fn(), pinCard: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: (href: string) => nav.replace(href) }) }))
 vi.mock("next/link", () => ({ default: "a" }))
 vi.mock("@/components/assistant/proposal-card", () => ({ ProposalCard: () => null }))
