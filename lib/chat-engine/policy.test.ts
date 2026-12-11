@@ -133,3 +133,32 @@ describe("taints", () => {
   it("a finished read does not", () => expect(taints(step("read", "done"))).toBe(false))
   it("a finished connected-tool step taints", () => expect(taints(step("tool", "done"))).toBe(true))
 })
+
+describe("memory folder, subagents and web text", () => {
+  const mem = "/cfg/projects/-c/memory"
+  const KINDS = ["agent", "skill", "plan"] as const
+  it("subagent, skill and planning requests are allowed at every level when someone is there", async () => {
+    for (const kind of KINDS) for (const level of LEVELS) expect(await run({ kind, level, paths: [] }), `${kind} ${level}`).toBe("allow")
+  })
+  it("…and denied when nobody is there", async () => {
+    for (const kind of KINDS) expect(await run({ kind, paths: [], unattended: true })).toBe("deny")
+  })
+  it("reading Claude Code's memory folder is allowed; writing it is allowed until outside text arrives, then a card", async () => {
+    const p = [`${mem}/MEMORY.md`]
+    for (const kind of ["read", "edit", "create"] as const) expect(await run({ kind, paths: p, memoryDir: mem })).toBe("allow")
+    expect(await run({ kind: "read", paths: p, memoryDir: mem, tainted: true })).toBe("allow")
+    for (const kind of ["edit", "create"] as const) expect(await run({ kind, paths: p, memoryDir: mem, tainted: true })).toBe("card")
+  })
+  it("a `..` out of the memory folder is not memory", async () =>
+    expect(await run({ kind: "edit", paths: [`${mem}/../../x.md`], memoryDir: mem })).toBe("card"))
+  it("a key file inside the memory folder is still denied", async () =>
+    expect(await run({ kind: "read", paths: [`${mem}/.env`], memoryDir: mem })).toBe("deny"))
+  it("a path outside both the company and the memory folder still gets a card", async () =>
+    expect(await run({ kind: "read", paths: ["/etc/hosts"], memoryDir: mem })).toBe("card"))
+  it("taints: a finished web step taints; a running one doesn't", () => {
+    const step = (status: Step["status"]) => ({ id: "1", kind: "fetch", status }) as Step
+    expect(taints(step("done"))).toBe(true)
+    expect(taints(step("failed"))).toBe(true)
+    expect(taints(step("running"))).toBe(false)
+  })
+})
