@@ -88,6 +88,7 @@ type Line = {
   is_error?: unknown
   result?: unknown
   usage?: unknown
+  parent_tool_use_id?: unknown
 }
 
 const asInput = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -169,10 +170,10 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     pending.clear()
     emit(e)
   }
-  const stepFor = (id: string, name: string, input: Record<string, unknown>): Step => {
+  const stepFor = (id: string, name: string, input: Record<string, unknown>, parent?: string): Step => {
     const known = tools.get(id)
     if (known) return known.step
-    const step = stepFromClaudeToolUse(id, name, input, cwd, now())
+    const step = { ...stepFromClaudeToolUse(id, name, input, cwd, now()), ...(parent ? { parent } : {}) }
     tools.set(id, { name, input, step })
     sawToolSinceText = true
     emit({ type: "step", step })
@@ -188,6 +189,10 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     }
     if (!o || typeof o !== "object") return
     if (typeof o.type === "string" && /rate.?limit|usage/i.test(o.type)) usage.push(o)
+    // A line produced inside a subagent carries the id of the Task/Agent call (wire shape unrecorded on 2.1.345, spec 4.5).
+    // It may add steps and settle them, but never touches the main answer's state.
+    const parent = typeof o.parent_tool_use_id === "string" && o.parent_tool_use_id ? o.parent_tool_use_id : undefined
+    if (parent && o.type === "stream_event") return
     switch (o.type) {
       case "stream_event": {
         const ev = o.event
@@ -203,11 +208,11 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       case "assistant": {
         const content = Array.isArray(o.message?.content) ? (o.message.content as Block[]) : []
         const said = content.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text as string).join("")
-        if (said.trim() && !deltaThisMessage) {
+        if (!parent && said.trim() && !deltaThisMessage) {
           newBlock = true
           emitText(said)
         }
-        for (const b of content) if (b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") stepFor(b.id, b.name, asInput(b.input))
+        for (const b of content) if (b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") stepFor(b.id, b.name, asInput(b.input), parent)
         return
       }
       case "user": {

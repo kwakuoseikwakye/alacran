@@ -321,3 +321,61 @@ describe("card breaks and thinking", () => {
     expect(kinds(events)).toEqual(["text", "step", "thinking", "break", "text"])
   })
 })
+
+describe("subagent lines", () => {
+  const P = "toolu_task1"
+  const sub = (o: Record<string, unknown>, parent: string | null = P) => JSON.stringify({ ...o, parent_tool_use_id: parent })
+  const ev = (event: unknown, parent: string | null = null) => sub({ type: "stream_event", event }, parent)
+  const textBlock = (t: string, parent: string | null = null) => [ev({ type: "content_block_start", content_block: { type: "text" } }, parent), ev({ type: "content_block_delta", delta: { type: "text_delta", text: t } }, parent)]
+  const asst = (content: unknown[], parent: string | null = P) => sub({ type: "assistant", message: { content } }, parent)
+  const taskUse = asst([{ type: "tool_use", id: P, name: "Task", input: { description: "List notes" } }], null)
+  const readUse = (parent: string | null = P) => asst([{ type: "tool_use", id: "toolu_r1", name: "Read", input: { file_path: "notes/a.md" } }], parent)
+  const steps = (events: EngineEvent[]) => events.flatMap((e) => (e.type === "step" ? [e.step] : []))
+
+  it("a subagent's words never reach the answer", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("main one"), asst([{ type: "text", text: "secret subagent words" }]), ev({ type: "content_block_delta", delta: { type: "text_delta", text: "more subagent words" } }, P), ...textBlock("main two")])
+    expect(events.map((e) => (e.type === "text" ? e.delta : e.type))).toEqual(["main one", "\n\n", "main two"])
+  })
+
+  it("a subagent's tool call is a step under its parent, settled by its result", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, readUse(), sub({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_r1", content: "ok" }] } })])
+    const r = steps(events).filter((s) => s.id === "toolu_r1")
+    expect(r.map((s) => [s.status, s.parent])).toEqual([["running", P], ["done", P]])
+  })
+
+  it("a subagent tool call with an unknown parent still shows", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([readUse("toolu_never_seen")])
+    expect(steps(events)[0].parent).toBe("toolu_never_seen")
+  })
+
+  it("a subagent's permission request is matched to its step", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, readUse(), JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Read", tool_use_id: "toolu_r1", input: { file_path: "notes/a.md" } } })])
+    const p = events.find((e) => e.type === "permission")
+    expect(p && p.type === "permission" && p.request.stepId).toBe("toolu_r1")
+  })
+
+  it("a subagent's message_start doesn't make a card break in the main answer", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), ev({ type: "message_start" }, P), ev({ type: "content_block_start", content_block: { type: "thinking" } }, P), ev({ type: "content_block_delta", delta: { type: "text_delta", text: "x" } }, P), JSON.stringify({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", delta: { type: "text_delta", text: " two" } } })])
+    expect(events.map((e) => e.type)).toEqual(["text", "text"])
+  })
+
+  it("the Task step settles when its result arrives, output never answer text", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, sub({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: P, content: "subagent report" }] } }, null)])
+    const t = steps(events).filter((s) => s.id === P)
+    expect(t.at(-1)?.status).toBe("done")
+    expect(t.at(-1)?.detail?.output).toBe("subagent report")
+    expect(events.some((e) => e.type === "text")).toBe(false)
+  })
+})
