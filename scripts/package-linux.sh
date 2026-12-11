@@ -385,14 +385,16 @@ if [ "$RUN_SELFTEST" = "1" ]; then
   ( cd "$PAYLOAD" && PORT="$SELFTEST_PORT" HOSTNAME="127.0.0.1" node server.js > /tmp/package-selftest.log 2>&1 & echo $! > /tmp/package-selftest.pid )
   ok="0"
   for i in $(seq 1 40); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$SELFTEST_PORT/" || true)"
+    # -L: / redirects (307 to /welcome on a fresh install, or to the last company). Since 1.2.0 deleted the
+    # loading.tsx skeletons that redirect is a real HTTP one, not a streamed 200, and both windows follow it.
+    code="$(curl -s -L -o /dev/null -w '%{http_code}' "http://127.0.0.1:$SELFTEST_PORT/" || true)"
     if [ "$code" = "200" ]; then ok="1"; break; fi
     sleep 0.25
   done
   kill "$(cat /tmp/package-selftest.pid)" 2>/dev/null || true
   rm -f /tmp/package-selftest.pid
   if [ "$ok" = "1" ]; then
-    echo "==> Self-test PASSED (packaged server served / with HTTP 200)"
+    echo "==> Self-test PASSED (packaged server served /, after its redirect, with HTTP 200)"
   else
     echo "==> Self-test FAILED — see /tmp/package-selftest.log" >&2
     exit 1
