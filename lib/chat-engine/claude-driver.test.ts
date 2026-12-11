@@ -99,7 +99,7 @@ describe("createClaudeDriver", () => {
     const { driver, child, events } = await started()
     driver.send("Tidy the notes")
     child.lines(readFileSync(path.join(__dirname, "fixtures/claude-turn.jsonl"), "utf8").split("\n").filter(Boolean))
-    const shape = events.map((e) => (e.type === "text" ? `text:${e.delta}` : e.type === "step" ? `step:${e.step.id}:${e.step.status}` : e.type === "permission" ? `permission:${e.request.requestId}` : `done:${e.stop}`))
+    const shape = events.map((e) => (e.type === "text" ? `text:${e.delta}` : e.type === "step" ? `step:${e.step.id}:${e.step.status}` : e.type === "permission" ? `permission:${e.request.requestId}` : e.type === "break" || e.type === "thinking" ? e.type : `done:${e.stop}`))
     expect(shape).toEqual([
       "text:I'll read the ",
       "text:notes first.",
@@ -110,7 +110,7 @@ describe("createClaudeDriver", () => {
       "step:toolu_edit:running",
       "permission:req-1",
       "step:toolu_edit:done",
-      "text:\n\n",
+      "break",
       "text:Done: one duplicate out.",
       "done:finished",
     ])
@@ -221,5 +221,53 @@ describe("createClaudeDriver", () => {
     expect(child.signals).toEqual(["SIGTERM"])
     child.emit("close", 0)
     expect(events).toEqual([])
+  })
+})
+
+describe("card breaks and thinking", () => {
+  const ev = (event: unknown) => JSON.stringify({ type: "stream_event", event })
+  const textBlock = (t: string) => [ev({ type: "content_block_start", content_block: { type: "text" } }), ev({ type: "content_block_delta", delta: { type: "text_delta", text: t } })]
+  const tool = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/c/a.md" } }] } })
+  const kinds = (events: EngineEvent[]) => events.map((e) => e.type)
+
+  it("text, then a tool_use, then text emits exactly one break between them", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "step", "break", "text"])
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta)).toEqual(["one", "two"])
+  })
+
+  it("text, then a thinking block, then text emits no break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), ev({ type: "content_block_start", content_block: { type: "thinking" } }), ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "thinking", "text", "text"])
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta)).toEqual(["one", "\n\n", "two"])
+  })
+
+  it("a thinking block emits thinking once", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([
+      ev({ type: "content_block_start", content_block: { type: "thinking" } }),
+      ev({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } }),
+      ev({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } }),
+    ])
+    expect(kinds(events)).toEqual(["thinking"])
+  })
+
+  it("a U+E000 in the agent's text is removed", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines(textBlock("ab"))
+    expect(events).toEqual([{ type: "text", delta: "ab" }])
+  })
+
+  it("the first text after a step emits no break when nothing was said before it", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([tool, ...textBlock("two")])
+    expect(kinds(events)).toEqual(["step", "text"])
   })
 })

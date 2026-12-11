@@ -411,6 +411,8 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
     emit(s.key, { type: "step", step: e.step })
     return
   }
+  // Card breaks and thinking are read by later tasks; nothing to do with them yet.
+  if (e.type === "break" || e.type === "thinking") return
   // A permission request: the app decides, never the agent.
   const r = e.request
   const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [] }).catch(() => "deny" as const)

@@ -119,6 +119,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
   let text = ""
   let newBlock = false
   let deltaThisMessage = false
+  let sawToolSinceText = false
+  let textThisTurn = false
   const tools = new Map<string, { name: string; input: Record<string, unknown>; step: Step }>()
   const pending = new Map<string, Record<string, unknown>>()
 
@@ -137,12 +139,19 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       // The process is gone; its close says so.
     }
   }
-  const emitText = (delta: string) => {
-    if (newBlock && text.trim() && !text.endsWith("\n\n")) {
+  const emitText = (raw: string) => {
+    // U+E000 is the card sentinel downstream: the agent can never type one.
+    const delta = raw.replace(/\uE000/g, "")
+    if (newBlock && sawToolSinceText && textThisTurn) {
+      emit({ type: "break" })
+    } else if (newBlock && text.trim() && !text.endsWith("\n\n")) {
       text += "\n\n"
       emit({ type: "text", delta: "\n\n" })
     }
     newBlock = false
+    if (!delta) return
+    sawToolSinceText = false
+    textThisTurn = true
     text += delta
     emit({ type: "text", delta })
   }
@@ -159,6 +168,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     if (known) return known.step
     const step = stepFromClaudeToolUse(id, name, input, cwd, now())
     tools.set(id, { name, input, step })
+    sawToolSinceText = true
     emit({ type: "step", step })
     return step
   }
@@ -177,6 +187,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
         const ev = o.event
         if (ev?.type === "message_start") deltaThisMessage = false
         if (ev?.type === "message_start" || ev?.type === "content_block_start") newBlock = true
+        if (ev?.type === "content_block_start" && ev.content_block?.type === "thinking") emit({ type: "thinking" })
         if (ev?.type === "content_block_delta" && ev.delta?.type === "text_delta" && typeof ev.delta.text === "string") {
           deltaThisMessage = true
           emitText(ev.delta.text)
@@ -304,6 +315,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       usage = []
       text = ""
       newBlock = false
+      sawToolSinceText = false
+      textThisTurn = false
       write({ type: "user", message: { role: "user", content: message } })
     },
     answer(requestId, allow, message) {
