@@ -97,6 +97,7 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     },
     now: () => new Date("2026-12-03T10:00:00Z"),
     newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
+    readClaudeDefaultLevel: async () => null,
     ...over,
   }
 }

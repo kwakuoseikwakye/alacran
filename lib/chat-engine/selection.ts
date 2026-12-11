@@ -78,13 +78,20 @@ export async function readSelection(
   if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
   const company = await readCompanyDefault(ref.companyId, catalogs, deps)
   if (company) return { selection: company, source: "company" }
-  const fallback = resolveSelection(null, catalogs)!
-  // With nothing chosen, Claude Code's own default mode sets the starting level (Claude Code only).
-  if (deps.rootPath && fallback.agentId === "claude-code") {
+  return { selection: (await fallbackSelection(catalogs, deps))!, source: "fallback" }
+}
+
+/** With nothing chosen: the first agent's suggested model, on the level Claude Code's own default mode implies (Claude Code only). */
+export async function fallbackSelection(
+  catalogs: AgentChoice[],
+  deps: { rootPath?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
+): Promise<Selection | null> {
+  const fallback = resolveSelection(null, catalogs)
+  if (fallback && deps.rootPath && fallback.agentId === "claude-code") {
     const level = await (deps.readClaudeDefaultLevel ?? defaultReadClaudeLevel)(deps.rootPath)
-    if (level) return { selection: resolveSelection({ level }, catalogs)!, source: "fallback" }
+    if (level) return resolveSelection({ level }, catalogs)
   }
-  return { selection: fallback, source: "fallback" }
+  return fallback
 }
 
 /** The company's chat default (or the AI menu's old per-company model), fitted to what is installed; null when there is none. Never throws. */

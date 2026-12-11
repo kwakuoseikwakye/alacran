@@ -50,6 +50,7 @@ import { decide, DENY_MESSAGE, taints } from "./policy"
 import { buildSeed, seededAnswerIds } from "./seed"
 import { referenceLines } from "@/lib/chat/references"
 import { CARD_ID, takeReactedSince } from "@/lib/chat/meta"
+import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
 
@@ -123,6 +124,8 @@ export type EngineDeps = {
   runTmpDir?: string
   issueRelayToken?: RelayIssuer | null
   actions?: ActionStoreDeps
+  /** Claude Code's default-mode level for a company root; the real file read in production. */
+  readClaudeDefaultLevel?: typeof readClaudeDefaultLevel
 }
 
 function resolve(deps: EngineDeps) {
@@ -168,6 +171,7 @@ function resolve(deps: EngineDeps) {
     runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
     issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
     actions: deps.actions ?? {},
+    readClaudeDefaultLevel: deps.readClaudeDefaultLevel ?? defaultReadLevel,
   }
   return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection) => realSetup(r, ref, turnId, message, selection)) }
 }
@@ -730,7 +734,7 @@ const refuse = (status: number, message: string): ChatStart => ({ ok: false, sta
 async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
   const catalogs = await d.catalogs().catch(() => [])
   const rootPath = (await d.agents().catch(() => [])).find((a) => a.id === ref.companyId)?.rootPath
-  return (await readSelection(ref, catalogs, { dataDir: d.dataDir, rootPath }))?.selection ?? FALLBACK_SELECTION
+  return (await readSelection(ref, catalogs, { dataDir: d.dataDir, rootPath, readClaudeDefaultLevel: d.readClaudeDefaultLevel }))?.selection ?? FALLBACK_SELECTION
 }
 
 /**
