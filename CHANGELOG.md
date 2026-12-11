@@ -16193,7 +16193,7 @@ at 10,000 characters per side. Antigravity (Phase B) waits on check 2.
 
 ## v272 (2026-12-11): smoother chat, faster clicks, pictures in the chat, dark only
 
-### What's new for you (improvement, v1.2.0)
+### What's new for you (improvement, v1.2.1)
 The chat flows on its own now, the app answers clicks faster, and you can attach a picture to a message.
 - Your assistant edits files in your company as it goes, without stopping at a card for each edit. It still asks before it deletes, moves or runs anything, or changes your company memory. To approve every edit, switch the message box back to Ask.
 - While it works you see one line saying what it's doing, instead of a growing list. Repeated steps show once with a count.
@@ -16294,3 +16294,14 @@ there, that render is the next place to look.
 **Left open.** Owner's live check 7 (above). A real attached picture read by a
 real chat answer was not run (no automated pass sends a chat message). The
 key warning in the chat page's console predates this slice.
+
+**Released as 1.2.1, not 1.2.0.** The `v1.2.0` tag's Linux run failed its
+self-test and published nothing: `scripts/package-linux.sh` required `GET /`
+to answer 200 without following redirects. With the root `loading.tsx` gone,
+`/` is a real HTTP 307 (to `/welcome` on a fresh install) rather than a
+streamed 200 with a client-side redirect. Both windows already follow it (the
+Mac shell's `fetch` follows redirects and accepts any status under 500; the
+Linux launcher's `curl` has no `-f`), so only the self-test changed: it now
+follows the redirect with `-L` and still requires a final 200. Measured
+against the built payload with an empty data folder: 307 to `/welcome`, then
+200. The public `v1.2.0` tag was left in place rather than moved.
