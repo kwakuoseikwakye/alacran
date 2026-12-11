@@ -729,7 +729,8 @@ const refuse = (status: number, message: string): ChatStart => ({ ok: false, sta
 /** The chat's selection: its own choice, the company's chat default, or the first agent installed. */
 async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
   const catalogs = await d.catalogs().catch(() => [])
-  return (await readSelection(ref, catalogs, { dataDir: d.dataDir }))?.selection ?? FALLBACK_SELECTION
+  const rootPath = (await d.agents().catch(() => [])).find((a) => a.id === ref.companyId)?.rootPath
+  return (await readSelection(ref, catalogs, { dataDir: d.dataDir, rootPath }))?.selection ?? FALLBACK_SELECTION
 }
 
 /**

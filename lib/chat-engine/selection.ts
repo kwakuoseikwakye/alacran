@@ -8,6 +8,7 @@ import { withFileLock } from "@/lib/os/records/write"
 import { chatFile, chatsRoot, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import { readChatModel } from "@/lib/chat/chat-ai-store"
 import type { AgentCatalog } from "./catalog"
+import { readClaudeDefaultLevel as defaultReadClaudeLevel } from "./claude-default-mode"
 import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
 
 /**
@@ -70,14 +71,20 @@ export function resolveSelection(saved: Partial<Selection> | null, catalogs: Age
 export async function readSelection(
   ref: ChatRef,
   catalogs: AgentChoice[],
-  deps: { dataDir?: string } = {}
+  deps: { dataDir?: string; rootPath?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
 ): Promise<{ selection: Selection; source: "chat" | "company" | "fallback" } | null> {
   if (catalogs.length === 0 || !isChatRef(ref)) return null
   const meta = partial(((await readJson(chatSelectionFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
   if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
   const company = await readCompanyDefault(ref.companyId, catalogs, deps)
   if (company) return { selection: company, source: "company" }
-  return { selection: resolveSelection(null, catalogs)!, source: "fallback" }
+  const fallback = resolveSelection(null, catalogs)!
+  // With nothing chosen, Claude Code's own default mode sets the starting level (Claude Code only).
+  if (deps.rootPath && fallback.agentId === "claude-code") {
+    const level = await (deps.readClaudeDefaultLevel ?? defaultReadClaudeLevel)(deps.rootPath)
+    if (level) return { selection: resolveSelection({ level }, catalogs)!, source: "fallback" }
+  }
+  return { selection: fallback, source: "fallback" }
 }
 
 /** The company's chat default (or the AI menu's old per-company model), fitted to what is installed; null when there is none. Never throws. */
