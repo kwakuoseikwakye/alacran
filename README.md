@@ -114,7 +114,10 @@ no address bar.
   Routines and messages sent later run while you're away, so they never change
   anything. If your AI's allowance runs out, the chat can send your message for
   you when it resets. The picker at the top of the chat chooses the model and
-  how hard it thinks, for this chat or as the company's default. Point at an
+  how hard it thinks, for this chat or as the company's default. Where it ran a step in the
+  middle of an answer, the answer is split into cards; point at one to react,
+  reply, pin, copy, read it aloud, see its raw markdown, or fork a new chat
+  from it. Point at an
   answer to copy it or see which AI wrote it. The picker also shows how
   much of its usage limits you've used, read only from what Claude Code itself
   printed during your last chat answer, so nothing extra is sent anywhere.

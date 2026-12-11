@@ -16305,3 +16305,80 @@ Linux launcher's `curl` has no `-f`), so only the self-test changed: it now
 follows the redirect with `-L` and still requires a final 200. Measured
 against the built payload with an empty data folder: 307 to `/welcome`, then
 200. The public `v1.2.0` tag was left in place rather than moved.
+
+## v274 (2026-12-11): chat cards, a live working line, reactions and a message menu
+
+An answer is no longer one block. Where the assistant ran a step in the middle
+of answering (read a file, ran a command), the text before and after the step
+is now separate **cards**, and each card can be reacted to, replied to, pinned,
+copied, read aloud, shown as raw markdown, or forked from. While the assistant
+works, one live line says what it is doing right now.
+
+**How a card is made (the sentinel).** The driver marks a step in the live text
+with one private character, U+E000 (`CARD_BREAK`), and the writer turns each run
+of them into `breaks`: offsets into the answer's `text` just after each blank
+line between cards. The character never reaches the screen or the disk. The
+live view replaces it, and the saved turn stores only `breaks`, which
+`isChatTurn` drops unless they are strictly ascending whole numbers inside the
+text. An answer saved before this has no `breaks` and is one card, unchanged.
+Card ids are `<answer id>#<index>`.
+
+**The working line.** `WorkingLine` shows the bot's badge, what it is doing
+(a present-tense label for the running step: "Reading notes.md...", "Cloning
+repo...", "Writing...", "Waiting for you", or a rotating "Thinking it
+through..."), and after three seconds how long. Its chevron opens the steps.
+Timing is pure functions (`phraseIndex`, `elapsedSeconds`, `showTimer`), the
+shimmer and the badge pulse stop under reduced motion, and the phrase holds on
+its first.
+
+**Reactions, pins and titles live in a per-chat `<chatId>.meta.json`** beside
+the chat's record file. It has its own lock (`.meta.lock`) and never takes the
+chat's, so a reaction succeeds while an answer is being written; where both are
+needed the order is the chat lock, then the meta lock. It holds emoji, card ids,
+timestamps and an optional stored title (a fork's). It holds no message text.
+
+**The bot sees reactions and replies by reference, never by quote.** Reactions
+made since the last message are told to the bot once ("a thumbs-up on part 2 of
+your answer from 14:02"), and a reply names its card the same way. The history
+a new session reads numbers each answer's parts so those references mean
+something. A card's text is never copied into the bot's prompt by a reaction or
+a reply, and a reply that names a card from another chat or one that no longer
+exists produces no reference line.
+
+**Fork conversation from here** copies the chat up to and including a card into
+a new chat titled "... (fork)". Safety: a fork never carries a live approval. A
+pending gate, action or fact card is dropped from every copied answer with the
+note "A waiting approval stayed in the original chat.", and a pending
+permission request is saved as expired, so Approve on a fork cannot act on a
+request that belongs to another chat. Original message ids are kept (they are
+UUIDs per chat file), so send-later's queue is now scoped by chat as well as
+by turn id, or a fork's Send later would silently do nothing.
+
+**The card menu** has Reply, Copy message, Read this aloud (it speaks the
+words, not the markdown), Show raw markdown, Pin message and Fork conversation
+from here, with a six-emoji reaction picker beside it. The row sits over the
+card's bottom-right edge on hover and keyboard focus, stays while its menu is
+open, and is always shown (in the flow under the card) on touch. Reply puts a
+"Replying to: ..." chip above the message box and focuses the box. Pinned cards
+collect in a strip above the chat that scrolls to the card.
+
+**Verified in a browser** on a throwaway company and data folder, at 1280px and
+390px, with saved answers written by hand (one with no breaks, one with two).
+Checked: the card counts, the hover/focus/open-menu/touch row, the exact menu
+items and arrow-key navigation, a reaction persisting across a reload and
+being removed by its chip, a pin persisting and scrolling to its card, Reply's
+chip and the focus landing in the message box, raw markdown, and Fork opening
+the "(fork)" copy. `WorkingLine` was rendered for thinking, writing, a running
+step and waiting, with motion and with reduced motion. No chat message was sent
+and no AI was run.
+
+**Left open.** Owner's live check: one real chat with a step in the middle
+shows two cards, the line says "Reading ..." during the read, and a thumbs-up
+followed by a new message makes the bot say which part. Found by the browser
+pass and not fixed here: the card row, when the card above has reaction chips,
+sits below the chips and overlaps about 9px of the next card's top edge on the
+right (it never covers text); a reaction chip appears a moment after the page
+loads rather than with it, because the marks are read on the client; the
+per-answer row beside the cards says "Copy", not "Copy all"; and the live
+answer's cards have no row until the answer is saved (ids are not valid before
+then).
