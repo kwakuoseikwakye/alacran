@@ -3,6 +3,8 @@ import type { AssistantTurn, ChatTurn, UserTurn } from "@/lib/chat/thread"
 import { HISTORY_MAX_CHARS } from "@/lib/chat/prompt"
 import { buildSeed, transcriptForSeed, type SeedInput } from "./seed"
 import { GATE_RULES } from "./gate"
+import { answerTime } from "@/lib/chat/references"
+import { HISTORY_MAX_PER_TURN } from "@/lib/chat/prompt"
 
 const user = (id: string, text: string): UserTurn => ({ v: 1, id, role: "user", text, at: "2026-12-03T10:00:00Z" })
 const reply = (replyTo: string, text: string, over: Partial<AssistantTurn> = {}): AssistantTurn => ({
@@ -19,6 +21,34 @@ const input = (over: Partial<SeedInput> = {}): SeedInput => ({
   history: [],
   message: "Tidy the pricing notes",
   ...over,
+})
+
+describe("numbered parts in the history", () => {
+  const t = answerTime("2026-12-03T10:00:05Z")
+  it("a one-card answer has its time and no part labels", () => {
+    const text = transcriptForSeed([user("u1", "hi"), reply("u1", "Hello there")], "Kwaku")
+    expect(text).toContain(`You (at ${t}): Hello there`)
+    expect(text).not.toContain("[part")
+  })
+  it("a two-card answer numbers its parts in order", () => {
+    const text = transcriptForSeed([user("u1", "hi"), reply("u1", "First\n\nSecond", { breaks: [5] })], "Kwaku")
+    expect(text).toContain(`You (at ${t}): [part 1] First [part 2] Second`)
+  })
+  it("the per-turn cap still applies to the whole answer line", () => {
+    const long = "x".repeat(HISTORY_MAX_PER_TURN)
+    const text = transcriptForSeed([user("u1", "hi"), reply("u1", `${long}${long}`, { breaks: [long.length] })], "Kwaku")
+    const line = text.split("\n").find((l) => l.startsWith("You"))!
+    expect(line.endsWith("…")).toBe(true)
+    expect(line.length).toBeLessThanOrEqual(`You (at ${t}): `.length + HISTORY_MAX_PER_TURN)
+  })
+  it("the fence and everything outside it are unchanged", () => {
+    const seed = buildSeed(input())
+    expect(seed.firstMessage).toBe("New message from the person:\nTidy the pricing notes")
+  })
+  it("an unparseable time is left out", () => {
+    expect(answerTime("nope")).toBe("")
+    expect(transcriptForSeed([user("u1", "hi"), reply("u1", "Yo", { at: "nope" })], "K")).toContain("\nYou: Yo")
+  })
 })
 
 describe("buildSeed", () => {
@@ -46,7 +76,7 @@ describe("buildSeed", () => {
     ]
     const text = transcriptForSeed(history, "Kwaku")
     expect(text).toContain("Kwaku: Tidy up")
-    expect(text).toContain("You: Done.")
+    expect(text).toContain(`You (at ${answerTime("2026-12-03T10:00:05Z")}): Done.`)
     expect(text).toContain("  - Edited notes/plan.md")
     expect(text).toContain("  - Kwaku denied: run git push")
     expect(text).toContain("  - Gate, Publication: approved")

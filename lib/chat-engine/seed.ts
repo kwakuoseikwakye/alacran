@@ -17,7 +17,8 @@ import {
   toolsSection,
 } from "@/lib/chat/prompt"
 import { chatHadOutsideText } from "@/lib/chat/skill-draft"
-import { sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
+import { answerTime } from "@/lib/chat/references"
+import { cardsOf, sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
 import { GATE_ROW_LABEL, GATE_RULES } from "./gate"
 import type { Seed } from "./types"
 
@@ -83,7 +84,12 @@ function transcriptBlocks(turns: ChatTurn[], them: string): string[] {
     const a = latest.get(t.id)
     if (!a) continue
     const lines: string[] = []
-    if (a.status !== "failed" && a.text.trim()) lines.push(`You: ${cap(a.text.trim(), HISTORY_MAX_PER_TURN)}`)
+    if (a.status !== "failed" && a.text.trim()) {
+      const parts = cardsOf(a)
+      const body = parts.length > 1 ? parts.map((p, i) => `[part ${i + 1}] ${p}`).join(" ") : a.text.trim()
+      const time = answerTime(a.at)
+      lines.push(`You${time ? ` (at ${time})` : ""}: ${cap(body, HISTORY_MAX_PER_TURN)}`)
+    }
     const steps = a.steps ?? []
     for (const s of steps.slice(0, STEPS_PER_TURN)) lines.push(`  - ${s.title}`)
     if (steps.length > STEPS_PER_TURN) lines.push(`  - … and ${steps.length - STEPS_PER_TURN} more steps`)
