@@ -80,6 +80,12 @@ describe("subagent steps", () => {
     expect(done).not.toMatch(/<details class="chat-step-group" open/)
     expect(html({ steps: [agent({ status: "running" }), kid("1")], live: false })).toMatch(/<details class="chat-step-group" open/)
   })
+  it("two back-to-back identical subagent steps keep their own children", () => {
+    const out = html({ steps: [agent({ id: "a" }), kid("1"), agent({ id: "b" }), step({ id: "2", parent: "b", title: "Read other.md" })], live: false })
+    expect(out.match(/chat-step-group/g)?.length).toBe(2)
+    expect(out).toContain("Read company.yaml")
+    expect(out).toContain("Read other.md")
+  })
   it("stepsSummary counts top-level steps only", () => {
     expect(stepsSummary([agent(), kid("1"), kid("2"), kid("3")])).toMatch(/^1 step/)
   })
