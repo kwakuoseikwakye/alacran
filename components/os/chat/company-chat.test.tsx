@@ -224,7 +224,7 @@ describe("keyboard and screen readers (AC39)", () => {
     expect(out).toMatch(/<div class="sr-only" aria-live="polite">Here you go\.<\/div>/)
     expect(out).not.toContain('role="log"')
     const writing = html(view({ thread: buildThread([user], "u1"), live: { turnId: "u1", text: "Half" } }))
-    expect(writing).toMatch(/<span aria-hidden="true"><span class="thinking" role="status"/)
+    expect(writing).toMatch(/<span role="status" class="working-status"><span class="sr-only">Thinking<\/span><span class="working-words"[^>]*aria-hidden/)
   })
 
   it("a source chip is a button", () => {

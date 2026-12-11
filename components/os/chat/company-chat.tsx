@@ -8,7 +8,6 @@ import { BookOpen, Check, Copy } from "lucide-react"
 import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
 import { PureMarkdown } from "@/components/os/pure-markdown"
-import { Thinking } from "@/components/os/thinking"
 import { ProposalCard } from "@/components/assistant/proposal-card"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import type { InstallableId } from "@/lib/install-tool-impl"
@@ -53,6 +52,7 @@ import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
+import { WorkingLine } from "./working-line"
 import { PermissionCard } from "./permission-card"
 import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
@@ -725,19 +725,16 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
     return (
       <div className="chat-answer" data-writing="">
         {v.live.text ? <ChatAnswerText text={v.live.text.replaceAll(CARD_BREAK, "\n\n")} /> : null}
-        <StepList steps={v.live.steps ?? []} live />
         {engineCards(v.live.cards ?? []).map((card) => (
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
         ))}
-        {/* Once there are steps, their folded line says what it's doing; this is for an answer that has none yet. */}
-        {(v.live.steps ?? []).length === 0 ? (
-          <p className="chat-writing">
-            <span aria-hidden>
-              <Thinking label="Writing" />
-            </span>
-            Writing…
-          </p>
-        ) : null}
+        <WorkingLine
+          activity={v.live.activity ?? "thinking"}
+          steps={v.live.steps ?? []}
+          startedAt={v.live.startedAt ?? ""}
+          glyph={(v.assistantName.trim().charAt(0) || "?").toUpperCase()}
+          color={ASSISTANT_COLOR}
+        />
       </div>
     )
   }

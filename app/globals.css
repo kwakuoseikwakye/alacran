@@ -2935,6 +2935,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-md pre { overflow-x: auto; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-family: var(--typeface-mono); font-size: 13px; line-height: 1.5; }
 .chat-md pre code { padding: 0; background: none; }
 .chat-md hr { border: 0; border-top: 1px solid var(--border); }
+.working-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; white-space: nowrap; }
+.working-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border: 1px solid; border-radius: 6px; background: var(--surface-2); font-size: 11px; font-weight: 650; animation: badge-alive 2.4s ease-in-out infinite; }
+@keyframes badge-alive { 0%, 100% { transform: rotate(-6deg) scale(.94); } 50% { transform: rotate(6deg) scale(1.04); } }
+.working-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.working-words[data-shimmer] { background: linear-gradient(90deg, var(--text-2) 40%, var(--text) 50%, var(--text-2) 60%) 0 0 / 300% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: words-shimmer 1.8s linear infinite; }
+@keyframes words-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.working-time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.working-chevron { border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 0 2px; font-size: 12px; }
+.working-chevron:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.working-steps { flex-basis: 100%; white-space: normal; }
 .chat-writing { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
 .chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
 .chat-by { color: var(--text-3); font-size: 12px; }
@@ -3034,6 +3044,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
+  .working-badge, .working-words[data-shimmer], .working-chevron,
   .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
   .home-chat-name { animation: none !important; transition: none !important; }
 }

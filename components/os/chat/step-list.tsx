@@ -53,14 +53,21 @@ export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; l
           stepsSummary(steps, startedAt, endedAt)
         )}
       </summary>
-      <ol>
-        {groupSteps(steps).map(({ step, count }) => (
-          <li key={step.id} className="chat-step" data-status={step.status}>
-            <StepRow step={step} count={count} />
-          </li>
-        ))}
-      </ol>
+      <StepItems steps={steps} />
     </details>
+  )
+}
+
+/** The step lines themselves, for the folded list and for the working line's chevron. */
+export function StepItems({ steps }: { steps: Step[] }) {
+  return (
+    <ol>
+      {groupSteps(steps).map(({ step, count }) => (
+        <li key={step.id} className="chat-step" data-status={step.status}>
+          <StepRow step={step} count={count} />
+        </li>
+      ))}
+    </ol>
   )
 }
 

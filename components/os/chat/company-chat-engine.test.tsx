@@ -179,7 +179,6 @@ describe("the chat page on the engine (Task 13)", () => {
       on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn() },
     }
     const html = renderToStaticMarkup(ChatView(v))
-    expect(html).toContain("Edit notes/plan.md")
     expect(html.replace(/<[^>]+>/g, "")).toContain("Your assistant wants to edit notes/plan.md")
     expect(html).toMatch(/<button[^>]*>Allow<\/button>/)
     // Busy while it lives: the box shows Stop.

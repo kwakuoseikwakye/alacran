@@ -1,0 +1,56 @@
+// No DOM environment is installed (no jsdom / Testing Library), so the timing is tested as the pure pieces it is made of and the
+// markup by static render; the intervals themselves are two setIntervals with cleanups, checked in the browser.
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import type { Step } from "@/lib/chat-engine/types"
+import { mmss, THINKING_PHRASES, WorkingLine, wordsFor } from "./working-line"
+
+globalThis.React = React
+const step = (o: Partial<Step> = {}): Step => ({ id: "1", kind: "read", title: "Read notes.md", target: "notes.md", status: "running", startedAt: "2026-01-01T00:00:00Z", ...o })
+const html = (activity: Parameters<typeof wordsFor>[0], steps: Step[] = []) =>
+  renderToStaticMarkup(<WorkingLine activity={activity} steps={steps} startedAt="2026-01-01T00:00:00Z" glyph="A" color="#fff" />)
+
+describe("wordsFor", () => {
+  it("says what the running step is doing", () => {
+    expect(wordsFor("step", [step({ id: "a", status: "done" }), step({ id: "b", kind: "command", title: "Ran git clone", target: "git clone https://x/y/repo.git" })], 0)).toBe("Cloning repo…")
+    expect(wordsFor("step", [step()], 0)).toBe("Reading notes.md…")
+  })
+  it("falls back to Writing when no step is running", () => {
+    expect(wordsFor("step", [step({ status: "done" })], 0)).toBe("Writing…")
+    expect(wordsFor("writing", [], 0)).toBe("Writing…")
+  })
+  it("thinking walks the phrases and wraps", () => {
+    expect(wordsFor("thinking", [], 0)).toBe(`${THINKING_PHRASES[0]}…`)
+    expect(wordsFor("thinking", [], 1)).not.toBe(wordsFor("thinking", [], 0))
+    expect(wordsFor("thinking", [], THINKING_PHRASES.length)).toBe(wordsFor("thinking", [], 0))
+  })
+  it("waiting says so", () => expect(wordsFor("waiting", [], 0)).toBe("Waiting for you"))
+})
+
+describe("timer format", () => {
+  it("m:ss", () => {
+    expect(mmss(3)).toBe("0:03")
+    expect(mmss(65)).toBe("1:05")
+  })
+})
+
+describe("WorkingLine markup", () => {
+  it("shows no timer at first, shimmers, and holds the first phrase (reduced motion starts still)", () => {
+    const out = html("thinking")
+    expect(out).toContain(`${THINKING_PHRASES[0]}…`)
+    expect(out).toContain("data-shimmer")
+    expect(out).not.toContain("working-time")
+  })
+  it("waiting has no shimmer", () => expect(html("waiting")).not.toContain("data-shimmer"))
+  it("the status region carries the kind in a visually hidden span; the words are aria-hidden", () => {
+    const out = html("step", [step()])
+    expect(out).toMatch(/role="status"[^>]*><span class="sr-only">Working<\/span><span class="working-words"[^>]*aria-hidden/)
+  })
+  it("offers the chevron only when there are steps, closed", () => {
+    expect(html("thinking")).not.toContain("working-chevron")
+    const out = html("step", [step()])
+    expect(out).toContain('aria-expanded="false"')
+    expect(out).not.toContain("chat-step\"")
+  })
+})

@@ -1,0 +1,73 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { doingOf } from "@/lib/chat-engine/doing"
+import type { Step } from "@/lib/chat-engine/types"
+import type { Activity } from "@/lib/chat/thread"
+import { StepItems } from "./step-list"
+
+export const THINKING_PHRASES = ["Thinking it through", "Working it out", "Mulling it over", "Putting it together", "Checking the details", "Getting there"]
+
+const KIND_WORD: Record<Activity, string> = { thinking: "Thinking", step: "Working", writing: "Writing", waiting: "Waiting for you" }
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+
+/** What the line says: the running step, a rotating phrase, "Writing…", or that it is waiting. */
+export function wordsFor(activity: Activity, steps: Step[], phrase: number): string {
+  const running = steps.findLast((s) => s.status === "running")
+  if (activity === "waiting") return "Waiting for you"
+  if (activity === "thinking") return `${THINKING_PHRASES[phrase % THINKING_PHRASES.length]}…`
+  return activity === "step" && running ? `${doingOf(running)}…` : "Writing…"
+}
+
+/** One live line while the bot works: its badge, what it is doing now, and (after 3s) how long. */
+export function WorkingLine({ activity, steps, startedAt, glyph, color }: { activity: Activity; steps: Step[]; startedAt: string; glyph: string; color: string }) {
+  const [phrase, setPhrase] = useState(0)
+  const [seconds, setSeconds] = useState(0)
+  const [open, setOpen] = useState(false)
+  // Read in an effect, never in render: a render-time matchMedia is a hydration mismatch.
+  const [still, setStill] = useState(true)
+
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    setStill(reduce)
+    const from = Date.parse(startedAt)
+    const tick = () => setSeconds(Number.isFinite(from) ? Math.max(0, Math.floor((Date.now() - from) / 1000)) : 0)
+    const clock = setInterval(tick, 1000)
+    const words = reduce ? undefined : setInterval(() => setPhrase((n) => (n + 1) % THINKING_PHRASES.length), 3000)
+    tick()
+    return () => {
+      clearInterval(clock)
+      if (words) clearInterval(words)
+    }
+  }, [startedAt])
+
+  const words = wordsFor(activity, steps, phrase)
+  return (
+    <div className="working-line" data-still={still || undefined}>
+      <span className="working-badge" style={{ borderColor: color, color }} aria-hidden>
+        {glyph}
+      </span>
+      <span role="status" className="working-status">
+        <span className="sr-only">{KIND_WORD[activity]}</span>
+        <span className="working-words" data-shimmer={activity === "waiting" ? undefined : ""} aria-hidden>
+          {words}
+        </span>
+      </span>
+      {seconds >= 3 ? (
+        <span className="working-time" aria-hidden>
+          {mmss(seconds)}
+        </span>
+      ) : null}
+      {steps.length > 0 ? (
+        <button type="button" className="working-chevron" aria-expanded={open} aria-label="Show steps" onClick={() => setOpen((o) => !o)}>
+          {open ? "▾" : "▸"}
+        </button>
+      ) : null}
+      {open ? (
+        <div className="chat-steps working-steps">
+          <StepItems steps={steps} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
