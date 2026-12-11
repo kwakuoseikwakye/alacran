@@ -120,8 +120,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   only, 2026-12-03); an agent joins with a chat-engine driver and its own live
   check. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
-  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask only, pinned by a
-  test). Taking an agent out of chat is a one-line removal from the set.
+  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto-accept
+  edits, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask counts only
+  if the person chose it (`askChosen`), so pre-1.2 chats move to the default.
+  Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
   `runCompanyCommandImpl` and `bashPatterns` may look dead today. Do not delete
@@ -148,9 +150,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   of the company's own skills in `.agents/skills`, and an app-shipped skill is
   never writable), used together on every read and write path. Treat every
   Server Action parameter as attacker-controlled.
-- **Design tokens.** CSS custom properties in `app/globals.css` (a dark base
-  `:root` and one `:root[data-theme="light"]` override). Every `components/ui/*`
-  primitive consumes them through Tailwind utilities. **Never edit
+- **Design tokens.** CSS custom properties in `app/globals.css`, dark only
+  (one `:root`; light and System were removed 2026-12-11, and
+  `@custom-variant dark (&)` makes every `dark:` utility apply). Every
+  `components/ui/*` primitive consumes them through Tailwind utilities. **Never edit
   `components/ui/*`** to fix a styling issue; fix the token or the consumer's
   className. The main colour is neutral; the brand red (`--brand`, `--marker`,
   `--focus`) is for the mark, focus rings and "needs you" markers only.

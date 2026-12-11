@@ -101,17 +101,21 @@ no address bar.
   say, and why. Nothing is written until you press **Keep** (or change the
   wording first), and each save is one commit to one file. A card stays where
   it was drafted, and anything else waiting for your OK sits in a tray at the
-  top of the chat. What Alacrán knows and Records open from the company
-  switcher, or from the menu on the assistant's name above the chat; Company
-  profile is in the sidebar, just above Connected tools. The chat runs on
-  Claude Code: you see the words and each step as they happen, and before it
-  changes a file or runs anything it shows you the change and waits for
-  **Allow**. Leave the chat and come back, and the answer is still going.
+  top of the chat. What Alacrán knows, Records and Company profile open from
+  the company switcher, or from the menu on the assistant's name above the
+  chat. The chat runs on Claude Code: you see the words as they happen and one
+  line saying what it's doing, which opens to every step. By default it
+  edits and creates files in the company as it goes (**Auto-accept edits**,
+  each change listed under the answer); before it deletes, moves or runs
+  anything, or changes the company memory, it shows you the change and waits
+  for **Allow**. Switch the message box to **Ask** to approve every edit too.
+  The paperclip attaches a picture, a PDF or a text file to your message for
+  the assistant to look at. Leave the chat and come back, and the answer is still going.
   Routines and messages sent later run while you're away, so they never change
   anything. If your AI's allowance runs out, the chat can send your message for
   you when it resets. The picker at the top of the chat chooses the model and
-  how hard it thinks, for this chat or as the company's default. Each answer
-  says which AI wrote it. The picker also shows how
+  how hard it thinks, for this chat or as the company's default. Point at an
+  answer to copy it or see which AI wrote it. The picker also shows how
   much of its usage limits you've used, read only from what Claude Code itself
   printed during your last chat answer, so nothing extra is sent anywhere.
   Chats come back as you left them after you quit and reopen Alacrán: it opens
@@ -234,7 +238,7 @@ no address bar.
   routines paused). Each run uses the company's AI and counts toward your plan's
   usage. Switching one on after today's time has passed starts it tomorrow.
 - **Preferences.** One page in four groups: **You** (profile and language,
-  appearance, voice), **AI** (each AI agent's real state with install and
+  voice), **AI** (each AI agent's real state with install and
   sign-in buttons, your skills library, a link to connected tools), **Your
   data** (where Alacrán keeps things, your companies with Open and Remove from
   Alacrán, and backup to GitHub per company) and **App** (updates, help and

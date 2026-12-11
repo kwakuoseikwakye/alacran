@@ -135,16 +135,29 @@ Mac, including Alacrán's saved keys.
 
 The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers its permission requests. Reading inside the
-company goes ahead. Every edit, new file, deletion, move and command waits for
-Allow on a card that shows the change, and Deny tells the agent not to try
-another way. Nothing is read from `secrets/`, a `.env` file, the key files or
-the outside-message folders, whatever you answer. A change to the company
-memory or to a file that configures an agent is always a card, and so is a
-path that leaves the folder or can't be resolved. Routines and send-later
-turns run with nobody there, so every request is refused. Higher approval
-levels exist in the code but are not offered until each passes a live check.
-The permission, gate and stop routes are local-only (loopback Host, Origin
-matching Host, JSON only) and tied to their chat.
+company goes ahead. At the default level, **Auto-accept edits**, an edit or a
+new file inside the company also goes ahead and is listed as a step under the
+answer; every deletion, move and command waits for Allow on a card that shows
+it, and Deny tells the agent not to try another way. At **Ask**, every edit
+waits for a card too. Nothing is read from `secrets/`, a `.env` file, the key
+files or the outside-message folders, whatever you answer. At every level, a
+change to the company memory or to a file that configures an agent is always a
+card, and so is a path that leaves the folder or can't be resolved, and so is
+every change after the session has read text from outside the company (a
+command's or tool's output, or a search whose results come from the
+outside-message folders). Routines and send-later turns run with nobody there,
+so every request is refused. Approve for me and Full access exist in the code
+but are not offered until each passes a live check. The permission, gate and
+stop routes are local-only (loopback Host, Origin matching Host, JSON only)
+and tied to their chat.
+
+A file attached with the chat's paperclip is saved inside the company, under
+`state/uploads/` (which the starter template keeps out of git), and the
+message names it for the agent to open. The attach route is local-only like
+the others, takes the company from its id and never a path from the request,
+refuses a file name holding a separator, checks that the folder resolves
+inside the company before writing, and never replaces a file or follows a
+link. Pictures, PDFs and text files only, 5 MB each.
 
 ## Importing a skill from GitHub
 
