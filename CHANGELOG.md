@@ -16305,3 +16305,29 @@ Linux launcher's `curl` has no `-f`), so only the self-test changed: it now
 follows the redirect with `-L` and still requires a final 200. Measured
 against the built payload with an empty data folder: 307 to `/welcome`, then
 200. The public `v1.2.0` tag was left in place rather than moved.
+
+## v273 (2026-12-11): the chat can read a file outside the company, after asking
+
+A real user reported that the chat couldn't see a file the terminal could
+read. Measured with the chat's exact argv on Claude Code 2.1.345: `--restricted`
+confines the file tools to the working directory, and Claude refused the read
+itself (`… is outside …; --restricted confines the file tools to the working
+directory`) **without ever asking the host**. So `policy.ts` rule 5 (a path
+outside the company is a card) was unreachable for reads, and the chat simply
+said it couldn't see the file. The terminal runs plain `claude`, which asks.
+
+The chat session no longer passes `--restricted`. What it gave that matters
+here is kept with `--setting-sources ""`: no user, project or local settings
+file loads, so none can pre-approve a tool past the policy. Measured live after
+the change, against a throwaway company with a planted
+`.claude/settings.json` allowing `Read(//**)` and an `additionalDirectories`
+entry: a read inside the company went ahead with no request, and both reads
+outside it reached the host as `can_use_tool` requests (the card). The other
+`--restricted` effects are already covered: `--tools` names the tool list
+explicitly, `--permission-mode` is never `bypassPermissions`, and writes to
+config files are cards by `PROTECTED_CONFIG`. `--restricted` stays on the
+catalog probe and the MCP execute run, which read no files.
+
+**Left open.** The same user's "the chat gets an error" is not explained yet;
+it needs their error text and Claude Code version (the chat's flags were
+measured on 2.1.341+ and nothing checks the installed version).

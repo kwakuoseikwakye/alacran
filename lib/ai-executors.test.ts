@@ -486,9 +486,9 @@ describe("every guard the one-shot chat had is still asserted", () => {
     )
   )
 
-  it("--restricted and --strict-mcp-config on every run", () => {
+  it("no settings files and --strict-mcp-config on every run", () => {
     for (const args of runs) {
-      expect(args).toContain("--restricted")
+      expect(args[args.indexOf("--setting-sources") + 1]).toBe("")
       expect(args).toContain("--strict-mcp-config")
     }
   })

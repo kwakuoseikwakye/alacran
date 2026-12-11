@@ -103,7 +103,7 @@ describe("AC10: Summarize's safety", () => {
     expect(spawned.command).toBe("claude")
     expect(spawned.args).not.toContain("--mcp-config")
     expect(spawned.args.join(" ")).not.toContain("mcp__")
-    expect(spawned.args).toContain("--restricted")
+    expect(spawned.args[spawned.args.indexOf("--setting-sources") + 1]).toBe("")
     expect(spawned.args[spawned.args.indexOf("--tools") + 1]).toBe("")
     for (const rule of ["Read(./secrets/**)", ...CHAT_READ_DENIES]) expect(spawned.args[spawned.args.indexOf("--disallowedTools") + 1]).toContain(rule)
     expect(await readdir(path.join(h.base, "data", "run-tmp")).catch(() => [])).toEqual([])

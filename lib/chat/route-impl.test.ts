@@ -540,7 +540,8 @@ describe("H3: granted tools can read during a chat", () => {
     const { res, waitForSpawn } = await send("hello", { d: withTools([]) })
     const s = await waitForSpawn()
     const abs = (p: string) => `Read(//${path.resolve(p).slice(1)})`
-    for (const flag of ["--restricted", "--strict-mcp-config", "--no-session-persistence"]) expect(s.args).toContain(flag)
+    expect(arg(s, "--setting-sources")).toBe("")
+    for (const flag of ["--strict-mcp-config", "--no-session-persistence"]) expect(s.args).toContain(flag)
     expect(arg(s, "--permission-prompt-tool")).toBe("stdio")
     expect(arg(s, "--permission-mode")).toBe("manual")
     expect(arg(s, "--tools")).toBe("Read,Edit,Write,Glob,Grep,Bash")
