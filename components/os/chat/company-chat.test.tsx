@@ -443,10 +443,11 @@ describe("message cards (cards, reactions, pins, reply)", () => {
     expect(html(view({ thread: buildThread([asked, answer(), reply]) }))).not.toContain("chat-reply-ref")
   })
 
-  it("the hover row shows on hover or focus within a card, and always on touch", () => {
+  it("the hover row shows on hover or focus within a card, and always on touch; hidden, it takes no clicks", () => {
     const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
-    expect(css).toMatch(/\.chat-card-wrap:hover > \.chat-card-row, \.chat-card-wrap:focus-within > \.chat-card-row[^{]*\{ opacity: 1; \}/)
-    expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-row \{[^}]*opacity: 1;/)
+    expect(css.match(/\.chat-card-row \{[^}]*\}/)![0]).toMatch(/opacity: 0; pointer-events: none;/)
+    expect(css).toMatch(/\.chat-card-wrap:hover > \.chat-card-row, \.chat-card-wrap:focus-within > \.chat-card-row[^{]*\{ opacity: 1; pointer-events: auto; \}/)
+    expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-row \{[^}]*opacity: 1; pointer-events: auto;/)
     expect(css).toMatch(/\.chat-card \{ background: var\(--surface-2\); border-radius: var\(--r-panel\); padding: 12px 14px;/)
   })
 })

@@ -26,6 +26,12 @@ export function wordsFor(activity: Activity, steps: Step[], phrase: number): str
   return activity === "step" && running ? `${doingOf(running)}…` : "Writing…"
 }
 
+/** What a screen reader hears: the running step (so each new one is announced), else the kind word. No phrase, no timer. */
+export function announcedFor(activity: Activity, steps: Step[]): string {
+  const running = steps.findLast((s) => s.status === "running")
+  return activity === "step" && running ? doingOf(running) : KIND_WORD[activity]
+}
+
 /** One live line while the bot works: its badge, what it is doing now, and (after 3s) how long. */
 export function WorkingLine({ activity, steps, startedAt, glyph, color }: { activity: Activity; steps: Step[]; startedAt: string; glyph: string; color: string }) {
   const [seconds, setSeconds] = useState(0)
@@ -43,12 +49,12 @@ export function WorkingLine({ activity, steps, startedAt, glyph, color }: { acti
 
   const words = wordsFor(activity, steps, phraseIndex(seconds, reduce))
   return (
-    <div className="working-line">
+    <div className="working-line" data-activity={activity}>
       <span className="working-badge" style={{ borderColor: color, color }} aria-hidden>
         {glyph}
       </span>
       <span role="status" className="working-status">
-        <span className="sr-only">{KIND_WORD[activity]}</span>
+        <span className="sr-only">{announcedFor(activity, steps)}</span>
         <span className="working-words" data-shimmer={activity === "waiting" ? undefined : ""} aria-hidden>
           {words}
         </span>

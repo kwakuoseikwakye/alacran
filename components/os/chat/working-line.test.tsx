@@ -2,9 +2,11 @@
 // markup by static render; the intervals themselves are two setIntervals with cleanups, checked in the browser.
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import type { Step } from "@/lib/chat-engine/types"
-import { elapsedSeconds, mmss, phraseIndex, showTimer, THINKING_PHRASES, WorkingLine, wordsFor } from "./working-line"
+import { announcedFor, elapsedSeconds, mmss, phraseIndex, showTimer, THINKING_PHRASES, WorkingLine, wordsFor } from "./working-line"
 
 globalThis.React = React
 const step = (o: Partial<Step> = {}): Step => ({ id: "1", kind: "read", title: "Read notes.md", target: "notes.md", status: "running", startedAt: "2026-01-01T00:00:00Z", ...o })
@@ -62,9 +64,9 @@ describe("WorkingLine markup", () => {
     expect(out).not.toContain("working-time")
   })
   it("waiting has no shimmer", () => expect(html("waiting")).not.toContain("data-shimmer"))
-  it("the status region carries the kind in a visually hidden span; the words are aria-hidden", () => {
+  it("the status region carries what it is doing in a visually hidden span; the words are aria-hidden", () => {
     const out = html("step", [step()])
-    expect(out).toMatch(/role="status"[^>]*><span class="sr-only">Working<\/span><span class="working-words"[^>]*aria-hidden/)
+    expect(out).toMatch(/role="status"[^>]*><span class="sr-only">Reading notes.md<\/span><span class="working-words"[^>]*aria-hidden/)
   })
   it("offers the chevron only when there are steps, closed", () => {
     expect(html("thinking")).not.toContain("working-chevron")
@@ -73,3 +75,24 @@ describe("WorkingLine markup", () => {
     expect(out).not.toContain("chat-step\"")
   })
 })
+
+describe("announcedFor", () => {
+  it("announces the running step, so each new step is read out", () => {
+    expect(announcedFor("step", [step({ id: "a", status: "done" }), step({ id: "b" })])).toBe("Reading notes.md")
+  })
+  it("otherwise the kind word, with no rotating phrase in it", () => {
+    expect(announcedFor("step", [step({ status: "done" })])).toBe("Working")
+    expect(announcedFor("thinking", [])).toBe("Thinking")
+    expect(announcedFor("waiting", [step()])).toBe("Waiting for you")
+  })
+  it("is what the status region carries", () => expect(html("step", [step()])).toContain('<span class="sr-only">Reading notes.md</span>'))
+})
+
+describe("waiting stills the badge", () => {
+  it("the line carries its activity", () => expect(html("waiting")).toContain('data-activity="waiting"'))
+  it("the badge stops pulsing while waiting", () => {
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    expect(css).toMatch(/\.working-line\[data-activity="waiting"\] \.working-badge \{ animation: none; \}/)
+  })
+})
+

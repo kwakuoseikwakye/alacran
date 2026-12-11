@@ -2937,6 +2937,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-md hr { border: 0; border-top: 1px solid var(--border); }
 .working-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; white-space: nowrap; }
 .working-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border: 1px solid; border-radius: 6px; background: var(--surface-2); font-size: 11px; font-weight: 650; animation: badge-alive 2.4s ease-in-out infinite; }
+.working-line[data-activity="waiting"] .working-badge { animation: none; }
 @keyframes badge-alive { 0%, 100% { transform: rotate(-6deg) scale(.94); } 50% { transform: rotate(6deg) scale(1.04); } }
 .working-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .working-words[data-shimmer] { background: linear-gradient(90deg, var(--text-2) 40%, var(--text) 50%, var(--text-2) 60%) 0 0 / 300% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: words-shimmer 1.8s linear infinite; }
@@ -2965,10 +2966,10 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-card-row {
   position: absolute; right: 10px; top: 100%; z-index: 2; display: flex; gap: 2px; margin-top: -14px; padding: 2px;
   border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
-  opacity: 0; transition: opacity .15s var(--ease);
+  opacity: 0; pointer-events: none; transition: opacity .15s var(--ease);
 }
-.chat-card-wrap:hover > .chat-card-row, .chat-card-wrap:focus-within > .chat-card-row, .chat-card-row:has([data-state="open"]) { opacity: 1; }
-@media (hover: none) { .chat-card-row { position: static; justify-self: end; margin-top: 0; opacity: 1; } }
+.chat-card-wrap:hover > .chat-card-row, .chat-card-wrap:focus-within > .chat-card-row, .chat-card-row:has([data-state="open"]) { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .chat-card-row { position: static; justify-self: end; margin-top: 0; opacity: 1; pointer-events: auto; } }
 .chat-card-button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); color: var(--text-2); }
 .chat-card-button:hover, .chat-card-button[data-state="open"] { background: var(--surface-2); color: var(--text); }
 .chat-card-button svg { width: 15px; height: 15px; }
