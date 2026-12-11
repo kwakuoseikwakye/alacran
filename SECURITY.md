@@ -151,15 +151,20 @@ but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
 
-**Reactions, replies and pins are references, never quotes.** A thumbs-up or a
-reply is told to the assistant as a part number and the time of the answer it
-belongs to ("part 2 of your answer from 14:02"), and a card's text is not put
-into the prompt by either. The marks live in a per-chat `<chatId>.meta.json`
-beside the chat's record file (written atomically, under its own lock): emoji,
-card ids, timestamps, and an optional title for a fork. It holds no message
-text. A fork copies the conversation up to a card but never an approval that is
-still waiting: a pending gate, action, fact or permission card stays in the
-original chat. The reaction, pin and fork actions take the chat from its id and
+**Reactions, replies and pins are references.** A thumbs-up or a reply is told
+to the assistant as one line naming the part, the time and the person's own
+message: `(The person reacted 👍 to part 2 of your answer at 14:02 to "<their
+message, up to 60 characters>".)`. Only the person's own typed message is
+quoted, never a card's text or the answer's. The marks live in a per-chat
+`<chatId>.marks.json` beside the chat's record file (written atomically, under
+its own lock, separate from the chat's AI choice): emoji, card ids and
+timestamps, and for a fork a title made from the source chat's title (which
+comes from the person's first message) plus " (fork)". A fork copies the
+conversation up to a card but never an approval that is still waiting: a
+pending permission card is copied as expired, pending gate and fact cards and
+all action cards are left out, and the note "Approval cards stayed in the
+original chat." is added. The fork keeps the source chat's AI and approval
+level. The reaction, pin and fork actions take the chat from its id and
 check that the card id belongs to that chat before writing anything.
 
 A file attached with the chat's paperclip is saved inside the company, under
