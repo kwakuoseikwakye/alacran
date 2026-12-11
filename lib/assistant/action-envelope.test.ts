@@ -232,3 +232,18 @@ describe("the skill_draft block", () => {
     expect(parsed).toMatchObject({ action: null, toolCalls: [], malformedToolCalls: 0, facts: [], sources: [] })
   })
 })
+
+// A tool step mid-block puts the private card break inside the block; it belongs to the visible text, never a body.
+describe("the card break inside a block", () => {
+  const B = "\uE000"
+  it("a fact_proposal with the break in its body parses with it removed", async () => {
+    const { parseChatAnswer } = await import("./action-envelope")
+    const parsed = parseChatAnswer(`One${B}Two <fact_proposal>{"field":"pri${B}ce","value":"£5${B}0"}</fact_proposal>`)
+    expect(parsed.facts).toEqual([{ field: "price", value: "£50", reason: "" }])
+    expect(parsed.text).toBe(`One${B}Two`)
+  })
+  it("a skill_draft body loses it too", async () => {
+    const { parseChatAnswer } = await import("./action-envelope")
+    expect(parseChatAnswer(`<skill_draft>{"name":"x${B}"}</skill_draft>`).skillDraft).toBe('{"name":"x"}')
+  })
+})

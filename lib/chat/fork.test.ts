@@ -53,6 +53,8 @@ describe("fork", () => {
     const a = (await forked())[1] as AssistantTurn
     expect(a.cards.some((c) => c.kind === "gate" && c.outcome === "pending")).toBe(false)
     expect(a.cards).toContainEqual({ kind: "note", text: GATE_NOTE })
+    // True whether the cards left behind were waiting or already done.
+    expect(GATE_NOTE).toBe("Approval cards stayed in the original chat.")
     expect(a.cards.find((c) => c.kind === "permission")).toMatchObject({ outcome: "expired" })
   })
 

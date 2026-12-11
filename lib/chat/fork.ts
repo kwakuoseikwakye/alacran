@@ -8,7 +8,7 @@ import { readMeta, writeMeta, type MetaDeps } from "./meta"
 import { CARD_ID, cardsOf, type AssistantTurn, type ChatCard, type ChatTurn } from "./thread"
 
 export const STILL_ANSWERING_FORK = "I'm still answering in this chat, so nothing was copied. Try again when the answer is done."
-export const GATE_NOTE = "A waiting approval stayed in the original chat."
+export const GATE_NOTE = "Approval cards stayed in the original chat."
 const NOT_A_CARD = "That isn't a card in this chat."
 type Result = { ok: true; chatId: string } | { ok: false; message: string }
 

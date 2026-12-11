@@ -1,6 +1,6 @@
 import { ASSISTANT_RULES, GATE_ROWS } from "@/lib/assistant/gate"
 import { cleanJsonString } from "@/lib/assistant/action-envelope"
-import type { ChatCard } from "@/lib/chat/thread"
+import { CARD_BREAK, type ChatCard } from "@/lib/chat/thread"
 import type { GateRow } from "./types"
 
 /**
@@ -31,7 +31,8 @@ export function parseGateBlocks(text: string, newId: () => string): { text: stri
   for (const m of text.matchAll(GATE_BLOCK)) {
     if (gates.length >= GATES_MAX) break
     try {
-      const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null
+      // The card break belongs to the text around the block, never its body.
+      const o = JSON.parse(cleanJsonString(m[1].replaceAll(CARD_BREAK, ""))) as Record<string, unknown> | null
       if (!o || typeof o !== "object") continue
       const { row, title, draft, next } = o
       if (typeof row !== "string" || !ROW_IDS.includes(row as GateRow)) continue

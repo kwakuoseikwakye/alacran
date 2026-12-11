@@ -810,7 +810,9 @@ export async function startChat(
 
 /**
  * What the person did to earlier answers since the AI last heard, by reference only. The chat lock is held, and the
- * meta lock is taken inside it (never the reverse). Reactions are read here, once: they are cleared as they are taken.
+ * marks lock is taken inside it (never the reverse). Reactions are read here, once: they are cleared as they are taken.
+ * ponytail: cleared before the send is known to succeed, so a failed send loses the reaction hint (the reaction
+ * itself stays on the card). Upgrade path: push the taken entries back into reactedSince when the send fails.
  */
 async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, selection: Selection): Promise<string[]> {
   const reactions = await takeReactedSince(ref, { dataDir: d.dataDir })

@@ -33,6 +33,11 @@ describe("GATE_RULES", () => {
 })
 
 describe("parseGateBlocks", () => {
+  it("strips the private card break from a block's body, never from the text around it", () => {
+    const out = parseGateBlocks(`A\uE000B ${block(VALID).replace(VALID.draft, `${VALID.draft.slice(0, 2)}\uE000${VALID.draft.slice(2)}`)}`, newId)
+    expect(out.gates[0].draft).toBe(VALID.draft)
+    expect(out.text).toBe("A\uE000B")
+  })
   it("parses one valid block", () => {
     const out = parseGateBlocks(`Here it is.\n\n${block(VALID)}`, newId)
     expect(out.text).toBe("Here it is.")
