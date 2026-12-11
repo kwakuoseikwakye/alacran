@@ -5,7 +5,7 @@ import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { appendTurn, chatLockFile, chatMetaFile, chatMetaLockFile, type ChatRef } from "./conversation"
 import type { ChatTurn } from "./thread"
-import { readMeta, takeReactedSince, toggleReaction, togglePin } from "./meta"
+import { readMeta, writeMeta, takeReactedSince, toggleReaction, togglePin } from "./meta"
 
 const REF: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
 const U1 = "00000001-2222-4333-8444-555555555555"
@@ -98,7 +98,6 @@ describe("chat meta", () => {
 
 describe("chat meta title", () => {
   it("a reaction toggle keeps a stored title", async () => {
-    const { writeMeta } = await import("./meta")
     await writeMeta(REF, { v: 1, title: "Kept", reactions: {}, pins: [], reactedSince: [] }, deps)
     await toggleReaction(REF, C0, "👍", deps)
     expect((await readMeta(REF, deps)).title).toBe("Kept")

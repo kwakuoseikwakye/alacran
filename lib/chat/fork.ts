@@ -1,22 +1,29 @@
+import { unlink } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, chatLockFile, chatTitle, ensureChatDir, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
-import { readMeta, writeMeta } from "./meta"
-import { CARD_ID, cardsOf, type AssistantTurn, type ChatTurn } from "./thread"
+import { appendTurn, chatFile, chatLockFile, chatMetaFile, chatTitle, ensureChatDir, isChatRef, readRecentTurns, READ_ALL, type ChatRef } from "./conversation"
+import { readMeta, writeMeta, type MetaDeps } from "./meta"
+import { CARD_ID, cardsOf, type AssistantTurn, type ChatCard, type ChatTurn } from "./thread"
 
 export const STILL_ANSWERING_FORK = "I'm still answering in this chat, so nothing was copied. Try again when the answer is done."
 export const GATE_NOTE = "A waiting approval stayed in the original chat."
 const NOT_A_CARD = "That isn't a card in this chat."
 type Result = { ok: true; chatId: string } | { ok: false; message: string }
 
-/** Pending gates stay behind (with a note); pending permissions can no longer be answered, so they expire. */
+/**
+ * A fork never carries a live approval card: pending gates, fact proposals and tool actions stay behind (with a
+ * note); pending permissions can no longer be answered, so they expire. ponytail: an action card records no
+ * outcome of its own (the app's store does), so every one is treated as pending.
+ */
 function settle(a: AssistantTurn): AssistantTurn {
-  const dropped = a.cards.some((c) => c.kind === "gate" && c.outcome === "pending")
-  const cards = a.cards
-    .filter((c) => !(c.kind === "gate" && c.outcome === "pending"))
-    .map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
-  return { ...a, cards: dropped ? [...cards, { kind: "note", text: GATE_NOTE }] : cards }
+  const live = (c: ChatCard) => (c.kind === "gate" && c.outcome === "pending") || (c.kind === "fact" && c.proposal.status === "pending") || c.kind === "action"
+  const dropped = a.cards.some(live)
+  const cards = a.cards.filter((c) => !live(c)).map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
+  return {
+    ...a,
+    cards: dropped ? [...cards, { kind: "note", text: GATE_NOTE }] : cards,
+  }
 }
 
 /** The answer up to and including text card `n`; the cards that belong to the whole answer only stay if `n` is the last. */
@@ -26,11 +33,24 @@ function truncate(a: AssistantTurn, n: number): AssistantTurn {
   const kept = pieces.slice(0, n + 1)
   let at = 0
   const breaks = kept.slice(0, -1).map((p) => (at += p.length + 2))
-  return { ...a, text: kept.join("\n\n"), breaks, cards: a.cards.filter((c) => c.kind === "note" || c.kind === "permission" || c.kind === "gate") }
+  return {
+    ...a,
+    text: kept.join("\n\n"),
+    breaks,
+    cards: a.cards.filter((c) => c.kind === "note" || c.kind === "permission" || c.kind === "gate"),
+  }
 }
 
 /** A new chat holding this one up to and including the card, to take in a different direction. */
-export async function forkChatImpl(companyId: string, chatId: string, cardId: string, deps: ConversationDeps & { newId?: () => string; agents?: () => Promise<{ id: string }[]> } = {}): Promise<Result> {
+export async function forkChatImpl(
+  companyId: string,
+  chatId: string,
+  cardId: string,
+  deps: MetaDeps & {
+    newId?: () => string
+    agents?: () => Promise<{ id: string }[]>
+  } = {},
+): Promise<Result> {
   try {
     const ref: ChatRef = { companyId, chatId }
     if (!isChatRef(ref) || typeof cardId !== "string" || !CARD_ID.test(cardId)) return { ok: false, message: NOT_A_CARD }
@@ -41,37 +61,55 @@ export async function forkChatImpl(companyId: string, chatId: string, cardId: st
       const [answerId, idx] = cardId.split("#")
       const n = Number(idx)
       const turns = await readRecentTurns(ref, READ_ALL, deps)
-      const first = turns.findIndex((t) => t.id === answerId)
       const last = turns.findLastIndex((t) => t.id === answerId)
       const record = turns[last]
-      if (first === -1 || record.role !== "assistant") return { ok: false, message: NOT_A_CARD }
+      if (last === -1 || record.role !== "assistant") return { ok: false, message: NOT_A_CARD }
       // Only the answer a message currently has: an older Try-again record's cards are gone.
       if (turns.some((t, i) => i > last && t.role === "assistant" && t.replyTo === record.replyTo)) return { ok: false, message: NOT_A_CARD }
       if (n >= cardsOf(record).length) return { ok: false, message: NOT_A_CARD }
 
-      const copied: ChatTurn[] = [...turns.slice(0, first).map((t) => (t.role === "assistant" ? settle(t) : t)), settle(truncate(record, n))]
-      const forkRef: ChatRef = { companyId, chatId: (deps.newId ?? randomUUID)() }
-      await ensureChatDir(forkRef, deps)
-      for (const t of copied) await appendTurn(forkRef, t, deps)
-
-      // Ids are kept, so the marks that still point at a copied card are the ones to carry over.
-      const ids = new Set<string>()
+      // Conversation order is the order of the user messages; each keeps its latest answer, wherever in the file it landed.
       const latest = new Map<string, AssistantTurn>()
-      for (const t of copied) if (t.role === "assistant") latest.set(t.replyTo, t)
-      for (const a of latest.values()) cardsOf(a).forEach((_, i) => ids.add(`${a.id}#${i}`))
-      const meta = await readMeta(ref, deps)
-      await writeMeta(
-        forkRef,
-        {
-          v: 1,
-          title: `${await chatTitle(ref, deps)} (fork)`,
-          reactions: Object.fromEntries(Object.entries(meta.reactions).filter(([id]) => ids.has(id))),
-          pins: meta.pins.filter((id) => ids.has(id)),
-          reactedSince: [],
-        },
-        deps,
-      )
-      return { ok: true, chatId: forkRef.chatId }
+      for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
+      const users = turns.filter((t) => t.role === "user")
+      const upto = users.findIndex((u) => u.id === record.replyTo)
+      if (upto === -1) return { ok: false, message: NOT_A_CARD }
+      const copied: ChatTurn[] = []
+      for (const u of users.slice(0, upto)) {
+        copied.push(u)
+        const a = latest.get(u.id)
+        if (a) copied.push(settle(a))
+      }
+      copied.push(users[upto], settle(truncate(record, n)))
+      const forkRef: ChatRef = {
+        companyId,
+        chatId: (deps.newId ?? randomUUID)(),
+      }
+      try {
+        await ensureChatDir(forkRef, deps)
+        for (const t of copied) await appendTurn(forkRef, t, deps)
+        // Ids are kept, so the marks that still point at a copied card are the ones to carry over.
+        const ids = new Set<string>()
+        for (const t of copied) if (t.role === "assistant") cardsOf(t).forEach((_, i) => ids.add(`${t.id}#${i}`))
+        const meta = await readMeta(ref, deps)
+        await writeMeta(
+          forkRef,
+          {
+            v: 1,
+            title: `${await chatTitle(ref, deps)} (fork)`,
+            reactions: Object.fromEntries(Object.entries(meta.reactions).filter(([id]) => ids.has(id))),
+            pins: meta.pins.filter((id) => ids.has(id)),
+            reactedSince: [],
+          },
+          deps,
+        )
+        return { ok: true, chatId: forkRef.chatId }
+      } catch (err) {
+        // No half-written chat is left in the list.
+        await unlink(chatFile(forkRef, deps)).catch(() => {})
+        await unlink(chatMetaFile(forkRef, deps)).catch(() => {})
+        throw err
+      }
     } finally {
       await releaseLock(lock)
     }

@@ -91,7 +91,7 @@ export async function mergeQueuedSends(entries: QueuedSend[], deps?: SendLaterDe
   const d = resolve(deps)
   const done = await withQueueLock(d, async () => {
     const queue = await readQueue(d)
-    const fresh = entries.filter((e) => !queue.entries.some((q) => q.turnId === e.turnId))
+    const fresh = entries.filter((e) => !queue.entries.some((q) => q.turnId === e.turnId && q.companyId === e.companyId && q.chatId === e.chatId))
     if (fresh.length) await writeQueue(d, { v: 1, entries: [...queue.entries, ...fresh] })
   })
   return done !== null
@@ -113,7 +113,7 @@ export async function queueChatSend(ref: ChatRef, turnId: string, deps?: SendLat
   const entry: QueuedSend = { companyId: ref.companyId, chatId: ref.chatId, turnId, sendAt: failure.resetAt, label: failure.resetLabel, queuedAt: d.now().toISOString() }
   const done = await withQueueLock(d, async () => {
     const queue = await readQueue(d)
-    if (!queue.entries.some((e) => e.turnId === turnId)) {
+    if (!queue.entries.some((e) => e.turnId === turnId && sameChat(e, ref))) {
       queue.entries.push(entry)
       await writeQueue(d, queue)
     }

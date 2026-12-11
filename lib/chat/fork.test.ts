@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
@@ -90,5 +90,43 @@ describe("fork", () => {
     const t = await forked()
     expect(t).toHaveLength(2)
     expect((t[1] as AssistantTurn).text).toBe("new")
+  })
+
+  it("works in conversation order: a re-answer of an earlier message forks to just that exchange", async () => {
+    await seed(user(1), ans(1, 1, "a0"), user(2), ans(2, 2, "a1"), { ...ans(3, 1, "a0 again"), id: id(9) })
+    await forkChatImpl(REF.companyId, REF.chatId, `${id(9)}#0`, deps)
+    expect((await forked()).map((x) => x.id)).toEqual([id(1), id(9)])
+  })
+
+  it("uses an earlier answer's settled re-append, not its stale record", async () => {
+    await seed(user(1), ans(1, 1, "a0", undefined, [gate]), user(2), ans(2, 2, "a1"), ans(1, 1, "a0", undefined, [{ ...gate, outcome: "approved" } as ChatCard]))
+    await forkChatImpl(REF.companyId, REF.chatId, `${id(6)}#0`, deps)
+    const t = await forked()
+    expect(t.map((x) => x.id)).toEqual([id(1), id(5), id(2), id(6)])
+    expect((t[1] as AssistantTurn).cards).toEqual([{ ...gate, outcome: "approved" }])
+  })
+
+  it("settles approval cards in an earlier copied answer too", async () => {
+    const fact = { kind: "fact", proposal: { status: "pending" } } as unknown as ChatCard
+    const kept = { kind: "fact", proposal: { status: "kept" } } as unknown as ChatCard
+    const action = { kind: "action", actionId: "x", summary: "s" } as ChatCard
+    await seed(user(1), ans(1, 1, "a0", undefined, [gate, perm, fact, kept, action]), user(2), ans(2, 2, "a1"))
+    await forkChatImpl(REF.companyId, REF.chatId, `${id(6)}#0`, deps)
+    const a = (await forked())[1] as AssistantTurn
+    expect(a.cards).toEqual([{ ...perm, outcome: "expired" }, kept, { kind: "note", text: GATE_NOTE }])
+  })
+
+  it("releases the source lock after a fork", async () => {
+    await seed(user(1), ans(1, 1, "one"))
+    await forkChatImpl(REF.companyId, REF.chatId, `${A1}#0`, deps)
+    expect(await acquireLock(chatLockFile(REF, deps))).toBe(true)
+    await releaseLock(chatLockFile(REF, deps))
+  })
+
+  it("leaves no half-written chat when the write fails", async () => {
+    await seed(user(1), ans(1, 1, "one"))
+    const r = await forkChatImpl(REF.companyId, REF.chatId, `${A1}#0`, { ...deps, rename: async () => { throw new Error("boom") } })
+    expect(r.ok).toBe(false)
+    expect((await readdir(path.join(dataDir, "acme", "assistant"))).filter((n) => n.startsWith("99999999"))).toEqual([])
   })
 })
