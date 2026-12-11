@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { recentTurnsForPrompt } from "./prompt"
-import { appendTurn, chatFile, chatLockFile, chatUnreadFile, listChats, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, chatFile, chatMetaFile, chatLockFile, chatUnreadFile, listChats, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -187,5 +187,14 @@ describe("AC14: nothing leaves, and it all stays in app data", () => {
     expect(src).toContain("path.join(chatsRoot({ dataDir: deps.dataDir }), OPEN_CHAT_FILE)")
     const ops = readFileSync(path.join(process.cwd(), "lib/file-ops-impl.ts"), "utf-8")
     expect(ops).toMatch(/export function trashDir\(\): string \{\n\s+return dataPath\("trash"\)/)
+  })
+})
+
+describe("clearChatImpl and the meta file", () => {
+  it("removes the meta file", async () => {
+    await say(REF, "hello")
+    await writeFile(chatMetaFile(REF, { dataDir: chatDir }), "{}")
+    expect((await clearChatImpl("acme", CHAT, deps())).ok).toBe(true)
+    await expect(stat(chatMetaFile(REF, { dataDir: chatDir }))).rejects.toThrow()
   })
 })

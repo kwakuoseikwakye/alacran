@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, stat } from "node:fs/promises"
+import { mkdir, readFile, readdir, rename, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -9,6 +9,7 @@ import {
   assistantChatsDir,
   chatFile,
   chatLockFile,
+  chatMetaFile,
   chatsRoot,
   clearChatUnread,
   COMPANY_ID,
@@ -82,6 +83,7 @@ export async function clearChatImpl(companyId: string, chatId: string, deps: Cha
         if (err.code !== "ENOENT") throw err
       })
       await clearChatUnread(ref, convo)
+      await unlink(chatMetaFile(ref, convo)).catch(() => {})
       return { ok: true, message: "Chat cleared." }
     } finally {
       await releaseLock(lock)

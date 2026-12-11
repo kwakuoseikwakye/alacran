@@ -1,5 +1,5 @@
 import { closeSync, constants as fsConstants, fstatSync, openSync, readSync, writeSync } from "node:fs"
-import { appendFile, mkdir, open, readdir, stat, unlink, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, open, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
 import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
@@ -73,6 +73,10 @@ function checked(ref: ChatRef, deps: ConversationDeps): string {
 export const chatFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.jsonl`)
 /** Held while an answer is being written in this chat — by the route and by send-later alike. */
 export const chatLockFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.lock`)
+
+/** The chat's marks and stored title (meta.ts owns it); its own lock, so a toggle never waits on a running answer. */
+export const chatMetaFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.meta.json`)
+export const chatMetaLockFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.meta.lock`)
 
 /** Empty marker beside the chat: an answer nobody has opened yet (a routine's). */
 export const chatUnreadFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.unread`)
@@ -235,6 +239,13 @@ export async function listChats(companyId: string, deps: ConversationDeps = {}, 
 }
 
 async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
+  // A stored title (Fork's) wins over the derived one. Read inline so meta.ts can import this file, never the reverse.
+  try {
+    const stored = JSON.parse(await readFile(chatMetaFile(ref, deps), "utf-8")).title
+    if (typeof stored === "string" && stored.trim()) return stored.trim().slice(0, TITLE_MAX_CHARS)
+  } catch {
+    // No meta, or unreadable: derive it.
+  }
   let opened: OpenedFile | null = null
   try {
     opened = await (deps.openFile ?? defaultOpenFile)(chatFile(ref, deps))
