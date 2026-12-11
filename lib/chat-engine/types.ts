@@ -25,6 +25,8 @@ export type Step = {
   kind: StepKind
   /** A plain verb phrase the app builds from the tool's input, never from the agent's prose. */
   title: string
+  /** Present tense for the live line, no trailing ellipsis. Absent on steps saved before it existed: read it with doingOf. */
+  doing?: string
   target?: string
   status: "running" | "done" | "failed" | "denied"
   /** Each side of a diff and an output are capped (steps.ts capDetail). `diff` is DiffView's two texts. */

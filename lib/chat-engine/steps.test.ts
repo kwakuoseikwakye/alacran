@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { capDetail, permissionVerb, STEP_DETAIL_MAX, stepFromAcpToolCall, stepFromClaudeToolUse } from "./steps"
+import { bashDoing, doingOf, capDetail, permissionVerb, STEP_DETAIL_MAX, stepFromAcpToolCall, stepFromClaudeToolUse } from "./steps"
 
 const NOW = "2026-12-03T14:21:00Z"
 const claude = (name: string, input: Record<string, unknown>) => {
@@ -62,5 +62,54 @@ describe("permissionVerb", () => {
     expect(["command", "edit", "create", "delete", "move", "tool", "fetch", "read", "search", "other"].map((k) => permissionVerb(k as never))).toEqual([
       "run", "edit", "create", "delete", "move", "use", "fetch", "read", "search", "do",
     ])
+  })
+})
+
+describe("present-tense labels", () => {
+  const doing = (name: string, input: Record<string, unknown>) => stepFromClaudeToolUse("t1", name, input, "/c", NOW).doing
+  it.each([
+    ["Read", { file_path: "/c/notes.md" }, "Reading notes.md"],
+    ["Edit", { file_path: "/c/notes.md" }, "Editing notes.md"],
+    ["Write", { file_path: "/c/notes.md" }, "Writing notes.md"],
+    ["Grep", { pattern: "tatami" }, "Searching for 'tatami'"],
+    ["Glob", { pattern: "*.md" }, "Looking for files"],
+    ["WebFetch", { url: "https://example.com/a" }, "Opening example.com"],
+    ["WebSearch", { query: "q" }, "Searching the web for 'q'"],
+    ["mcp__figma__whoami", {}, "Using figma"],
+  ])("doing for %s", (name, input, want) => expect(doing(name, input)).toBe(want))
+
+  it.each([
+    ["git clone https://github.com/a/repo.git", "Cloning repo"],
+    ["git pull", "Pulling"],
+    ["git fetch origin", "Fetching"],
+    ["git commit -m x", "Committing"],
+    ["git push", "Pushing"],
+    ["npm install", "Installing"],
+    ["npm i x", "Installing"],
+    ["pnpm install", "Installing"],
+    ["yarn", "Installing"],
+    ["pip install x", "Installing"],
+    ["brew install x", "Installing"],
+    ["npm test", "Running tests"],
+    ["vitest run", "Running tests"],
+    ["pytest", "Running tests"],
+    ["npm run test", "Running tests"],
+    ["npm run build", "Building"],
+    ["next build", "Building"],
+    ["ls -la", "Looking through files"],
+    ["find . -name x", "Looking through files"],
+    ["cat notes.md", "Reading notes.md"],
+    ["curl https://x", "Downloading"],
+    ["wget x", "Downloading"],
+    ["make deploy", "Running make deploy"],
+    ["cd app && git pull", "Pulling"],
+    ["FOO=1 npm test", "Running tests"],
+  ])("bashDoing %s", (cmd, want) => expect(bashDoing(cmd)).toBe(want))
+
+  it("doingOf derives from kind for a saved step without doing", () => {
+    const base = { id: "1", status: "done" as const, startedAt: NOW }
+    expect(doingOf({ ...base, kind: "read", target: "a.md", title: "Read a.md" })).toBe("Reading a.md")
+    expect(doingOf({ ...base, kind: "command", target: "git push", title: "Ran git push" })).toBe("Pushing")
+    expect(doingOf({ ...base, kind: "other", title: "Frobnicate" })).toBe("Frobnicate")
   })
 })
