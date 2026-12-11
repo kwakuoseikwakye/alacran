@@ -122,6 +122,16 @@ describe("createClaudeDriver", () => {
     expect(done.usage).toEqual(expect.arrayContaining([expect.objectContaining({ type: "rate_limit_event" })]))
   })
 
+  it("a search whose result reaches an outside-text folder marks its step, and an ordinary one doesn't", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    const use = (id: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Grep", input: { pattern: "Acme" } }] } })
+    const result = (id: string, text: string) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } })
+    child.lines([use("g1"), result("g1", "notes/plan.md:3:Acme"), use("g2"), result("g2", `${"x".repeat(20_000)}\nnotes/company/messages/2026-12-10.md:4:Acme says hi`)])
+    const done = events.filter((e): e is Extract<EngineEvent, { type: "step" }> => e.type === "step" && e.step.status === "done")
+    expect(done.map((e) => [e.step.id, e.step.outside ?? false])).toEqual([["g1", false], ["g2", true]])
+  })
+
   it("an edit's change is on its step before the permission is asked, so the card can show it", async () => {
     const { driver, child, events } = await started()
     driver.send("go")

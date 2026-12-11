@@ -23,7 +23,7 @@ describe("buildAppMapBlock", () => {
     expect(block).not.toContain("Approvals")
     expect(block).toContain("A draft waits for your OK in the chat")
     expect(block).toContain("Waiting for your OK")
-    expect(block).toContain("Company profile, in the sidebar just above Connected tools")
+    expect(block).toContain("Company profile, opened from the company switcher")
   })
 
   // One assistant: its chat is the front door, and there is no separate Ask page or bot list to send anyone to.

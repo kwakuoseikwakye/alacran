@@ -65,56 +65,6 @@ function SignInNote() {
   )
 }
 
-/** The preset quick-adds, a Name + address form and the sign-in note. */
-export function AddByAddress({ company, companyName, offers }: { company: CompanyServers; companyName: string | null; offers: Offer[] }) {
-  const [name, setName] = useState("")
-  const [url, setUrl] = useState("")
-
-  if (!company.agentId) {
-    return <p className="text-os-muted text-xs">Tools are available for companies set up in Alacrán.</p>
-  }
-
-  const available = offers.filter((o) => !company.servers.some((s) => s.name === o.name))
-
-  async function add(candidate: McpServer) {
-    if (await company.add(candidate)) {
-      setName("")
-      setUrl("")
-    }
-  }
-
-  return (
-    <div className="space-y-3 text-sm">
-      <p className="text-os-muted text-xs">
-        Add a tool to {companyName ?? "this company"} by its address. Choose which tools its assistant may use in Company profile &rsaquo; Tools.
-      </p>
-      {available.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {available.map((o) => (
-            <Button key={o.name} size="sm" variant="outline" disabled={company.pending} onClick={() => void add({ name: o.name, url: o.url })}>
-              + {o.label}
-            </Button>
-          ))}
-        </div>
-      )}
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void add({ name, url })
-        }}
-      >
-        <input aria-label="Tool name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className="w-32 rounded-md border border-os-border bg-transparent px-2 py-1 text-xs" />
-        <input aria-label="Tool address" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} className="min-w-0 flex-1 rounded-md border border-os-border bg-transparent px-2 py-1 text-xs" />
-        <Button size="sm" type="submit" disabled={company.pending}>
-          Add
-        </Button>
-      </form>
-      <SignInNote />
-    </div>
-  )
-}
-
 /** Manage opens the address, Remove and the sign-in note, inline. */
 export function CompanyServerRow({ server, company }: { server: McpServer; company: CompanyServers }) {
   return (

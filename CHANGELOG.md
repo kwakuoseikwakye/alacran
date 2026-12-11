@@ -16190,3 +16190,107 @@ hand-written until check 1 records a real one; an unknown line fails closed.
 No level above Ask until a tainted Approve-for-me session switches to manual or
 reseeds and a search into the outside-text folders taints. A card's diff is cut
 at 10,000 characters per side. Antigravity (Phase B) waits on check 2.
+
+## v272 (2026-12-11): smoother chat, faster clicks, pictures in the chat, dark only
+
+### What's new for you (improvement, v1.2.0)
+The chat flows on its own now, the app answers clicks faster, and you can attach a picture to a message.
+- Your assistant edits files in your company as it goes, without stopping at a card for each edit. It still asks before it deletes, moves or runs anything, or changes your company memory. To approve every edit, switch the message box back to Ask.
+- While it works you see one line saying what it's doing, instead of a growing list. Repeated steps show once with a count.
+- Point at an answer to copy it or see which AI wrote it. The setup card only shows in an empty chat.
+- The paperclip attaches a picture, a PDF or a text file to your message for the assistant to look at.
+- Dictation no longer loses your words after a few seconds.
+- Clicking around the app is faster: pages appear as soon as they're ready, with no grey placeholder in between.
+- Connected tools shows each tool's real logo. Add by address and the key list are gone, and Company profile now opens from the company switcher.
+- The app is dark only. Preferences has one button style, and What's new shows only the latest version, in a simple window.
+- Every window in the app now opens, scrolls and closes the same way.
+
+**The owner's eight fixes, built directly in one branch (no dev team, by
+request).** Commits on `feat/owner-fixes-1-2`, in order: dictation, Auto-accept
+edits, connectors, logos, dark only, What's new, modals, chat flow, attach,
+speed.
+
+**Dictation.** macOS's on-device recognizer can start its transcript over
+after a pause without marking the old one final, so the next event holds only
+the words since the pause; taken as the whole transcript it replaced
+everything said before, which was the words vanishing. `nextDraft` reads a
+transcript at half the words or fewer as that restart (`restarted`, a
+word-count heuristic marked `ponytail:`) and keeps what is already in the box.
+
+**Auto-accept edits is offered and is the default** (`VERIFIED_LEVELS` is
+`["ask","auto-edits"]`, `DEFAULT_LEVEL` is `auto-edits`). The floors in
+`decide()` are unchanged: commands, deletes, moves, the company memory,
+agent-config files, paths outside the company and anything after taint are a
+card at every level, and unattended turns deny. A stored `ask` is honoured only
+when it carries `askChosen`, written by `saveSelectionImpl` when a person picks
+Ask; every chat saved before this slice stored `ask` as the only choice there
+was, so without the flag no existing chat would have moved to the default.
+v271 left one condition open before any level above Ask: a search into the
+outside-text folders must taint. The Claude driver now marks a Grep step
+`outside` when its result names `notes/company/messages/`,
+`notes/company/email-checks/` or the shared file, and `taints()` counts it.
+The seed prompt tells the agent to look at files with Read, Grep and Glob
+rather than `cat`/`ls`, since every command is a card and a file read isn't.
+**Owner's live check 7 is still to run:** one real chat at Auto-accept edits
+that edits a note (expect no card), then runs a command (expect a card).
+
+**Connectors.** Add by address and the advanced key editor are deleted with
+their route and store (`/api/keys`, `lib/os/connectors/keys.ts`); Company
+profile moved from the sidebar's foot to the company's own links (switcher and
+the chat's name menu). Real marks for Slack, OpenAI (also Codex), Outlook,
+freee, Lovable, Docusign and Composio were added to `MANUAL_MARKS`, each traced
+from the vendor's own published SVG with the source in a comment. **Canva stays
+a lettermark:** its brand terms require written permission to use the logo.
+Outlook's mark is the weakest of the set (its official SVG is a multi-layer
+gradient flattened to one path).
+
+**Dark only.** The light theme block, the theme toggle and Preferences'
+Appearance section are gone; `THEME_INIT_SCRIPT` now only tells the Mac shell
+the app is dark. `@custom-variant dark (&)` makes every `dark:` utility apply,
+and a base rule sets `border-color: var(--border)` so a bare `border` is never
+`currentColor`. Preferences buttons are one outline style.
+
+**What's new** is a plain dialog showing only the newest release's entries
+(`newestRelease`), category, title and highlights, with the list scrolling
+between a fixed header and footer. No sparkle.
+
+**Modals.** `MachineSetupModal` and `McpSetupModal` moved onto the shared
+Dialog (one header, one scroll area, one footer, the primitive's own close),
+in plain words; the Connect help no longer opens itself.
+
+**Chat flow.** The first-run card shows only in an empty chat. Live steps fold
+to one line naming the running step; consecutive steps with the same title and
+outcome merge with a count; an answered permission card is dropped from saved
+answers because its step already says Done or Not allowed; "Answered by" and a
+new Copy button sit in a row under the answer, shown on hover or focus and
+always on touch.
+
+**Attach.** The paperclip used to send text documents into the company's notes
+and refused anything else. It now posts each file (base64 JSON, since
+`refuseNonLocal` requires JSON on writes) to
+`/api/chat/<company>/attach`, which saves it to `state/uploads/` inside the
+company and adds "Attached: state/uploads/<name>" to the draft. The agent opens
+it with Read, which needs no card at any level (pinned in `policy.test.ts`).
+The company comes from its id, never the body; a name with a separator is
+refused, other odd characters become dashes; `state/` and `state/uploads/` must
+resolve inside the company before anything is written; the write is `wx`. 5 MB
+per file, because the middleware buffers about 10 MB of a request and base64
+adds a third. The Brain page's drop box still ingests text only.
+
+**Speed, measured on a production build.** The server answered every click in
+10-80 ms, but the page showed at about 345 ms, after a flash of a
+dashboard-shaped skeleton. React 19 holds a Suspense fallback on screen for at
+least 300 ms once it has shown (`FALLBACK_THROTTLE_MS`), so the two
+`loading.tsx` files cost every navigation that long. Both are deleted, and a
+test keeps any `loading.tsx` out of `app/`. Clicks now land in 50-115 ms. The
+sidebar's View Transition froze the window for up to 1.5 s waiting for the next
+page; `BLEND_WAIT_MS` is 300. The 15-second refresh skips a hidden window.
+Saving a setting was already fast (the switch flips in under 15 ms, the save
+takes about 25 ms). **Not measured:** a real machine's first render of
+Connected tools or the AI rows after the 5-minute CLI memo expires, which this
+throwaway company and data folder can't reproduce. If a click is still slow
+there, that render is the next place to look.
+
+**Left open.** Owner's live check 7 (above). A real attached picture read by a
+real chat answer was not run (no automated pass sends a chat message). The
+key warning in the chat page's console predates this slice.

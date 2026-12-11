@@ -124,7 +124,7 @@ export function AiAgentsSection({ initial }: { initial: ToolStatus[] }) {
             title={s.label}
             description={`${READINESS_LABEL[readiness]}${chats ? "" : " · Can't answer in chat in Alacrán yet"}`}
           >
-            {readiness === "not-installed" && s.installId && <InstallButton id={s.installId} onDone={() => void recheck()} />}
+            {readiness === "not-installed" && s.installId && <InstallButton id={s.installId} variant="outline" onDone={() => void recheck()} />}
             {readiness === "needs-sign-in" && <SignInButton executorId={s.id} />}
           </Row>
         )

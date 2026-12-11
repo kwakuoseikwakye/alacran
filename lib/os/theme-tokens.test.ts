@@ -28,29 +28,16 @@ const DARK: Record<string, string> = {
   "--focus": "#ff5a6b",
 }
 
-const LIGHT: Record<string, string> = {
-  "--bg": "#ffffff",
-  "--bg-2": "#f7f7f8",
-  "--surface": "#f7f7f8",
-  "--surface-2": "#efeff1",
-  "--surface-3": "#e6e6e9",
-  "--border": "#e4e4e7",
-  "--border-strong": "#d4d4d8",
-  "--text": "#18181b",
-  "--text-2": "#5b5b63",
-  "--text-3": "#8a8a93",
-  "--accent": "#18181b",
-  "--accent-2": "#27272a",
-  "--accent-ink": "#ffffff",
-  "--marker": "#e11d35",
-  "--focus": "#e11d35",
-}
-
 describe("design tokens in globals.css", () => {
-  it("has two themes: dark as the base, light as the one override", () => {
-    expect(css).not.toMatch(/data-theme="(mono|mono-light|midnight|ember)"/)
+  it("is dark only: one :root, no theme overrides", () => {
+    expect(css).not.toMatch(/data-theme=/)
     for (const [name, value] of Object.entries(DARK)) expect(block(":root")).toContain(`${name}: ${value};`)
-    for (const [name, value] of Object.entries(LIGHT)) expect(block(':root[data-theme="light"]')).toContain(`${name}: ${value};`)
+  })
+
+  // The primitives' dark: utilities were dead (no .dark class), and a bare `border` was currentColor.
+  it("applies dark: utilities always, and borders default to the border token", () => {
+    expect(css).toContain("@custom-variant dark (&);")
+    expect(css).toMatch(/\*, ::after, ::before, ::backdrop, ::file-selector-button \{ border-color: var\(--border\); \}/)
   })
 
   it("keeps the main button neutral and the brand red for markers and focus", () => {
@@ -105,11 +92,11 @@ describe("company profile Tools and Routines", () => {
   const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
   const page = fs.readFileSync(path.join(process.cwd(), "app/c/[companyId]/agents/page.tsx"), "utf-8")
 
-  it("helper text is the readable tier at body size, on the sibling cards' surface, in both themes", () => {
+  it("helper text is the readable tier at body size, on the sibling cards' surface", () => {
     const rule = block(".company-info-editor > section.company-info-assistant > p")
     expect(rule).toContain("color:var(--text-2)")
     expect(rule).toContain("font-size:14px")
-    for (const t of [DARK, LIGHT]) expect(ratio(t["--text-2"], t["--surface"])).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(DARK["--text-2"], DARK["--surface"])).toBeGreaterThanOrEqual(4.5)
     // No tinted surface of their own: the accent-mixed .company-info-ai background is for "Your AI" only.
     expect(page).toMatch(/<section id="tools" className="company-info-assistant">/)
     expect(page).toMatch(/<section id="routines" className="company-info-assistant">/)

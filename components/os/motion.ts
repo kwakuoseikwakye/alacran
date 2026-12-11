@@ -76,12 +76,15 @@ export function shouldBlend(click: ClickLike, isCurrentPage: boolean): boolean {
 type DocumentWithTransitions = Document & { startViewTransition?: (update: () => Promise<void>) => unknown }
 
 let finishBlend: (() => void) | null = null
+/** Most pages arrive in well under this; 1.5s here once read as the app hanging on a click (2026-12-11). */
+export const BLEND_WAIT_MS = 300
 
 /**
  * Navigate with the page blending into the next one rather than jumping.
  * The browser holds a snapshot of the old page until the new one has
  * rendered — `blendArrived` is called from the sidebar when the pathname
- * changes — or for 1.5s at most, so a slow page never freezes the window.
+ * changes — or for BLEND_WAIT_MS at most: the window is frozen meanwhile, so a
+ * slow page is shown arriving late rather than holding everything still.
  * Falls straight through to `go` where View Transitions or motion are absent.
  */
 export function blendTo(href: string, go: (href: string) => void) {
@@ -95,7 +98,7 @@ export function blendTo(href: string, go: (href: string) => void) {
       new Promise<void>((resolve) => {
         finishBlend = resolve
         go(href)
-        setTimeout(resolve, 1500)
+        setTimeout(resolve, BLEND_WAIT_MS)
       })
   )
 }

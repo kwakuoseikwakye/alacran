@@ -18,6 +18,8 @@ const BRAND_KEY_MAP: Record<string, string> = {
   "discord": "discord",
   "figma": "figma",
   "vercel": "vercel",
+  // Codex is OpenAI's: its catalog row shows OpenAI's mark.
+  "codex": "openai",
 }
 
 // Only vendors the Simple Icons dataset does not carry. Before adding one, look it up
@@ -32,10 +34,9 @@ const LETTERMARK: Record<string, string> = {
   pava: "#A855F7",
   manychat: "#0084FF",
   beehiiv: "#FFC864",
-  openai: "#10A37F",
   plaid: "#000000",
   onedrive: "#0078D4",
-  outlook: "#0078D4",
+  // Canva's brand terms allow its logo only with written permission, so a lettermark until that is settled.
   canva: "#00C4CC",
   gohighlevel: "#2A9D8F",
   postly: "#6E56CF",
@@ -46,8 +47,6 @@ const LETTERMARK: Record<string, string> = {
   flexpay: "#A855F7",
   dmflow: "#0084FF",
   skool: "#E4573D",
-  // Checked against simple-icons 16.39.0 by slug and title: no mark (Slack's was withdrawn). Real marks only, so a lettermark.
-  slack: "#E01E5A",
   gbrain: "#3df08c",
 }
 
@@ -74,10 +73,7 @@ export function BrandLogo({
           height: size,
           borderRadius: radius,
           background: `color-mix(in srgb, ${brandIcon.hex} 16%, transparent)`,
-          // The light theme paints the vendor's own hex: the lightened onDark fill of a black
-          // mark (GitHub, Notion, Vercel) reads as a disabled grey tile on a white ground.
           ["--logo-dark" as string]: brandIcon.onDark,
-          ["--logo-light" as string]: brandIcon.hex,
         }}
       >
         <svg width={glyph} height={glyph} viewBox="0 0 24 24" aria-hidden="true">

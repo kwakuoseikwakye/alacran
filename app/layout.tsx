@@ -87,11 +87,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     companies: agents.map((a) => ({ id: a.id, name: a.name })),
     agents: [],
   })
-  // suppressHydrationWarning below: the blocking script sets data-theme
-  // directly on <html> before React hydrates, on purpose — without it,
-  // React logs a (harmless but noisy) hydration-mismatch warning for the
-  // one attribute it doesn't itself render. Standard fix for this exact
-  // no-flash-theme pattern.
+  // suppressHydrationWarning below: the blocking script sets data-sidebar,
+  // data-shell and data-vibrancy directly on <html> before React hydrates, on
+  // purpose — without it, React logs a hydration-mismatch warning for the
+  // attributes it doesn't itself render.
   return (
     <html
       lang="en"
@@ -99,13 +98,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       suppressHydrationWarning
     >
       <head>
-        {/* Blocking, pre-hydration: sets data-theme before first paint so a
-            saved "light" choice never flashes dark first. Server always
-            renders no attribute (= dark, see globals.css); this only ever
-            has anything to correct for a returning light-mode user.
+        {/* Blocking, pre-hydration: tells the Mac shell to draw its glass
+            dark (the app is dark only).
 
-            data-subnav rides along for the same reason and by the same
-            mechanism: the labelled sub-nav's width is a CSS variable keyed off
+            data-subnav is stamped here before first paint: the labelled sub-nav's width is a CSS variable keyed off
             this attribute, and without a pre-paint stamp a collapsed sub-nav
             renders full width and snaps to zero on hydration, dragging the
             whole page with it. One script, one try/catch — a browser that

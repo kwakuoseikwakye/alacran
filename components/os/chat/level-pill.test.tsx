@@ -75,6 +75,13 @@ describe("LevelPill", () => {
     expect(renderToStaticMarkup(<>{LevelPill({ level: "ask", offered: ["ask"], busy: false, onChange: () => {} })}</>)).toContain("Approvals: Ask")
   })
 
+  it("carries a one-word label for a phone, the full name staying in aria-label", () => {
+    h.i = 0
+    const out = renderToStaticMarkup(<>{LevelPill({ level: "auto-edits", offered: ["ask", "auto-edits"], busy: false, onChange: () => {} })}</>)
+    expect(out).toContain('aria-label="Approvals: Auto-accept edits"')
+    expect(out).toContain('<span class="level-pill-short">Auto</span>')
+  })
+
   it("full access is hidden in simple mode", () => {
     h.advanced = false
     expect(menuOf(render()).levels).toEqual(["ask", "auto-edits", "approve-for-me"])

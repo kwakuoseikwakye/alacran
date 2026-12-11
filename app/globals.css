@@ -1,12 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* The app is dark only, so the primitives' dark: utilities always apply. They were written for a .dark class
+   this app never set, which left every one of them dead (outline buttons drew a currentColor border). */
+@custom-variant dark (&);
+
+/* Tailwind's preflight leaves a bare `border` in currentColor, which drew a white outline round every outline
+   button and bordered box. The app's border colour is the default instead; an explicit border-* class still wins. */
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--border); }
+}
 
 /* ===========================================================================
    Alacrán: the glass frame (2026-09-28)
-   Two themes (dark is this base :root, light overrides it) chosen as System,
-   Light or Dark; graphite neutrals; a neutral main colour with the brand red
+   Dark only (light and System were removed 2026-12-11); graphite neutrals; a neutral main colour with the brand red
    kept for the mark, focus and "needs you" markers; the system font; three
    radii. The marketing site (landing/v5.css) has not been mirrored yet —
    see docs/decisions/2026-09-28-glass-frame-sidebar.md in the parent repo.
@@ -32,8 +39,7 @@
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   color-scheme: dark;
-  /* Dark, the base theme; :root[data-theme="light"] below overrides it and
-     nothing else is themed. Graphite rather than black, a surface ladder so
+  /* Dark, the only theme (light was removed 2026-12-11). Graphite rather than black, a surface ladder so
      panels separate by tone instead of lines, and a NEUTRAL main colour: the
      brand red is --brand/--marker/--focus, kept for the mark, focus rings and
      "needs you" markers, so a primary button never reads as a warning. */
@@ -177,59 +183,6 @@
   --graph-claim: var(--warning);
   --graph-dim: var(--asst-dim);
   --graph-edge: var(--border);
-}
-
-/* Light. Overrides the dark base above; nothing else is themed. */
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #ffffff;
-  --bg-2: #f7f7f8;
-  --surface: #f7f7f8;
-  --surface-2: #efeff1;
-  --surface-3: #e6e6e9;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text: #18181b;
-  --text-2: #5b5b63;
-  --text-3: #8a8a93;
-  --accent: #18181b;
-  --accent-2: #27272a;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(24, 24, 27, 0.05);
-  --accent-line: rgba(24, 24, 27, 0.18);
-  --marker: #e11d35;
-  --focus: #e11d35;
-  --ok: #1a7f37;
-  --warn: #b25e00;
-  --err: #d70015;
-  --hairline: #ececef;
-  --brain-1: #18181b;
-  --brain-2: #5b5b63;
-  --brain-3: #8a8a93;
-  --kg-tool: #e11d35;
-  --glass: rgba(246, 246, 248, 0.72);
-  --glass-strong: rgba(252, 252, 253, 0.86);
-  --glass-rim: rgba(255, 255, 255, 0.7);
-  --glass-edge: rgba(0, 0, 0, 0.08);
-  --glass-sheen: rgba(255, 255, 255, 0.6);
-  --sidebar-solid: #f4f4f5;
-  --field: #ffffff;
-  --field-edge: #d4d4d8;
-  --field-lip: rgba(0, 0, 0, 0.02);
-  --field-sheen: rgba(255, 255, 255, 0.6);
-  --destructive: #d70015;
-  /* Memory map node types, darkened to hold >=3:1 on the white canvas. */
-  --mm-fact: #2563eb;
-  --mm-decision: #b25e00;
-  --mm-note: #4d7c0f;
-  --mm-session: #0e7490;
-  --mm-skill: #7c3aed;
-  --mm-hub: #71717a;
-  /* "Can look up" dimming: 0.8 keeps every type >=3:1 blended over #f4f4f5;
-     0.55 fell to ~2.1:1 on white. */
-  --mm-lookup-opacity: 0.8;
-  --success: #1a7f37;
-  --warning: #b25e00;
 }
 
 @theme inline {
@@ -599,6 +552,8 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .preferences-content .rounded-lg.border.bg-card { border:0; border-radius:var(--r-control); background:var(--surface-2); padding:12px 14px; }
 .native-setting-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:18px; min-height:56px; padding:12px 0; border-bottom:1px solid var(--border); }
 .native-setting-row p:first-child { font-size:13px; font-weight:550; }
+/* The words take the room and the control stays on the right; it wraps under them only when the row is too narrow. */
+.native-setting-row > .min-w-0:first-child:not(:only-child) { flex:1 1 16rem; }
 .native-setting-row p + p { margin-top:3px; color:var(--text-3); font-size:11px; }
 
 /* Connections: the catalogue is a native preference list, never a tile wall. */
@@ -2123,12 +2078,6 @@ select option {
   margin-top: 14px;
 }
 
-/* ---- appearance: System, Light or Dark (Preferences) -------------------- */
-.theme-segments { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); }
-.theme-segments button { min-width: 84px; height: 30px; padding: 0 14px; border-radius: 999px; color: var(--text-2); font-size: 13px; font-weight: 500; transition: background-color .18s var(--ease), color .18s var(--ease); }
-.theme-segments button:hover { color: var(--text); }
-.theme-segments button[aria-pressed="true"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 0 0 .5px var(--border); }
-
 /* ===========================================================================
    The glass frame (2026-09-28): the sidebar, glass menus, the toolbar.
    Solid everywhere; see-through only inside the Mac shell, where the window's
@@ -2838,6 +2787,11 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .level-pill:not(:disabled):hover, .composer .level-pill[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
 .composer .level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
 .composer .level-pill svg { width: 12px; height: 12px; }
+.composer .level-pill-short { display: none; }
+@media (max-width: 560px) {
+  .composer .level-pill-full { display: none; }
+  .composer .level-pill-short { display: inline; }
+}
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {
@@ -2938,7 +2892,6 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   .skills-panel-import-status { scroll-margin-bottom: 96px; }
 }
 .brand-logo path { fill: var(--logo-dark); }
-:root[data-theme="light"] .brand-logo path { fill: var(--logo-light); }
 /* "Waiting for your OK": pinned above the conversation, folded to one line. */
 .waiting-tray { position: relative; z-index: 5; border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }
 .waiting-tray > summary, .waiting-tray-line { display: flex; align-items: center; min-height: 40px; padding: 0 14px; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -2985,6 +2938,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-writing { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
 .chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
 .chat-by { color: var(--text-3); font-size: 12px; }
+/* Copy and the byline under an answer: there on hover or focus (always on touch), with the room kept so nothing moves. */
+.chat-answer-actions { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: -4px; opacity: 0; transition: opacity .15s var(--ease); }
+.chat-answer:hover > .chat-answer-actions, .chat-answer:focus-within > .chat-answer-actions { opacity: 1; }
+@media (hover: none) { .chat-answer-actions { opacity: 1; } }
+.chat-answer-actions button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 6px; color: var(--text-2); font-size: 12px; }
+.chat-answer-actions button:hover { background: var(--surface-2); color: var(--text); }
+.chat-answer-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chat-failure { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
 .chat-failure[data-kind="other"] { border-left-color: var(--destructive); }
 .chat-failure-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3040,6 +3000,10 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-step pre, .chat-step > details > pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface); font-family: var(--typeface-mono); font-size: 12px; white-space: pre-wrap; }
 .chat-step-title { color: var(--text); }
 .chat-step-status { color: var(--text-3); font-size: 12px; }
+.chat-step-count { color: var(--text-2); font-size: 12px; }
+/* While it works: the indicator and what it is doing now, on the one folded line. */
+.chat-steps[data-live] > summary .thinking { margin-right: 4px; vertical-align: middle; }
+.chat-steps-now { color: var(--text-2); }
 .chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
 .chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */
@@ -3053,8 +3017,6 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-/* The light theme's green on its own 20% tint is faint for a whole file of added lines: one step darker there. */
-:root[data-theme="light"] .skill-draft-file .text-success { color: color-mix(in srgb, var(--success) 72%, black); }
 .skill-draft-file pre { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow-x: auto; }
 /* "Make a skill from this chat": a quiet text button under the message bar, like the Skills link. */
 /* v268: a summary's note; "Show earlier messages" at the top of the log; Try again beside "Stopped."
@@ -3072,7 +3034,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .chat-writing .thinking i, .chat-chip, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
+  .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
   .home-chat-name { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {

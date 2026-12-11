@@ -19,6 +19,10 @@ describe("decide: one rule per step of the order", () => {
   it("5. a path outside the company is a card", async () => expect(await run({ kind: "read", paths: ["/etc/hosts"] })).toBe("card"))
   it("5. a change that names no path is a card", async () => expect(await run({ kind: "edit", paths: [], level: "full-access" })).toBe("card"))
   it("6. a read inside is allowed", async () => expect(await run({ kind: "read", paths: ["/c/notes/plan.md"] })).toBe("allow"))
+  // The chat's paperclip saves into state/uploads/ and names the file in the message: opening it needs no card.
+  it("6. a file attached in the chat is read without a card, at every level", async () => {
+    for (const level of LEVELS) expect(await run({ kind: "read", level, paths: ["/c/state/uploads/receipt.png"] }), level).toBe("allow")
+  })
   it("7. the company memory is a card", async () => expect(await run({ level: "full-access", paths: ["/c/definitions/x.yaml"] })).toBe("card"))
   it("7. a tool-configuration file is a card", async () => {
     for (const p of ["/c/.claude/settings.json", "/c/.git/config", "/c/AGENTS.md", "/c/sub/CLAUDE.md", "/c/.mcp.json", "/c/.agents/skills/x/SKILL.md"]) {
@@ -85,6 +89,13 @@ describe("decide: the named cases", () => {
   it("full access cards an edit once tainted", async () => expect(await run({ level: "full-access", tainted: true })).toBe("card"))
   it("auto-edits allows an edit to notes/plan.md", async () => expect(await run({ level: "auto-edits" })).toBe("allow"))
   it("auto-edits cards a delete", async () => expect(await run({ level: "auto-edits", kind: "delete" })).toBe("card"))
+  // The owner's §10 check 7 for Auto-accept edits, at the policy: the floors hold at the default level.
+  it("auto-edits still cards an edit under definitions/", async () =>
+    expect(await run({ level: "auto-edits", paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card"))
+  it("auto-edits still cards an edit to AGENTS.md", async () => expect(await run({ level: "auto-edits", paths: ["/c/AGENTS.md"] })).toBe("card"))
+  it("auto-edits still cards a command", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
+  it("auto-edits cards an edit once tainted", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("card"))
+  it("auto-edits cards an edit outside the company", async () => expect(await run({ level: "auto-edits", paths: ["/elsewhere/x.md"] })).toBe("card"))
   it("ask cards an edit", async () => expect(await run({ level: "ask" })).toBe("card"))
   it("ask allows a read of notes/plan.md", async () => expect(await run({ kind: "read" })).toBe("allow"))
   it("a relative path is read against the company", async () => expect(await run({ kind: "read", paths: ["notes/plan.md"] })).toBe("allow"))
@@ -116,6 +127,8 @@ describe("taints", () => {
   it("a finished command taints", () => expect(taints(step("command", "done"))).toBe(true))
   it("a failed command taints", () => expect(taints(step("command", "failed"))).toBe(true))
   it("a running command does not", () => expect(taints(step("command", "running"))).toBe(false))
+  it("a search whose result reached an outside-text folder taints", () => expect(taints({ ...step("search", "done"), outside: true })).toBe(true))
+  it("an ordinary search does not", () => expect(taints(step("search", "done"))).toBe(false))
   it("a denied command does not", () => expect(taints(step("command", "denied"))).toBe(false))
   it("a finished read does not", () => expect(taints(step("read", "done"))).toBe(false))
   it("a finished connected-tool step taints", () => expect(taints(step("tool", "done"))).toBe(true))

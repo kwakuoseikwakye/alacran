@@ -63,6 +63,31 @@ describe("typing while dictating (M1)", () => {
   })
 })
 
+describe("the recognizer starts over after a pause (words vanishing)", () => {
+  const session = (base: string): Session => ({ base, written: base, heard: "", offset: 0, generation: 0, pending: false })
+  it("keeps everything said before the pause and adds the new words after it", () => {
+    const s = session("")
+    let box = ""
+    for (const t of ["hello", "hello my name", "hello my name is Nana"]) box = nextDraft(s, box, t)
+    // The transcript silently restarts with only the words since the pause.
+    box = nextDraft(s, box, "and")
+    expect(box).toBe("hello my name is Nana and")
+    box = nextDraft(s, box, "and I live in Tokyo")
+    expect(box).toBe("hello my name is Nana and I live in Tokyo")
+  })
+  it("a restart whose first word happens to match is still a restart", () => {
+    const s = session("")
+    let box = nextDraft(s, "", "I went home early")
+    box = nextDraft(s, box, "I")
+    expect(box).toBe("I went home early I")
+  })
+  it("a revision that rewords what was heard is not a restart", () => {
+    const s = session("")
+    const box = nextDraft(s, "", "buy milk now")
+    expect(nextDraft(s, box, "by milk now please")).toBe("by milk now please")
+  })
+})
+
 describe("why it stopped (Review Focus 2)", () => {
   it("ordinary endings say nothing", () => {
     expect(dictationMessage("completed", "en-US")).toBeNull()

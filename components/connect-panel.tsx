@@ -615,7 +615,7 @@ export function KeychainNote() {
  * actually generates confusion; a spinner plus "this can take a minute" is
  * the cheaper thing to try first.
  */
-export function InstallButton({ id, onDone }: { id: InstallableId; onDone: () => void }) {
+export function InstallButton({ id, onDone, variant }: { id: InstallableId; onDone: () => void; variant?: "outline" }) {
   // The repair agent runs `claude`. Offering it when the missing binary IS
   // claude can only ever report failure, so that card gets the manual steps
   // instead — this is the one tool the fallback cannot bootstrap.
@@ -670,7 +670,7 @@ export function InstallButton({ id, onDone }: { id: InstallableId; onDone: () =>
 
   return (
     <div className="space-y-2">
-      <Button size="sm" onClick={run} disabled={busy}>
+      <Button size="sm" variant={variant} onClick={run} disabled={busy}>
         {busy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Download className="mr-1.5 size-3.5" />}
         {busy ? "Installing… this can take a minute" : "Install it for me"}
       </Button>
@@ -1203,13 +1203,6 @@ export function ConnectPanel({
   const socialConnectors = status.departmentConnectors?.filter((c) => c.category === "social") ?? []
   const contentConnectors = status.departmentConnectors?.filter((c) => c.category === "content") ?? []
 
-  const anyNotConnected =
-    visibleExecutors.some((t) => !t.connected) ||
-    !status.google.connected ||
-    !status.github.connected ||
-    !status.beeper.connected ||
-    (status.departmentConnectors?.some((c) => c.status !== "connected") ?? false)
-
   return (
     /* A single readable column, not the old two-up card grid: a list of rows
        has no reason to stretch to 1600px, and the eye should only ever be
@@ -1221,7 +1214,7 @@ export function ConnectPanel({
             <p className="text-sm text-muted-foreground">
               These tools live on your machine. Connect them once and every company can use them.
             </p>
-            <ConnectHelp anyNotConnected={anyNotConnected} />
+            <ConnectHelp />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={recheck} disabled={pending}>
             <RefreshCw className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />

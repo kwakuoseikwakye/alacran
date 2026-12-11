@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react"
 import { scrollToHash } from "@/lib/scroll-to-hash"
-import { RefreshCw, ArrowUpCircle, ExternalLink, RotateCcw, Sparkles } from "lucide-react"
+import { RefreshCw, ExternalLink, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { SectionTabs, type SectionTab } from "@/components/section-tabs"
 /** The groups Preferences is sorted into, in page order. */
 export const SECTIONS: SectionTab[] = [
   { id: "profile", label: "Profile & language", group: "You" },
-  { id: "appearance", label: "Appearance", group: "You" },
   { id: "voice", label: "Voice", group: "You" },
   { id: "ai", label: "AI agents", group: "AI" },
   { id: "skills", label: "Skills library", group: "AI" },
@@ -33,7 +32,6 @@ import {
 } from "@/components/settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
-import { ThemeToggle } from "@/components/theme-toggle"
 import { PersonaForm } from "@/components/assistant/persona-setup"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import { VoiceSection } from "@/components/os/settings/voice-section"
@@ -109,26 +107,15 @@ function UpdatesSection({ currentVersion, canAutoUpdate }: { currentVersion: str
   return (
     <Section
       id="updates"
-      title={
-        <span className="flex items-center gap-2">
-          <ArrowUpCircle className="size-4 text-primary" /> Updates
-        </span>
-      }
+      title="Updates"
     >
         <Row
           title={`You're on version ${currentVersion}`}
           description={result?.checked === true && !result.available ? "Up to date" : undefined}
         >
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => openChangelogModal()}
-              className="text-xs text-muted-foreground"
-            >
-              <Sparkles className="size-3.5 mr-1.5 text-primary" />
-              View Changelog
+            <Button type="button" variant="outline" size="sm" onClick={() => openChangelogModal()}>
+              What&apos;s new
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={check} disabled={pending}>
               <RefreshCw className={`size-3.5 ${pending ? "animate-spin" : ""}`} />
@@ -151,13 +138,7 @@ function UpdatesSection({ currentVersion, canAutoUpdate }: { currentVersion: str
               Version <span className="font-semibold">{result.latestVersion}</span> is available.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => openChangelogModal()}
-                className="bg-primary text-primary-foreground font-semibold"
-              >
-                <Sparkles className="size-3.5 mr-1.5" />
+              <Button type="button" size="sm" onClick={() => openChangelogModal()}>
                 Update app
               </Button>
               {(canAutoUpdate || desktop) && (
@@ -317,11 +298,6 @@ export function SettingsPanel({
           <PersonaForm initial={voice.persona} submitLabel="Save" />
         </Section>
 
-        <Section id="appearance" title="Appearance">
-          <p className="text-sm text-muted-foreground">Choose how Alacrán looks. It changes straight away.</p>
-          <ThemeToggle />
-        </Section>
-
         <VoiceSection initial={voice} />
 
         <AiAgentsSection initial={aiStatuses} />
@@ -340,22 +316,12 @@ export function SettingsPanel({
             computer; when you ask something, the relevant part is sent to the AI you&apos;ve connected so it can
             answer.
           </p>
-          <div className="flex flex-wrap gap-4 pt-1">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
-              onClick={() => openChangelogModal()}
-            >
-              What&apos;s new in this version
-            </button>
-            <a
-              href="https://github.com/kwakuoseikwakye/alacran"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
-            >
-              Source on GitHub (MIT licence)
-            </a>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button asChild variant="outline" size="sm">
+              <a href="https://github.com/kwakuoseikwakye/alacran" target="_blank" rel="noopener noreferrer">
+                Source on GitHub (MIT licence) <ExternalLink className="size-3.5" />
+              </a>
+            </Button>
           </div>
           <CopySupportDetails version={currentVersion} />
         </Section>
@@ -389,13 +355,9 @@ function CopySupportDetails({ version }: { version: string }) {
         Stuck? Copy these details and send them with your question. They say which version you&apos;re running and
         on what, and nothing about your companies.
       </p>
-      <button
-        type="button"
-        onClick={() => void copy()}
-        className="inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
-      >
+      <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
         {copied ? "Copied" : "Copy details for support"}
-      </button>
+      </Button>
     </div>
   )
 }

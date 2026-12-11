@@ -130,7 +130,7 @@ describe("the message bar (AC13)", () => {
 
   it("has the paperclip where the company holds saved facts, and not elsewhere", () => {
     const attach = composer(view()).attach!
-    expect(renderToStaticMarkup(attach)).toContain('aria-label="Add a document to what Alacrán knows"')
+    expect(renderToStaticMarkup(attach)).toContain('aria-label="Attach a picture or a file"')
     expect(composer(view({ canSave: false })).attach).toBeUndefined()
   })
 

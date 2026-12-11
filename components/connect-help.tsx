@@ -1,12 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { HelpCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
-
-/** Bumped only if this guide's content changes enough that a returning user should see it again. */
-export const CONNECT_GUIDE_SEEN_KEY = "alacran-connect-guide-seen"
 
 const STEPS: { label: string; blurb: string }[] = [
   {
@@ -44,15 +41,10 @@ const STEPS: { label: string; blurb: string }[] = [
  * tool does, which is already on its own card and would drift out of sync
  * here if a new one's ever added.
  */
-export function ConnectHelp({ anyNotConnected }: { anyNotConnected: boolean }) {
+// It opens from its ? button only. It used to open by itself the first time anything was unconnected, which put a
+// panel over the page before the person had looked at it (removed 2026-12-11).
+export function ConnectHelp() {
   const [open, setOpen] = useState(false)
-
-  useEffect(() => {
-    if (!anyNotConnected) return
-    if (window.localStorage.getItem(CONNECT_GUIDE_SEEN_KEY)) return
-    window.localStorage.setItem(CONNECT_GUIDE_SEEN_KEY, "1")
-    setOpen(true)
-  }, [anyNotConnected])
 
   return (
     <>

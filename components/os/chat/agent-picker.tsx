@@ -12,7 +12,7 @@ import { hasReset, LIMIT_LABEL, LIMIT_STATUS_TEXT, type LimitWindow } from "@/li
 import { getAiReadiness } from "@/lib/ai-readiness"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
-import type { Level, Selection } from "@/lib/chat-engine/types"
+import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/types"
 import type { ChatRef } from "@/lib/chat/conversation"
 
 /**
@@ -245,7 +245,8 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
   const current = p.selection && agent && p.selection.agentId === agent.agentId ? p.selection : null
   const model = current ? agent?.models.find((m) => m.id === current.model) : undefined
   const executor = getAiExecutor(agent?.agentId ?? "claude-code")
-  const level = (a: PickerAgent): Level => (p.selection && a.levels.includes(p.selection.level) ? p.selection.level : "ask")
+  const level = (a: PickerAgent): Level =>
+    p.selection && a.levels.includes(p.selection.level) ? p.selection.level : a.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
   const pickModel = (m: ModelOption) => p.onPick({ selection: { agentId: agent!.agentId, model: m.id, ...(effortFor(m, p.selection?.effort) ? { effort: effortFor(m, p.selection?.effort) } : {}), level: level(agent!) }, how: p.scope })
   return (
     <DropdownMenu.Content className="glass-menu ai-menu agent-picker" align="end" sideOffset={6} collisionPadding={8}>

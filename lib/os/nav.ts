@@ -21,9 +21,8 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
  * beside the chat (`/c/<c>/skills` redirects to `chat?skills=1`).
  *
  * The sidebar renders the assistant's chats from data and then only the foot;
- * there is no Home item, because Home is the chat. Company profile is in the
- * foot, above Connected tools. The company's other pages are not in the
- * sidebar: they open from the company switcher and the chat's name menu
+ * there is no Home item, because Home is the chat. The company's pages,
+ * Company profile among them, are not in the sidebar: they open from the company switcher and the chat's name menu
  * (`companyPageLinks`), two clicks from the chat at every width.
  */
 export const NAV_GROUPS: NavGroup[] = [
@@ -34,15 +33,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
       { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "skills", label: "Skills", icon: "Sparkles", scope: "company" },
+      // Off the sidebar on the owner's word (2026-12-11): it opens from the switcher and the chat's name menu, and
+      // "Tools: … Switch on" still links straight to its Tools tab.
+      { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
     ],
   },
-  // Pinned to the sidebar's foot. Company profile sits just above Connected tools: the AI, tools and
-  // routines it holds are settings, so it lives with them rather than in the chat's name menu.
+  // Pinned to the sidebar's foot.
   {
     id: "foot",
     label: "Tools and preferences",
     items: [
-      { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
       { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },

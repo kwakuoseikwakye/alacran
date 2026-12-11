@@ -59,3 +59,18 @@ describe("shouldBlend", () => {
     expect(shouldBlend({ ...plain, button: 1 }, false)).toBe(false)
   })
 })
+
+// 2026-12-11, "it runs slow when you click": a loading.tsx skeleton made every click inside the app wait at
+// least 300ms (React 19 holds a Suspense fallback that long once shown) on pages that arrive in under 100ms.
+describe("a click lands as soon as the page does", () => {
+  it("no route has a loading.tsx skeleton", async () => {
+    const { readdir } = await import("node:fs/promises")
+    const files = (await readdir("app", { recursive: true })) as string[]
+    expect(files.filter((f) => f.endsWith("loading.tsx"))).toEqual([])
+  })
+
+  it("the blend never freezes the window for long", async () => {
+    const { BLEND_WAIT_MS } = await import("./motion")
+    expect(BLEND_WAIT_MS).toBeLessThanOrEqual(300)
+  })
+})

@@ -113,5 +113,6 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   return "card"
 }
 
-/** A step whose result brought outside text into the session: a command's output or a connected tool's result. */
-export const taints = (step: Step): boolean => (step.kind === "command" || step.kind === "tool") && (step.status === "done" || step.status === "failed")
+/** A step whose result brought outside text into the session: a command's output, a connected tool's result, or a search that reached an outside-text folder. */
+export const taints = (step: Step): boolean =>
+  step.outside === true || ((step.kind === "command" || step.kind === "tool") && (step.status === "done" || step.status === "failed"))
