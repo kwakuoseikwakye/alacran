@@ -606,7 +606,10 @@ list of what actually leaves your machine:
 1. **Your prompts**, to whichever AI a company is pointed at, whenever you
    press Run or send a chat message. Each chat message also carries that
    company's recent conversation and what the app read from its files for
-   the answer. That's just the agent CLI doing its job.
+   the answer. That's just the agent CLI doing its job. In a chat the AI can
+   also search the web, open pages and use the MCP servers you added to Claude
+   Code, as it can in your terminal; each asks first unless your Claude Code
+   settings allow it.
 2. **A version number check** against the public releases page, at most
    once a day, so the app can tell you when an update exists. An anonymous
    read of a public URL, and you can dismiss or disable it.

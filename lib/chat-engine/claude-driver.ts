@@ -172,7 +172,14 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
   }
   const stepFor = (id: string, name: string, input: Record<string, unknown>, parent?: string): Step => {
     const known = tools.get(id)
-    if (known) return known.step
+    if (known) {
+      // A permission request can arrive before the assistant line that names the subagent it belongs to.
+      if (parent && !known.step.parent) {
+        known.step = { ...known.step, parent }
+        emit({ type: "step", step: known.step })
+      }
+      return known.step
+    }
     const step = { ...stepFromClaudeToolUse(id, name, input, cwd, now()), ...(parent ? { parent } : {}) }
     tools.set(id, { name, input, step })
     sawToolSinceText = true

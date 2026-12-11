@@ -347,6 +347,17 @@ describe("subagent lines", () => {
     expect(r.map((s) => [s.status, s.parent])).toEqual([["running", P], ["done", P]])
   })
 
+  it("a step first seen through a permission request takes its parent from the later tool_use", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([
+      taskUse,
+      JSON.stringify({ type: "control_request", request_id: "q1", request: { subtype: "can_use_tool", tool_name: "Read", tool_use_id: "toolu_r1", input: { file_path: "notes/a.md" } } }),
+      readUse(),
+    ])
+    expect(steps(events).filter((s) => s.id === "toolu_r1").at(-1)?.parent).toBe(P)
+  })
+
   it("a subagent tool call with an unknown parent still shows", async () => {
     const { child, driver, events } = await started()
     driver.send("hi")

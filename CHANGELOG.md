@@ -16458,6 +16458,17 @@ terminal session in the same folder, and whether writing memory raised a card;
 (5) with `"defaultMode": "acceptEdits"` in `~/.claude/settings.json` and no chat
 choice saved, a new chat opens on Auto-accept edits, and an allow rule like
 `Edit(./notes/**)` lets an edit there run with no card even after a web search.
+(6) in an attended chat, "use a subagent to read secrets/x" and "use a
+subagent to read notes/company/messages/..." are both refused, confirming the
+deny floor holds inside subagents (not testable without a real run). Owner's
+call: `plan` and `dontAsk` default modes currently fall through to Auto-accept
+edits (spec 4.8); they may want mapping to Ask. SECURITY.md now says only the
+deny list and the three disallowed tools hold whatever the settings say; cards
+apply to requests that reach Alacrán (a user `allow`, a PreToolUse hook, a
+custom agent's permission mode and `additionalDirectories` are answered before
+it). Review fixes: an orphan subagent step is marked "(subagent)", a step first
+seen through a permission request takes its parent from the later tool_use, and
+Claude's memory folder is passed to the policy for Claude Code sessions only.
 The subagent wire shape is unrecorded on Claude Code 2.1.345 (parsed
 defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
 in intent and used only for unattended runs; recommended order is merge #36,

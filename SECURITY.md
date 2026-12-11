@@ -142,10 +142,11 @@ new file inside the company also goes ahead and is listed as a step under the
 answer; every deletion, move and command waits for Allow on a card that shows
 it, and Deny tells the agent not to try another way. At **Ask**, every edit
 waits for a card too. Nothing is read from `secrets/`, a `.env` file, the key
-files or the outside-message folders, whatever you answer. At every level, a
-change to the company memory or to a file that configures an agent is always a
-card, and so is a path that leaves the folder or can't be resolved, and so is
-every change after the session has read text from outside the company (a
+files or the outside-message folders, whatever you answer. For every request that
+reaches Alacrán, at every level, a change to the company memory or to a file
+that configures an agent is a card, and so is a path that leaves the folder or
+can't be resolved, and so is every change after the session has read text from
+outside the company (a
 command's or tool's output, or a search whose results come from the
 outside-message folders). Routines and send-later turns run with nobody there,
 so every request is refused. Approve for me and Full access exist in the code
@@ -157,11 +158,17 @@ and tied to their chat.
 reads your settings, skills, agents, plugins, MCP servers and auto memory.
 Anything your settings (or a skill's `allowed-tools`) allow runs with no card,
 **even after the session has read web text**; that is the accepted cost of the
-chat doing what the terminal does. What still holds whatever your settings say:
-Alacrán's own deny list (the key files, `.env`, `secrets/`, the outside-message
-folders), a card for outside-the-folder or unresolvable paths, and
-`AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`, which are disallowed in
-every chat because nobody could answer them. A request to start a subagent,
+chat doing what the terminal does. What still holds whatever your settings say is Alacrán's deny list and
+nothing else: this company's `secrets/`, `.env` files and outside-message
+folders, the key files by their absolute paths, and `AskUserQuestion`,
+`EnterPlanMode` and `ExitPlanMode`, which are disallowed in every chat because
+nobody could answer them. Cards apply only to requests Claude Code actually
+sends to Alacrán: a request your settings allow (an `allow` rule such as
+`Edit(~/x/**)` or `Write(**)`, a hook of yours that approves it, a custom
+agent's own permission mode) is answered by Claude Code before Alacrán sees it,
+so it has no card even outside the folder, and folders you add with
+`additionalDirectories` are readable without one (the deny list's read rules
+are relative to this company's folder). A request to start a subagent,
 run a skill or plan is allowed when someone is there and refused when not; the
 subagent's own tool calls are asked about one by one like any other. Text that
 arrives from the web (a finished fetch or search) counts as outside text, so

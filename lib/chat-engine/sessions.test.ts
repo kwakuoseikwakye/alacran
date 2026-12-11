@@ -233,6 +233,19 @@ describe("sessions", () => {
     expect(events.filter((e) => e.type === "step").pop()).toMatchObject({ step: { id: "s-r1", status: "denied" } })
   })
 
+  it("only a Claude Code session is given Claude's memory folder; another agent's is not", async () => {
+    const seen: Array<string | undefined> = []
+    const policy = (async (i: { memoryDir?: string }) => (seen.push(i.memoryDir), "allow" as const)) as unknown as EngineDeps["policy"]
+    const claude = await send({ d: deps({ policy }) })
+    claude.driver.emit(ask("r1", "read", ["/c/notes/a.md"]))
+    await until(() => seen.length === 1)
+    const kiro = await send({ ref: { companyId: "acme", chatId: CHAT(1) }, selection: { ...SEL, agentId: "kiro" }, d: deps({ policy }) })
+    kiro.driver.emit(ask("r2", "read", ["/c/notes/a.md"]))
+    await until(() => seen.length === 2)
+    expect(seen[0]).toEqual(expect.stringContaining("/memory"))
+    expect(seen[1]).toBeUndefined()
+  })
+
   it("an unattended turn never starts the agent in a mode that approves itself", async () => {
     const { driver } = await send({ unattended: true, selection: { ...SEL, level: "approve-for-me" } })
     expect(driver.started?.selection.level).toBe("ask")

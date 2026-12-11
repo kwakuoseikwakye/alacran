@@ -86,7 +86,7 @@ export function StepItems({ steps }: { steps: Step[] }) {
   return <ol>{rows(groupSteps(nested.map((n) => n.step), has), kids)}</ol>
 }
 
-function rows(groups: Array<{ step: Step; count: number }>, kids: Map<string, Step[]>) {
+function rows(groups: Array<{ step: Step; count: number }>, kids: Map<string, Step[]>, top = true) {
   return groups.map(({ step, count }) => {
     const children = kids.get(step.id) ?? []
     return (
@@ -97,19 +97,21 @@ function rows(groups: Array<{ step: Step; count: number }>, kids: Map<string, St
               <span className="chat-step-title">{step.title}</span> · {children.length} {children.length === 1 ? "step" : "steps"}{" "}
               <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
             </summary>
-            <ol>{rows(groupSteps(children), new Map())}</ol>
+            <ol>{rows(groupSteps(children), new Map(), false)}</ol>
           </details>
         ) : (
-          <StepRow step={step} count={count} />
+          <StepRow step={step} count={count} orphan={top && !!step.parent} />
         )}
       </li>
     )
   })
 }
 
-function StepRow({ step, count }: { step: Step; count: number }) {
+function StepRow({ step, count, orphan }: { step: Step; count: number; orphan?: boolean }) {
+  // A subagent's step whose parent isn't in the list is shown flat; say whose work it is.
   const status = (
     <>
+      {orphan ? <><span className="chat-step-status">(subagent)</span>{" "}</> : null}
       {count > 1 ? <span className="chat-step-count">×{count}</span> : null} <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
     </>
   )

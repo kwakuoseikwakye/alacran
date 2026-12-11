@@ -74,6 +74,11 @@ describe("subagent steps", () => {
     const n = nestSteps([agent(), kid("1"), step({ id: "o", parent: "gone" }), kid("2")])
     expect(n.map((x) => [x.step.id, x.children.map((c) => c.id)])).toEqual([["a", ["1", "2"]], ["o", []]])
   })
+  it("an orphan subagent step is marked as subagent work; a nested or main-agent one is not", () => {
+    expect(html({ steps: [step({ id: "o", parent: "gone" })], live: false })).toContain("(subagent)")
+    expect(html({ steps: [step({ id: "m" })], live: false })).not.toContain("(subagent)")
+    expect(html({ steps: [agent(), kid("1")], live: false })).not.toContain("(subagent)")
+  })
   it("a finished subagent step shows the count and folds; a running one is open", () => {
     const done = html({ steps: [agent(), kid("1"), kid("2")], live: false })
     expect(done).toContain("Ran a subagent: X</span> · 2 steps")
