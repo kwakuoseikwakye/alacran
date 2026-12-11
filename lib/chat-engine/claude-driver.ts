@@ -142,6 +142,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
   const emitText = (raw: string) => {
     // U+E000 is the card sentinel downstream: the agent can never type one.
     const delta = raw.replace(/\uE000/g, "")
+    if (!delta) return
     if (newBlock && sawToolSinceText && textThisTurn) {
       emit({ type: "break" })
     } else if (newBlock && text.trim() && !text.endsWith("\n\n")) {
@@ -149,7 +150,6 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       emit({ type: "text", delta: "\n\n" })
     }
     newBlock = false
-    if (!delta) return
     sawToolSinceText = false
     textThisTurn = true
     text += delta

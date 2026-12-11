@@ -260,7 +260,7 @@ describe("card breaks and thinking", () => {
   it("a U+E000 in the agent's text is removed", async () => {
     const { child, driver, events } = await started()
     driver.send("hi")
-    child.lines(textBlock("ab"))
+    child.lines(textBlock("a\uE000b"))
     expect(events).toEqual([{ type: "text", delta: "ab" }])
   })
 
@@ -269,5 +269,19 @@ describe("card breaks and thinking", () => {
     driver.send("hi")
     child.lines([tool, ...textBlock("two")])
     expect(kinds(events)).toEqual(["step", "text"])
+  })
+
+  it("a delta that is only U+E000 does not cost a second break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ...textBlock("\uE000"), ...textBlock("x")])
+    expect(kinds(events).filter((k) => k === "break")).toHaveLength(1)
+  })
+
+  it("a thinking block between a step and text does not cancel the break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ev({ type: "content_block_start", content_block: { type: "thinking" } }), ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "step", "thinking", "break", "text"])
   })
 })
