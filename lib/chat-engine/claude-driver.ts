@@ -192,7 +192,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     // A line produced inside a subagent carries the id of the Task/Agent call (wire shape unrecorded on 2.1.345, spec 4.5).
     // It may add steps and settle them, but never touches the main answer's state.
     const parent = typeof o.parent_tool_use_id === "string" && o.parent_tool_use_id ? o.parent_tool_use_id : undefined
-    if (parent && o.type === "stream_event") return
+    if (parent && (o.type === "stream_event" || o.type === "result")) return
     switch (o.type) {
       case "stream_event": {
         const ev = o.event

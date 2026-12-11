@@ -378,4 +378,11 @@ describe("subagent lines", () => {
     expect(t.at(-1)?.detail?.output).toBe("subagent report")
     expect(events.some((e) => e.type === "text")).toBe(false)
   })
+
+  it("a subagent's result line never ends the main turn", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), sub({ type: "result", subtype: "success", is_error: false, result: "sub" }), ...textBlock(" two"), JSON.stringify({ type: "result", subtype: "success", is_error: false, parent_tool_use_id: null })])
+    expect(events.map((e) => (e.type === "text" ? e.delta : e.type))).toEqual(["one", "\n\n", " two", "done"])
+  })
 })
