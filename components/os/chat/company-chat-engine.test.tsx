@@ -94,7 +94,7 @@ const user: ChatTurn = { v: 1, id: "u1", role: "user", text: "Tidy the plan", at
 const PENDING: ChatCard = { kind: "permission", requestId: "r1", stepId: "t1", verb: "edit", target: "notes/plan.md", outcome: "pending" }
 const GATE: Extract<ChatCard, { kind: "gate" }> = { kind: "gate", id: "g1", row: "publication", title: "Email Acme", draft: "Hi.", next: "I'll send it.", outcome: "pending" }
 const LIVE: LiveAnswer = {
-  turnId: "u1", text: "Looking", agentId: "claude-code", model: "opus", cards: [PENDING],
+  turnId: "u1", activity: "waiting", startedAt: "2026-12-10T10:00:01Z", text: "Looking", agentId: "claude-code", model: "opus", cards: [PENDING],
   steps: [{ id: "t1", kind: "edit", title: "Edit notes/plan.md", status: "running", startedAt: "2026-12-10T10:00:01Z" }],
 }
 const sse = (...events: unknown[]) => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("")

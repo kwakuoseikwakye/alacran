@@ -108,7 +108,9 @@ export function withBreaks(text: string, maxLength: number): { text: string; bre
 }
 
 /** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
-export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string }
+export type Activity = "thinking" | "writing" | "step" | "waiting"
+
+export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string; activity: Activity; startedAt: string }
 
 /** What the chat routes stream. `text` is the visible answer so far, never a delta. */
 export type ChatEvent =
@@ -119,6 +121,7 @@ export type ChatEvent =
   | { type: "snapshot"; live: LiveAnswer | null }
   | { type: "step"; step: Step }
   | { type: "card"; card: ChatCard }
+  | { type: "activity"; activity: Activity }
 
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -220,13 +223,14 @@ export type ChatAction =
   | { type: "snapshot"; live: LiveAnswer | null }
   | { type: "step"; step: Step }
   | { type: "card"; card: ChatCard }
+  | { type: "activity"; activity: Activity }
 
 export function initialChatState(turns: ChatTurn[]): ChatState {
   return { turns, live: null, liveAnswers: [], dropped: {} }
 }
 
 /** A live answer the page started: who answers is filled in by the server's snapshot. */
-const startedLive = (turnId: string): LiveAnswer => ({ turnId, text: "", steps: [], cards: [], agentId: "", model: "" })
+const startedLive = (turnId: string): LiveAnswer => ({ turnId, text: "", steps: [], cards: [], agentId: "", model: "", activity: "thinking", startedAt: new Date().toISOString() })
 
 /** Permission cards are keyed by request, gate cards by id; other cards never change once shown. */
 const cardKey = (c: ChatCard): string | null => (c.kind === "permission" ? `permission:${c.requestId}` : c.kind === "gate" ? `gate:${c.id}` : null)
@@ -269,7 +273,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "server":
       return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
     case "snapshot":
-      return { ...state, live: action.live }
+      // An older server's snapshot has neither field: thinking, since now.
+      return { ...state, live: action.live && { ...action.live, activity: action.live.activity ?? "thinking", startedAt: action.live.startedAt ?? new Date().toISOString() } }
+    case "activity":
+      return state.live ? { ...state, live: { ...state.live, activity: action.activity } } : state
     case "step":
       return state.live ? { ...state, live: { ...state.live, steps: upsert(state.live.steps, action.step, (s) => s.id === action.step.id) } } : state
     case "card": {

@@ -18,6 +18,7 @@ import {
   parseSseFrames,
   type AssistantTurn,
   type ChatTurn,
+  type LiveAnswer,
   type UserTurn,
 } from "./thread"
 import { LEVEL_LABEL } from "@/lib/chat-engine/types"
@@ -269,5 +270,29 @@ describe("saved card breaks", () => {
       expect(isChatTurn(o)).toBe(true)
       expect(o.breaks).toBeUndefined()
     }
+  })
+})
+
+describe("live activity", () => {
+  it("a page-started live answer begins as thinking with startedAt set", () => {
+    const user = { v: 1, id: "u1", role: "user", text: "hi", at: "t" } as unknown as UserTurn
+    const s = chatReducer(initialChatState([]), { type: "send", turn: user })
+    expect(s.live?.activity).toBe("thinking")
+    expect(Number.isNaN(Date.parse(s.live!.startedAt))).toBe(false)
+  })
+
+  it("activity updates the live answer", () => {
+    const user = { v: 1, id: "u1", role: "user", text: "hi", at: "t" } as unknown as UserTurn
+    let s = chatReducer(initialChatState([]), { type: "send", turn: user })
+    s = chatReducer(s, { type: "activity", activity: "writing" })
+    expect(s.live?.activity).toBe("writing")
+    expect(chatReducer(initialChatState([]), { type: "activity", activity: "writing" }).live).toBeNull()
+  })
+
+  it("an older snapshot without activity does not crash", () => {
+    const old = { turnId: "u1", text: "", steps: [], cards: [], agentId: "", model: "" } as unknown as LiveAnswer
+    const s = chatReducer(initialChatState([]), { type: "snapshot", live: old })
+    expect(s.live?.activity).toBe("thinking")
+    expect(typeof s.live?.startedAt).toBe("string")
   })
 })

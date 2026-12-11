@@ -278,12 +278,77 @@ describe("sessions", () => {
     expect(late).toEqual([
       {
         type: "snapshot",
-        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high" },
+        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high", activity: "waiting", startedAt: "2026-12-03T10:00:00.000Z" },
       },
     ])
     const idle: ChatEvent[] = []
     subscribe({ companyId: "acme", chatId: CHAT(7) }, (e) => idle.push(e))
     expect(idle).toEqual([{ type: "snapshot", live: null }])
+  })
+
+  describe("live activity", () => {
+    const activities = (events: ChatEvent[]) => events.flatMap((e) => (e.type === "activity" ? [e.activity] : []))
+    const snap = () => {
+      const late: ChatEvent[] = []
+      subscribe(REF, (e) => late.push(e))
+      return (late[0] as Extract<ChatEvent, { type: "snapshot" }>).live!
+    }
+
+    it("activity starts as thinking", async () => {
+      await send()
+      expect(snap().activity).toBe("thinking")
+    })
+
+    it("thinking becomes writing on the first text", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "text", delta: "Hi" })
+      expect(activities(events)).toEqual(["writing"])
+      expect(snap().activity).toBe("writing")
+    })
+
+    it("step while a step is running, back to writing on the next text", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "text", delta: "Hi" })
+      driver.emit({ type: "step", step: step("a", "read") })
+      expect(snap().activity).toBe("step")
+      driver.emit({ type: "step", step: step("a", "read", "done") })
+      expect(snap().activity).toBe("step")
+      driver.emit({ type: "text", delta: " there" })
+      expect(snap().activity).toBe("writing")
+      expect(activities(events)).toEqual(["writing", "step", "writing"])
+    })
+
+    it("waiting while a permission card is pending, cleared when answered", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "text", delta: "Hi" })
+      driver.emit({ type: "step", step: step("s-r1", "edit") })
+      driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+      await until(() => events.some((e) => e.type === "card"))
+      expect(snap().activity).toBe("waiting")
+      expect(answerPermission(REF, "r1", true)).toEqual({ ok: true })
+      expect(snap().activity).toBe("step")
+      expect(activities(events)).toEqual(["writing", "step", "waiting", "step"])
+    })
+
+    it("an activity event is emitted only when the value changes", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "text", delta: "a" })
+      driver.emit({ type: "text", delta: "b" })
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "thinking" })
+      expect(activities(events)).toEqual(["writing", "thinking"])
+    })
+
+    it("the snapshot carries activity and startedAt", async () => {
+      await send()
+      expect(snap()).toMatchObject({ activity: "thinking", startedAt: "2026-12-03T10:00:00.000Z" })
+    })
   })
 
   it("unsubscribing every listener does not stop the answer", async () => {

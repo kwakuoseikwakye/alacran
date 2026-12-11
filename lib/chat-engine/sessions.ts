@@ -41,7 +41,7 @@ import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
 import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
-import { CARD_BREAK, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { claudeCatalog } from "./catalog"
 import { createClaudeDriver } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
@@ -254,6 +254,9 @@ type Live = {
   shown: string
   steps: Step[]
   cards: ChatCard[]
+  /** What the agent is doing now; the page draws its working line from it. */
+  activity: Activity
+  startedAt: string
   unattended: boolean
   stopping: "stopped" | "too-long" | null
   /** Its turn is being built and saved: later events are ignored, and an exit closes the session afterwards. */
@@ -302,10 +305,24 @@ function emit(key: string, event: ChatEvent): void {
 function snapshotOf(s: Session | undefined): LiveAnswer | null {
   const live = s?.live
   if (!s || !live) return null
-  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
+  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], activity: live.activity, startedAt: live.startedAt, agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
 }
 
 const expired = (cards: ChatCard[]): ChatCard[] => cards.map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
+
+/** Emits only when the value changes. */
+function setActivity(s: Session, live: Live, next: Activity): void {
+  if (live.activity === next) return
+  live.activity = next
+  emit(s.key, { type: "activity", activity: next })
+}
+
+/** What the live answer is doing, from its own state: waiting beats a running step beats writing beats thinking. */
+function settledActivity(live: Live): Activity {
+  if (live.cards.some((c) => c.kind === "permission" && c.outcome === "pending")) return "waiting"
+  if (live.steps.some((x) => x.status === "running")) return "step"
+  return live.shown ? "writing" : "thinking"
+}
 
 function upsertStep(live: Live, step: Step): void {
   const i = live.steps.findIndex((x) => x.id === step.id)
@@ -410,12 +427,15 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
       live.shown = shown
       emit(s.key, { type: "text", text: shown })
     }
+    if (live.activity !== "waiting") setActivity(s, live, "writing")
     return
   }
   if (e.type === "step") {
     upsertStep(live, e.step)
     if (taints(e.step)) s.tainted = true
     emit(s.key, { type: "step", step: e.step })
+    // A finished step does not by itself change what the agent is doing.
+    if (e.step.status === "running" && live.activity !== "waiting") setActivity(s, live, "step")
     return
   }
   if (e.type === "break") {
@@ -429,8 +449,10 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
     }
     return
   }
-  // Read by a later task.
-  if (e.type === "thinking") return
+  if (e.type === "thinking") {
+    if (live.activity !== "waiting") setActivity(s, live, "thinking")
+    return
+  }
   // A permission request: the app decides, never the agent.
   const r = e.request
   const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [] }).catch(() => "deny" as const)
@@ -450,6 +472,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   s.carded.add(r.requestId)
   live.cards.push(card)
   emit(s.key, { type: "card", card })
+  setActivity(s, live, "waiting")
 }
 
 /** Closes a session: an answer still waiting is saved as stopped with its pending cards expired; its tools go with it. */
@@ -499,7 +522,7 @@ export async function sendMessage(
   const message = opts.message ?? turn.text
   let resolveDone!: (a: AssistantTurn) => void
   const done = new Promise<AssistantTurn>((r) => (resolveDone = r))
-  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], unattended: opts.unattended, stopping: null, finishing: false, closeAfter: false, resolve: resolveDone }
+  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], activity: "thinking", startedAt: d.now().toISOString(), unattended: opts.unattended, stopping: null, finishing: false, closeAfter: false, resolve: resolveDone }
 
   if (s) {
     s.live = live
@@ -595,6 +618,7 @@ export function answerPermission(ref: ChatRef, requestId: string, allow: boolean
       emit(s.key, { type: "step", step: denied })
     }
   }
+  setActivity(s, live, settledActivity(live))
   return { ok: true }
 }
 

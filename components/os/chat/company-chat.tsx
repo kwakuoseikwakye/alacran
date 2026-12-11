@@ -248,6 +248,7 @@ export function CompanyChat(props: CompanyChatProps) {
     else if (event.type === "text") dispatch({ type: "text", text: event.text })
     else if (event.type === "step") dispatch({ type: "step", step: event.step })
     else if (event.type === "card") dispatch({ type: "card", card: event.card })
+    else if (event.type === "activity") dispatch({ type: "activity", activity: event.activity })
   }
 
   /** POST to one of the chat's routes; a refusal's sentence, or a plain one when the request itself failed. */
