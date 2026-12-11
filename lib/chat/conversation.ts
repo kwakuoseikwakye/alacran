@@ -238,7 +238,7 @@ export async function listChats(companyId: string, deps: ConversationDeps = {}, 
   }
 }
 
-async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
+export async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
   // A stored title (Fork's) wins over the derived one. Read inline so meta.ts can import this file, never the reverse.
   try {
     const stored = JSON.parse(await readFile(chatMetaFile(ref, deps), "utf-8")).title

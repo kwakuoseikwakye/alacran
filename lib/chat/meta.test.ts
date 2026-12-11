@@ -95,3 +95,12 @@ describe("chat meta", () => {
     expect(r.meta!.reactedSince.map((e) => e.cardId)).toEqual([`${A2}#0`])
   })
 })
+
+describe("chat meta title", () => {
+  it("a reaction toggle keeps a stored title", async () => {
+    const { writeMeta } = await import("./meta")
+    await writeMeta(REF, { v: 1, title: "Kept", reactions: {}, pins: [], reactedSince: [] }, deps)
+    await toggleReaction(REF, C0, "👍", deps)
+    expect((await readMeta(REF, deps)).title).toBe("Kept")
+  })
+})

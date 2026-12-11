@@ -1,5 +1,6 @@
 "use server"
 
+import { forkChatImpl } from "./fork"
 import { clearChatImpl, rememberOpenChatImpl } from "./chat-files"
 
 const FAILED = "That didn't go through. Try again in a moment."
@@ -20,6 +21,15 @@ export async function clearChat(companyId: string, chatId: string): Promise<{ ok
 export async function rememberOpenChat(companyId: string, chatId: string): Promise<{ ok: boolean; message?: string }> {
   try {
     return await rememberOpenChatImpl(companyId, chatId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Fork from here: a new chat holding this one up to and including the card. */
+export async function forkChat(companyId: string, chatId: string, cardId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string }> {
+  try {
+    return await forkChatImpl(companyId, chatId, cardId)
   } catch {
     return { ok: false, message: FAILED }
   }
