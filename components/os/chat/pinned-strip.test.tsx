@@ -11,12 +11,12 @@ const U = "bbbbbbbb-1111-4222-8333-444444444444"
 const A = "aaaaaaaa-1111-4222-8333-444444444444"
 const turns: ChatTurn[] = [
   { v: 1, id: U, role: "user", text: "plan it", at: "2026-12-11T10:00:00Z" },
-  { v: 1, id: A, role: "assistant", replyTo: U, status: "finished", text: "One.\n\nTwo.", breaks: [6], sources: [], cards: [], executorId: "claude-code", at: "2026-12-11T10:00:05Z" },
+  { v: 1, id: A, role: "assistant", replyTo: U, status: "finished", text: "One.\n\n**Two**.", breaks: [6], sources: [], cards: [], executorId: "claude-code", at: "2026-12-11T10:00:05Z" },
 ]
 const thread = buildThread(turns)
 
 describe("pinned strip", () => {
-  it("lists pins in the order they were pinned, dropping any not in this chat", () => {
+  it("lists pins in the order they were pinned, labelled without markdown, dropping any not in this chat", () => {
     expect(pinnedCards([`${A}#1`, `${A}#7`, `${A}#0`], thread)).toEqual([
       { cardId: `${A}#1`, label: "Two." },
       { cardId: `${A}#0`, label: "One." },

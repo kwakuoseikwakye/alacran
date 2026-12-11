@@ -3,7 +3,7 @@ import React from "react"
 globalThis.React = React
 
 // No DOM in this suite: the card runs as a function with scripted hooks, and its handlers are called directly.
-const h = vi.hoisted(() => ({ states: [] as unknown[], setters: [] as Array<ReturnType<typeof vi.fn>>, stateI: 0 }))
+const h = vi.hoisted(() => ({ states: [] as unknown[], setters: [] as Array<ReturnType<typeof vi.fn>>, stateI: 0, refs: [] as Array<{ current: unknown }>, refI: 0 }))
 vi.mock("react", async (orig) => {
   const real = await orig<typeof import("react")>()
   return {
@@ -12,6 +12,11 @@ vi.mock("react", async (orig) => {
       const idx = h.stateI++
       h.setters[idx] ??= vi.fn()
       return [idx in h.states ? h.states[idx] : init, h.setters[idx]]
+    },
+    useRef: (init: unknown) => {
+      const idx = h.refI++
+      h.refs[idx] ??= { current: init }
+      return h.refs[idx]
     },
   }
 })
@@ -54,6 +59,7 @@ const render = (p: ChatCardProps) => {
 /** The card's … menu, expanded so its items can be reached. */
 const menuOf = (tree: El) => {
   const menu = find(tree, (el) => el.type === CardMenu)[0]
+  h.refI = 0
   return CardMenu(menu.props as Parameters<typeof CardMenu>[0]) as unknown as El
 }
 const item = (menu: El, label: string) => find(menu, (el) => el.type === DropdownMenu.Item && text(el).includes(label))[0]
@@ -61,6 +67,7 @@ const item = (menu: El, label: string) => find(menu, (el) => el.type === Dropdow
 beforeEach(() => {
   h.states = []
   h.setters = []
+  h.refs = []
   copy.copyText.mockClear()
   reader.readAloud.mockClear()
 })
@@ -84,9 +91,30 @@ describe("the … menu", () => {
     expect(copy.copyText).toHaveBeenCalledWith("Second **part**.")
   })
 
-  it("Read this aloud reads that card with the chosen speaker, whatever automatic reading is set to", () => {
+  it("Read this aloud reads that card, as speech rather than markdown, with the chosen speaker", () => {
     ;(item(menuOf(render(props())), "Read this aloud").props.onSelect as () => void)()
-    expect(reader.readAloud).toHaveBeenCalledWith("Second **part**.", READ)
+    expect(reader.readAloud).toHaveBeenCalledWith("Second part.", READ)
+  })
+
+  it("after Reply the menu hands focus to the message box instead of back to …; otherwise focus goes back", () => {
+    const focus = vi.fn()
+    const box = { focus }
+    const content = (menu: El) => find(menu, (el) => el.type === DropdownMenu.Content)[0]
+    let menu = menuOf(render(props()))
+    // The trigger's ref: the message box is found from it.
+    h.refs.find((r) => r.current === null)!.current = { closest: () => ({ querySelector: () => box }) }
+    ;(item(menu, "Reply").props.onSelect as () => void)()
+    const replied = { preventDefault: vi.fn() }
+    ;(content(menu).props.onCloseAutoFocus as (e: unknown) => void)(replied)
+    expect(replied.preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledOnce()
+
+    menu = menuOf(render(props()))
+    ;(item(menu, "Copy message").props.onSelect as () => void)()
+    const copied = { preventDefault: vi.fn() }
+    ;(content(menu).props.onCloseAutoFocus as (e: unknown) => void)(copied)
+    expect(copied.preventDefault).not.toHaveBeenCalled()
+    expect(focus).toHaveBeenCalledOnce()
   })
 
   it("Show raw markdown toggles a monospace block of the card's own text, as text", () => {
@@ -131,6 +159,7 @@ describe("reactions", () => {
     expect(p.onReact).toHaveBeenCalledWith("👍")
     const chips = find(tree, (el) => el.type === "button" && el.props["aria-pressed"] === true)
     expect(chips.map(text)).toEqual(["🎉 1"])
+    expect(chips[0].props["aria-label"]).toBe("Remove 🎉 reaction")
     ;(chips[0].props.onClick as () => void)()
     expect(p.onReact).toHaveBeenLastCalledWith("🎉")
     expect(find(render(props()), (el) => el.props.className === "chat-reactions")).toHaveLength(0)
@@ -162,6 +191,7 @@ describe("labels and outcomes", () => {
 
   it("Replying to: the first ~60 characters of the card, on one line", () => {
     expect(replyingLabel("Short one.")).toBe("Replying to: Short one.")
+    expect(replyingLabel("## A **bold** `x` and [a link](https://e.com)")).toBe("Replying to: A bold (code) and a link")
     const long = replyingLabel(`A line\nthat ${"goes on ".repeat(20)}`)
     expect(long).not.toContain("\n")
     expect(long.length).toBeLessThanOrEqual("Replying to: ".length + 61)

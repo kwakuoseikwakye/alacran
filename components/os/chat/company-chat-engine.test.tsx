@@ -313,40 +313,74 @@ describe("the chat page on the engine (Task 13)", () => {
 
 describe("message cards on the page (reply, reactions, pins, fork)", () => {
   const A = "aaaaaaaa-1111-4222-8333-444444444444"
-  const saved: AssistantTurn = { v: 1, id: A, role: "assistant", replyTo: "u1", status: "finished", text: "One.\n\nTwo.", breaks: [6], sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:01:00Z" }
+  const saved: AssistantTurn = { v: 1, id: A, role: "assistant", replyTo: "u1", status: "finished", text: "One.\n\n**Two**.", breaks: [6], sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:01:00Z" }
   const META = { v: 1, reactions: { [`${A}#1`]: ["👍"] }, pins: [`${A}#0`], reactedSince: [] }
-  // State slots: 0 draft, 1 notice, 2 announcement, 3 marks, 4 the card being replied to, 5 reading (the last).
+  const REPLY = { cardId: `${A}#1`, label: "Replying to: Two." }
   const card = (i: number) => find(expand(mount()), (el) => el.type === MessageCard)[i]
+  /** Every value any state setter was given: slots are found by what they hold, never by position. */
+  const setValues = () => h.setters.flatMap((s) => s.mock.calls.map((c) => c[0]))
+  const slotSetTo = (value: unknown) => h.setters.findIndex((s) => s.mock.calls.some((c) => JSON.stringify(c[0]) === JSON.stringify(value)))
 
   it("the chat's marks load once when it opens", async () => {
     metaActions.getChatMeta.mockResolvedValueOnce({ ok: true, meta: META })
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })))
     mount()
     for (const effect of h.effects) effect()
-    await vi.waitFor(() => expect(h.setters[3]).toHaveBeenCalledWith(META))
+    await vi.waitFor(() => expect(setValues()).toContainEqual(META))
     expect(metaActions.getChatMeta).toHaveBeenCalledWith("acme", CHAT)
   })
 
-  it("Reply puts the card above the box; sending carries replyTo and clears it", async () => {
+  it("a slow first load never overwrites marks a reaction already returned", async () => {
+    let finishLoad: (r: { ok: boolean; meta: unknown }) => void = () => {}
+    metaActions.getChatMeta.mockReturnValueOnce(new Promise((r) => (finishLoad = r)))
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })))
+    h.chatOver = { turns: [user, saved] }
+    mount()
+    for (const effect of h.effects) effect()
+    metaActions.reactToCard.mockResolvedValueOnce({ ok: true, meta: META })
+    ;(card(1).props.onReact as (e: string) => void)("👍")
+    await vi.waitFor(() => expect(setValues()).toContainEqual(META))
+    const STALE = { v: 1, reactions: {}, pins: [], reactedSince: [] }
+    finishLoad({ ok: true, meta: STALE })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(setValues()).not.toContainEqual(STALE)
+  })
+
+  it("Reply puts the card, labelled without markdown, above the box; sending carries replyTo and clears it", async () => {
     h.chatOver = { turns: [user, saved] }
     ;(card(1).props.onReply as () => void)()
-    expect(h.setters[4]).toHaveBeenCalledWith({ cardId: `${A}#1`, label: "Replying to: Two." })
+    const slot = slotSetTo(REPLY)
+    expect(slot).toBeGreaterThanOrEqual(0)
 
     const fetched = vi.fn(async (_url: string, _init?: RequestInit) => new Response(sse(), { status: 200 }))
     vi.stubGlobal("fetch", fetched)
-    h.states = ["why?", null, "", null, { cardId: `${A}#1`, label: "Replying to: Two." }, false]
+    h.states = ["why?"]
+    h.states[slot] = REPLY
     ;(find(mount(), (el) => el.type === Composer)[0].props.onSend as () => void)()
     await vi.waitFor(() => expect(fetched).toHaveBeenCalled())
     expect(JSON.parse(fetched.mock.calls[0][1]!.body as string)).toMatchObject({ text: "why?", replyTo: `${A}#1` })
     expect(h.dispatch.mock.calls[0][0]).toMatchObject({ type: "send", turn: { text: "why?", replyTo: `${A}#1` } })
-    expect(h.setters[4]).toHaveBeenCalledWith(null)
+    expect(h.setters[slot]).toHaveBeenCalledWith(null)
+  })
+
+  it("a refused send puts the reply back above the box, with the draft", async () => {
+    h.chatOver = { turns: [user, saved] }
+    ;(card(1).props.onReply as () => void)()
+    const slot = slotSetTo(REPLY)
+    h.setters[slot].mockClear()
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: false, message: "Not now." }, { status: 409 })))
+    h.states = ["why?"]
+    h.states[slot] = REPLY
+    ;(find(mount(), (el) => el.type === Composer)[0].props.onSend as () => void)()
+    await vi.waitFor(() => expect(h.setters[slot]).toHaveBeenLastCalledWith(REPLY))
+    expect(h.setters[slot].mock.calls.map((c) => c[0])).toEqual([null, REPLY])
   })
 
   it("a reaction or a pin saves and the chips follow the returned marks; a refusal is said under the chat", async () => {
     h.chatOver = { turns: [user, saved] }
     metaActions.reactToCard.mockResolvedValueOnce({ ok: true, meta: META })
     ;(card(1).props.onReact as (e: string) => void)("👍")
-    await vi.waitFor(() => expect(h.setters[3]).toHaveBeenCalledWith(META))
+    await vi.waitFor(() => expect(setValues()).toContainEqual(META))
     expect(metaActions.reactToCard).toHaveBeenCalledWith("acme", CHAT, `${A}#1`, "👍")
     metaActions.pinCard.mockResolvedValueOnce({ ok: false, message: "That's busy for a moment. Try again." })
     ;(card(0).props.onPin as () => void)()

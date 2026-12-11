@@ -209,6 +209,10 @@ export function CompanyChat(props: CompanyChatProps) {
   const [draft, setDraft] = useState(props.initialDraft ?? "")
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
+  const [meta, setMeta] = useState<ChatMeta | null>(null)
+  const [replyTo, setReplyTo] = useState<Required<Reply> | null>(null)
+  // Once a mark has come back, the open-time read is older than what is shown and is dropped.
+  const markedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
   const stoppedRef = useRef(false)
   // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
@@ -320,16 +324,17 @@ export function CompanyChat(props: CompanyChatProps) {
     } else if (next === "refresh") router.refresh()
   }
 
-  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", replyTo?: string) {
+  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     sendingRef.current = true
     try {
-      await runStream(text, turnId, isRetry, request, replyTo)
+      await runStream(text, turnId, isRetry, request, reply)
     } finally {
       sendingRef.current = false
     }
   }
 
-  async function runStream(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", replyTo?: string) {
+  /** `reply`: the card this message answers; on a first send its label comes back above the box with the draft. */
+  async function runStream(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     const answerId = crypto.randomUUID()
     stoppedRef.current = false
     const controller = new AbortController()
@@ -340,13 +345,16 @@ export function CompanyChat(props: CompanyChatProps) {
       res = await fetch(chatPath(companyId, chatId()), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}), ...(replyTo ? { replyTo } : {}) }),
+        body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}), ...(reply ? { replyTo: reply.cardId } : {}) }),
         signal: controller.signal,
       })
     } catch (error) {
       if (!stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ error }) })
       // The fixed request text was never typed, so it never goes in the box.
-      if (!request && restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) storeDraft(text)
+      if (!request && restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) {
+        storeDraft(text)
+        if (reply?.label) setReplyTo({ cardId: reply.cardId, label: reply.label })
+      }
       return
     }
     if (!res.ok || !res.body) {
@@ -356,7 +364,10 @@ export function CompanyChat(props: CompanyChatProps) {
         dispatch({ type: "refused", turnId, unsaved: !isRetry })
         setNotice(body.message)
         setAnnouncement(body.message)
-        if (!isRetry && !request) storeDraft(text)
+        if (!isRetry && !request) {
+          storeDraft(text)
+          if (reply?.label) setReplyTo({ cardId: reply.cardId, label: reply.label })
+        }
       } else {
         dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ status: res.status }) })
       }
@@ -413,7 +424,7 @@ export function CompanyChat(props: CompanyChatProps) {
       dispatch({ type: "send", turn })
       storeDraft("")
       setReplyTo(null)
-      void run(trimmed, turn.id, false, undefined, turn.replyTo)
+      void run(trimmed, turn.id, false, undefined, replyTo ?? undefined)
     },
     stop() {
       stopReading()
@@ -443,7 +454,8 @@ export function CompanyChat(props: CompanyChatProps) {
       dispatch({ type: "retry", turnId })
       // The request goes again too, for a first send that never reached the server (the saved turn holds it otherwise).
       const asked = state.turns.find((t): t is UserTurn => t.role === "user" && t.id === turnId)
-      void run(text, turnId, true, asked?.request, asked?.replyTo)
+      // A retry never puts anything back in the box, so the card id is all it needs.
+      void run(text, turnId, true, asked?.request, asked?.replyTo ? { cardId: asked.replyTo } : undefined)
     },
     makeSkill() {
       if (state.live) return
@@ -478,10 +490,8 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     refresh: () => router.refresh(),
     notice: setNotice,
-    reply(cardId, text) {
-      setReplyTo({ cardId, label: replyingLabel(text) })
-      logRef.current?.parentElement?.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus()
-    },
+    // The card's menu moves focus to the message box as it closes.
+    reply: (cardId, text) => setReplyTo({ cardId, label: replyingLabel(text) }),
     clearReply: () => setReplyTo(null),
     react: (cardId, emoji) => marked(reactToCard(companyId, chatId(), cardId, emoji)),
     pin: (cardId) => marked(pinCard(companyId, chatId(), cardId)),
@@ -502,16 +512,13 @@ export function CompanyChat(props: CompanyChatProps) {
     },
   }
 
-  const [meta, setMeta] = useState<ChatMeta | null>(null)
-  const [replyTo, setReplyTo] = useState<{ cardId: string; label: string } | null>(null)
-
   // The chat's reactions and pins, read once when it opens; each mark after that returns the new set.
   useEffect(() => {
     if (isNew) return
     let current = true
     void getChatMeta(companyId, props.chatId)
       .then((r) => {
-        if (current && r.ok && r.meta) setMeta(r.meta)
+        if (current && !markedRef.current && r.ok && r.meta) setMeta(r.meta)
       })
       .catch(() => {})
     return () => {
@@ -523,8 +530,10 @@ export function CompanyChat(props: CompanyChatProps) {
   function marked(result: Promise<{ ok: boolean; message?: string; meta?: ChatMeta }>) {
     void result
       .then((r) => {
-        if (r.ok && r.meta) setMeta(r.meta)
-        else if (!r.ok) setNotice(r.message ?? NOT_THROUGH)
+        if (r.ok && r.meta) {
+          markedRef.current = true
+          setMeta(r.meta)
+        } else if (!r.ok) setNotice(r.message ?? NOT_THROUGH)
       })
       .catch(() => setNotice(NOT_THROUGH))
   }
@@ -601,6 +610,8 @@ export function CompanyChat(props: CompanyChatProps) {
 }
 
 const NOT_THROUGH = "That didn't go through. Try again."
+/** The card the next message replies to; `label` is its "Replying to:" line (absent on a retry). */
+type Reply = { cardId: string; label?: string }
 
 const chatPath = (companyId: string, chatId: string) => `/api/chat/${[companyId, chatId].map(encodeURIComponent).join("/")}`
 

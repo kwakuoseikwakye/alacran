@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { DropdownMenu } from "radix-ui"
 import { Code, Copy, Ellipsis, GitFork, Pin, PinOff, Reply as ReplyIcon, Volume2 } from "lucide-react"
 
@@ -14,18 +15,40 @@ export type CardMenuProps = {
   onFork: () => void
 }
 
-/** A card's "…" menu. Keyboard, focus and Escape come from the dropdown primitive. */
+/**
+ * A card's "…" menu. Keyboard, focus and Escape come from the dropdown primitive, which returns focus to "…" as it
+ * closes; after Reply the message box takes it instead (focusing it from onSelect would be undone by that return).
+ */
 export function CardMenu(p: CardMenuProps) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const replied = useRef(false)
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button type="button" className="chat-card-button" aria-label="More" title="More">
+        <button ref={trigger} type="button" className="chat-card-button" aria-label="More" title="More">
           <Ellipsis aria-hidden />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={8} className="glass-menu">
-          <DropdownMenu.Item className="glass-menu-item" onSelect={p.onReply}>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          className="glass-menu"
+          onCloseAutoFocus={(event) => {
+            if (!replied.current) return
+            replied.current = false
+            event.preventDefault()
+            trigger.current?.closest(".home-chat")?.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus()
+          }}
+        >
+          <DropdownMenu.Item
+            className="glass-menu-item"
+            onSelect={() => {
+              replied.current = true
+              p.onReply()
+            }}
+          >
             <ReplyIcon aria-hidden />
             <span>Reply</span>
           </DropdownMenu.Item>

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { copyText } from "@/lib/copy-text"
 import { readAloud, type ReadOptions } from "@/lib/voice/reader"
+import { speakableText } from "@/lib/voice/speakable-text"
 import { CARD_ID, cardsOf, type Reaction, type ThreadEntry } from "@/lib/chat/thread"
 import { CardMenu } from "./card-menu"
 import { ReactionPicker } from "./reaction-picker"
@@ -39,7 +40,7 @@ export function ChatCard(p: ChatCardProps) {
       {p.reactions.length > 0 ? (
         <div className="chat-reactions">
           {p.reactions.map((emoji) => (
-            <button key={emoji} type="button" aria-pressed={true} title="Take your reaction off" onClick={() => p.onReact(emoji)}>
+            <button key={emoji} type="button" aria-pressed={true} aria-label={`Remove ${emoji} reaction`} title="Take your reaction off" onClick={() => p.onReact(emoji)}>
               {`${emoji} 1`}
             </button>
           ))}
@@ -52,7 +53,7 @@ export function ChatCard(p: ChatCardProps) {
           raw={raw}
           onReply={p.onReply}
           onCopy={() => void copyText(p.text)}
-          onRead={() => void readAloud(p.text, p.readOptions)}
+          onRead={() => void readAloud(speakableText(p.text), p.readOptions)}
           onRaw={() => setRaw(!raw)}
           onPin={p.onPin}
           onFork={p.onFork}
@@ -71,9 +72,9 @@ export function findCard(thread: ThreadEntry[], cardId: string): { text: string;
   return text === undefined ? null : { text, part: Number(index) + 1 }
 }
 
-/** About the first 60 characters, on one line. */
+/** About the first 60 characters, on one line, as words rather than markdown. */
 export function snippet(text: string, max = 60): string {
-  const line = text.replace(/\s+/g, " ").trim()
+  const line = speakableText(text).replace(/\s+/g, " ").trim()
   return line.length > max ? `${line.slice(0, max).trimEnd()}…` : line
 }
 
