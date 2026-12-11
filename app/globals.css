@@ -2787,6 +2787,11 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .level-pill:not(:disabled):hover, .composer .level-pill[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
 .composer .level-pill[aria-disabled="true"] { opacity: .6; cursor: default; }
 .composer .level-pill svg { width: 12px; height: 12px; }
+.composer .level-pill-short { display: none; }
+@media (max-width: 560px) {
+  .composer .level-pill-full { display: none; }
+  .composer .level-pill-short { display: inline; }
+}
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {

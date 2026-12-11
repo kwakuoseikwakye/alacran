@@ -59,7 +59,9 @@ export function LevelPill({ level, offered, busy, onChange }: { level: Level; of
       <DropdownMenu.Root open={open && !busy} onOpenChange={(o) => setOpen(busy ? false : o)}>
         <DropdownMenu.Trigger asChild>
           <button type="button" className="ai-chip-btn level-pill" aria-label={`Approvals: ${LEVEL_LABEL[level]}`} aria-disabled={busy || undefined} title={busy ? BUSY_TIP : undefined}>
-            {LEVEL_LABEL[level]}
+            {/* A phone has no room for "Auto-accept edits" beside the message: the first word, the full name in aria-label. */}
+            <span className="level-pill-full">{LEVEL_LABEL[level]}</span>
+            <span className="level-pill-short">{LEVEL_LABEL[level].split(/[\s-]/)[0]}</span>
             <ChevronDown aria-hidden />
           </button>
         </DropdownMenu.Trigger>
