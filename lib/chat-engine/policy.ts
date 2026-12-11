@@ -103,7 +103,7 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   // 3c. Claude Code's memory folder: readable; writable until outside text has arrived.
   if (input.memoryDir && ["read", "search", "edit", "create"].includes(input.kind) && resolved.length > 0) {
     const mem = await realOrParent(path.resolve(input.memoryDir), realpath, exists)
-    if (mem && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
+    if (mem && !within(mem, root) && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
   }
   // 4. A command can reach anything: always a card.
   if (input.kind === "command") return "card"

@@ -155,6 +155,23 @@ describe("memory folder, subagents and web text", () => {
     expect(await run({ kind: "read", paths: [`${mem}/.env`], memoryDir: mem })).toBe("deny"))
   it("a path outside both the company and the memory folder still gets a card", async () =>
     expect(await run({ kind: "read", paths: ["/etc/hosts"], memoryDir: mem })).toBe("card"))
+  it("a sibling folder sharing the memory folder's name prefix is not memory", async () =>
+    expect(await run({ kind: "edit", paths: [`${mem}-evil/x.md`], memoryDir: mem })).toBe("card"))
+  it("one path outside the memory folder makes the whole request a card", async () =>
+    expect(await run({ kind: "edit", paths: [`${mem}/MEMORY.md`, "/etc/hosts"], memoryDir: mem })).toBe("card"))
+  it("a memory folder inside the company gets no memory exemption", async () =>
+    expect(await run({ kind: "edit", paths: ["/c/definitions/x.yaml"], memoryDir: "/c/definitions" })).toBe("card"))
+  it("on a real disk: a link inside the memory folder pointing outside it is not allowed", async () => {
+    const base = await realpath(await mkdtemp(path.join(os.tmpdir(), "policy-mem-")))
+    try {
+      const memory = path.join(base, "mem")
+      await mkdir(memory, { recursive: true })
+      await symlink(path.join(base, "outside.md"), path.join(memory, "link.md"))
+      expect(await decide({ kind: "edit", paths: [path.join(memory, "link.md")], level: "full-access", unattended: false, tainted: false, root: path.join(base, "co"), keyPaths: [], memoryDir: memory })).not.toBe("allow")
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
   it("taints: a finished web step taints; a running one doesn't", () => {
     const step = (status: Step["status"]) => ({ id: "1", kind: "fetch", status }) as Step
     expect(taints(step("done"))).toBe(true)
