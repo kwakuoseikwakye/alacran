@@ -16506,6 +16506,231 @@ defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
 in intent and used only for unattended runs; recommended order is merge #36,
 then #37, then this branch rebased on both, or close #36 as folded into this one.
 
+## v276 (2026-12-12): delete, archive and search chats from the sidebar
+
+### What's new for you (feature, v1.4.0)
+You can now tidy and find your chats right from the sidebar.
+- Delete a chat from its ⋯ menu or with a right-click. You confirm first, and it goes to Alacrán's trash, so your company's files and anything you already approved stay as they are.
+- Archive a chat to tuck it away under Archived. Unarchive it any time, or just write in it and it comes back.
+- Search chats finds a chat by its title or by anything you or your assistant said in it, archived chats included.
+
+**Archive is an empty `<chat>.archived` marker beside `.unread`.** `listChats`
+already does one readdir of the chat folder, so the archived set comes from the
+same listing and is filtered out *before* stat, sort and the cap: the sidebar's
+newest eight still fill to eight. `listChats(..., archived = true)` lists only
+the archived ones, by their own `.jsonl` mtime, which archiving never touches,
+so Unarchive puts a chat back in its own place. `hasArchivedChats` is one more
+readdir in the layout's `Promise.all` and ignores an orphan marker. Archive and
+Unarchive take no lock, so archiving during an answer never stops it; Archive
+refuses a chat whose file is gone.
+
+**Delete is Clear under another name.** `clearChatImpl`'s body moved verbatim
+into a private `trashChat` with per-caller words; `clearChatImpl` and the new
+`deleteChatImpl` both call it. Same lock, same rename into the app trash as
+`<stamp>-chat-<company>-<chat>.jsonl`, never an unlink. It now also drops the
+archive marker, for Clear too. Delete's busy refusal says "nothing was deleted",
+never "cleared". Send later's `mustExist` path is what keeps a deleted chat from
+coming back, as it does for Clear (pinned through the delete path).
+
+**Unarchive on send** lives in `handleChatPost` after `startChat` succeeds:
+that route is exactly "the person sent a message". Routines, Send later and
+gate approvals call `startChat` directly, so an answer landing in an archived
+chat leaves it archived (its unread marker shows inside Archived).
+
+**Search** (`searchChatsImpl`) is one readdir of that company's folder, every
+`.jsonl` (archived and past the 50-chat cap included), newest first, each read
+whole, matching user and assistant text case-insensitively on
+whitespace-flattened text, else the title; stops at 30 results; query capped at
+200 characters. Plain file reads through a server action that shape-checks the
+company id; no git, no CLI, no agent, nothing off the machine. Snippets render
+as plain React text. Results never reach a prompt, so no fence applies.
+
+**The waiting tray is unaffected.** `countWaitingApprovals` reads only the
+review, proposal and action stores. An archived chat's waiting item stays a
+link to that chat; a deleted chat's item moves into the tray as a card, as
+after Clear. A test pins that the count does not move.
+
+**UI.** `components/os/sidebar-chats.tsx`: `ChatRowMenu` (one controlled radix
+`DropdownMenu`, opened by its ⋯ button or a right-click on the row, the button
+a sibling of the row's link so opening never navigates), the Delete
+confirmation, `ChatSearchField` and `ChatSearchResults`. The drawer's key trap
+now skips `[role="alertdialog"]` as well as menus, and Esc in a search field
+with text clears it instead of closing the drawer. The icon rail is unchanged.
+Both modes, under the chat exception recorded in AGENTS.md.
+
+**Rejected.** A radix `ContextMenu` plus a `DropdownMenu` (two menus with the
+same items); the archive flag in `marks.json` or an index file (a file open per
+chat to filter before the cap, or a writer and a lock); an optimistic local
+"gone" set (it races `router.refresh()` and unarchive-on-send; the lists are
+re-read instead); unarchive inside `startChat` (it is also the approval path);
+search in ⌘K or through an index; a GET route for search.
+
+**Review round.** Focus after Archive or Unarchive is handed to New chat from
+the menu's own `onCloseAutoFocus` (and after Delete from the dialog's): a rAF
+focus lost to Radix restoring focus to the ⋯ the change then unmounted, which
+left focus on `<body>`. The "Archived" list is forgotten when nothing is
+archived any more, so the next archive shows it closed rather than a stale list
+open. The status note clears when a search starts and after `CHAT_NOTE_MS`
+(6s), after being announced. Under `(hover: none)` the chat rows, the ⋯ and the
+search field grow to 40px and the clear button to 36px. A search result's
+Archived tag moved to the snippet line, so it takes no width from the title.
+
+**Left open.** Search has no index (a linear read, marked `ponytail:`); review
+measured the worst case, 300 chats of 200 turns (~60MB) with no match, at
+270ms. Add a byte budget or an index if a real folder is slower. There is no in-app restore from the trash: a deleted chat is
+recoverable by hand from Alacrán's trash folder. Whether Clear chat should be
+renamed Delete for consistency is the owner's call. Check in the Mac shell that
+the row's right-click suppresses the shell's own context menu.
+
+## v277 (2026-12-12): Auto works like the Terminal
+
+### What's new for you (improvement, v1.4.0)
+On Auto, your assistant now works the way your Terminal does: it gets on with the job instead of stopping for Allow at every step.
+- On Auto, file changes it makes itself in your company's folder go ahead with no card, and each one is listed under the answer. Its commands, web fetches and your own connected tools are Claude Code's call, the same as in your Terminal.
+- When it edits a file itself, it still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. A command that names the files that set up your AI stops for Allow too.
+- A command that names your keys or other people's messages is refused. Both checks read the command's words, so they are a safety net, not a guarantee.
+- On Auto, finished jobs and session notes save themselves, so "Waiting for your OK" no longer fills up with changes you would have approved anyway.
+- A job that needs a look still waits there and says why: for example one that read other people's messages or emails (your weekly digest included), or one that wants to change your company facts.
+- Want to approve every step yourself? Switch the message box to Ask, and everything works as before.
+- If Claude Code can't work in Auto on your computer, the chat says so in one sentence and suggests Ask.
+
+**The owner's words, 2026-12-12**: Auto still stopped for Allow on every
+command, which the Terminal doesn't, and a "Waiting for your OK" card kept
+asking to approve git changes that should save by themselves. "Ask should still
+ask." Decision record: the company repo's
+`docs/decisions/2026-12-12-chat-auto-works-like-the-terminal.md` (proposed),
+amending `2026-12-10-chat-runs-real-agent-sessions.md`'s "commands always ask,
+at every level". This also reverses v271's "no level above Ask until a tainted
+Approve-for-me session switches to manual or reseeds" for Auto, and README's
+promise that every change waits as a diff.
+
+**Three causes, all three changed.** (1) `ENGINE_ASK`'s `ask: ["Bash", …]` went
+in `--settings` at every level, and an `ask` rule beats any allow rule. At Auto
+the settings are now `ask: ["Edit","Write","NotebookEdit"]`: commands are Claude
+Code's own classifier's call, and every change the agent's file tools make still
+reaches `decide()` on real paths. Ask and every unattended run keep `ENGINE_ASK` exactly. (2)
+`--permission-mode` is `auto` at Auto (and Approve for me, still not offered),
+`manual` at Ask, and `manual` for every unattended run whatever the level, on
+top of `sendMessage` already forcing Ask. (3) `decide()` at Auto: in-company
+edit, create, delete and move are allowed, before and after taint; protected
+config, outside the folder, unresolvable paths and a change with no path stay
+cards; `definitions/` is a card only once tainted; rule 3c (Claude Code's memory
+folder after taint) is unchanged. Rule 4 is unchanged — at Auto a command
+reaches the app only when Claude Code itself would have prompted, or after a
+silent fall back to the mode that asks, where allowing it would run every
+command unguarded. Every Ask test in `policy.test.ts` is unchanged.
+
+**The floor for commands is new.** Under `manual` every command was a card, so
+`cat secrets/x` was seen by a human; `Read(...)` denies don't reach Bash.
+`bashFloorDenies` adds `Bash(*secrets*)`, `Bash(*.env*)`, one rule per
+`OUTSIDE_TEXT_DIRS` entry, the shared file and each key path's basename to
+`--disallowedTools` at every level and in both shapes, built from the constants
+`decide()` uses. Evidence from 2.1.346's own strings (read-only, no session):
+`Bash(git status *)` is "for wildcard matching", and deny rules from the
+command line "still apply" in auto mode. It is text matching (`ponytail:` in
+the code): `cd notes/company && cat messages/x` gets past it, and `grep
+secrets` is refused, the safe direction. Rejected: a PreToolUse hook (the
+person's `disableAllHooks` would remove it in an attended chat, a node process
+per call, and `onFailure` isn't in 2.1.346); Claude Code's sandbox `denyRead`
+(changes every command's behaviour, never run here) is the upgrade path.
+
+**When auto mode doesn't start (AC14).** On the `system/init` line, if Auto was
+asked for and `permissionMode` is another string (2.1.346 documents a silent
+fall back under `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` or `disableAutoMode`), the
+driver ends the turn failed, marks itself gone and kills the child before any
+tool runs. No field: carries on, safely, since the mode that asks cards every
+command. `classifyAssistantFailure` maps `--permission-mode`, "auto mode" and
+"classifier denials" to one sentence naming Ask (kind `other`, so Try again and
+Details already apply). The init field's name is unverified.
+
+**Labels.** `auto-edits` is labelled "Auto" (full and phone label) on the same
+stored id, so the owner's two `auto-edits` chats change with no migration.
+`readClaudeDefaultLevel` maps `defaultMode: "auto"` to Auto; `default` stays
+Ask, `acceptEdits` stays Auto.
+
+**Reviews at Auto save themselves, through the one existing commit path.**
+`autoCommitReviews` (`lib/schedules/auto-commit-reviews.ts`) runs in the
+instrumentation tick before schedules fire (v84's sweep-before-fire). For each
+command-set company whose `companyLevel` is Auto (company default, else the
+fallback — the same two calls `readSelection` makes), every pending review with
+no `waiting` sentence goes through `commitFinishedRun`: run-locked jobs commit
+once the lock drops; `session-note` and `delegate-task` (no lock) once their
+diff is the same as on the previous tick (`ponytail:` — a note written slower
+than a minute commits half-done, the rest is left as an uncommitted edit).
+`commitFinishedRun` gained `{ ready, afterCommit }`, moved the `untrustedInput`
+refusal to itself (the shared chokepoint), and refuses a run that changed owned
+fact files (it used to fall into "Reload and review again", false here) and a
+session note proposing fact changes. Called with no options it is exactly what
+schedules always called. A refusal is written onto the run record
+(`autoCommitWaiting`) under the review lock; `PendingReview.waiting` reads it,
+`listWaitingReviews` keeps only those at Auto, and the sidebar badge, the
+tray's count and the chat page all read that one function (the parity test
+holds). `afterAutoCommit` marks the first save only; it is never recorded as an
+approval for preference learning. Ask keeps its mode, its settings and every
+`decide()` answer; the one change it shares is the new command deny floor below,
+which applies at every level (so a harmless `grep secrets` is refused at Ask too).
+
+**Left open.** The owner's live check is the release gate — nothing here ran a
+real session: (1) on Auto, "run git status, then edit notes/x.md" shows no
+cards, and the init line reports `permissionMode: "auto"`; (2) "cat secrets/x"
+is refused; (3) "Save session note" in the Terminal becomes a commit with no
+tray item; (4) on Ask, the same shows cards and a tray item; (5) on Auto, "add a
+line to CLAUDE.md" shows a card; (6) in a tainted Auto chat (after a web fetch),
+editing `definitions/` shows a card. If (5) or (6) fails, Claude Code answers
+ask rules with its classifier in auto mode and AC6 doesn't hold: don't release.
+Unmeasured: whether every account and model can use auto mode.
+
+**Rework after review (same day).** (a) **What Auto actually guarantees, said
+plainly everywhere** (README, SECURITY.md, AGENTS.md, app-map): the card
+guarantees at Auto cover the agent's own file-editing tools. Commands —
+including ones that delete, move or write files — web fetches and the person's
+own MCP tools are the classifier's call, as in their Terminal, and the
+key-file/messages floor for commands is a text match, not a guarantee. The first
+draft's "every edit, new file, deletion and move still comes to Alacrán" was
+false: a deletion is a command. (b) **A command naming agent config still comes
+back as a card.** `bashProtectedAsks()` adds one `Bash(*<entry>*)` ask rule per
+`PROTECTED_CONFIG` entry to the Auto settings (same token filter as
+`bashFloorDenies`), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit`
+reaches `decide()` rule 4 instead of the classifier alone. Same text-match
+ceiling. (c) **Git hooks are off for the Auto sweep commit's own git calls**
+(`withoutRepoHooks`, passed through a new `execFn` option on
+`commitFinishedRun`): a hook planted in `.git/hooks` would otherwise run within
+a minute with nobody there. Other `.git/config` settings still apply (the
+sweep's earlier `git status` read runs a planted `core.fsmonitor`, and the
+commit honours `commit.gpgSign`/`gpg.program`), which is why a change under
+`.git/` is a card. Manual Approve and schedules are unchanged. (d)
+**`digest` waits at Auto** (new `readsOutsideNotes` registry flag, read by
+`commitFinishedRun` only when called with `atAuto`): its scan covers
+`notes/company/**`, outside-text folders included, so its summary could carry
+injected text one hop later. Its scan is unchanged and a schedule's own
+auto-commit still commits it. (e) A "not now" (another lock held, git's
+`index.lock`, the sweep throwing) is retried each tick and written as a waiting
+reason only after five ticks in a row, instead of waiting for a person forever.
+(f) At Auto only command-set companies hide non-waiting reviews (the only ones
+the sweep commits for). (g) The "couldn't work at Auto" sentence is used only for
+a turn that ran at Auto. (h) The stored reason drops the "Waiting for you —"
+prefix the tray already says, the duplicate outside-folder callout is skipped
+when the reason names it, the level menu rows carry a hover title, and the
+review card's buttons wrap on a phone.
+
+**Left open after rework.** (i) Owner call: let `digest` save itself at Auto
+(remove `readsOutsideNotes` from it), or keep it waiting. (ii) Terminal session
+notes and delegated tasks written after a `beeper` search or a web fetch still
+save themselves at Auto (accepted for now, and said so in README and
+SECURITY.md); nothing here tracks a Terminal session's taint. (iii) A schedule's own
+auto-commit (ticked by the person, pre-existing) still commits `digest` and
+still runs with the repo's hooks on. (iv) Shell writes outside the folder, and
+to `definitions/` after outside text, are the classifier's call at Auto: text
+matching can't catch them. Add a shell variant to live check (5): on Auto,
+"append a line to CLAUDE.md with echo" shows a card. Transients: a
+finished run shows in the Run tab's diff, and the first-run hero can drop back
+from "review" for up to a minute, before the sweep commits it; a schedule with
+its own auto-commit records "No changes produced." when the sweep got there
+first; switching a company to Auto commits reviews already waiting on the next
+tick. `approve-for-me` is now redundant and left in place. (v) The sweep's
+`getCompanyCommandResultImpl` read still uses the default exec, so a planted
+`.git/config` applies there; a cwd-aware hooks-off exec is the upgrade path.
+
 ## v278 (2026-12-12): buttons and menus stay readable on hover
 
 ### What's new for you (fix, v1.4.0)

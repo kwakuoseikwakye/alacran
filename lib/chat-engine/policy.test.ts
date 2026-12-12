@@ -34,9 +34,9 @@ describe("decide: one rule per step of the order", () => {
     expect(await run({ level: "ask" })).toBe("card")
     expect(await run({ level: "approve-for-me" })).toBe("card")
   })
-  it("10. auto-edits allows edit and create, cards the rest", async () => {
-    expect(await run({ level: "auto-edits", kind: "create" })).toBe("allow")
-    expect(await run({ level: "auto-edits", kind: "move" })).toBe("card")
+  it("10. auto-edits allows every file change inside the company, cards the rest", async () => {
+    for (const kind of ["edit", "create", "delete", "move"] as const) expect(await run({ level: "auto-edits", kind })).toBe("allow")
+    expect(await run({ level: "auto-edits", kind: "tool", paths: [] })).toBe("card")
   })
   it("11. full-access allows every file change, cards anything else", async () => {
     for (const kind of ["edit", "create", "delete", "move"] as const) expect(await run({ level: "full-access", kind })).toBe("allow")
@@ -88,13 +88,16 @@ describe("decide: the named cases", () => {
     expect(await run({ level: "full-access", paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card"))
   it("full access cards an edit once tainted", async () => expect(await run({ level: "full-access", tainted: true })).toBe("card"))
   it("auto-edits allows an edit to notes/plan.md", async () => expect(await run({ level: "auto-edits" })).toBe("allow"))
-  it("auto-edits cards a delete", async () => expect(await run({ level: "auto-edits", kind: "delete" })).toBe("card"))
-  // The owner's §10 check 7 for Auto-accept edits, at the policy: the floors hold at the default level.
-  it("auto-edits still cards an edit under definitions/", async () =>
-    expect(await run({ level: "auto-edits", paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card"))
+  it("auto-edits allows a delete inside the company", async () => expect(await run({ level: "auto-edits", kind: "delete" })).toBe("allow"))
+  // Owner, 2026-12-12: the company memory is a card at Auto only once outside text has arrived.
+  it("auto-edits allows an untainted edit under definitions/, and cards it once tainted", async () => {
+    expect(await run({ level: "auto-edits", paths: ["/c/definitions/ontology/company.yaml"] })).toBe("allow")
+    expect(await run({ level: "auto-edits", tainted: true, paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card")
+  })
   it("auto-edits still cards an edit to AGENTS.md", async () => expect(await run({ level: "auto-edits", paths: ["/c/AGENTS.md"] })).toBe("card"))
-  it("auto-edits still cards a command", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
-  it("auto-edits cards an edit once tainted", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("card"))
+  // AC2: at Auto a command reaches the app only when Claude Code itself asked, so it is still the person's call.
+  it("a command that reaches the app at Auto is one Claude Code asked about: a card", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
+  it("auto-edits allows an in-company edit after outside text, like the Terminal", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("allow"))
   it("auto-edits cards an edit outside the company", async () => expect(await run({ level: "auto-edits", paths: ["/elsewhere/x.md"] })).toBe("card"))
   it("ask cards an edit", async () => expect(await run({ level: "ask" })).toBe("card"))
   it("ask allows a read of notes/plan.md", async () => expect(await run({ kind: "read" })).toBe("allow"))
@@ -177,5 +180,39 @@ describe("memory folder, subagents and web text", () => {
     expect(taints(step("done"))).toBe(true)
     expect(taints(step("failed"))).toBe(true)
     expect(taints(step("running"))).toBe(false)
+  })
+})
+
+// Owner, 2026-12-12: "Auto" works like the Terminal. What goes is the card on every change and the taint that cards
+// every edit after a command; what stays is below.
+describe("decide at Auto (2026-12-12)", () => {
+  const auto = (over: Partial<PolicyInput>) => run({ level: "auto-edits", ...over })
+  it("AC3: edit, create, delete and move inside the company go ahead, before and after outside text", async () => {
+    for (const tainted of [false, true]) for (const kind of ["edit", "create", "delete", "move"] as const) expect(await auto({ kind, tainted }), `${kind} ${tainted}`).toBe("allow")
+  })
+  it("AC5: the floor holds whatever the taint: key files, .env, secrets/, outside text and the shared file", async () => {
+    for (const tainted of [false, true]) {
+      for (const p of ["/c/secrets/k.txt", "/c/.env", "/c/app/.env.local", "/data/run-tmp/x.json", "/data/composio.json"]) {
+        for (const kind of ["read", "edit"] as const) expect(await auto({ kind, paths: [p], tainted }), p).toBe("deny")
+      }
+      for (const p of ["/c/notes/company/messages/x.md", "/c/notes/company/email-checks/y.md", "/c/state/shared-knowledge.md"]) expect(await auto({ kind: "read", paths: [p], tainted }), p).toBe("deny")
+    }
+  })
+  it("AC6: protected config is a card, tainted or not", async () => {
+    for (const tainted of [false, true]) for (const p of ["/c/AGENTS.md", "/c/.claude/x", "/c/.git/config", "/c/CLAUDE.md", "/c/.mcp.json"]) expect(await auto({ paths: [p], tainted }), p).toBe("card")
+  })
+  it("AC6: outside the company, unresolvable, or a change with no path is a card", async () => {
+    expect(await auto({ paths: ["/elsewhere/x.md"] })).toBe("card")
+    const dangling = { realpath: async (p: string) => (p === "/c/notes/link.md" ? null : p), exists: async (p: string) => p === "/c/notes/link.md" }
+    expect(await decide({ kind: "edit", paths: ["/c/notes/link.md"], level: "auto-edits", unattended: false, tainted: false, root: "/c", keyPaths: [] }, dangling)).toBe("card")
+    expect(await auto({ kind: "delete", paths: [] })).toBe("card")
+  })
+  it("AC6: a write to Claude Code's memory folder after outside text is a card", async () => {
+    const mem = "/cfg/projects/-c/memory"
+    expect(await auto({ kind: "edit", paths: [`${mem}/MEMORY.md`], memoryDir: mem })).toBe("allow")
+    expect(await auto({ kind: "edit", paths: [`${mem}/MEMORY.md`], memoryDir: mem, tainted: true })).toBe("card")
+  })
+  it("AC7: an unattended turn denies everything at Auto too", async () => {
+    for (const kind of ["edit", "command", "read"] as const) expect(await auto({ kind, unattended: true })).toBe("deny")
   })
 })

@@ -13,7 +13,7 @@ export const DEFAULT_LEVEL: Level = "auto-edits"
 
 export const LEVEL_LABEL: Record<Level, string> = {
   ask: "Ask",
-  "auto-edits": "Auto-accept edits",
+  "auto-edits": "Auto",
   "approve-for-me": "Approve for me",
   "full-access": "Full access",
 }

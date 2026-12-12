@@ -11,6 +11,7 @@ import { useAdvancedMode } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
+import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
 
 export const DEFAULT_SIDEBAR_W = 232
 export const MIN_SIDEBAR_W = 190
@@ -136,6 +137,9 @@ export function chatRowKey(open: { chat: string | undefined }, chats: Chat[], ra
   return "chat"
 }
 
+/** How long an Archive, Unarchive or Delete note stays in the sidebar. */
+export const CHAT_NOTE_MS = 6000
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
@@ -181,6 +185,10 @@ export function Sidebar({
   const [allChats, setAllChats] = useState<{ key: string; chats: Chat[] } | null>(null)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [chatsState, setChatsState] = useState<{ key: string; status: "loading" | "error" } | null>(null)
+  // Search chats, the chat actions' status line and the "Archived" list: each keyed by company, like All chats.
+  const [chatQuery, setChatQuery] = useState<{ key: string; q: string } | null>(null)
+  const [chatNote, setChatNote] = useState<{ key: string; text: string } | null>(null)
+  const [archivedList, setArchivedList] = useState<{ key: string; chats: Chat[] | "loading" | "error" } | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -194,12 +202,19 @@ export function Sidebar({
   const openKey = effectiveCompanyId
   const expanded = openKey !== null && expandedKey === openKey && allChats?.key === openKey ? allChats.chats : null
   const openChats = visibleChats(assistant?.chats ?? [], expanded)
-  const onScreen = open ? chatRowKey(open, openChats, rail) : (current?.slug ?? null)
+  const query = openKey !== null && chatQuery?.key === openKey ? chatQuery.q : ""
+  const searching = query.trim() !== ""
+  const archivedOpen = openKey !== null && archivedList?.key === openKey && Boolean(assistant?.hasArchived)
+  const archivedChats = archivedOpen && Array.isArray(archivedList?.chats) ? archivedList.chats : []
+  // Nothing archived any more: forget the list, so the next archive shows "Archived" closed, never a stale one open.
+  if (archivedList && !assistant?.hasArchived) setArchivedList(null)
+  const onScreen = open ? chatRowKey(open, [...openChats, ...archivedChats], rail) : (current?.slug ?? null)
   // The highlight moves on click, before the next page has rendered.
   const selected = pendingSlug ?? onScreen
 
   useEffect(() => {
     setPendingSlug(null)
+    setChatNote(null)
     blendArrived()
   }, [pathname, search])
 
@@ -216,6 +231,12 @@ export function Sidebar({
   }, [])
 
   useEffect(() => applyGeometry(collapsed, width), [collapsed, width])
+  // An action's note is said once (role=status), then cleared: it never lingers under later results or a reopen.
+  useEffect(() => {
+    if (!chatNote) return
+    const timer = setTimeout(() => setChatNote(null), CHAT_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [chatNote])
   useEffect(() => {
     if (!rail) setTip(null)
   }, [rail])
@@ -227,9 +248,10 @@ export function Sidebar({
       // (for its guide line), which would make a chat's offsetTop list-relative.
       return link && el ? { region, y: link.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop, h: link.offsetHeight } : null
     }
-    setHighlight(selected ? (find("main", mainRef.current) ?? find("foot", footRef.current)) : null)
+    // While searching, the chat rows are hidden and measure 0: only the foot can take the highlight.
+    setHighlight(selected ? ((searching ? null : find("main", mainRef.current)) ?? find("foot", footRef.current)) : null)
   // drawerOpen: the aside is display:none on a phone until the drawer opens, so every row measures 0 before then.
-  }, [selected, rail, drawerOpen, advanced, width, effectiveCompanyId, assistant, openChats.length])
+  }, [selected, rail, drawerOpen, advanced, width, effectiveCompanyId, assistant, openChats.length, archivedChats.length, searching])
 
   // The drawer is modal: focus moves in, Tab stays in, Escape closes.
   useEffect(() => {
@@ -237,9 +259,11 @@ export function Sidebar({
     const aside = asideRef.current
     aside?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
     const onKey = (event: KeyboardEvent) => {
-      // The company switcher's menu handles its own keys.
-      if ((event.target as Element | null)?.closest?.('[role="menu"]')) return
+      // The company switcher's and a chat row's menus, and the delete confirmation, handle their own keys.
+      if ((event.target as Element | null)?.closest?.('[role="menu"], [role="alertdialog"]')) return
       if (event.key === "Escape") {
+        // Search chats' Esc cleared its text: the drawer stays open.
+        if (event.defaultPrevented) return
         event.preventDefault()
         onCloseDrawer?.()
         return
@@ -341,8 +365,12 @@ export function Sidebar({
     // Already fetched for this company: fresh chats are merged in, so no second fetch.
     if (allChats?.key === key) return setExpandedKey(key)
     if (chatsState?.key === key && chatsState.status === "loading") return
+    loadAllChats(key)
+  }
+
+  function loadAllChats(key: string) {
     setChatsState({ key, status: "loading" })
-    void listAssistantChats(effectiveCompanyId).then(
+    void listAssistantChats(key).then(
       (res) => {
         if (res.ok) {
           setAllChats({ key, chats: res.chats })
@@ -353,6 +381,68 @@ export function Sidebar({
       () => setChatsState({ key, status: "error" })
     )
   }
+
+  /** "Archived": read when opened, and again after a change while it is open. */
+  function loadArchived(key: string, showLoading: boolean) {
+    if (showLoading) setArchivedList({ key, chats: "loading" })
+    // Functional, so a late reply never reopens a list that was closed meanwhile.
+    const land = (chats: Chat[] | "error") => setArchivedList((cur) => (cur?.key === key ? { key, chats } : cur))
+    void listAssistantChats(key, true).then(
+      (res) => land(res.ok ? res.chats : "error"),
+      () => land("error")
+    )
+  }
+
+  function toggleArchived() {
+    if (!openKey) return
+    if (archivedOpen) return setArchivedList(null)
+    loadArchived(openKey, true)
+  }
+
+  /** After Archive, Unarchive or Delete: say so, and read every list on screen again (never patch them locally). */
+  function chatChanged(message: string, changed: boolean) {
+    if (!openKey) return
+    const key = openKey
+    setChatNote({ key, text: message })
+    if (!changed) return
+    router.refresh()
+    if (expandedKey === key) {
+      void listAssistantChats(key).then(
+        (res) => (res.ok ? setAllChats({ key, chats: res.chats }) : undefined),
+        () => {}
+      )
+    } else setAllChats(null)
+    if (archivedOpen) loadArchived(key, false)
+  }
+
+  /** The row that had focus is about to go: land on New chat rather than nowhere. */
+  function focusNewChat() {
+    asideRef.current?.querySelector<HTMLElement>('[data-slug="new"]')?.focus()
+  }
+
+  const chatRow = (chat: Chat, archived: boolean) => (
+    <ChatRowMenu
+      key={chat.chatId}
+      companyId={effectiveCompanyId ?? ""}
+      chat={chat}
+      archived={archived}
+      onScreen={open?.chat === chat.chatId}
+      onChanged={chatChanged}
+      focusElsewhere={focusNewChat}
+    >
+      <SidebarRow
+        {...shared}
+        href={chatHref(`/${chat.chatId}`)}
+        slug={`chat:${chat.chatId}`}
+        label={chat.title}
+        icon={null}
+        className="app-sidebar-link app-sidebar-chat"
+        unread={chat.unread}
+      >
+        {chat.unread ? <UnreadDot /> : null}
+      </SidebarRow>
+    </ChatRowMenu>
+  )
 
   const chatsStatus = chatsState && chatsState.key === openKey ? chatsState.status : null
   const isExpanded = openKey !== null && expandedKey === openKey
@@ -427,21 +517,20 @@ export function Sidebar({
                       </Link>
                     ) : null}
                   </p>
-                  <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`}>
-                    {openChats.map((chat) => (
-                      <SidebarRow
-                        key={chat.chatId}
-                        {...shared}
-                        href={chatHref(`/${chat.chatId}`)}
-                        slug={`chat:${chat.chatId}`}
-                        label={chat.title}
-                        icon={null}
-                        className="app-sidebar-link app-sidebar-chat"
-                        unread={chat.unread}
-                      >
-                        {chat.unread ? <UnreadDot /> : null}
-                      </SidebarRow>
-                    ))}
+                  {assistant.chats.length > 0 || assistant.hasArchived ? (
+                    <ChatSearchField
+                      value={query}
+                      onChange={(q) => {
+                        if (!openKey) return
+                        setChatQuery({ key: openKey, q })
+                        // A search replaces the list the note was about.
+                        if (q.trim()) setChatNote(null)
+                      }}
+                    />
+                  ) : null}
+                  {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} /> : null}
+                  <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`} hidden={searching}>
+                    {openChats.map((chat) => chatRow(chat, false))}
                     <SidebarRow
                       {...shared}
                       href={chatHref("/new")}
@@ -469,7 +558,32 @@ export function Sidebar({
                         Couldn&apos;t load the other chats. Try again.
                       </p>
                     ) : null}
+                    {assistant.hasArchived ? (
+                      <button
+                        type="button"
+                        className="app-sidebar-link app-sidebar-chat"
+                        onClick={() => toggleArchived()}
+                        aria-expanded={archivedOpen}
+                        aria-busy={archivedOpen && archivedList?.chats === "loading" ? true : undefined}
+                      >
+                        <span className="app-sidebar-label">Archived</span>
+                      </button>
+                    ) : null}
+                    {archivedOpen && archivedList?.chats === "error" ? (
+                      <p className="app-sidebar-chat-note" role="status">
+                        Couldn&apos;t load the archived chats. Try again.
+                      </p>
+                    ) : null}
+                    {archivedChats.length > 0 ? (
+                      <div className="app-sidebar-archived" role="group" aria-label="Archived chats">
+                        {archivedChats.map((chat) => chatRow(chat, true))}
+                      </div>
+                    ) : null}
                   </div>
+                  {/* Archive, Unarchive and Delete say what happened here. Always mounted, so it is announced. */}
+                  <p className="app-sidebar-chat-note" role="status">
+                    {chatNote && chatNote.key === openKey ? chatNote.text : null}
+                  </p>
                 </>
               )}
             </div>

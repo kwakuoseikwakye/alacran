@@ -1,7 +1,7 @@
 import path from "node:path"
 import { notFound, redirect } from "next/navigation"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
-import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
+import { listWaitingReviews } from "@/lib/os/pending-approvals"
 import { COMPANY_COMMANDS_DATA_DIR } from "@/lib/company-commands/paths"
 import { checkRunLockStatus } from "@/lib/company-commands/run-lock"
 import { getCompanyOntologyImpl } from "@/lib/get-company-ontology-impl"
@@ -99,7 +99,7 @@ export default async function ChatPage({
     // The view, never the full settings: the ElevenLabs key stays in the route.
     readVoiceSettingsViewImpl().catch(() => null),
     // What waits, from the same file reads the sidebar's count makes: no subprocess, no network.
-    listPendingReviews([agent]).then((all) => all.filter((review) => review.agentId === agent.id)).catch(() => []),
+    listWaitingReviews(agent).catch(() => []),
     listToolActions(agent.id),
     // The Composio cache only: a cold cache is the toolkit's slug, never a network call per render.
     listConnectedToolsCached(agent.rootPath).catch(() => []),

@@ -14,7 +14,8 @@ import { listChangedPathsAt, ownedOf, ownedLanesFor, ownedMatchesExpected, OWNED
 import { pendingClaimedPaths } from "./pending-claims"
 import { defaultExecFile } from "../default-exec-file"
 
-export type CommitCompanyCommandResult = { committed: boolean; message: string }
+/** `transient`: not a refusal, just "not now" (a run or another approval holds a lock, or git itself failed); trying again later may work. */
+export type CommitCompanyCommandResult = { committed: boolean; message: string; transient?: true }
 
 export async function commitCompanyCommandResultImpl(
   commandId: string,
@@ -58,7 +59,7 @@ export async function commitCompanyCommandResultImpl(
     return { committed: false, message: `Refusing to commit a path outside "${command.id}"'s expected output location` }
   }
 
-  if ((await checkRunLockStatus(dataDir)).running) return { committed: false, message: "Changes are still being prepared. Wait until the work finishes, then review again." }
+  if ((await checkRunLockStatus(dataDir)).running) return { committed: false, message: "Changes are still being prepared. Wait until the work finishes, then review again.", transient: true }
 
   const agents = await getEffectiveAgents()
   const agent = agents.find((a) => a.id === agentId)
@@ -98,7 +99,7 @@ export async function commitCompanyCommandResultImpl(
   }
 
   const releaseReview = await lockReview(dataDir, commandId)
-  if (!releaseReview) return { committed: false, message: "Changes are still being prepared. Review again when the work finishes." }
+  if (!releaseReview) return { committed: false, message: "Changes are still being prepared. Review again when the work finishes.", transient: true }
   try {
     if (expectedText !== undefined && await readFile(guard.realPath, "utf-8") !== expectedText) return { committed: false, message: "The proposal changed since you opened it. Refresh and review the latest version." }
     const relativeToRoot = path.relative(guard.agentRootPath, guard.realPath)
@@ -172,6 +173,6 @@ export async function commitCompanyCommandResultImpl(
     await unlink(recordPath).catch(() => {})
     return { committed: true, message: "Committed" }
   } catch (err) {
-    return { committed: false, message: err instanceof Error ? err.message : String(err) }
+    return { committed: false, message: err instanceof Error ? err.message : String(err), transient: true }
   } finally { await releaseReview().catch(() => {}) }
 }

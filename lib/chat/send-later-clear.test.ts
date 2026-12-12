@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { appendTurn, chatFile, type ChatRef } from "./conversation"
-import { clearChatImpl } from "./chat-files"
+import { clearChatImpl, deleteChatImpl } from "./chat-files"
 import { queueChatSend, runDueChatSends, type SendLaterDeps } from "./send-later"
 import { _resetForTests, startChat, type ChatStart } from "@/lib/chat-engine/sessions"
 import type { AssistantTurn, UserTurn } from "./thread"
@@ -45,6 +45,17 @@ describe("AC8: a message queued to send later never sends into, or recreates, a 
     const start = async (): Promise<ChatStart> => (calls++, { ok: false, status: 500, message: "never" })
     expect((await queueChatSend(REF, TURN, later(start))).ok).toBe(true)
     expect((await clear()).ok).toBe(true)
+    due()
+    await runDueChatSends(later(start))
+    expect(calls).toBe(0)
+    expect(await exists(chatFile(REF, { dataDir: h.chatDir }))).toBe(false)
+  })
+
+  it("queued, then deleted from the sidebar: when it comes due nothing starts and no chat file appears", async () => {
+    let calls = 0
+    const start = async (): Promise<ChatStart> => (calls++, { ok: false, status: 500, message: "never" })
+    expect((await queueChatSend(REF, TURN, later(start))).ok).toBe(true)
+    expect((await deleteChatImpl("acme", CHAT, { dataDir: h.chatDir, trashRoot: path.join(h.base, "trash"), agents: async () => [{ id: "acme" }] })).ok).toBe(true)
     due()
     await runDueChatSends(later(start))
     expect(calls).toBe(0)

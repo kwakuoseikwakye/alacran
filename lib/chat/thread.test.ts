@@ -229,7 +229,7 @@ describe("chat engine fields (Task 1)", () => {
 
   it("LEVEL_LABEL names every level", () => {
     expect(Object.keys(LEVEL_LABEL)).toEqual(["ask", "auto-edits", "approve-for-me", "full-access"])
-    expect(LEVEL_LABEL).toEqual({ ask: "Ask", "auto-edits": "Auto-accept edits", "approve-for-me": "Approve for me", "full-access": "Full access" })
+    expect(LEVEL_LABEL).toEqual({ ask: "Ask", "auto-edits": "Auto", "approve-for-me": "Approve for me", "full-access": "Full access" })
   })
 })
 

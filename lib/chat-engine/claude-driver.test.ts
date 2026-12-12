@@ -3,8 +3,10 @@ import { EventEmitter } from "node:events"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
-import { CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { AUTO_UNAVAILABLE, bashFloorDenies, bashProtectedAsks, CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
 import { LEVELS, type EngineEvent, type Selection } from "./types"
+import { PROTECTED_CONFIG } from "./policy"
 
 class FakeChild extends EventEmitter {
   stdout = new EventEmitter()
@@ -26,13 +28,13 @@ const KEYS = ["/data/run-tmp/", "/data/composio.json"]
 const args = (over: Partial<Parameters<typeof claudeEngineArgs>[0]> = {}) => claudeEngineArgs({ system: "RULES", selection: SELECTION, supportsEffort: true, keyPaths: KEYS, ...over })
 const after = (a: string[], flag: string) => a[a.indexOf(flag) + 1]
 
-async function started(over: { stopGraceMs?: number } = {}) {
+async function started(over: { stopGraceMs?: number } = {}, selection: Selection = SELECTION) {
   const child = new FakeChild()
   const spawned: { command: string; args: string[]; cwd: string }[] = []
   const driver = createClaudeDriver({ spawn: (command, a, o) => (spawned.push({ command, args: a, cwd: o.cwd }), child as never), now: () => "T", ...over })
   const events: EngineEvent[] = []
   driver.onEvent((e) => events.push(e))
-  await driver.start({ system: "RULES", selection: SELECTION, cwd: "/c", keyPaths: KEYS, supportsEffort: true })
+  await driver.start({ system: "RULES", selection, cwd: "/c", keyPaths: KEYS, supportsEffort: true })
   return { child, driver, events, spawned }
 }
 
@@ -49,9 +51,55 @@ describe("claudeEngineArgs", () => {
     expect(after(a, "--tools")).toBe(CLAUDE_TOOLS)
   })
 
-  it("approve-for-me uses auto mode; other levels use the mode that asks", () => {
-    expect(after(args({ selection: { ...SELECTION, level: "approve-for-me" } }), "--permission-mode")).toBe("auto")
-    for (const level of ["ask", "auto-edits", "full-access"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("manual")
+  // AC2 (owner, 2026-12-12): Auto is Claude Code's own auto mode, the one the owner's Terminal runs through
+  // `defaultMode: "auto"`. Ask is the mode that asks.
+  it("Auto and approve-for-me use Claude Code's auto mode; Ask and full access use the mode that asks", () => {
+    for (const level of ["auto-edits", "approve-for-me"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("auto")
+    for (const level of ["ask", "full-access"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("manual")
+  })
+
+  it.each(LEVELS)("AC7: an unattended run uses the mode that asks and today's ask rules, at %s", (level) => {
+    const a = args({ selection: { ...SELECTION, level }, unattended: true })
+    expect(after(a, "--permission-mode")).toBe("manual")
+    expect(JSON.parse(after(a, "--settings")).permissions.ask).toEqual(["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"])
+    expect(after(a, "--setting-sources")).toBe("")
+    expect(a).toContain("--strict-mcp-config")
+    expect(after(a, "--tools")).toBe(CLAUDE_TOOLS)
+  })
+
+  it("AC2: at Auto no command is forced to the app, and every file change still is; Ask is unchanged", () => {
+    expect(JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask).toEqual(["Edit", "Write", "NotebookEdit", ...bashProtectedAsks()])
+    expect(after(args({ selection: { ...SELECTION, level: "auto-edits" } }), "--settings")).toBe(claudeEngineSettings({ unattended: false, level: "auto-edits" }))
+    for (const level of ["ask", "approve-for-me", "full-access"] as const) {
+      expect(JSON.parse(claudeEngineSettings({ unattended: false, level })).permissions.ask).toEqual(["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"])
+    }
+    expect(claudeEngineSettings({ unattended: false })).toBe(claudeEngineSettings({ unattended: false, level: "ask" }))
+  })
+
+  // Security r0: at Auto a command that names an agent-config file still comes back to the app (decide() rule 4: a
+  // card), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit` isn't left to the classifier alone.
+  it("AC6: at Auto a command naming an instruction file, .claude/, .git/ or .mcp.json is asked about; no bare Bash rule", () => {
+    const ask: string[] = JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask
+    for (const rule of ["Bash(*AGENTS.md*)", "Bash(*CLAUDE.md*)", "Bash(*.claude*)", "Bash(*.git*)", "Bash(*.mcp.json*)"]) expect(ask).toContain(rule)
+    expect(ask).not.toContain("Bash")
+    for (const r of bashProtectedAsks()) expect(r.slice(5, -1)).not.toMatch(/[,() ]/)
+    expect(bashProtectedAsks()).toHaveLength(PROTECTED_CONFIG.length)
+  })
+
+  // AC5: at Auto a command no longer comes to a card, so a command naming a floor path is refused by Claude Code.
+  it.each(LEVELS)("AC5: a command naming a key file, a .env, outside text or the shared file is denied, in both shapes, at %s", (level) => {
+    for (const unattended of [false, true]) {
+      const denied = after(args({ selection: { ...SELECTION, level }, unattended }), "--disallowedTools").split(",")
+      for (const rule of ["Bash(*secrets*)", "Bash(*.env*)", "Bash(*state/shared-knowledge.md*)", "Bash(*run-tmp*)", "Bash(*composio.json*)"]) expect(denied).toContain(rule)
+      for (const dir of OUTSIDE_TEXT_DIRS) expect(denied).toContain(`Bash(*${dir.replace(/\/$/, "")}*)`)
+    }
+  })
+
+  it("AC5: the floor names the voice key too, and no rule token can split the list", () => {
+    const rules = bashFloorDenies(["/data/run-tmp/", "/data/composio.json", "/data/voice.json", "/odd/a,b(c)", "/odd/sp ace"])
+    expect(rules).toContain("Bash(*voice.json*)")
+    for (const r of rules) expect(r.slice(5, -1)).not.toMatch(/[,() ]/)
+    expect(rules.some((r) => r.includes("a,b") || r.includes("sp ace"))).toBe(false)
   })
 
   it("effort is passed only when supported", () => {
@@ -240,6 +288,43 @@ describe("createClaudeDriver", () => {
     driver.send("go")
     child.emit("error", Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }))
     expect(events.pop()).toMatchObject({ type: "done", stop: "failed", errorCode: "ENOENT" })
+  })
+
+  describe("AC14: Auto that doesn't start in auto mode", () => {
+    const AUTO: Selection = { ...SELECTION, level: "auto-edits" }
+    const init = (permissionMode?: string) => JSON.stringify({ type: "system", subtype: "init", ...(permissionMode ? { permissionMode } : {}) })
+    const ask = JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } } })
+
+    it("an init line in another mode is one failed done naming auto mode, no permission, and the child killed", async () => {
+      const { driver, child, events } = await started({}, AUTO)
+      driver.send("go")
+      child.lines([init("default"), ask])
+      expect(events.filter((e) => e.type === "permission")).toEqual([])
+      expect(events.filter((e) => e.type === "done")).toEqual([{ type: "done", stop: "failed", error: AUTO_UNAVAILABLE, usage: [], exited: true }])
+      expect(AUTO_UNAVAILABLE).toMatch(/auto mode/)
+      expect(child.signals).toEqual(["SIGTERM"])
+      child.emit("close", 143)
+      driver.send("again")
+      expect(events.pop()).toMatchObject({ type: "done", stop: "failed", error: AUTO_UNAVAILABLE })
+    })
+
+    it("an init line in auto mode, or with no mode, carries on", async () => {
+      for (const line of [init("auto"), init()]) {
+        const { driver, child, events } = await started({}, AUTO)
+        driver.send("go")
+        child.lines([line, ask])
+        expect(events.some((e) => e.type === "permission")).toBe(true)
+        expect(child.signals).toEqual([])
+      }
+    })
+
+    it("Ask is not checked", async () => {
+      const { driver, child, events } = await started()
+      driver.send("go")
+      child.lines([init("default"), ask])
+      expect(events.some((e) => e.type === "permission")).toBe(true)
+      expect(child.signals).toEqual([])
+    })
   })
 
   it("a message into a process that has gone fails at once, marked exited", async () => {
