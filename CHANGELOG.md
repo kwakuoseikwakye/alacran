@@ -16508,7 +16508,7 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ## v278 (2026-12-12): buttons and menus stay readable on hover
 
-### What's new for you (fix)
+### What's new for you (fix, v1.4.0)
 Buttons, menus and the buttons in your chats stay readable when you point at them or move to them with the keyboard.
 - Outline and plain buttons, in pages and in windows, no longer turn their text near-black on a dark fill, and they now visibly light up when you point at them.
 - Keep, Allow and Approve on a chat card stay light with dark text when you point at them.
