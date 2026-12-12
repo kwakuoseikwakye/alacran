@@ -21,6 +21,7 @@ import {
   type SessionSetup,
 } from "./sessions"
 import { DENY_MESSAGE } from "./policy"
+import { AUTO_UNAVAILABLE } from "./claude-driver"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
 
@@ -251,21 +252,36 @@ describe("sessions", () => {
     expect(driver.started?.selection.level).toBe("ask")
   })
 
-  it("a finished command taints the session, so a later auto-edits edit is carded", async () => {
+  // Owner, 2026-12-12: Auto works like the Terminal. A finished command still taints the session, but at Auto an
+  // ordinary in-company edit after it goes ahead with no card; the company memory is what turns into a card.
+  it("after a finished command, an Auto edit in notes goes ahead with no card, and a definitions/ edit is a card", async () => {
     const { events } = listen()
     const { driver } = await send({ selection: { ...SEL, level: "auto-edits" } })
     driver.emit(ask("r1", "edit", ["/c/notes/a.md"]))
     await until(() => driver.answers.length === 1)
     expect(driver.answers[0]).toEqual({ requestId: "r1", allow: true })
     driver.emit({ type: "step", step: step("s-r2", "command") })
-    driver.emit(ask("r2", "command", []))
-    await until(() => events.some((e) => e.type === "card"))
-    answerPermission(REF, "r2", true)
     driver.emit({ type: "step", step: step("s-r2", "command", "done") })
     driver.emit(ask("r3", "edit", ["/c/notes/b.md"]))
-    await until(() => events.filter((e) => e.type === "card").length === 3)
-    expect(events.filter((e) => e.type === "card").pop()).toMatchObject({ card: { requestId: "r3", outcome: "pending" } })
+    await until(() => driver.answers.length === 2)
+    expect(driver.answers[1]).toEqual({ requestId: "r3", allow: true })
+    expect(events.some((e) => e.type === "card")).toBe(false)
+    driver.emit(ask("r4", "edit", ["/c/definitions/x.yaml"]))
+    await until(() => events.some((e) => e.type === "card"))
+    expect(events.filter((e) => e.type === "card").pop()).toMatchObject({ card: { requestId: "r4", outcome: "pending" } })
     expect(driver.answers).toHaveLength(2)
+  })
+
+  it("AC14: a driver that stopped because Auto couldn't start leaves a failed turn naming Ask", async () => {
+    const { driver, done } = await send({ selection: { ...SEL, level: "auto-edits" } })
+    driver.emit({ type: "done", stop: "failed", error: AUTO_UNAVAILABLE, usage: [], exited: true })
+    expect(await done).toMatchObject({ status: "failed", failure: { kind: "other", message: expect.stringContaining("Switch to Ask") } })
+  })
+
+  it("a turn at Ask whose error happens to mention auto mode never gets the Auto sentence", async () => {
+    const { driver, done } = await send({ selection: { ...SEL, level: "ask" } })
+    driver.emit({ type: "done", stop: "failed", error: AUTO_UNAVAILABLE, usage: [], exited: true })
+    expect(((await done) as { failure?: { message: string } }).failure?.message).not.toContain("Switch to Ask")
   })
 
   it("driver.start gets unattended: true for a routine or Send later turn, false for a person's", async () => {

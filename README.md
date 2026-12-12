@@ -104,11 +104,18 @@ no address bar.
   top of the chat. What Alacrán knows, Records and Company profile open from
   the company switcher, or from the menu on the assistant's name above the
   chat. The chat runs on Claude Code: you see the words as they happen and one
-  line saying what it's doing, which opens to every step. By default it
-  edits and creates files in the company as it goes (**Auto-accept edits**,
-  each change listed under the answer); before it deletes, moves or runs
-  anything, or changes the company memory, it shows you the change and waits
-  for **Allow**. Switch the message box to **Ask** to approve every edit too.
+  line saying what it's doing, which opens to every step. By default it works
+  like your Terminal (**Auto**): it gets on with the job, and each step is
+  listed under the answer. When it edits a file itself, it still stops for
+  **Allow** before it changes the files that configure your AI, anything
+  outside the company's folder, or the company memory once it has read someone
+  else's words. Its commands (including ones that delete, move or write files),
+  web fetches and your own connected tools are Claude Code's call, the same as
+  in your Terminal, except that a command that names the files that configure
+  your AI still stops for **Allow**. A command that names your keys or other
+  people's messages is refused. Both checks read the command's text, so treat
+  them as a safety net, not a guarantee. Switch the message box to **Ask**
+  to approve every edit and command.
   The paperclip attaches a picture, a PDF or a text file to your message for
   the assistant to look at. Leave the chat and come back, and the answer is still going.
   Routines and messages sent later run while you're away, so they never change
@@ -155,7 +162,9 @@ no address bar.
 - **Run jobs.** Three you pick and run: `digest` (what happened this week,
   from your own notes), `decision` (write down an RFC) and `retro` (a KPT
   retrospective). Each spawns a headless agent scoped to a single output
-  directory and shows you the diff before anything is committed. More commands
+  directory and shows you the diff before anything is committed — or, when
+  the company's chat is on **Auto**, saves it by itself once the job has
+  finished, unless it needs a look (see below). More commands
   sit beside them: `refresh` (keeps the ontology true),
   `check-messages` (writes down what your chats said in the last 24 hours),
   `check-inbox` (writes down the unread mail waiting in your connected Google
@@ -173,13 +182,20 @@ no address bar.
   normal outcome, and it says so rather than inventing an edit.
 - **Let it run while you're not there.** Any job that doesn't need you to
   type something first — `digest`, `refresh`, `check-inbox`, `handoff`, `orientation` — can be set to
-  run once a day at a time you pick. By default the result waits for you as a diff, with a count on the
-  sidebar so you know something's there. Tick **"commit the result for me,
-  without asking"** on a schedule and that one runs end to end unattended,
-  landing as a real commit you read afterwards instead of before. It's off
-  unless you turn it on, one schedule at a time, and it's refused outright on
-  any job that reads text written by people outside your company — today
-  that's `refresh`, `check-messages` and `check-inbox`, which always wait for you. Turn on **Advanced mode** in Settings to see the control.
+  run once a day at a time you pick. When the company's chat is on **Auto**
+  (the default), the result saves itself once the job has finished, the same
+  way a job you ran does. On **Ask** it waits for you as a diff, with a count on
+  the sidebar so you know something's there; tick **"commit the result for me,
+  without asking"** on a schedule and that one lands as a real commit anyway.
+  Either way a result that needs a look waits in the "Waiting for your OK" tray
+  with the reason: one that changed files outside its own folder, changed
+  something people own or the company facts, or came from a job that reads text
+  written by people outside your company — today that's `refresh`,
+  `learn-preferences`, `check-messages` and `check-inbox`, which always wait for
+  you. On Auto, `digest` waits too, because it reads all your notes, including
+  the messages and emails other people wrote. A session note or task you save
+  from the Terminal still saves itself on Auto, even if the AI searched your
+  chats or the web first; that is accepted for now. Turn on **Advanced mode** in Settings to see the schedule controls.
 - **Your company's skills, beside the chat.** Choose **Skills** under the
   message box (or in the company menu, in both modes) to see every skill in
   the company's `.agents/skills`. Open one to read, edit, rename, move or
@@ -227,8 +243,8 @@ no address bar.
   Onboarding sets up Claude Code, which is the default. The chat runs on
   Claude Code, so it is the one a company can be set to (one already using
   Kiro or Codex keeps it for its jobs); the others work in the Terminal.
-  Whichever one runs a job, what it proposes still comes back to you as a diff
-  before anything is saved.
+  Whichever one runs a job, what it proposes comes back to you as a diff
+  before anything is saved, or saves itself on **Auto** unless it needs a look.
 - **Routines.** On the company's **Company profile › Routines**, give the
   assistant a message to answer at a set time on the days you pick (up to 5
   per company), or press **Run now**. The answer arrives as a new chat named
@@ -456,7 +472,7 @@ flowchart TD
         Repo[("Your company's own git repo<br/>definitions/ · docs/ · notes/ · .claude/")]
         Agent{{"Your AI tool<br/>scoped to one folder"}}
         Gate{"You review the diff<br/>approve it, or reject and nothing changes"}
-        Auto["Or, if that schedule asked for it:<br/>Alacrán commits the diff itself"]
+        Auto["Or, on Auto or a schedule that asked for it:<br/>Alacrán commits the diff itself"]
     end
 
     Provider(("Your own AI provider account"))
@@ -469,7 +485,7 @@ flowchart TD
     Agent <-->|"your own API call"| Provider
     Agent -->|"proposes a change"| Gate
     Gate -->|"approved"| Repo
-    Agent -.->|"only if you ticked auto-commit"| Auto
+    Agent -.->|"only on Auto or if you ticked auto-commit"| Auto
     Auto -.-> Repo
 
     App -.->|"only if you connect it"| Google
@@ -479,9 +495,9 @@ flowchart TD
 
 Solid arrows are what happens on every single run, whether you started it or a
 schedule did. Dotted arrows only happen if you turned that particular thing on
-— a service you connected, or a schedule you told to commit for itself.
-Nothing reaches Google, GitHub, or Notion unless you told it to, and nothing is
-committed without you unless you asked for that too. Walked through in words:
+— a service you connected, or Auto (the default) or a schedule you told to
+commit for itself. Nothing reaches Google, GitHub, or Notion unless you told it
+to, and nothing is committed without you on Ask. Walked through in words:
 
 1. You click something in the app window. Alacrán, a plain local web server
    behind that window, handles the click. (Or nobody clicks anything: a schedule you set earlier
@@ -497,10 +513,13 @@ committed without you unless you asked for that too. Walked through in words:
    accompli. Approve it and it becomes a real git commit. Reject it and
    nothing on disk ever changes. If you weren't at the machine — because it
    ran at 07:00 and you got up at 09:00 — the diff simply waits, and the
-   sidebar carries a count until you've dealt with it. The one exception is a
-   schedule you explicitly told to commit for itself: Alacrán still computes
-   the diff and still makes the commit, it just doesn't wait for you to read
-   it first.
+   sidebar carries a count until you've dealt with it. The exception is a
+   company whose chat is on **Auto** (the default), or a schedule you told to
+   commit for itself: Alacrán still computes the diff and still makes the
+   commit, it just doesn't wait for you to read it first — unless the job
+   changed files outside its own folder, changed something people own or the
+   company facts, or read text written by people outside the company, in which
+   case it waits for you with the reason.
 
 A few design decisions worth knowing, because they constrain everything
 else:
@@ -527,13 +546,15 @@ else:
   acceptEdits` are deliberately never used; see
   [v8 in the changelog](CHANGELOG.md) for the live test that proved why.
 - **The app detects what changed; the agent never commits.** Alacrán diffs
-  the result itself and shows it to you. Approval is a human step by
-  construction, not a setting you could accidentally turn off.
+  the result itself and shows it to you. On Ask, approval is a human step by
+  construction; on Auto, Alacrán makes the commit itself, through the same
+  checks Approve uses.
 - **A scheduled run is the same run, minus the click.** Scheduling adds one
   timer and changes nothing else: same prompt, same tool allowlist, same
   per-company lock, same diff.
-- **Auto-commit is opt-in, per schedule, and never the default.** Even with
-  it on, the agent still doesn't commit: Alacrán diffs the result itself and
+- **Auto-commit follows the chat's level.** At Auto (the default) every
+  finished job's diff is committed by itself; at Ask only a schedule you ticked
+  is. Even then, the agent still doesn't commit: Alacrán diffs the result itself and
   makes the same single-file-scoped commit it would make if you'd clicked
   approve, through the same containment checks. The only thing that changes
   is whether a person read the diff first. It cannot be turned on at all for
@@ -653,11 +674,12 @@ plainly:
   installed app before the first launch. Only that first one — in-app
   updates aren't affected. See [Install](#install).
 - **Windows isn't built.** Only macOS and Debian/Ubuntu for now.
-- **Auto-commit means what it says.** A schedule with it ticked writes to
-  your repo with nobody watching. Every write is still confined to that
-  command's own output folder and still lands as its own single-file commit,
-  so `git log` and `git revert` are the undo — but if you want a human read
-  before anything is written, leave it off, which is how it ships.
+- **Auto-commit means what it says.** On Auto (the default), or with a
+  schedule's box ticked, a job writes to your repo with nobody watching. Every
+  write is still confined to that command's own output folder and still lands
+  as its own single-file commit, so `git log` and `git revert` are the undo —
+  but if you want a human read before anything is written, switch the chat to
+  **Ask**.
 - **Scheduled runs need Alacrán to be running.** The timer lives in the
   app's own local server, and that server's lifetime is now the window's:
   closing the window quits Alacrán and stops the schedule, the same as any

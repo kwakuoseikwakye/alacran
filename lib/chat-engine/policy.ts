@@ -6,8 +6,11 @@ import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
 
 /**
  * The one answer to every permission request an agent sends: go ahead, ask the
- * person on a card, or refuse. The agent always runs in its own ask mode, so
- * this is the only place the approval levels are enforced, for every agent.
+ * person on a card, or refuse. At Ask the agent runs in its mode that asks, so
+ * every request comes here. At Auto Claude Code runs in its own auto mode, like
+ * the person's Terminal: its classifier decides commands (except ones naming agent
+ * config), and every change its file tools make still comes here (claude-driver's
+ * settings), so the floors below hold for those.
  *
  * The rules run in order and the first match wins (spec §6.5). Containment is
  * decided on real paths, never on the strings the agent sent.
@@ -105,19 +108,23 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
     const mem = await realOrParent(path.resolve(input.memoryDir), realpath, exists)
     if (mem && !within(mem, root) && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
   }
-  // 4. A command can reach anything: always a card.
+  const auto = input.level === "auto-edits"
+  // 4. A command can reach anything: a card. At Auto a command reaches the app only when Claude Code itself would
+  // have prompted in the Terminal (or fell back to the mode that asks), so it is still the person's call.
   if (input.kind === "command") return "card"
   // 5. Anything outside the company (or that can't be resolved), and a change that names no path to check.
   if (resolved.some((r) => r.real === null || !within(r.real, root))) return "card"
   if (CHANGES.includes(input.kind) && resolved.length === 0) return "card"
   // 6. Reading inside the company.
   if (read) return "allow"
-  // 7. The company memory and the files that configure tools.
-  if (resolved.some((r) => within(r.real!, path.join(root, MEMORY_DIR)) || isProtected(path.relative(root, r.real!)))) return "card"
-  // 8. After outside text, every change asks.
-  if (input.tainted) return "card"
+  // 7. The files that configure tools: always a card. The company memory: a card, except at Auto before outside
+  // text has arrived (owner, 2026-12-12).
+  if (resolved.some((r) => isProtected(path.relative(root, r.real!)))) return "card"
+  if ((!auto || input.tainted) && resolved.some((r) => within(r.real!, path.join(root, MEMORY_DIR)))) return "card"
+  // 8. After outside text every change asks, except at Auto, which works like the Terminal.
+  if (input.tainted && !auto) return "card"
   // 9-11. The level.
-  if (input.level === "auto-edits") return input.kind === "edit" || input.kind === "create" ? "allow" : "card"
+  if (auto) return CHANGES.includes(input.kind) ? "allow" : "card"
   if (input.level === "full-access") return CHANGES.includes(input.kind) ? "allow" : "card"
   return "card"
 }

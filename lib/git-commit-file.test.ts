@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { commitFile, gitCommitFile, FALLBACK_COMMIT_EMAIL, FALLBACK_COMMIT_NAME } from "./git-commit-file"
+import { commitFile, gitCommitFile, withoutRepoHooks, FALLBACK_COMMIT_EMAIL, FALLBACK_COMMIT_NAME } from "./git-commit-file"
 import type { ExecFileFn } from "./git-commit-file"
 
 describe("commitFile", () => {
@@ -116,6 +116,21 @@ describe("committing on a machine with no git identity", () => {
     }
 
     await expect(commitFile("/repo", "file.md", "msg", fakeExec)).rejects.toThrow("nothing to commit")
+  })
+})
+
+describe("withoutRepoHooks", () => {
+  it("runs every git call of a commit with the repo's hooks and fsmonitor off, and leaves other commands alone", async () => {
+    const calls: [string, string[]][] = []
+    const exec = withoutRepoHooks(async (c, a) => (calls.push([c, a]), { stdout: "", stderr: "" }))
+    await commitFile("/repo", "notes/a.md", "msg", exec)
+    await exec("ls", ["-la"])
+    const off = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+    expect(calls).toEqual([
+      ["git", [...off, "-C", "/repo", "add", "--", "notes/a.md"]],
+      ["git", [...off, "-C", "/repo", "commit", "-m", "msg", "--", "notes/a.md"]],
+      ["ls", ["-la"]],
+    ])
   })
 })
 

@@ -44,7 +44,7 @@ import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
 import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { claudeCatalog } from "./catalog"
-import { createClaudeDriver } from "./claude-driver"
+import { createClaudeDriver, runsAuto } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
 import { buildSeed, seededAnswerIds } from "./seed"
@@ -388,7 +388,7 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
   if (live.stopping === "too-long") return failed(chatFailure("other", label, { detail: `The answer ran past ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
   if (e.stop === "stopped") return { ...base, status: "stopped", ...savedText(visibleAnswerText(live.text)), cards, ...tainted }
   if (e.stop === "failed") {
-    return failed(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now()))
+    return failed(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now(), { atAuto: runsAuto(sel.level, live.unattended) }))
   }
   const gates = parseGateBlocks(live.text, d.newId)
   const setup = s.setup!
@@ -398,7 +398,7 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
     { actions: d.actions, memory: { agents: d.agents, now: d.now, ...d.memory }, execFile: d.execFile }
   )
   // The empty-answer check: nothing to show and nothing done is a failure, as it always was.
-  if (built.empty && gates.gates.length === 0 && live.steps.length === 0) return failed(classifyAssistantFailure(e.error ?? "", label, d.now()))
+  if (built.empty && gates.gates.length === 0 && live.steps.length === 0) return failed(classifyAssistantFailure(e.error ?? "", label, d.now(), { atAuto: runsAuto(sel.level, live.unattended) }))
   return { ...base, status: "finished", ...savedText(built.text), sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
 }
 

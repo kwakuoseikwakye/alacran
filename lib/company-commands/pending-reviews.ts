@@ -1,11 +1,22 @@
-import { readdir } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "../adapters/types"
 import { COMPANY_COMMANDS_DATA_DIR } from "./paths"
 import { getCompanyCommandResultImpl } from "./company-command-result-impl"
 import { getCompanyCommand } from "./registry"
 
-export type PendingReview = { agentId: string; commandId: string }
+/** `waiting`: why a company at Auto didn't save this by itself (the sweep wrote it on the record). */
+export type PendingReview = { agentId: string; commandId: string; waiting?: string }
+
+/** The sentence the Auto sweep left on a run record, if any. A missing or unreadable record has none. */
+async function waitingOf(dataDir: string, commandId: string): Promise<string | undefined> {
+  try {
+    const record = JSON.parse(await readFile(path.join(dataDir, `${commandId}${RUN_RECORD_SUFFIX}`), "utf-8")) as { autoCommitWaiting?: unknown } | null
+    return typeof record?.autoCommitWaiting === "string" && record.autoCommitWaiting ? record.autoCommitWaiting : undefined
+  } catch {
+    return undefined
+  }
+}
 
 const RUN_RECORD_SUFFIX = ".run.json"
 
@@ -46,7 +57,9 @@ export async function listPendingReviews(
           // never reach Approvals. Only those commands pay for the spawn.
           const computeStrayFiles = !!getCompanyCommand(commandId)?.alsoWrites?.length
           const result = await getCompanyCommandResultImpl(commandId, dataDir, agent.rootPath, undefined, computeStrayFiles)
-          return result.changed ? { agentId: agent.id, commandId } : null
+          if (!result.changed) return null
+          const waiting = await waitingOf(dataDir, commandId)
+          return { agentId: agent.id, commandId, ...(waiting ? { waiting } : {}) }
         })
       )
       return results.filter((r): r is PendingReview => r !== null)

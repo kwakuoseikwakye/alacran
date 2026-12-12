@@ -9,9 +9,10 @@ source of truth. Read it before your first change.
 Alacrán is a local Next.js 15 / React 19 / Tailwind v4 app that gives AI a
 durable memory of a business. A user describes their company once; it is
 written as plain files in a git repository they own, handed to their own AI
-coding agent before each task, and every change the agent proposes returns as a
-diff for the user to approve before anything is saved. The server runs on
-`127.0.0.1` inside a native desktop window. There is no hosted service,
+coding agent before each task, and every change a job proposes returns as a
+diff: at Ask the user approves it before anything is saved; at Auto (the
+default) it saves itself unless one of `commitFinishedRun`'s refusals holds.
+The server runs on `127.0.0.1` inside a native desktop window. There is no hosted service,
 account, telemetry or phone-home. Do not add any of those without an explicit
 decision from the maintainer: the README, SECURITY.md and the landing site make
 specific promises about what leaves a user's machine.
@@ -120,9 +121,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   only, 2026-12-03); an agent joins with a chat-engine driver and its own live
   check. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
-  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto-accept
-  edits, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask counts only
-  if the person chose it (`askChosen`), so pre-1.2 chats move to the default.
+  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto, stored
+  as `auto-edits`, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask
+  counts only if the person chose it (`askChosen`), so pre-1.2 chats move to the default.
   Taking an agent out of chat is a one-line removal from the set.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
@@ -306,17 +307,37 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   case fold, applied twice, so `ẞ` meets `ss`), never `toLowerCase` alone.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
-- **Auto-accept edits is the app's realpath check, never the agent's
-  `acceptEdits`.** A chat session may carry Write only because every request
-  reaches `decide()`. Outside the chat, never grant a spawned agent bare
-  `Write`: only `Edit(<pattern>)` rules are path-matched by Claude Code.
-- **Every chat session runs with `--restricted` and `--strict-mcp-config` and
-  the app as the only permission host. The agent never approves its own
-  change, except at Approve for me, and the floors hold at every level.**
+- **Auto runs Claude Code's own auto mode, never `acceptEdits`** (owner,
+  2026-12-12: "like the terminal"). Every change the agent's own file tools make
+  still reaches `decide()` through `Edit`/`Write`/`NotebookEdit` ask rules,
+  which is why a chat session may carry Write. Commands (including `rm`, `mv`
+  and redirects), web fetches and the person's own MCP tools are the
+  classifier's call, except a command naming a `PROTECTED_CONFIG` entry
+  (`bashProtectedAsks`, a card). Never write a doc that promises more than that. Outside the chat, never
+  grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
+  path-matched by Claude Code.
+- **Every chat session has the app as the only permission host, and the floors
+  hold at every level.** Unattended turns add `--setting-sources ""`,
+  `--strict-mcp-config` and `--tools` and always run in the mode that asks.
   `decide()` in `lib/chat-engine/policy.ts` is the one place that answers: key
-  files, `secrets/` and `.env*` are never read, outside text is never read by a
-  file tool, commands, the company memory and agent-config files are always a
-  card, an unattended turn denies everything, and unknown tools are writes.
+  files, `secrets/` and `.env*` are never read by a file tool (`bashFloorDenies`
+  refuses a command naming one at every level, a text match and not a
+  guarantee), outside text is never read by a file tool, agent-config files and
+  paths outside the company are always a card for a file tool, commands are a
+  card at every level (at Auto only the ones Claude Code itself asked about, or
+  that name agent config, arrive), the
+  company memory is a card at Ask and after outside text at Auto, an unattended
+  turn denies everything, and unknown tools are writes.
+- **At Auto a finished run's diff saves itself through `commitFinishedRun`**
+  (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
+  add a second commit path: its refusals (strays or can't tell, fields people
+  own, company facts, proposed facts, `untrustedInput`, and at Auto
+  `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
+  carries its sentence into the tray. The sweep's commit runs git with
+  `withoutRepoHooks` (hooks off for that commit's own git calls only; other
+  `.git/config` settings still apply, which is why a `.git/` change is a card);
+  a transient failure is retried,
+  not written.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
 - **A skill drafted in chat is a pending `alacran:skill` tool action** in app

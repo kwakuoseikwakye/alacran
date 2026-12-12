@@ -44,8 +44,10 @@ export type WritableSession = { kind: string; write: (data: string) => void }
  * `commitCompanyCommandResultImpl` run on — none of them care who wrote the
  * file, only that a record says what to diff against. So the note lands in the
  * same review queue as a scheduled digest, gets read as a diff, and becomes a
- * commit only when the user says so. Never auto-committed: there is no schedule
- * path to this function, and `isSchedulableCommand` refuses the command anyway.
+ * commit when the user says so — or, for a company whose chat runs at Auto, once
+ * the note has stopped changing for a tick (lib/schedules/auto-commit-reviews.ts,
+ * through the same refusals as any unattended commit). There is still no
+ * schedule path to this function, and `isSchedulableCommand` refuses it anyway.
  */
 export async function saveSessionNoteImpl(
   agent: Agent,

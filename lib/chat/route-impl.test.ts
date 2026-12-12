@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
-import { CHAT_DISALLOWED } from "@/lib/chat-engine/claude-driver"
+import { bashFloorDenies, CHAT_DISALLOWED } from "@/lib/chat-engine/claude-driver"
 import { keepProposal, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { _resetForTests, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { handleStop } from "@/lib/chat-engine/routes-impl"
@@ -546,7 +546,7 @@ describe("H3: granted tools can read during a chat", () => {
     expect(arg(s, "--permission-prompt-tool")).toBe("stdio")
     expect(arg(s, "--permission-mode")).toBe("manual")
     const engineDenies = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)"]
-    expect(arg(s, "--disallowedTools").split(",")).toEqual([...CHAT_DISALLOWED, ...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`)])
+    expect(arg(s, "--disallowedTools").split(",")).toEqual([...CHAT_DISALLOWED, ...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`), ...bashFloorDenies([`${tmp()}/`, dataPath("composio.json"), dataPath("voice.json")])])
     expect(s.args.join(" ")).not.toMatch(/dangerously|bypassPermissions|acceptEdits/)
     expect(systemOf(s)).not.toContain("Tools you can use")
     expect(s.args).not.toContain("--mcp-config")
