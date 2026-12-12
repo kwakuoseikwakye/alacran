@@ -74,8 +74,10 @@ Explicitly **not** vulnerabilities:
   or talking to `127.0.0.1`. Local processes running as you are already inside
   the trust boundary.
 - The agent CLI doing something you asked it to do, within its granted scope.
-  Alacrán shows you the diff before anything is committed; approving a bad
-  diff is a user decision, not a bypass.
+  At Ask, Alacrán shows you the diff before anything is committed; approving a
+  bad diff is a user decision, not a bypass. At Auto a job's diff saves itself
+  unless one of the refusals in "The chat acts behind cards" holds; choosing
+  Auto is the same kind of decision.
 - macOS Gatekeeper warnings from unnotarized builds. Known, documented, and
   tracked in the README.
 - Findings from automated scanners with no demonstrated impact.
@@ -136,20 +138,44 @@ Mac, including Alacrán's saved keys.
 ## The chat acts behind cards
 
 The chat is a live Claude Code session in the company's folder, and Alacrán is
-the only thing that answers its permission requests. Reading inside the
-company goes ahead. At the default level, **Auto-accept edits**, an edit or a
-new file inside the company also goes ahead and is listed as a step under the
-answer; every deletion, move and command waits for Allow on a card that shows
-it, and Deny tells the agent not to try another way. At **Ask**, every edit
-waits for a card too. Nothing is read from `secrets/`, a `.env` file, the key
-files or the outside-message folders, whatever you answer. For every request that
-reaches Alacrán, at every level, a change to the company memory or to a file
-that configures an agent is a card, and so is a path that leaves the folder or
-can't be resolved, and so is every change after the session has read text from
-outside the company (a
-command's or tool's output, or a search whose results come from the
-outside-message folders). Routines and send-later turns run with nobody there,
-so every request is refused. Approve for me and Full access exist in the code
+the only thing that answers the permission requests it sends. Reading inside the
+company goes ahead.
+
+At the default level, **Auto**, the chat works like your Terminal: Claude Code
+runs in its own auto mode (`--permission-mode auto`, the mode a Terminal with
+`defaultMode: "auto"` uses), where its classifier decides each command with no
+card. Every edit, new file, deletion and move still comes to Alacrán: inside the
+company it goes ahead and is listed as a step under the answer, including after
+a command's or a fetch's output has arrived. If Claude Code would not start in
+auto mode (an old version, or a setting that turns it off), the chat stops
+before doing anything and says to switch to Ask. At **Ask**, Claude Code runs in
+the mode that asks, and every edit, deletion, move and command waits for Allow
+on a card that shows it; Deny tells the agent not to try another way.
+
+Whatever you answer and whatever the classifier decides, at every level: nothing
+is read from `secrets/`, a `.env` file, the key files, the outside-message
+folders or the shared-knowledge file, and a command whose text names one of
+them is refused by Claude Code itself (a text match: a command that reaches one
+indirectly, say after a `cd`, isn't caught by it). A change to a file that
+configures an agent is a card, and so is a path that leaves the folder or can't
+be resolved. A change to the company memory (`definitions/`) is a card at Ask,
+and at Auto once the session has read text from outside the company (a
+command's or tool's output, a fetch, or a search whose results come from the
+outside-message folders); at Ask every change after that is a card. Routines
+and send-later turns run with nobody there, so every request is refused and
+they never run at Auto.
+
+**At Auto, a finished job's changes save themselves.** A Run-tab job, the first
+draft, a schedule, or a session note or task typed into the Terminal leaves a
+diff; when the company's chat level is Auto, Alacrán commits it once the job has
+finished (its run lock has dropped, or for a Terminal-typed note, the diff has
+not changed for a minute), through the same commit Approve makes. It never
+saves, and leaves in the "Waiting for your OK" tray with the reason: a job
+that also changed files outside its own folder (or where that couldn't be
+told), one that changed a field people own, one that changed company facts or
+whose note proposes fact changes, and any job that reads text written by people
+outside the company (`refresh`, `learn-preferences`, `check-messages`,
+`check-inbox`). At Ask every diff waits for Approve. Approve for me and Full access exist in the code
 but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
@@ -187,8 +213,8 @@ the built-in tools `Read, Edit, Write, Glob, Grep, Bash` (summaries get none),
 so no user setting, plugin or MCP server reaches them.
 
 A new chat starts at the level you chose for it, else the company's default,
-else the one your Claude Code `permissions.defaultMode` implies (`acceptEdits`
-is Auto-accept edits, `default` is Ask, anything else the app's default),
+else the one your Claude Code `permissions.defaultMode` implies (`auto` and
+`acceptEdits` are Auto, `default` is Ask, anything else the app's default),
 read from the company's `settings.local.json`, `settings.json`, then your user
 `settings.json`, the first that sets it. This applies to Claude Code only.
 

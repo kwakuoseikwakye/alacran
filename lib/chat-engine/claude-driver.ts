@@ -1,9 +1,10 @@
 import { spawn as nodeSpawn } from "node:child_process"
+import path from "node:path"
 import { absRule, CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { capDetail, pathsFromClaudeInput, permissionVerb, STEP_DETAIL_MAX, stepFromClaudeToolUse } from "./steps"
-import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Selection, Step } from "./types"
+import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Level, Selection, Step } from "./types"
 
 /**
  * Claude Code as a live chat session: `claude -p` reading and writing
@@ -18,11 +19,17 @@ import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Sele
 export const CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
 
 /**
- * Every command and every change to the company memory asks, even where Claude's own auto mode would decide. Auto
- * memory is off: it writes outside the company folder (`~/.claude/projects/<folder>/memory/`), into the store the
+ * At Ask (and in every unattended run) every command and every change to the company memory asks. Auto memory is
+ * off unattended: it writes outside the company folder (`~/.claude/projects/<folder>/memory/`), into the store the
  * terminal sessions in the same folder read.
  */
 const ENGINE_ASK = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+/**
+ * At Auto (owner, 2026-12-12: "like the terminal") commands are Claude Code's own auto-mode classifier's call, as in
+ * the person's Terminal, so no `Bash` rule. Every file change still comes to the app, where `decide()` judges it on
+ * real paths: protected config, outside the folder and memory-after-outside-text stay cards there.
+ */
+const ENGINE_ASK_AUTO = { permissions: { ask: ["Edit", "Write", "NotebookEdit"] } }
 /** Questions and plan mode need a person at a terminal's prompt; the chat has no such prompt, in either shape. */
 export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
 /**
@@ -30,12 +37,33 @@ export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMod
  * other companies' shared knowledge (it is in the seed already, fenced).
  */
 const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
+/** Auto runs in Claude Code's own auto mode, attended only: nobody can answer anything in an unattended run. */
+const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
 // Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
-export const claudeEngineSettings = (o: { unattended: boolean }): string => JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : ENGINE_ASK)
+export const claudeEngineSettings = (o: { unattended: boolean; level?: Level }): string =>
+  JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : o.level === "auto-edits" ? ENGINE_ASK_AUTO : ENGINE_ASK)
+
+/**
+ * The floor for commands. `Read(...)` denies don't reach Bash, and at Auto a command no longer comes to a card, so a
+ * command whose text names a key file, a `.env`, an outside-text folder or the shared file is refused by Claude Code
+ * itself, at every level and in both shapes. Built from the same constants `decide()` uses.
+ *
+ * ponytail: text matching. `cd notes/company && cat messages/x` or a quoted path gets past it; a harmless command
+ * that merely names one (`grep secrets`) is refused, which is the safe direction. The upgrade is Claude Code's
+ * sandbox `denyRead`, which the OS enforces.
+ */
+export function bashFloorDenies(keyPaths: string[]): string[] {
+  const names = ["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))]
+  // A name that can't be one argv rule token (a comma or bracket would split or end the rule) is left out, never mangled.
+  return [...new Set(names)].filter((n) => /^[^,()\s*]+$/.test(n)).map((n) => `Bash(*${n}*)`)
+}
+
+/** The sentence a chat shows when Auto was asked for and Claude Code would not run in its auto mode. */
+export const AUTO_UNAVAILABLE = "Claude Code didn't start in auto mode (--permission-mode auto), so it stopped before doing anything."
 
 export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean }): string[] {
   const unattended = o.unattended === true
-  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
+  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...bashFloorDenies(o.keyPaths)]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -50,9 +78,10 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     "host",
     "--permission-prompt-tool",
     "stdio",
-    // "manual" is 2.1.341's name for the mode that asks (its --help lists no "default"); "auto" only where the level is Approve for me.
+    // "manual" is 2.1.341's name for the mode that asks (its --help lists no "default"). Auto is Claude Code's own
+    // auto mode, the one the owner's Terminal runs through `defaultMode: "auto"`; never unattended.
     "--permission-mode",
-    o.selection.level === "approve-for-me" ? "auto" : "manual",
+    runsAuto(o.selection.level, unattended) ? "auto" : "manual",
     // Two shapes (spec 4.1, 4.4). Attended, someone is watching: load the person's whole Claude Code setup (settings,
     // MCP servers, default tools) and let the host answer every prompt. Unattended (routines, Send later) nobody can
     // approve, so today's lockdown: no setting sources, only the app's MCP config, only these six tools.
@@ -65,7 +94,7 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     "--append-system-prompt",
     o.system,
     "--settings",
-    claudeEngineSettings({ unattended }),
+    claudeEngineSettings({ unattended, level: o.selection.level }),
     "--disallowedTools",
     denies.join(","),
     ...(mcp ? ["--mcp-config", mcp.configPath, "--allowedTools", mcp.tools.join(",")] : []),
@@ -89,6 +118,7 @@ type Line = {
   result?: unknown
   usage?: unknown
   parent_tool_use_id?: unknown
+  permissionMode?: unknown
 }
 
 const asInput = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -114,6 +144,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
   let listener: (e: EngineEvent) => void = () => {}
   let child: EngineChild | null = null
   let cwd = "."
+  let autoAsked = false
+  let refused: string | null = null
   let buffer = ""
   let stderr = ""
   let closed = false
@@ -194,7 +226,21 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     } catch {
       return
     }
-    if (!o || typeof o !== "object") return
+    if (!o || typeof o !== "object" || refused) return
+    // AC14: Auto was asked for and Claude Code says it is running some other mode (an env scrub or a
+    // `disableAutoMode` setting falls back silently). Stopped before any tool can run, with a sentence. A line with
+    // no mode can't tell, and carries on: in the mode that asks, every command still comes to a card.
+    if (autoAsked && o.type === "system" && o.subtype === "init" && typeof o.permissionMode === "string" && o.permissionMode !== "auto") {
+      refused = AUTO_UNAVAILABLE
+      gone = true
+      try {
+        child?.kill("SIGTERM")
+      } catch {
+        // Already gone.
+      }
+      finishTurn({ type: "done", stop: "failed", error: refused, usage, exited: true })
+      return
+    }
     if (typeof o.type === "string" && /rate.?limit|usage/i.test(o.type)) usage.push(o)
     // A line produced inside a subagent carries the id of the Task/Agent call (wire shape unrecorded on 2.1.345, spec 4.5).
     // It may add steps and settle them, but never touches the main answer's state.
@@ -294,6 +340,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     },
     async start(input: DriverStart) {
       cwd = input.cwd
+      autoAsked = runsAuto(input.selection.level, input.unattended === true)
       const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools, unattended: input.unattended })
       try {
         child = spawn("claude", args, { cwd: input.cwd, stdio: ["pipe", "pipe", "pipe"] })
@@ -325,7 +372,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     send(message) {
       if (gone) {
         // The process is gone (a spawn error, a crash, a kill after Stop): this turn fails at once, and says so.
-        if (!closed) listener({ type: "done", stop: "failed", error: stderr.trim() || "Claude Code isn't running.", usage: [], exited: true })
+        if (!closed) listener({ type: "done", stop: "failed", error: refused ?? (stderr.trim() || "Claude Code isn't running."), usage: [], exited: true })
         return
       }
       inTurn = true

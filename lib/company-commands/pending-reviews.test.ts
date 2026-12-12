@@ -44,3 +44,15 @@ describe("listPendingReviews computeStrayFiles", () => {
     expect(getResultMock.mock.calls[0][4]).toBe(true)
   })
 })
+
+describe("listPendingReviews waiting", () => {
+  it("reads why the Auto sweep left a review waiting from its record, and nothing when there is none", async () => {
+    await writeFile(path.join(dataRoot, "acme", "refresh.run.json"), JSON.stringify({ autoCommitWaiting: "Waiting for you — outside text." }))
+    await record("digest")
+    const listed = await listPendingReviews([agent], dataRoot)
+    expect(listed.sort((a, b) => a.commandId.localeCompare(b.commandId))).toEqual([
+      { agentId: "acme", commandId: "digest" },
+      { agentId: "acme", commandId: "refresh", waiting: "Waiting for you — outside text." },
+    ])
+  })
+})

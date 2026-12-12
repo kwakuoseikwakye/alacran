@@ -171,3 +171,16 @@ describe("chatFailure wording", () => {
     expect(chatFailure("not-installed", "Codex CLI").message).toBe("Codex CLI isn't installed on this computer yet, so I can't think right now. Your message is still here.")
   })
 })
+
+describe("classifyAssistantFailure: Auto that couldn't run (2026-12-12, AC14)", () => {
+  it.each([
+    "error: option '--permission-mode <mode>' argument 'auto' is invalid. Allowed choices are default, acceptEdits, plan, bypassPermissions.",
+    "Claude Code didn't start in auto mode (--permission-mode auto), so it stopped before doing anything.",
+    "Agent aborted: too many classifier denials in headless mode",
+  ])("%s is one plain sentence naming Ask, with the raw text in details", (raw) => {
+    const f = classifyAssistantFailure(raw, "Claude Code", new Date())
+    expect(f.kind).toBe("other")
+    expect(f.message).toBe("Claude Code couldn't work at Auto here, so it stopped. Switch to Ask to approve each step yourself.")
+    expect(f.detail).toBe(raw)
+  })
+})

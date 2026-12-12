@@ -23,6 +23,7 @@ export async function register(): Promise<void> {
   // code before webpack complains.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { runDueSchedulesImpl } = await import("./lib/schedules/schedules-impl")
+    const { autoCommitReviews } = await import("./lib/schedules/auto-commit-reviews")
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
     const { runDueChatSends } = await import("./lib/chat/send-later")
@@ -34,7 +35,12 @@ export async function register(): Promise<void> {
     void ensureOutlookLauncher().catch(() => {})
     // Never let a bad tick take the server down: this runs unattended, forever.
     const tick = () => {
-      void runDueSchedulesImpl().catch(() => {})
+      // At Auto a finished run's diff saves itself (lib/schedules/auto-commit-reviews.ts). Swept BEFORE schedules
+      // fire, because a new run retakes the before-snapshot and would bury it (v84). Starts no agent.
+      void autoCommitReviews()
+        .catch(() => 0)
+        .then(() => runDueSchedulesImpl())
+        .catch(() => {})
       // What one company shares reaches the terminal assistants of the companies
       // it shares with (lib/sharing/shared-file.ts). File reads and, only on a
       // change, one write: no AI run.

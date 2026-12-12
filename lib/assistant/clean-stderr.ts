@@ -72,6 +72,9 @@ const SIGNED_OUT = /not logged in|please run \/login|invalid api key|unauthori[s
 const OUT_OF_USAGE = /usage limit|session limit|rate limit|\b429\b|quota/i
 const OFFLINE = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|network (error|is unreachable)/i
 const EXITED = /^Process exited with code \d+$/
+// Claude Code couldn't run at the chat's Auto level: an old CLI rejecting `--permission-mode auto`, a silent fall back
+// to another mode (claude-driver's AUTO_UNAVAILABLE), or 2.1.346's "too many classifier denials in headless mode".
+const AUTO_MODE = /--permission-mode|auto mode|classifier denials/i
 // Claude's own wording ("5-hour limit reached ∙ resets 3pm"); the chat only.
 const LIMIT_REACHED = /\blimit reached\b/i
 
@@ -171,6 +174,7 @@ export function classifyAssistantFailure(raw: string, label: string, now: Date):
   const text = cleanAssistantStderr(raw) || raw.trim()
   if (NOT_INSTALLED.test(text)) return chatFailure("not-installed", label, { detail: text })
   if (SIGNED_OUT.test(text)) return chatFailure("signed-out", label, { detail: text })
+  if (AUTO_MODE.test(text)) return { kind: "other", message: `${label} couldn't work at Auto here, so it stopped. Switch to Ask to approve each step yourself.`, detail: text }
   if (OUT_OF_USAGE.test(text) || LIMIT_REACHED.test(text)) {
     return chatFailure("out-of-usage", label, { detail: text, resetAt: parseResetTime(text, now) ?? undefined, now })
   }

@@ -83,4 +83,28 @@ describe("TasksBoard", () => {
     expect(str).not.toContain("History")
     expect(str).not.toContain("native-approvals-tabs")
   })
+
+  // Owner, 2026-12-12: at Auto a review waits only when the sweep refused it, and the tray says why (AC10).
+  it("a review the Auto sweep refused says it waited, and why", () => {
+    vi.mocked(CompanyCommandResult.getCompanyCommandResult).mockResolvedValue({ changed: true, outputPath: "notes/company/messages/m.md", oldText: "", newText: "x", extraFiles: [], strays: [] })
+    const why = "Waiting for you — this job reads text written by people outside this company, so its result always waits for you to read it."
+    const el = TasksBoard({ reviews: [{ agentId: "test-co", commandId: "check-messages", waiting: why }] })
+    expect(JSON.stringify(el)).toContain("Waited for you")
+    const find = (node: unknown): React.ReactElement | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) return node.map(find).find(Boolean) ?? null
+      const n = node as React.ReactElement<{ children?: unknown; review?: unknown }>
+      if (n.props?.review && typeof n.type === "function") return n
+      return find(n.props?.children)
+    }
+    // The card's own hooks, on top of the board's mocked ones (useRef, useMemo).
+    const H = (React as ReactWithInternals).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?.H
+    if (H) Object.assign(H, { useRef: (v: unknown) => ({ current: v }), useMemo: (f: () => unknown) => f(), useContext: () => undefined })
+    const card = find(el)!
+    const rendered = JSON.stringify((card.type as (p: unknown) => unknown)(card.props))
+    expect(rendered).toContain(why)
+    expect(rendered).toContain("Waited for you")
+    const plain = find(TasksBoard({ reviews: [{ agentId: "test-co", commandId: "digest" }] }))!
+    expect(JSON.stringify((plain.type as (p: unknown) => unknown)(plain.props))).toContain("Ready for your decision")
+  })
 })

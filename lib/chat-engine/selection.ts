@@ -22,9 +22,10 @@ import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
 export type AgentChoice = AgentCatalog & { levels: Level[] }
 
 /**
- * The levels each agent offers. A level is offered only once it is here. Auto-accept edits is the app's own
- * realpath check in `decide()` (spec §6.5), so the agent's judgement plays no part in it; the owner made it the
- * default on 2026-12-11. Approve for me and Full access still wait on their live checks.
+ * The levels each agent offers. A level is offered only once it is here. Auto (stored as `auto-edits`) runs Claude
+ * Code in its own auto mode, like the owner's Terminal (owner, 2026-12-12): its classifier decides commands, and
+ * every file change still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
+ * me and Full access still wait on their live checks.
  */
 export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"] }
 export const DEFAULT_EFFORT = "high"
@@ -102,6 +103,26 @@ export async function readCompanyDefault(companyId: string, catalogs: AgentChoic
   if (company) return resolveSelection(company, catalogs)
   const legacy = await readChatModel(companyId, { dataDir: deps.dataDir })
   return legacy ? resolveSelection({ agentId: "claude-code", model: legacy }, catalogs) : null
+}
+
+/**
+ * The level a company's chat runs at when a chat has chosen nothing: the company's chat default, else the fallback.
+ * The same two calls `readSelection` makes, so the two can't drift. Reviews belong to the company, not to one chat,
+ * so this is what decides whether a finished run's diff saves itself (lib/schedules/auto-commit-reviews.ts) and
+ * whether it is counted as waiting. Never throws.
+ */
+export async function companyLevel(
+  companyId: string,
+  rootPath: string,
+  deps: { dataDir?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
+): Promise<Level> {
+  try {
+    const catalogs: AgentChoice[] = [{ agentId: "claude-code", label: "Claude Code", version: null, models: [], levels: VERIFIED_LEVELS["claude-code"] }]
+    const company = await readCompanyDefault(companyId, catalogs, deps)
+    return (company ?? (await fallbackSelection(catalogs, { rootPath, readClaudeDefaultLevel: deps.readClaudeDefaultLevel })))?.level ?? "ask"
+  } catch {
+    return "ask"
+  }
 }
 
 /** Names that become argv tokens: never a flag, never a path. */

@@ -96,3 +96,58 @@ describe("commitFinishedRun", () => {
     expect(commitSpy).not.toHaveBeenCalled()
   })
 })
+
+// Owner, 2026-12-12: at Auto a finished run's diff saves itself through this same path, so its refusals are the
+// whole safety story for reviews nobody reads.
+describe("commitFinishedRun: the Auto sweep's options and refusals", () => {
+  const clean = { changed: true, outputPath: "notes/company/sessions/n.md", oldText: "", newText: "a note", extraFiles: [], strays: [] }
+
+  it("refuses an untrustedInput command without calling commit", async () => {
+    for (const id of ["check-messages", "check-inbox", "refresh", "learn-preferences"]) {
+      const { commitFinishedRun, commitSpy } = await loadWith({ ...clean, outputPath: "notes/company/messages/m.md" })
+      const outcome = await commitFinishedRun("acme", id)
+      expect(outcome?.committed, id).toBe(false)
+      expect(outcome?.message).toMatch(/outside this company/)
+      expect(commitSpy).not.toHaveBeenCalled()
+      vi.resetModules()
+    }
+  })
+
+  it("refuses a run that also changed company facts, with a sentence that says so", async () => {
+    const { commitFinishedRun, commitSpy } = await loadWith({ ...clean, ownedFiles: [{ path: "definitions/ontology/company.yaml", oldText: "a", newText: "b", isNew: false }] })
+    const outcome = await commitFinishedRun("acme", "session-note")
+    expect(outcome).toEqual({ committed: false, message: expect.stringContaining("definitions/ontology/company.yaml") })
+    expect(commitSpy).not.toHaveBeenCalled()
+  })
+
+  it("refuses a session note that proposes fact changes", async () => {
+    const note = "# Session\n\n## Proposed fact changes\n- fact | price | 40 | was: 30 | \"forty now\"\n"
+    const { commitFinishedRun, commitSpy } = await loadWith({ ...clean, newText: note })
+    const outcome = await commitFinishedRun("acme", "session-note")
+    expect(outcome?.committed).toBe(false)
+    expect(outcome?.message).toMatch(/proposes changes to your company facts/)
+    expect(commitSpy).not.toHaveBeenCalled()
+  })
+
+  it("with `ready`: unchanged is 'not yet' (null), never a refusal; a false answer is null too", async () => {
+    let mod = await loadWith({ changed: false, message: "No changes produced.", strays: [] })
+    expect(await mod.commitFinishedRun("acme", "session-note", { ready: () => true })).toBeNull()
+    expect(await mod.commitFinishedRun("acme", "session-note")).toEqual({ committed: false, message: "No changes produced." })
+    vi.resetModules()
+    mod = await loadWith(clean)
+    expect(await mod.commitFinishedRun("acme", "session-note", { ready: () => false })).toBeNull()
+    expect(mod.commitSpy).not.toHaveBeenCalled()
+  })
+
+  it("passes afterCommit through; with no options the commit is called with today's three arguments", async () => {
+    const afterCommit = vi.fn(async () => {})
+    let mod = await loadWith(clean)
+    expect(await mod.commitFinishedRun("acme", "session-note", { ready: () => true, afterCommit })).toEqual({ committed: true, message: "Committed" })
+    expect(mod.commitSpy.mock.calls[0][0]).toBe("session-note")
+    expect(mod.commitSpy.mock.calls[0][6]).toBe(afterCommit)
+    vi.resetModules()
+    mod = await loadWith({ ...clean, outputPath: "notes/company/digests/d.md" })
+    await mod.commitFinishedRun("acme", "digest")
+    expect(mod.commitSpy).toHaveBeenCalledWith("digest", "notes/company/digests/d.md", "acme")
+  })
+})

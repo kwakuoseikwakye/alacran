@@ -307,8 +307,9 @@ function TaskCard({
     <li ref={card} className="tasks-card">
       <header className="tasks-card-head flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="eyebrow">Ready for your decision</p>
+          <p className="eyebrow">{review.waiting ? "Waited for you" : "Ready for your decision"}</p>
           <h2 className="mt-1 font-display text-lg font-bold">{approvalTitle(review.commandId)}</h2>
+          {review.waiting && <p className="fact-panel-note">{review.waiting}</p>}
         </div>
         {risk && (
           <div className="flex items-center gap-2">
@@ -578,10 +579,10 @@ export function TasksBoard({ reviews }: { reviews: PendingReview[] }) {
         {visible.map((review) => (
           <button key={key(review)} type="button" onClick={() => setSelectedKey(key(review))} className={key(review) === key(selected) ? "active" : ""}>
             <span>{approvalTitle(review.commandId)}</span>
-            <small>Ready for your decision</small>
+            <small>{review.waiting ? "Waited for you" : "Ready for your decision"}</small>
           </button>
         ))}
-        <p>Alacran only places consequential changes here. Nothing is saved without your approval.</p>
+        <p>Alacran only places changes that need a look here. Nothing here is saved without your approval.</p>
       </aside>
       <div className="native-approvals-detail space-y-4">
       {/* Smart Gate Risk-Tier Summary Banner */}

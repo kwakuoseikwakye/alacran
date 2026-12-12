@@ -27,7 +27,8 @@ const PENDING_SUFFIX =
  * Mirrors `saveSessionNoteImpl`: the text is sanitised AGAIN here (the client's word is never
  * taken), the run record is written BEFORE the keystrokes so a failure never leaves an agent
  * working with nothing to diff against, and a still-unapproved earlier summary keeps the old
- * baseline (re-snapshotting is the only operation that could lose information).
+ * baseline (re-snapshotting is the only operation that could lose information). At Auto the summary
+ * saves itself once it stops changing (lib/schedules/auto-commit-reviews.ts), like a session note.
  */
 export async function delegateTaskImpl(
   agent: Agent,

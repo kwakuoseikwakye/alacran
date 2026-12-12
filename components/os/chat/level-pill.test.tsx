@@ -66,7 +66,7 @@ describe("LevelPill", () => {
     h.advanced = true
     expect(menuOf(render()).levels).toEqual(ALL)
     const out = menuHtml(ALL)
-    expect([...out.matchAll(/ai-menu-name">([^<]+)/g)].map((m) => m[1])).toEqual(["Ask", "Auto-accept edits", "Approve for me", "Full access"])
+    expect([...out.matchAll(/ai-menu-name">([^<]+)/g)].map((m) => m[1])).toEqual(["Ask", "Auto", "Approve for me", "Full access"])
     expect(menuOf(render({ offered: ["ask"] })).levels).toEqual(["ask"])
   })
 
@@ -77,9 +77,13 @@ describe("LevelPill", () => {
 
   it("carries a one-word label for a phone, the full name staying in aria-label", () => {
     h.i = 0
+    // The default non-Ask level is "Auto" in both places (2026-12-12): the owner's own word for it.
     const out = renderToStaticMarkup(<>{LevelPill({ level: "auto-edits", offered: ["ask", "auto-edits"], busy: false, onChange: () => {} })}</>)
-    expect(out).toContain('aria-label="Approvals: Auto-accept edits"')
+    expect(out).toContain('aria-label="Approvals: Auto"')
+    expect(out).toContain('<span class="level-pill-full">Auto</span>')
     expect(out).toContain('<span class="level-pill-short">Auto</span>')
+    const approve = renderToStaticMarkup(<>{LevelPill({ level: "approve-for-me", offered: ["ask", "approve-for-me"], busy: false, onChange: () => {} })}</>)
+    expect(approve).toContain('<span class="level-pill-short">Approve</span>')
   })
 
   it("full access is hidden in simple mode", () => {

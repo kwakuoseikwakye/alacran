@@ -5,8 +5,11 @@ import { getCompanyCommand, isSchedulableCommand } from "../company-commands/reg
 import { runCompanyCommandImpl } from "../company-commands/run-company-command-impl"
 import { COMPANY_COMMANDS_DATA_DIR } from "../company-commands/paths"
 import { checkRunLockStatus } from "../company-commands/run-lock"
-import { getCompanyCommandResultImpl } from "../company-commands/company-command-result-impl"
+import { getCompanyCommandResultImpl, type CompanyCommandResult } from "../company-commands/company-command-result-impl"
+import { parseProposedFacts } from "../company-commands/fact-changes"
 import { commitCompanyCommandResultImpl } from "../company-commands/commit-company-command-result-impl"
+
+type AfterCommit = NonNullable<Parameters<typeof commitCompanyCommandResultImpl>[6]>
 import { getEffectiveAgents } from "../get-effective-agents"
 import { humanFieldChanges } from "../os/records/human-fields"
 
@@ -225,16 +228,28 @@ export type SweepFn = (
  * check it has always had (the realpath containment gate, the
  * output-location gate, the single-file-scoped commit). The only thing
  * auto-commit removes is a human reading the diff first, and only on a
- * schedule that explicitly asked for it.
+ * schedule that explicitly asked for it, or for a company whose chat runs at
+ * Auto (lib/schedules/auto-commit-reviews.ts, owner 2026-12-12).
  */
 /**
  * Exported for its own test. This is the only path in the app that commits
  * without a human looking at the diff first, so its refusals are the thing most
  * worth pinning — an untested branch here fails silently and overnight.
  */
+export type CommitFinishedRunOptions = {
+  /**
+   * For a result with no run lock to wait on (a note typed into the Terminal): "finished" is decided by this, given
+   * the result. An unchanged result or a false answer is "not yet" (null), never a refusal.
+   */
+  ready?: (result: Extract<CompanyCommandResult, { changed: true }>) => boolean
+  /** Passed to the commit as its afterCommit. Absent, the commit is called exactly as schedules always called it. */
+  afterCommit?: AfterCommit
+}
+
 export async function commitFinishedRun(
   agentId: string,
-  commandId: string
+  commandId: string,
+  opts: CommitFinishedRunOptions = {}
 ): Promise<{ committed: boolean; message: string } | null> {
   const agents = await getEffectiveAgents()
   const agent = agents.find((a) => a.id === agentId)
@@ -245,7 +260,15 @@ export async function commitFinishedRun(
   if (running) return null
 
   const result = await getCompanyCommandResultImpl(commandId, dataDir, agent.rootPath)
-  if (!result.changed) return { committed: false, message: result.message }
+  if (!result.changed) return opts.ready ? null : { committed: false, message: result.message }
+  if (opts.ready && !opts.ready(result)) return null
+
+  // The one thing auto-commit is never allowed on (v84; setScheduleImpl refuses the checkbox too): a command whose
+  // prompt carries text written by people outside the company. Checked here, the shared chokepoint, so no caller of
+  // this path can skip it.
+  if (getCompanyCommand(commandId)?.untrustedInput) {
+    return { committed: false, message: "Waiting for you — this job reads text written by people outside this company, so its result always waits for you to read it." }
+  }
 
   // Auto-commit is the one path where nobody looks at the diff, so it is the
   // one path that must refuse anything it cannot fully account for. A run that
@@ -275,7 +298,17 @@ export async function commitFinishedRun(
   if (crossings.length > 0) {
     return { committed: false, message: `Waiting for you — this run changed what people own: ${crossings.slice(0, 3).join(" ")}` }
   }
-  return commitCompanyCommandResultImpl(commandId, result.outputPath, agentId)
+  // Company facts and decisions it wrote beside its output: approving those means reading them (v238).
+  if ((result.ownedFiles?.length ?? 0) > 0) {
+    return { committed: false, message: `Waiting for you — this run also changed company facts: ${result.ownedFiles!.slice(0, 3).map((f) => f.path).join(", ")}` }
+  }
+  // A session note's proposed fact changes are applied only by the person's ticks.
+  if (commandId === "session-note" && parseProposedFacts(result.newText).state !== "none") {
+    return { committed: false, message: "Waiting for you — this note proposes changes to your company facts. Tick the ones to keep." }
+  }
+  return opts.afterCommit
+    ? commitCompanyCommandResultImpl(commandId, result.outputPath, agentId, undefined, undefined, undefined, opts.afterCommit)
+    : commitCompanyCommandResultImpl(commandId, result.outputPath, agentId)
 }
 
 /**
