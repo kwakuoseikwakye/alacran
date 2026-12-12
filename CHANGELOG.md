@@ -16508,7 +16508,7 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ## v276 (2026-12-12): delete, archive and search chats from the sidebar
 
-### What's new for you (feature)
+### What's new for you (feature, v1.4.0)
 You can now tidy and find your chats right from the sidebar.
 - Delete a chat from its ⋯ menu or with a right-click. You confirm first, and it goes to Alacrán's trash, so your company's files and anything you already approved stay as they are.
 - Archive a chat to tuck it away under Archived. Unarchive it any time, or just write in it and it comes back.
