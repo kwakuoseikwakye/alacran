@@ -22,16 +22,20 @@ export const CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
  * memory is off: it writes outside the company folder (`~/.claude/projects/<folder>/memory/`), into the store the
  * terminal sessions in the same folder read.
  */
-const ENGINE_SETTINGS = { autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+const ENGINE_ASK = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
+/** Questions and plan mode need a person at a terminal's prompt; the chat has no such prompt, in either shape. */
+export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
 /**
  * Claude's own refusals, held whatever the level: no write to the key folder, no read of a `.env`, and no read of
  * other companies' shared knowledge (it is in the seed already, fenced).
  */
 const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
-export const claudeEngineSettings = (): string => JSON.stringify(ENGINE_SETTINGS)
+// Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
+export const claudeEngineSettings = (o: { unattended: boolean }): string => JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : ENGINE_ASK)
 
-export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean }): string[] {
-  const denies = [...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
+export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean }): string[] {
+  const unattended = o.unattended === true
+  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`))]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -49,22 +53,19 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     // "manual" is 2.1.341's name for the mode that asks (its --help lists no "default"); "auto" only where the level is Approve for me.
     "--permission-mode",
     o.selection.level === "approve-for-me" ? "auto" : "manual",
-    // Not --restricted: it confines the file tools to the company folder and refuses anything outside it before
-    // this host is asked, so the policy's card for an outside file (rule 5) could never appear and the chat simply
-    // couldn't see a file the terminal could. Measured on 2.1.345. What --restricted did that matters here is kept:
-    // no user, project or local settings file loads, so none can pre-approve a tool past the policy.
-    "--setting-sources",
-    "",
-    "--strict-mcp-config",
+    // Two shapes (spec 4.1, 4.4). Attended, someone is watching: load the person's whole Claude Code setup (settings,
+    // MCP servers, default tools) and let the host answer every prompt. Unattended (routines, Send later) nobody can
+    // approve, so today's lockdown: no setting sources, only the app's MCP config, only these six tools.
+    ...(unattended ? ["--setting-sources", "", "--strict-mcp-config"] : []),
     "--no-session-persistence",
-    "--tools",
-    o.noTools ? "" : CLAUDE_TOOLS,
+    // A tool-less summary run passes an empty list in both shapes.
+    ...(unattended || o.noTools ? ["--tools", o.noTools ? "" : CLAUDE_TOOLS] : []),
     ...(o.selection.model ? ["--model", o.selection.model] : []),
     ...(o.supportsEffort && o.selection.effort ? ["--effort", o.selection.effort] : []),
     "--append-system-prompt",
     o.system,
     "--settings",
-    claudeEngineSettings(),
+    claudeEngineSettings({ unattended }),
     "--disallowedTools",
     denies.join(","),
     ...(mcp ? ["--mcp-config", mcp.configPath, "--allowedTools", mcp.tools.join(",")] : []),
@@ -87,6 +88,7 @@ type Line = {
   is_error?: unknown
   result?: unknown
   usage?: unknown
+  parent_tool_use_id?: unknown
 }
 
 const asInput = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -124,6 +126,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
   let text = ""
   let newBlock = false
   let deltaThisMessage = false
+  let sawToolSinceText = false
+  let textThisTurn = false
   const tools = new Map<string, { name: string; input: Record<string, unknown>; step: Step }>()
   const pending = new Map<string, Record<string, unknown>>()
 
@@ -142,12 +146,19 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       // The process is gone; its close says so.
     }
   }
-  const emitText = (delta: string) => {
-    if (newBlock && text.trim() && !text.endsWith("\n\n")) {
+  const emitText = (raw: string) => {
+    // U+E000 is the card sentinel downstream: the agent can never type one.
+    const delta = raw.replace(/\uE000/g, "")
+    if (!delta) return
+    if (newBlock && sawToolSinceText && textThisTurn) {
+      emit({ type: "break" })
+    } else if (newBlock && text.trim() && !text.endsWith("\n\n")) {
       text += "\n\n"
       emit({ type: "text", delta: "\n\n" })
     }
     newBlock = false
+    sawToolSinceText = false
+    textThisTurn = true
     text += delta
     emit({ type: "text", delta })
   }
@@ -159,11 +170,19 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     pending.clear()
     emit(e)
   }
-  const stepFor = (id: string, name: string, input: Record<string, unknown>): Step => {
+  const stepFor = (id: string, name: string, input: Record<string, unknown>, parent?: string): Step => {
     const known = tools.get(id)
-    if (known) return known.step
-    const step = stepFromClaudeToolUse(id, name, input, cwd, now())
+    if (known) {
+      // A permission request can arrive before the assistant line that names the subagent it belongs to.
+      if (parent && !known.step.parent) {
+        known.step = { ...known.step, parent }
+        emit({ type: "step", step: known.step })
+      }
+      return known.step
+    }
+    const step = { ...stepFromClaudeToolUse(id, name, input, cwd, now()), ...(parent ? { parent } : {}) }
     tools.set(id, { name, input, step })
+    sawToolSinceText = true
     emit({ type: "step", step })
     return step
   }
@@ -177,11 +196,16 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     }
     if (!o || typeof o !== "object") return
     if (typeof o.type === "string" && /rate.?limit|usage/i.test(o.type)) usage.push(o)
+    // A line produced inside a subagent carries the id of the Task/Agent call (wire shape unrecorded on 2.1.345, spec 4.5).
+    // It may add steps and settle them, but never touches the main answer's state.
+    const parent = typeof o.parent_tool_use_id === "string" && o.parent_tool_use_id ? o.parent_tool_use_id : undefined
+    if (parent && (o.type === "stream_event" || o.type === "result")) return
     switch (o.type) {
       case "stream_event": {
         const ev = o.event
         if (ev?.type === "message_start") deltaThisMessage = false
         if (ev?.type === "message_start" || ev?.type === "content_block_start") newBlock = true
+        if (ev?.type === "content_block_start" && ev.content_block?.type === "thinking") emit({ type: "thinking" })
         if (ev?.type === "content_block_delta" && ev.delta?.type === "text_delta" && typeof ev.delta.text === "string") {
           deltaThisMessage = true
           emitText(ev.delta.text)
@@ -191,11 +215,11 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       case "assistant": {
         const content = Array.isArray(o.message?.content) ? (o.message.content as Block[]) : []
         const said = content.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text as string).join("")
-        if (said.trim() && !deltaThisMessage) {
+        if (!parent && said.trim() && !deltaThisMessage) {
           newBlock = true
           emitText(said)
         }
-        for (const b of content) if (b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") stepFor(b.id, b.name, asInput(b.input))
+        for (const b of content) if (b?.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") stepFor(b.id, b.name, asInput(b.input), parent)
         return
       }
       case "user": {
@@ -270,7 +294,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     },
     async start(input: DriverStart) {
       cwd = input.cwd
-      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools })
+      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools, unattended: input.unattended })
       try {
         child = spawn("claude", args, { cwd: input.cwd, stdio: ["pipe", "pipe", "pipe"] })
       } catch (err) {
@@ -309,6 +333,8 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
       usage = []
       text = ""
       newBlock = false
+      sawToolSinceText = false
+      textThisTurn = false
       write({ type: "user", message: { role: "user", content: message } })
     },
     answer(requestId, allow, message) {

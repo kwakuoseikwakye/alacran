@@ -16308,6 +16308,8 @@ against the built payload with an empty data folder: 307 to `/welcome`, then
 
 ## v273 (2026-12-11): the chat can read a file outside the company, after asking
 
+*Ships in v1.3.0.*
+
 A real user reported that the chat couldn't see a file the terminal could
 read. Measured with the chat's exact argv on Claude Code 2.1.345: `--restricted`
 confines the file tools to the working directory, and Claude refused the read
@@ -16331,3 +16333,175 @@ catalog probe and the MCP execute run, which read no files.
 **Left open.** The same user's "the chat gets an error" is not explained yet;
 it needs their error text and Claude Code version (the chat's flags were
 measured on 2.1.341+ and nothing checks the installed version).
+
+## v274 (2026-12-11): chat cards, a live working line, reactions and a message menu
+
+*Ships in v1.3.0.*
+
+An answer is no longer one block. Where the assistant ran a step in the middle
+of answering (read a file, ran a command), the text before and after the step
+is now separate **cards**, and each card can be reacted to, replied to, pinned,
+copied, read aloud, shown as raw markdown, or forked from. While the assistant
+works, one live line says what it is doing right now.
+
+**How a card is made (the sentinel).** When a step starts, the driver emits a
+`break` event and the session inserts one private character, U+E000
+(`CARD_BREAK`), into the live text; the driver strips any such character the
+agent itself sends, so only the app can make a card. The writer turns each run
+of them into `breaks`: offsets into the answer's `text` just after each blank
+line between cards. The character never reaches the screen or the disk. The
+live view replaces it, and the saved turn stores only `breaks`, which
+`isChatTurn` drops unless they are strictly ascending whole numbers inside the
+text. An answer saved before this has no `breaks` and is one card, unchanged.
+Card ids are `<answer id>#<index>`. A step can fall in the middle of a
+`<fact_proposal>`, `<skill_draft>` or `<gate>` block, so the parsers strip the
+character from every block body (which may be written to disk or shown on a
+card) and keep it only in the visible text.
+
+**The working line.** `WorkingLine` shows the bot's badge, what it is doing
+(a present-tense label for the running step: "Reading notes.md...", "Cloning
+repo...", "Writing...", "Waiting for you", or a rotating "Thinking it
+through..."), and after three seconds how long. Its chevron opens the steps.
+Timing is pure functions (`phraseIndex`, `elapsedSeconds`, `showTimer`), the
+shimmer and the badge pulse stop under reduced motion, and the phrase holds on
+its first. The badge also stops pulsing while it says "Waiting for you"
+(`data-activity` on the line). A screen reader hears the running step ("Reading
+notes.md"), so each new step is announced, and otherwise the kind word
+("Thinking", "Writing", "Waiting for you"); never the rotating phrase or the
+timer.
+
+**Reactions, pins and titles live in a per-chat `<chatId>.marks.json`** beside
+the chat's record file, separate from `<chatId>.meta.json` (the chat's own AI,
+model, effort and approval level, which `selection.ts` owns). It has its own
+lock (`<chatId>.marks.lock`) and never takes the chat's, so a reaction succeeds
+while an answer is being written; where both are needed the order is the chat
+lock, then the marks lock. It holds emoji, card ids and timestamps, and for a
+fork a stored title: the source chat's title plus " (fork)". A chat's title
+comes from the person's first message, so that is the only text it can hold.
+Clear chat removes the marks file and leaves the chat's AI choice alone.
+
+**The bot sees reactions and replies by reference.** Reactions made since the
+last message are told to the bot once, as a line like `(The person reacted 👍 to
+part 2 of your answer at 14:02 to "<their message, up to 60 characters>".)`,
+and a reply names its card the same way. The only text quoted is the person's
+own typed message that the answer replied to; a card's text and the answer's
+text are never copied into the prompt by a reaction or a reply. The history a
+new session reads numbers each answer's parts so those references mean
+something, and a reply that names a card from another chat or one that no
+longer exists produces no reference line. The reactions are taken (and
+cleared) before the message is sent, so a send that fails loses the hint,
+though the reaction stays on its card.
+
+**Fork conversation from here** copies the chat up to and including a card into
+a new chat titled "... (fork)", on the same AI, model and approval level as the
+source. Safety: a fork never carries a live approval. A pending gate or fact
+card and every action card (an action card records no outcome of its own) are
+left out of every copied answer, which gets the note "Approval cards stayed in
+the original chat.", and a pending permission request is copied as expired, so
+Approve on a fork cannot act on a request that belongs to another chat. Original message ids are kept (they are
+UUIDs per chat file), so send-later's queue is now scoped by chat as well as
+by turn id, or a fork's Send later would silently do nothing.
+
+**The card menu** has Reply, Copy message, Read this aloud (it speaks the
+words, not the markdown), Show raw markdown, Pin message and Fork conversation
+from here, with a six-emoji reaction picker beside it. The row sits over the
+card's bottom-right edge on hover and keyboard focus, stays while its menu is
+open, and is always shown (in the flow under the card) on touch. While hidden
+it takes no clicks, so it never catches one meant for the card below. Reply puts a
+"Replying to: ..." chip above the message box and focuses the box. Pinned cards
+collect in a strip above the chat that scrolls to the card.
+
+**Verified in a browser** on a throwaway company and data folder, at 1280px and
+390px, with saved answers written by hand (one with no breaks, one with two).
+Checked: the card counts, the hover/focus/open-menu/touch row, the exact menu
+items and arrow-key navigation, a reaction persisting across a reload and
+being removed by its chip, a pin persisting and scrolling to its card, Reply's
+chip and the focus landing in the message box, raw markdown, and Fork opening
+the "(fork)" copy. `WorkingLine` was rendered for thinking, writing, a running
+step and waiting, with motion and with reduced motion. No chat message was sent
+and no AI was run.
+
+**Three things the browser pass found, fixed before merge.** The card row hung
+20px below its card and covered the next card's top edge; each card now has
+16px under it and the row is placed from the card's content, so it clears the
+next card by 4px (`top: 100%` counts the padding, which is why the row's
+margin is -30px and not -14px). Reactions and pins are read by the page and
+are in the first HTML, so the chips no longer appear a moment after load; the
+client read remains only for a page that didn't supply them. Copy message now
+says "Copied" inside the row for 1.5s, as a status, and keeps the row up while
+it does.
+
+**Left open.** Owner's live check: one real chat with a step in the middle
+shows two cards, the line says "Reading ..." during the read, and a thumbs-up
+followed by a new message makes the bot say which part. The per-answer row
+beside the cards says "Copy", not "Copy all"; and the live answer's cards have
+no row until the answer is saved (ids are not valid before then).
+
+## v275 (2026-12-11): the chat does what the terminal does
+
+*Ships in v1.3.0.*
+
+An attended chat now loads the person's whole Claude Code setup: their settings,
+skills, agents, plugins, MCP servers and auto memory, as the terminal does.
+`--restricted`, `--setting-sources`, `--strict-mcp-config` and `--tools` are
+gone from the attended argv. Routines, Send later turns and chat summaries keep
+the lockdown (`--setting-sources ""`, `--strict-mcp-config`, `--tools
+Read,Edit,Write,Glob,Grep,Bash`, summaries `--tools ""`, auto memory off) and
+never reuse a session a person started. `AskUserQuestion`, `EnterPlanMode` and
+`ExitPlanMode` are disallowed in every chat, since nobody can answer them.
+
+**The owner's decision, and its cost.** Anything the person's Claude Code
+settings (or a skill's `allowed-tools`) allow runs with no card, even after web
+text has arrived. The app's deny list still wins. That is what "the terminal's
+behaviour" means and it is written in SECURITY.md plainly.
+
+**Policy.** Agent, skill and plan requests are allowed when attended and denied
+unattended. Claude Code's memory folder is readable, and writable until outside
+text arrives, then a card; there is no exemption if that folder resolves inside
+the company. A finished web fetch or search taints the session. The memory path
+is computed from the company's real path, so a symlinked company path fails safe
+to a card.
+
+**Subagents** show as one step ("Ran a subagent: ... · 2 steps") with their own
+tool calls folded under it as child steps, never as answer text; the working
+line says "Running a subagent: ... - Reading ...". A subagent's `result` line
+never ends the main turn. Plain words for skills and planning steps. WebFetch
+keeps its "Opening <host>" wording (a deviation from the spec's "Reading
+<host>").
+
+**Starting level.** A new chat opens on the chat's own choice, else the
+company's default, else Claude Code's `permissions.defaultMode`
+(company `settings.local.json`, `settings.json`, then user `settings.json`,
+first file that sets it wins; `acceptEdits` is Auto-accept edits, `default` is
+Ask, anything else the app default), for Claude Code only.
+
+**Review catches.** A subagent's `result` line ran the end-of-turn path
+mid-turn; two same-title subagent steps were merged and dropped the first's
+children; the new-chat picker ignored `defaultMode`; and the tests that read the
+defaults were not hermetic, so the reader is now an injected seam.
+
+**Left open.** Owner's live checks: (1) "use a subagent to list the files in
+notes/" shows one subagent step with its reads under it and an answer holding
+only the main agent's words; (2) "search the web for today's date" shows
+"Searching the web for ..." and a card unless settings allow it; (3) an MCP
+server added with `claude mcp add` in the terminal is listed when the chat is
+asked what tools it has; (4) something told to the chat is remembered in a new
+terminal session in the same folder, and whether writing memory raised a card;
+(5) with `"defaultMode": "acceptEdits"` in `~/.claude/settings.json` and no chat
+choice saved, a new chat opens on Auto-accept edits, and an allow rule like
+`Edit(./notes/**)` lets an edit there run with no card even after a web search.
+(6) in an attended chat, "use a subagent to read secrets/x" and "use a
+subagent to read notes/company/messages/..." are both refused, confirming the
+deny floor holds inside subagents (not testable without a real run). Owner's
+call: `plan` and `dontAsk` default modes currently fall through to Auto-accept
+edits (spec 4.8); they may want mapping to Ask. SECURITY.md now says only the
+deny list and the three disallowed tools hold whatever the settings say; cards
+apply to requests that reach Alacrán (a user `allow`, a PreToolUse hook, a
+custom agent's permission mode and `additionalDirectories` are answered before
+it). Review fixes: an orphan subagent step is marked "(subagent)", a step first
+seen through a permission request takes its parent from the later tool_use, and
+Claude's memory folder is passed to the policy for Claude Code sessions only.
+The subagent wire shape is unrecorded on Claude Code 2.1.345 (parsed
+defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
+in intent and used only for unattended runs; recommended order is merge #36,
+then #37, then this branch rebased on both, or close #36 as folded into this one.

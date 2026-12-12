@@ -10,10 +10,29 @@ export function durationLabel(ms: number): string {
 
 /** "4 steps · 38s", "1 step · 2s"; the count alone when the times aren't known. */
 export function stepsSummary(steps: Step[], startedAt?: string, endedAt?: string): string {
-  const count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
+  const top = nestSteps(steps)
+  const count = `${top.length} ${top.length === 1 ? "step" : "steps"}`
   const from = Date.parse(startedAt ?? steps[0]?.startedAt ?? "")
   const to = Date.parse(endedAt ?? steps.findLast((s) => s.endedAt)?.endedAt ?? "")
   return Number.isFinite(from) && Number.isFinite(to) && to >= from ? `${count} · ${durationLabel(to - from)}` : count
+}
+
+/** Top-level steps in order; a step whose `parent` names a step in the list goes under it, an orphan stays top-level. */
+export function nestSteps(steps: Step[]): Array<{ step: Step; children: Step[] }> {
+  const ids = new Set(steps.map((s) => s.id))
+  const kids = new Map<string, Step[]>()
+  const top: Step[] = []
+  for (const step of steps) {
+    if (step.parent && ids.has(step.parent)) kids.set(step.parent, [...(kids.get(step.parent) ?? []), step])
+    else top.push(step)
+  }
+  return top.map((step) => ({ step, children: kids.get(step.id) ?? [] }))
+}
+
+/** The one step the live lines describe: the last running top-level step, and for a subagent its last running child. */
+export function runningNow(steps: Step[]): { step: Step; child?: Step } | undefined {
+  const top = nestSteps(steps).findLast((n) => n.step.status === "running")
+  return top && { step: top.step, child: top.step.kind === "agent" ? top.children.findLast((c) => c.status === "running") : undefined }
 }
 
 const STATUS_WORD: Record<Step["status"], string> = { running: "Working", done: "Done", failed: "Didn't work", denied: "Not allowed" }
@@ -22,11 +41,12 @@ const STATUS_WORD: Record<Step["status"], string> = { running: "Working", done: 
  * Back-to-back steps with the same title and outcome, as one line with a count ("Ran cat LEARNINGS.md ×3"). The
  * group keeps its last step, so the detail it opens is the newest.
  */
-export function groupSteps(steps: Step[]): Array<{ step: Step; count: number }> {
+export function groupSteps(steps: Step[], hasChildren: (step: Step) => boolean = () => false): Array<{ step: Step; count: number }> {
   const out: Array<{ step: Step; count: number }> = []
   for (const step of steps) {
     const last = out.at(-1)
-    if (last && last.step.title === step.title && last.step.status === step.status) out[out.length - 1] = { step, count: last.count + 1 }
+    // A step with children never merges: its survivor would carry only its own children.
+    if (last && !hasChildren(step) && !hasChildren(last.step) && last.step.title === step.title && last.step.status === step.status) out[out.length - 1] = { step, count: last.count + 1 }
     else out.push({ step, count: 1 })
   }
   return out
@@ -40,7 +60,7 @@ export function groupSteps(steps: Step[]): Array<{ step: Step; count: number }> 
  */
 export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; live: boolean; startedAt?: string; endedAt?: string }) {
   if (steps.length === 0) return null
-  const now = steps.findLast((s) => s.status === "running")
+  const now = runningNow(steps)?.step
   return (
     <details className="chat-steps" data-live={live || undefined}>
       <summary>
@@ -53,20 +73,45 @@ export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; l
           stepsSummary(steps, startedAt, endedAt)
         )}
       </summary>
-      <ol>
-        {groupSteps(steps).map(({ step, count }) => (
-          <li key={step.id} className="chat-step" data-status={step.status}>
-            <StepRow step={step} count={count} />
-          </li>
-        ))}
-      </ol>
+      <StepItems steps={steps} />
     </details>
   )
 }
 
-function StepRow({ step, count }: { step: Step; count: number }) {
+/** The step lines themselves, for the folded list and for the working line's chevron. */
+export function StepItems({ steps }: { steps: Step[] }) {
+  const nested = nestSteps(steps)
+  const kids = new Map(nested.map((n) => [n.step.id, n.children]))
+  const has = (s: Step) => (kids.get(s.id)?.length ?? 0) > 0
+  return <ol>{rows(groupSteps(nested.map((n) => n.step), has), kids)}</ol>
+}
+
+function rows(groups: Array<{ step: Step; count: number }>, kids: Map<string, Step[]>, top = true) {
+  return groups.map(({ step, count }) => {
+    const children = kids.get(step.id) ?? []
+    return (
+      <li key={step.id} className="chat-step" data-status={step.status}>
+        {children.length > 0 ? (
+          <details className="chat-step-group" open={step.status === "running" || undefined}>
+            <summary>
+              <span className="chat-step-title">{step.title}</span> · {children.length} {children.length === 1 ? "step" : "steps"}{" "}
+              <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
+            </summary>
+            <ol>{rows(groupSteps(children), new Map(), false)}</ol>
+          </details>
+        ) : (
+          <StepRow step={step} count={count} orphan={top && !!step.parent} />
+        )}
+      </li>
+    )
+  })
+}
+
+function StepRow({ step, count, orphan }: { step: Step; count: number; orphan?: boolean }) {
+  // A subagent's step whose parent isn't in the list is shown flat; say whose work it is.
   const status = (
     <>
+      {orphan ? <><span className="chat-step-status">(subagent)</span>{" "}</> : null}
       {count > 1 ? <span className="chat-step-count">×{count}</span> : null} <span className="chat-step-status">{STATUS_WORD[step.status]}</span>
     </>
   )

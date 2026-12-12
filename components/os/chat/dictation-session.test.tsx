@@ -5,6 +5,8 @@ globalThis.React = React
 // No DOM in this suite: run the components as functions with scripted hooks.
 const h = vi.hoisted(() => ({
   states: [] as unknown[],
+  /** Each slot's initial value, so a slot is found by what it holds rather than by its position. */
+  inits: [] as unknown[],
   setters: [] as Array<ReturnType<typeof vi.fn>>,
   refs: [] as Array<{ current: unknown }>,
   effects: [] as Array<() => void | (() => void)>,
@@ -18,6 +20,7 @@ vi.mock("react", async (orig) => {
     ...real,
     useState: (init: unknown) => {
       const idx = h.stateI++
+      h.inits[idx] = init
       // One setter per slot across renders, as React gives.
       h.setters[idx] ??= vi.fn()
       return [idx in h.states ? h.states[idx] : init, h.setters[idx]]
@@ -33,6 +36,8 @@ vi.mock("react", async (orig) => {
   }
 })
 const nav = vi.hoisted(() => ({ replace: (() => {}) as (href: string) => void }))
+// The chat reads its marks on open; never the real data directory here.
+vi.mock("@/lib/chat/meta-actions", () => ({ getChatMeta: vi.fn(async () => ({ ok: false })), reactToCard: vi.fn(), pinCard: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: (href: string) => nav.replace(href) }) }))
 vi.mock("next/link", () => ({ default: "a" }))
 vi.mock("@/components/assistant/proposal-card", () => ({ ProposalCard: () => null }))
@@ -104,6 +109,12 @@ beforeEach(() => {
   h.chatOver = {}
   vi.unstubAllGlobals()
 })
+
+/** The chat's reading flag: its only state that starts as false. */
+function readingSlot(): number {
+  expect(h.inits.filter((v) => v === false)).toHaveLength(1)
+  return h.inits.indexOf(false)
+}
 
 describe("a session in the Mac shell", () => {
   it("shows, starts in the persona's language, appends after the typed text, and stops on Send's cancel", async () => {
@@ -391,8 +402,7 @@ describe("the chat stops reading aloud (Ruling 6)", () => {
 
   it("the Stop reading button shows only while reading, and stops it", () => {
     expect(find(mount(), (el) => el.type === Composer)[0].props.onStopReading).toBeUndefined()
-    // The reading flag is the chat's last state slot.
-    const slot = h.stateI - 1
+    const slot = readingSlot()
     h.states = []
     h.states[slot] = true
     h.stateI = 0
@@ -510,7 +520,7 @@ describe("which answers are read aloud (Ruling 6)", () => {
     h.effects = []
     const reading = vi.spyOn(reader, "isReading").mockReturnValue(true)
     CompanyChat(base)
-    const slot = h.stateI - 1
+    const slot = readingSlot()
     h.effects.forEach((fn) => fn())
     expect(h.setters[slot]).toHaveBeenCalledWith(true)
     reading.mockRestore()

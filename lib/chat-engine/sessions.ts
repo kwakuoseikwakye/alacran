@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { claudeMemoryDir } from "./claude-memory"
 import { realpath } from "node:fs/promises"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -39,13 +40,17 @@ import { chatHadOutsideText } from "@/lib/chat/skill-draft"
 import { buildCompactPrompt, skillDraftSection, SUMMARY_MAX_CHARS } from "@/lib/chat/prompt"
 import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
+import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
-import { COMPACT_MESSAGE, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { claudeCatalog } from "./catalog"
 import { createClaudeDriver } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
-import { buildSeed } from "./seed"
+import { buildSeed, seededAnswerIds } from "./seed"
+import { referenceLines } from "@/lib/chat/references"
+import { CARD_ID, takeReactedSince } from "@/lib/chat/meta"
+import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
 
@@ -83,6 +88,8 @@ export type SessionSetup = {
   mcp?: { configPath: string; tools: string[] }
   agent: { id: string; rootPath: string; canSave: boolean }
   grants: Array<{ id: string }>
+  /** The answers the seed's history carries: what this session has already seen. */
+  contextIds?: string[]
   /** Removes the session's tool config and revokes its relay pass. Never throws; safe to call twice. */
   close: () => Promise<void>
 }
@@ -117,6 +124,8 @@ export type EngineDeps = {
   runTmpDir?: string
   issueRelayToken?: RelayIssuer | null
   actions?: ActionStoreDeps
+  /** Claude Code's default-mode level for a company root; the real file read in production. */
+  readClaudeDefaultLevel?: typeof readClaudeDefaultLevel
 }
 
 function resolve(deps: EngineDeps) {
@@ -162,6 +171,7 @@ function resolve(deps: EngineDeps) {
     runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
     issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
     actions: deps.actions ?? {},
+    readClaudeDefaultLevel: deps.readClaudeDefaultLevel ?? defaultReadLevel,
   }
   return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection) => realSetup(r, ref, turnId, message, selection)) }
 }
@@ -230,6 +240,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
   })
   return {
     seed,
+    contextIds: seededAnswerIds(history, persona?.userName || "The person"),
     cwd: agent.rootPath,
     keyPaths: chatKeyPaths(d.runTmpDir),
     ...(mcp ? { mcp } : {}),
@@ -253,6 +264,9 @@ type Live = {
   shown: string
   steps: Step[]
   cards: ChatCard[]
+  /** What the agent is doing now; the page draws its working line from it. */
+  activity: Activity
+  startedAt: string
   unattended: boolean
   stopping: "stopped" | "too-long" | null
   /** Its turn is being built and saved: later events are ignored, and an exit closes the session afterwards. */
@@ -269,6 +283,10 @@ type Session = {
   /** The real path of the company root, for the policy. */
   root: string
   tainted: boolean
+  /** Answers this session has seen: its seed's history, then each answer it wrote. */
+  contextIds: Set<string>
+  /** The kind of turn that started it: a routine or Send later's session never carries a person's setup, and the reverse. */
+  unattended: boolean
   createdAt: number
   lastUsed: number
   live: Live | null
@@ -286,6 +304,7 @@ function registry(): Registry {
   return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
+const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps) => s.unattended === unattended && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
 const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
 
 function emit(key: string, event: ChatEvent): void {
@@ -301,10 +320,24 @@ function emit(key: string, event: ChatEvent): void {
 function snapshotOf(s: Session | undefined): LiveAnswer | null {
   const live = s?.live
   if (!s || !live) return null
-  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
+  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], activity: live.activity, startedAt: live.startedAt, agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
 }
 
 const expired = (cards: ChatCard[]): ChatCard[] => cards.map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
+
+/** Emits only when the value changes. */
+function setActivity(s: Session, live: Live, next: Activity): void {
+  if (live.activity === next) return
+  live.activity = next
+  emit(s.key, { type: "activity", activity: next })
+}
+
+/** What the live answer is doing, from its own state: waiting beats a running step beats writing beats thinking. */
+function settledActivity(live: Live): Activity {
+  if (live.cards.some((c) => c.kind === "permission" && c.outcome === "pending")) return "waiting"
+  if (live.steps.some((x) => x.status === "running")) return "step"
+  return live.shown ? "writing" : "thinking"
+}
 
 function upsertStep(live: Live, step: Step): void {
   const i = live.steps.findIndex((x) => x.id === step.id)
@@ -321,6 +354,12 @@ function armIdle(s: Session): void {
 async function recordUsage(d: Deps, agentId: string, usage: unknown): Promise<void> {
   if (!Array.isArray(usage) || usage.length === 0 || executorOf(agentId)?.chatUsageSource !== "claude-rate-limit-event") return
   await recordAiLimits(agentId, windowsFromEvents(usage, d.now()), { dataDir: d.dataDir }).catch(() => {})
+}
+
+/** A saved turn's text, its card breaks turned into offsets. */
+function savedText(text: string): { text: string; breaks?: number[] } {
+  const w = withBreaks(text, MAX_TURN_TEXT)
+  return { text: w.text, ...(w.breaks.length > 0 ? { breaks: w.breaks } : {}) }
 }
 
 /** The answer's stored turn, however it ended. Builds cards only for a finished answer. */
@@ -345,9 +384,9 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
   }
   const tainted = s.tainted ? { tainted: true as const } : {}
   const cards = expired(live.cards)
-  const failed = (failure: ClassifiedFailure): AssistantTurn => ({ ...base, status: "failed", text: visibleAnswerText(live.text), cards, failure: withFixes(sel.agentId, failure), ...tainted })
+  const failed = (failure: ClassifiedFailure): AssistantTurn => ({ ...base, status: "failed", ...savedText(visibleAnswerText(live.text)), cards, failure: withFixes(sel.agentId, failure), ...tainted })
   if (live.stopping === "too-long") return failed(chatFailure("other", label, { detail: `The answer ran past ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters, so it was stopped.` }))
-  if (e.stop === "stopped") return { ...base, status: "stopped", text: visibleAnswerText(live.text), cards, ...tainted }
+  if (e.stop === "stopped") return { ...base, status: "stopped", ...savedText(visibleAnswerText(live.text)), cards, ...tainted }
   if (e.stop === "failed") {
     return failed(e.errorCode === "ENOENT" ? chatFailure("not-installed", label, { detail: e.error }) : classifyAssistantFailure(e.error ?? "", label, d.now()))
   }
@@ -360,7 +399,7 @@ async function buildAnswer(s: Session, live: Live, e: Extract<EngineEvent, { typ
   )
   // The empty-answer check: nothing to show and nothing done is a failure, as it always was.
   if (built.empty && gates.gates.length === 0 && live.steps.length === 0) return failed(classifyAssistantFailure(e.error ?? "", label, d.now()))
-  return { ...base, status: "finished", text: built.text, sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
+  return { ...base, status: "finished", ...savedText(built.text), sources: built.sources, cards: [...cards, ...built.cards, ...gates.gates], ...tainted }
 }
 
 async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }>): Promise<void> {
@@ -403,17 +442,35 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
       live.shown = shown
       emit(s.key, { type: "text", text: shown })
     }
+    if (live.activity !== "waiting") setActivity(s, live, "writing")
     return
   }
   if (e.type === "step") {
     upsertStep(live, e.step)
     if (taints(e.step)) s.tainted = true
     emit(s.key, { type: "step", step: e.step })
+    // A finished step does not by itself change what the agent is doing.
+    if (e.step.status === "running" && live.activity !== "waiting") setActivity(s, live, "step")
+    return
+  }
+  if (e.type === "break") {
+    if (visibleAnswerText(live.text).replace(CARD_BREAK, "").trim() && !live.text.endsWith(CARD_BREAK)) {
+      live.text += CARD_BREAK
+      const shown = visibleAnswerText(live.text)
+      if (shown !== live.shown) {
+        live.shown = shown
+        emit(s.key, { type: "text", text: shown })
+      }
+    }
+    return
+  }
+  if (e.type === "thinking") {
+    if (live.activity !== "waiting") setActivity(s, live, "thinking")
     return
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [] }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {
@@ -430,6 +487,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   s.carded.add(r.requestId)
   live.cards.push(card)
   emit(s.key, { type: "card", card })
+  setActivity(s, live, "waiting")
 }
 
 /** Closes a session: an answer still waiting is saved as stopped with its pending cards expired; its tools go with it. */
@@ -471,7 +529,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
-  if (s && (!sameSelection(s.selection, opts.selection) || d.now().getTime() - s.createdAt > SESSION_MAX_MS)) {
+  if (s && !reusable(s, opts.selection, opts.unattended, d)) {
     await closeSession(s)
     s = undefined
   }
@@ -479,7 +537,7 @@ export async function sendMessage(
   const message = opts.message ?? turn.text
   let resolveDone!: (a: AssistantTurn) => void
   const done = new Promise<AssistantTurn>((r) => (resolveDone = r))
-  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], unattended: opts.unattended, stopping: null, finishing: false, closeAfter: false, resolve: resolveDone }
+  const live: Live = { turn, answerId, text: "", shown: "", steps: [], cards: [], activity: "thinking", startedAt: d.now().toISOString(), unattended: opts.unattended, stopping: null, finishing: false, closeAfter: false, resolve: resolveDone }
 
   if (s) {
     s.live = live
@@ -497,7 +555,7 @@ export async function sendMessage(
   }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -520,8 +578,9 @@ export async function sendMessage(
     session.setup = setup
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
     session.tainted = setup.seed.tainted
+    session.contextIds = new Set(setup.contextIds ?? [])
     if (session.closed) return { ok: true, done }
-    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
+    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(opts.unattended ? { unattended: true } : {}), ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
     if (live.stopping) {
       // Stop pressed while the session was starting: nothing is sent.
       await finishAnswer(session, { type: "done", stop: "stopped" })
@@ -575,6 +634,7 @@ export function answerPermission(ref: ChatRef, requestId: string, allow: boolean
       emit(s.key, { type: "step", step: denied })
     }
   }
+  setActivity(s, live, settledActivity(live))
   return { ok: true }
 }
 
@@ -629,7 +689,7 @@ export function closeAll(): void {
           role: "assistant",
           replyTo: live.turn.id,
           status: "stopped",
-          text: live.shown,
+          ...savedText(live.shown),
           sources: [],
           cards: expired(live.cards),
           executorId: sel.agentId,
@@ -645,7 +705,7 @@ export function closeAll(): void {
       )
     }
     // Its waiters (the chat's lock among them) are let go with what was kept; one already being saved finishes itself.
-    if (live && !live.finishing) live.resolve({ v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", text: live.shown, sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString() })
+    if (live && !live.finishing) live.resolve({ v: 1, id: live.answerId, role: "assistant", replyTo: live.turn.id, status: "stopped", ...savedText(live.shown), sources: [], cards: expired(live.cards), executorId: s.selection.agentId, at: s.d.now().toISOString() })
     // ponytail: a session's MCP config file is removed asynchronously, which `exit` can't wait for; it is 0600 and its relay pass dies with the process.
   }
   reg.sessions.clear()
@@ -673,7 +733,8 @@ const refuse = (status: number, message: string): ChatStart => ({ ok: false, sta
 /** The chat's selection: its own choice, the company's chat default, or the first agent installed. */
 async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
   const catalogs = await d.catalogs().catch(() => [])
-  return (await readSelection(ref, catalogs, { dataDir: d.dataDir }))?.selection ?? FALLBACK_SELECTION
+  const rootPath = (await d.agents().catch(() => [])).find((a) => a.id === ref.companyId)?.rootPath
+  return (await readSelection(ref, catalogs, { dataDir: d.dataDir, rootPath, readClaudeDefaultLevel: d.readClaudeDefaultLevel }))?.selection ?? FALLBACK_SELECTION
 }
 
 /**
@@ -683,7 +744,7 @@ async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {
  */
 export async function startChat(
   /** `resend`: send-later's, never the route's. `unattended`: a routine or send-later; nobody is there to approve. */
-  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; resend?: boolean; unattended?: boolean },
+  input: { companyId: string; chatId: unknown; turnId: unknown; text: unknown; answerId?: unknown; request?: unknown; replyTo?: unknown; resend?: boolean; unattended?: boolean },
   deps: EngineDeps = {}
 ): Promise<ChatStart> {
   const d = resolve(deps)
@@ -732,7 +793,9 @@ export async function startChat(
     // hold what it makes (command-set); a summary is any chat's.
     const request = compact ? ({ request: "compact" } as const) : input.request === "skill" && agent.kind === "command-set" ? ({ request: "skill" } as const) : {}
     saved = existing !== undefined
-    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request }
+    // A reply names a card; one that isn't a card id is ignored, never a refusal.
+    const replyTo = typeof input.replyTo === "string" && CARD_ID.test(input.replyTo) && !compact ? { replyTo: input.replyTo } : {}
+    turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request, ...replyTo }
     if (!existing && !compact) await d.appendTurn(ref, turn)
     history = withoutTurn(earlier, turn.id)
   } catch {
@@ -753,6 +816,22 @@ export async function startChat(
   return { ok: true, turn, done }
 }
 
+/**
+ * What the person did to earlier answers since the AI last heard, by reference only. The chat lock is held, and the
+ * marks lock is taken inside it (never the reverse). Reactions are read here, once: they are cleared as they are taken.
+ * ponytail: cleared before the send is known to succeed, so a failed send loses the reaction hint (the reaction
+ * itself stays on the card). Upgrade path: push the taken entries back into reactedSince when the send fails.
+ */
+async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, selection: Selection, unattended: boolean): Promise<string[]> {
+  const reactions = await takeReactedSince(ref, { dataDir: d.dataDir })
+  if (reactions.length === 0 && !turn.replyTo) return []
+  const turns = await d.readTurns(ref).catch((): ChatTurn[] => [])
+  const s = registry().sessions.get(keyOf(ref))
+  // A live session has seen what it has seen; a new one will be seeded from the same selection of history.
+  const seen = s && reusable(s, selection, unattended, d) ? s.contextIds : new Set(seededAnswerIds(withoutTurn(turns, turn.id), (await d.readPersona(agent.rootPath).catch(() => null))?.userName || "The person"))
+  return referenceLines({ reactions, ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), turns, inContext: (id) => seen.has(id) })
+}
+
 async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answerId: string, unattended: boolean): Promise<AssistantTurn> {
   const selection = await chatSelection(d, ref)
   // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) always goes to the AI.
@@ -768,8 +847,14 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
     const persona = await d.readPersona(agent.rootPath).catch(() => null)
     message = `${turn.text}\n\n${skillDraftSection(persona?.userName || "the person")}`
   }
+  const lines = await referencesFor(d, agent, ref, turn, selection, unattended)
+  if (lines.length > 0) message = [...lines, message].join("\n\n")
   const sent = await sendMessage(ref, turn, { selection, unattended, message, answerId }, d)
-  if (sent.ok) return sent.done
+  if (sent.ok) {
+    const a = await sent.done
+    registry().sessions.get(keyOf(ref))?.contextIds.add(a.id)
+    return a
+  }
   const failed: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: { ...chatFailure("other", labelOf(selection.agentId)), message: sent.message }, executorId: selection.agentId, at: d.now().toISOString() }
   await d.appendTurn(ref, failed).catch(() => {})
   emit(keyOf(ref), { type: "end", answer: failed })
@@ -819,7 +904,7 @@ async function summarize(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, sa
   reg.oneOffs.set(key, driver)
   let e: Extract<EngineEvent, { type: "done" }>
   try {
-    await driver.start({ system: "", selection, cwd: agent.rootPath, keyPaths: chatKeyPaths(d.runTmpDir), noTools: true, supportsEffort: Boolean(selection.effort) })
+    await driver.start({ system: "", selection, cwd: agent.rootPath, keyPaths: chatKeyPaths(d.runTmpDir), noTools: true, unattended: true, supportsEffort: Boolean(selection.effort) })
     driver.send(prompt)
     e = await ended
   } finally {

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import type { AssistantTurn, ChatEvent, ChatTurn, UserTurn } from "@/lib/chat/thread"
+import { appendTurn } from "@/lib/chat/conversation"
+import { toggleReaction } from "@/lib/chat/meta"
+import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
   answerPermission,
@@ -12,6 +14,7 @@ import {
   MAX_SESSIONS,
   sendMessage,
   settleGate,
+  startChat,
   stopAnswer,
   subscribe,
   type EngineDeps,
@@ -94,6 +97,7 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     },
     now: () => new Date("2026-12-03T10:00:00Z"),
     newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
+    readClaudeDefaultLevel: async () => null,
     ...over,
   }
 }
@@ -229,6 +233,19 @@ describe("sessions", () => {
     expect(events.filter((e) => e.type === "step").pop()).toMatchObject({ step: { id: "s-r1", status: "denied" } })
   })
 
+  it("only a Claude Code session is given Claude's memory folder; another agent's is not", async () => {
+    const seen: Array<string | undefined> = []
+    const policy = (async (i: { memoryDir?: string }) => (seen.push(i.memoryDir), "allow" as const)) as unknown as EngineDeps["policy"]
+    const claude = await send({ d: deps({ policy }) })
+    claude.driver.emit(ask("r1", "read", ["/c/notes/a.md"]))
+    await until(() => seen.length === 1)
+    const kiro = await send({ ref: { companyId: "acme", chatId: CHAT(1) }, selection: { ...SEL, agentId: "kiro" }, d: deps({ policy }) })
+    kiro.driver.emit(ask("r2", "read", ["/c/notes/a.md"]))
+    await until(() => seen.length === 2)
+    expect(seen[0]).toEqual(expect.stringContaining("/memory"))
+    expect(seen[1]).toBeUndefined()
+  })
+
   it("an unattended turn never starts the agent in a mode that approves itself", async () => {
     const { driver } = await send({ unattended: true, selection: { ...SEL, level: "approve-for-me" } })
     expect(driver.started?.selection.level).toBe("ask")
@@ -249,6 +266,40 @@ describe("sessions", () => {
     await until(() => events.filter((e) => e.type === "card").length === 3)
     expect(events.filter((e) => e.type === "card").pop()).toMatchObject({ card: { requestId: "r3", outcome: "pending" } })
     expect(driver.answers).toHaveLength(2)
+  })
+
+  it("driver.start gets unattended: true for a routine or Send later turn, false for a person's", async () => {
+    expect((await send({ unattended: true })).driver.started?.unattended).toBe(true)
+    _resetForTests()
+    expect((await send()).driver.started?.unattended).toBeFalsy()
+  })
+
+  it("a Send later turn never reuses a session a person started", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    const second = await send({ turnId: "u2", unattended: true })
+    expect(first.driver.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
+    expect(second.driver.started?.unattended).toBe(true)
+  })
+
+  it("a person's turn never reuses an unattended session", async () => {
+    const first = await send({ unattended: true })
+    finished(first.driver)
+    await first.done
+    const second = await send({ turnId: "u2" })
+    expect(first.driver.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
+    expect(second.driver.started?.unattended).toBeFalsy()
+  })
+
+  it("same kind, same selection: reused as before", async () => {
+    const first = await send()
+    finished(first.driver)
+    await first.done
+    await send({ turnId: "u2" })
+    expect(drivers).toHaveLength(1)
   })
 
   it("a changed selection closes the session and the next message reseeds", async () => {
@@ -278,12 +329,77 @@ describe("sessions", () => {
     expect(late).toEqual([
       {
         type: "snapshot",
-        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high" },
+        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high", activity: "waiting", startedAt: "2026-12-03T10:00:00.000Z" },
       },
     ])
     const idle: ChatEvent[] = []
     subscribe({ companyId: "acme", chatId: CHAT(7) }, (e) => idle.push(e))
     expect(idle).toEqual([{ type: "snapshot", live: null }])
+  })
+
+  describe("live activity", () => {
+    const activities = (events: ChatEvent[]) => events.flatMap((e) => (e.type === "activity" ? [e.activity] : []))
+    const snap = () => {
+      const late: ChatEvent[] = []
+      subscribe(REF, (e) => late.push(e))
+      return (late[0] as Extract<ChatEvent, { type: "snapshot" }>).live!
+    }
+
+    it("activity starts as thinking", async () => {
+      await send()
+      expect(snap().activity).toBe("thinking")
+    })
+
+    it("thinking becomes writing on the first text", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "text", delta: "Hi" })
+      expect(activities(events)).toEqual(["writing"])
+      expect(snap().activity).toBe("writing")
+    })
+
+    it("step while a step is running, back to writing on the next text", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "text", delta: "Hi" })
+      driver.emit({ type: "step", step: step("a", "read") })
+      expect(snap().activity).toBe("step")
+      driver.emit({ type: "step", step: step("a", "read", "done") })
+      expect(snap().activity).toBe("step")
+      driver.emit({ type: "text", delta: " there" })
+      expect(snap().activity).toBe("writing")
+      expect(activities(events)).toEqual(["writing", "step", "writing"])
+    })
+
+    it("waiting while a permission card is pending, cleared when answered", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "text", delta: "Hi" })
+      driver.emit({ type: "step", step: step("s-r1", "edit") })
+      driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+      await until(() => events.some((e) => e.type === "card"))
+      expect(snap().activity).toBe("waiting")
+      expect(answerPermission(REF, "r1", true)).toEqual({ ok: true })
+      expect(snap().activity).toBe("step")
+      expect(activities(events)).toEqual(["writing", "step", "waiting", "step"])
+    })
+
+    it("an activity event is emitted only when the value changes", async () => {
+      const { events } = listen()
+      const { driver } = await send()
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "text", delta: "a" })
+      driver.emit({ type: "text", delta: "b" })
+      driver.emit({ type: "thinking" })
+      driver.emit({ type: "thinking" })
+      expect(activities(events)).toEqual(["writing", "thinking"])
+    })
+
+    it("the snapshot carries activity and startedAt", async () => {
+      await send()
+      expect(snap()).toMatchObject({ activity: "thinking", startedAt: "2026-12-03T10:00:00.000Z" })
+    })
   })
 
   it("unsubscribing every listener does not stop the answer", async () => {
@@ -313,6 +429,41 @@ describe("sessions", () => {
     expect(answer.text).toBe("Drafted.")
     expect(answer.cards).toEqual([{ kind: "gate", id: expect.any(String), row: "publication", title: "Email Ama", draft: "Hi Ama", next: "Send it", outcome: "pending" }])
     expect(JSON.stringify(answer)).not.toContain("<gate>")
+  })
+
+  it("an answer with a break between two runs of text is saved with one break and no sentinel in text", async () => {
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: "First." })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Second." })
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    const answer = await done
+    expect(answer.text).not.toContain(CARD_BREAK)
+    expect(answer.breaks).toEqual([8])
+    expect(cardsOf(answer)).toEqual(["First.", "Second."])
+  })
+
+  it("the live text event carries the sentinel", async () => {
+    const { events } = listen()
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: "First." })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Second." })
+    const texts = events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text)
+    expect(texts[texts.length - 1]).toBe(`First.${CARD_BREAK}Second.`)
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    await done
+  })
+
+  it("a gate block and a card block before the break do not shift the break", async () => {
+    const { driver, done } = await send()
+    driver.emit({ type: "text", delta: 'One.\n<gate>\n{"row":"publication","title":"T","draft":"D","next":"N"}\n</gate>\n' })
+    driver.emit({ type: "break" })
+    driver.emit({ type: "text", delta: "Two." })
+    driver.emit({ type: "done", stop: "finished", usage: [] })
+    const answer = await done
+    expect(cardsOf(answer)).toEqual(["One.", "Two."])
   })
 
   it("settleGate approve sends the approval message as the next turn; not-now sends nothing", async () => {
@@ -417,5 +568,89 @@ describe("the usage reading is recorded from the answer's own events", () => {
     finished(driver)
     await done
     expect(await readAiLimits("claude-code", { dataDir })).toEqual([])
+  })
+})
+
+describe("reference lines in the prompt", () => {
+  const A1 = "aaaaaaaa-2222-4333-8444-555555555551"
+  const U1 = "bbbbbbbb-2222-4333-8444-555555555551"
+  const U2 = "bbbbbbbb-2222-4333-8444-555555555552"
+  const U3 = "bbbbbbbb-2222-4333-8444-555555555553"
+  const REFC = { companyId: "acme", chatId: CHAT(1) }
+  let dataDir: string
+  beforeEach(async () => {
+    dataDir = await mkdtemp(path.join(os.tmpdir(), "refs-"))
+    const seeded: ChatTurn[] = [
+      { v: 1, id: U1, role: "user", text: "How do we price?", at: "2026-12-03T09:00:00Z" },
+      { v: 1, id: A1, role: "assistant", replyTo: U1, status: "finished", text: "Charge 10.\n\nOr 12.", breaks: [11], sources: [], cards: [], executorId: "claude-code", at: "2026-12-03T09:00:05Z" },
+    ]
+    saved.push(...seeded)
+    // The meta file validates card ids against the chat's own file on disk.
+    for (const t of seeded) await appendTurn(REFC, t, { dataDir })
+  })
+  afterEach(() => rm(dataDir, { recursive: true, force: true }))
+  const d = () =>
+    deps({
+      dataDir,
+      agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never],
+      answerLocally: async () => null,
+      readPersona: async () => null,
+      catalogs: async () => [],
+    })
+  async function chat(turnId: string, text: string, extra: { replyTo?: unknown } = {}) {
+    const sentCount = () => drivers.reduce((n, x) => n + x.sent.length, 0)
+    const before = sentCount()
+    const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId, text, ...extra }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => sentCount() > before)
+    const driver = drivers[drivers.length - 1]
+    return { r, driver }
+  }
+  const finish = async (r: { done: Promise<AssistantTurn> }, driver: FakeDriver) => {
+    finished(driver)
+    await r.done
+  }
+  it("the summary run starts unattended", async () => {
+    const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId: U3, text: "Summarize", request: "compact" }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => drivers.length === 1 && drivers[0].started !== null)
+    expect(drivers[0].started?.unattended).toBe(true)
+    expect(drivers[0].started?.noTools).toBe(true)
+  })
+  it("reactedSince is read once and cleared; a removed reaction is not reported", async () => {
+    await toggleReaction(REFC, `${A1}#1`, "👍", { dataDir })
+    await toggleReaction(REFC, `${A1}#0`, "🎉", { dataDir })
+    await toggleReaction(REFC, `${A1}#0`, "🎉", { dataDir })
+    const first = await chat(U2, "next")
+    const text1 = first.driver.sent.join("\n")
+    expect(text1).toContain("(The person reacted 👍 to part 2 of your answer at ")
+    expect(text1).not.toContain("🎉")
+    await finish(first.r, first.driver)
+    const second = await chat(U3, "again")
+    expect(second.driver.sent.at(-1)).toBe("again")
+  })
+  it("the reply reference precedes the person's text and turn.text is saved unchanged", async () => {
+    const { r, driver } = await chat(U2, "Make it 12", { replyTo: `${A1}#0` })
+    const sent = driver.sent.join("\n")
+    expect(sent.indexOf("(The person is replying to part 1 of")).toBeGreaterThan(-1)
+    expect(sent.indexOf("(The person is replying to")).toBeLessThan(sent.indexOf("Make it 12"))
+    expect(saved.find((t) => t.id === U2)).toMatchObject({ text: "Make it 12", replyTo: `${A1}#0` })
+    await finish(r, driver)
+  })
+  it("a malformed replyTo is ignored, not refused", async () => {
+    const { r, driver } = await chat(U2, "hello", { replyTo: "not-a-card" })
+    expect(driver.sent.join("\n")).not.toContain("replying")
+    expect(saved.find((t) => t.id === U2)).not.toHaveProperty("replyTo")
+    await finish(r, driver)
+  })
+})
+
+describe("isChatTurn and replyTo", () => {
+  it("drops a malformed replyTo and keeps the turn", () => {
+    const t = { v: 1, id: "u", role: "user", text: "hi", at: "x", replyTo: "nope" }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t).not.toHaveProperty("replyTo")
+    const ok = { v: 1, id: "u", role: "user", text: "hi", at: "x", replyTo: "aaaaaaaa-2222-4333-8444-555555555551#2" }
+    expect(isChatTurn(ok) && ok.replyTo).toBe("aaaaaaaa-2222-4333-8444-555555555551#2")
   })
 })

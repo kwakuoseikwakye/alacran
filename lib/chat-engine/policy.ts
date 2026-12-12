@@ -27,6 +27,8 @@ export type PolicyInput = {
   root: string
   /** chatKeyPaths() prefixes: never readable, never writable. */
   keyPaths: string[]
+  /** Claude Code's own memory folder for this company (claudeMemoryDir). */
+  memoryDir?: string
 }
 export type Verdict = "allow" | "card" | "deny"
 
@@ -96,6 +98,13 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   if (any((p) => within(p, path.join(root, "secrets")) || isEnvFile(p) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
   // 3. Text people outside the company wrote, and other companies' shared knowledge (already in the seed, fenced): never read by a file tool.
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
+  // 3b. Subagents, skills and planning change nothing themselves; what they then do is asked about on its own.
+  if (input.kind === "agent" || input.kind === "skill" || input.kind === "plan") return "allow"
+  // 3c. Claude Code's memory folder: readable; writable until outside text has arrived.
+  if (input.memoryDir && ["read", "search", "edit", "create"].includes(input.kind) && resolved.length > 0) {
+    const mem = await realOrParent(path.resolve(input.memoryDir), realpath, exists)
+    if (mem && !within(mem, root) && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
+  }
   // 4. A command can reach anything: always a card.
   if (input.kind === "command") return "card"
   // 5. Anything outside the company (or that can't be resolved), and a change that names no path to check.
@@ -115,4 +124,4 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
 
 /** A step whose result brought outside text into the session: a command's output, a connected tool's result, or a search that reached an outside-text folder. */
 export const taints = (step: Step): boolean =>
-  step.outside === true || ((step.kind === "command" || step.kind === "tool") && (step.status === "done" || step.status === "failed"))
+  step.outside === true || ((step.kind === "command" || step.kind === "tool" || step.kind === "fetch") && (step.status === "done" || step.status === "failed"))

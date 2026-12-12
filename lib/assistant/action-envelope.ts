@@ -9,6 +9,8 @@
  * while the UI renders an interactive ActionProposalCard.
  */
 
+import { CARD_BREAK } from "@/lib/chat/thread"
+
 export type ActionKind =
   | "command" | "create_lead" | "create_transaction" | "create_content" | "create_department"
   | "edit_department" | "remove_department" | "verify" | "delegate_task"
@@ -214,9 +216,11 @@ function factBlock(body: string): FactProposalBlock | null {
 
 /** Splits a finished chat answer into what the person reads and what the app acts on. Malformed blocks are dropped. */
 export function parseChatAnswer(full: string): ParsedChatAnswer {
+  // The card break (a tool step mid-block) belongs to the visible text only: no block body, which may be written to disk, keeps it.
+  const bodies = full.replaceAll(CARD_BREAK, "")
   // A skill's files are its own text: nothing inside a <skill_draft> is ever read as a card or a source.
-  const skillDraft = BLOCK("skill_draft").exec(full)?.[1]
-  const raw = full.replace(BLOCK("skill_draft"), "")
+  const skillDraft = BLOCK("skill_draft").exec(bodies)?.[1]
+  const raw = bodies.replace(BLOCK("skill_draft"), "")
   const toolBlocks = [...raw.matchAll(BLOCK("action_proposal"))].flatMap((m) => {
     try {
       const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null

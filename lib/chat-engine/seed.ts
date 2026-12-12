@@ -17,7 +17,8 @@ import {
   toolsSection,
 } from "@/lib/chat/prompt"
 import { chatHadOutsideText } from "@/lib/chat/skill-draft"
-import { sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
+import { answerTime } from "@/lib/chat/references"
+import { cardsOf, sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
 import { GATE_ROW_LABEL, GATE_RULES } from "./gate"
 import type { Seed } from "./types"
 
@@ -73,17 +74,22 @@ export function buildStandingRules(input: SeedInput): string {
 }
 
 /** One block per message and per answer, the answer carrying what it did: its steps and how each card ended. */
-function transcriptBlocks(turns: ChatTurn[], them: string): string[] {
+function transcriptBlocks(turns: ChatTurn[], them: string): Array<{ text: string; answerId?: string }> {
   const latest = new Map<string, Extract<ChatTurn, { role: "assistant" }>>()
   for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
-  const blocks: string[] = []
+  const blocks: Array<{ text: string; answerId?: string }> = []
   for (const t of turns) {
     if (t.role !== "user" || t.request === "compact") continue
-    blocks.push(`${them}: ${cap(t.text.trim(), HISTORY_MAX_PER_TURN)}`)
+    blocks.push({ text: `${them}: ${cap(t.text.trim(), HISTORY_MAX_PER_TURN)}` })
     const a = latest.get(t.id)
     if (!a) continue
     const lines: string[] = []
-    if (a.status !== "failed" && a.text.trim()) lines.push(`You: ${cap(a.text.trim(), HISTORY_MAX_PER_TURN)}`)
+    if (a.status !== "failed" && a.text.trim()) {
+      const parts = cardsOf(a)
+      const body = parts.length > 1 ? parts.map((p, i) => `[part ${i + 1}] ${p}`).join(" ") : a.text.trim()
+      const time = answerTime(a.at)
+      lines.push(`You${time ? ` (at ${time})` : ""}: ${cap(body, HISTORY_MAX_PER_TURN)}`)
+    }
     const steps = a.steps ?? []
     for (const s of steps.slice(0, STEPS_PER_TURN)) lines.push(`  - ${s.title}`)
     if (steps.length > STEPS_PER_TURN) lines.push(`  - … and ${steps.length - STEPS_PER_TURN} more steps`)
@@ -94,15 +100,25 @@ function transcriptBlocks(turns: ChatTurn[], them: string): string[] {
         lines.push(`  - Gate, ${GATE_ROW_LABEL[c.row]}: ${c.outcome === "approved" ? "approved" : c.outcome === "not-now" ? "not now" : "not answered yet"}`)
       }
     }
-    if (lines.length > 0) blocks.push(lines.join("\n"))
+    if (lines.length > 0) blocks.push({ text: lines.join("\n"), answerId: a.id })
   }
   return blocks
 }
 
+/** The one selection of history a seed carries: the newest blocks that fit (newestFitting returns a suffix). */
+function keptBlocks(turns: ChatTurn[], them: string) {
+  const { summary, after } = sinceLastSummary(turns)
+  const all = transcriptBlocks(after, them)
+  const kept = newestFitting(all.map((b) => b.text), HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
+  return { summary, kept, answerIds: all.slice(all.length - kept.length).flatMap((b) => (b.answerId ? [b.answerId] : [])) }
+}
+
+/** Ids of the answers a seed built from `turns` includes: what a fresh session has seen. */
+export const seededAnswerIds = (turns: ChatTurn[], them: string): string[] => keptBlocks(turns, them).answerIds
+
 /** The conversation so far, oldest first, bounded by the existing caps (the newest win). Steps and cards count toward them. */
 export function transcriptForSeed(turns: ChatTurn[], them: string): string {
-  const { summary, after } = sinceLastSummary(turns)
-  const kept = newestFitting(transcriptBlocks(after, them), HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
+  const { summary, kept } = keptBlocks(turns, them)
   const head = summary ? [`${SUMMARY_HEADING}\n${cap(summary.text.trim(), SUMMARY_MAX_CHARS)}`] : []
   return [...head, ...kept].join("\n\n")
 }

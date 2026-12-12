@@ -4,11 +4,9 @@ import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BookOpen, Check, Copy } from "lucide-react"
+import { BookOpen, Check, Copy, X } from "lucide-react"
 import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
-import { PureMarkdown } from "@/components/os/pure-markdown"
-import { Thinking } from "@/components/os/thinking"
 import { ProposalCard } from "@/components/assistant/proposal-card"
 import { InstallButton, SignInButton } from "@/components/connect-panel"
 import type { InstallableId } from "@/lib/install-tool-impl"
@@ -22,9 +20,11 @@ import {
   describeTransportFailure,
   draftKey,
   failureActions,
+  cardsOf,
   initialChatState,
   MAKE_SKILL_MESSAGE,
   parseSseFrames,
+  splitLive,
   SUMMARIZED_NOTE,
   summaryOf,
   type ChatCard,
@@ -32,11 +32,12 @@ import {
   type ChatFailure,
   type ChatTurn,
   type LiveAnswer,
+  type Reaction,
   type ThreadEntry,
   type UserTurn,
 } from "@/lib/chat/thread"
 import { cancelDictation } from "@/lib/desktop-dictation"
-import { isReading, readAloud, replyToRead, stopReading, subscribeReading, takeReadNote } from "@/lib/voice/reader"
+import { isReading, readAloud, replyToRead, stopReading, subscribeReading, takeReadNote, type ReadOptions } from "@/lib/voice/reader"
 import type { Speaker } from "@/lib/voice/settings-impl"
 import { DictationButton } from "./dictation-button"
 import { AttachButton } from "./attach-button"
@@ -52,9 +53,17 @@ import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
+import { WorkingLine } from "./working-line"
 import { PermissionCard } from "./permission-card"
 import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
+import { ChatAnswerText, ChatCard as MessageCard, forkOutcome, replyingLabel, replyPartLabel } from "./chat-card"
+import { goToCard, PinnedStrip, pinnedCards } from "./pinned-strip"
+import { getChatMeta, pinCard, reactToCard } from "@/lib/chat/meta-actions"
+import { forkChat } from "@/lib/chat/chat-actions"
+import type { ChatMeta } from "@/lib/chat/meta"
+
+export { ChatAnswerText }
 
 /** What a command names that the person should look at twice: the key files, the company memory, outside text. */
 export const PROTECTED_PATHS = ["secrets/", MEMORY_DIR, ...OUTSIDE_TEXT_DIRS]
@@ -76,6 +85,8 @@ export type CompanyChatProps = {
   executorId: string
   nowIso: string
   initialTurns: ChatTurn[]
+  /** The chat's reactions and pins, read by the page so they show on the first paint. */
+  initialMeta?: ChatMeta
   /** Every proposal the core has for this company, so each card shows its real state. */
   proposals: ProposalView[]
   queued: QueuedSend[]
@@ -125,6 +136,13 @@ type Handlers = {
   permission?: (requestId: string, allow: boolean) => void
   /** A gate card's Approve or Not now. */
   gate?: (card: GateCardData, approve: boolean) => void
+  /** A card's menu and smiley, and the pinned strip. */
+  reply?: (cardId: string, text: string) => void
+  clearReply?: () => void
+  react?: (cardId: string, emoji: Reaction) => void
+  pin?: (cardId: string) => void
+  fork?: (cardId: string) => void
+  goToCard?: (cardId: string) => void
 }
 
 export type ChatViewProps = {
@@ -166,6 +184,12 @@ export type ChatViewProps = {
   skillsOpen?: boolean
   /** The approval level pill, in the message box. */
   level?: ReactNode
+  /** The chat's reactions and pins, once loaded. */
+  meta?: ChatMeta | null
+  /** The card the next message replies to, with its "Replying to:" line. */
+  replyTo?: { cardId: string; label: string } | null
+  /** The speaker Preferences chose: automatic read-aloud and a card's Read this aloud both use it. */
+  readOptions?: ReadOptions
 }
 
 /**
@@ -187,12 +211,17 @@ export function CompanyChat(props: CompanyChatProps) {
   const [draft, setDraft] = useState(props.initialDraft ?? "")
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
+  const [meta, setMeta] = useState<ChatMeta | null>(props.initialMeta ?? null)
+  const [replyTo, setReplyTo] = useState<Required<Reply> | null>(null)
+  // Once a mark has come back, the open-time read is older than what is shown and is dropped.
+  const markedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
   const stoppedRef = useRef(false)
   // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
   const sendingRef = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
+  const readOptions: ReadOptions = { speaker: props.speaker ?? "system", voiceURI: props.voiceURI, language: props.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE }
 
   useEffect(() => {
     dispatch({ type: "server", turns: props.initialTurns })
@@ -247,6 +276,7 @@ export function CompanyChat(props: CompanyChatProps) {
     else if (event.type === "text") dispatch({ type: "text", text: event.text })
     else if (event.type === "step") dispatch({ type: "step", step: event.step })
     else if (event.type === "card") dispatch({ type: "card", card: event.card })
+    else if (event.type === "activity") dispatch({ type: "activity", activity: event.activity })
   }
 
   /** POST to one of the chat's routes; a refusal's sentence, or a plain one when the request itself failed. */
@@ -296,16 +326,17 @@ export function CompanyChat(props: CompanyChatProps) {
     } else if (next === "refresh") router.refresh()
   }
 
-  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact") {
+  async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     sendingRef.current = true
     try {
-      await runStream(text, turnId, isRetry, request)
+      await runStream(text, turnId, isRetry, request, reply)
     } finally {
       sendingRef.current = false
     }
   }
 
-  async function runStream(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact") {
+  /** `reply`: the card this message answers; on a first send its label comes back above the box with the draft. */
+  async function runStream(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     const answerId = crypto.randomUUID()
     stoppedRef.current = false
     const controller = new AbortController()
@@ -316,13 +347,16 @@ export function CompanyChat(props: CompanyChatProps) {
       res = await fetch(chatPath(companyId, chatId()), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}) }),
+        body: JSON.stringify({ turnId, answerId, text, ...(request ? { request } : {}), ...(reply ? { replyTo: reply.cardId } : {}) }),
         signal: controller.signal,
       })
     } catch (error) {
       if (!stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ error }) })
       // The fixed request text was never typed, so it never goes in the box.
-      if (!request && restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) storeDraft(text)
+      if (!request && restoresDraft({ isNew, isRetry, stopped: stoppedRef.current, unmounted: unmountedRef.current })) {
+        storeDraft(text)
+        if (reply?.label) setReplyTo({ cardId: reply.cardId, label: reply.label })
+      }
       return
     }
     if (!res.ok || !res.body) {
@@ -332,7 +366,10 @@ export function CompanyChat(props: CompanyChatProps) {
         dispatch({ type: "refused", turnId, unsaved: !isRetry })
         setNotice(body.message)
         setAnnouncement(body.message)
-        if (!isRetry && !request) storeDraft(text)
+        if (!isRetry && !request) {
+          storeDraft(text)
+          if (reply?.label) setReplyTo({ cardId: reply.cardId, label: reply.label })
+        }
       } else {
         dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ status: res.status }) })
       }
@@ -363,11 +400,7 @@ export function CompanyChat(props: CompanyChatProps) {
             setAnnouncement(summarized ? SUMMARIZED_NOTE : (event.answer.failure?.message ?? event.answer.text))
             const spoken = request === "compact" ? null : replyToRead(event.answer, props.readAloud === true)
             if (spoken && !unmountedRef.current) {
-              void readAloud(spoken, {
-                speaker: props.speaker ?? "system",
-                voiceURI: props.voiceURI,
-                language: props.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE,
-              })
+              void readAloud(spoken, readOptions)
               // Any note reaches the mounted chat through the reading subscription below.
             }
           }
@@ -385,14 +418,15 @@ export function CompanyChat(props: CompanyChatProps) {
     send(text) {
       const trimmed = text.trim()
       if (!trimmed || state.live) return
-      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString() }
+      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString(), ...(replyTo ? { replyTo: replyTo.cardId } : {}) }
       stickRef.current = true
       // Before the box empties, so a transcript in flight can't refill it.
       cancelDictation()
       stopReading()
       dispatch({ type: "send", turn })
       storeDraft("")
-      void run(trimmed, turn.id, false)
+      setReplyTo(null)
+      void run(trimmed, turn.id, false, undefined, replyTo ?? undefined)
     },
     stop() {
       stopReading()
@@ -421,8 +455,9 @@ export function CompanyChat(props: CompanyChatProps) {
       stopReading()
       dispatch({ type: "retry", turnId })
       // The request goes again too, for a first send that never reached the server (the saved turn holds it otherwise).
-      const asked = state.turns.find((t): t is UserTurn => t.role === "user" && t.id === turnId)?.request
-      void run(text, turnId, true, asked)
+      const asked = state.turns.find((t): t is UserTurn => t.role === "user" && t.id === turnId)
+      // A retry never puts anything back in the box, so the card id is all it needs.
+      void run(text, turnId, true, asked?.request, asked?.replyTo ? { cardId: asked.replyTo } : undefined)
     },
     makeSkill() {
       if (state.live) return
@@ -457,10 +492,53 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     refresh: () => router.refresh(),
     notice: setNotice,
+    // The card's menu moves focus to the message box as it closes.
+    reply: (cardId, text) => setReplyTo({ cardId, label: replyingLabel(text) }),
+    clearReply: () => setReplyTo(null),
+    react: (cardId, emoji) => marked(reactToCard(companyId, chatId(), cardId, emoji)),
+    pin: (cardId) => marked(pinCard(companyId, chatId(), cardId)),
+    fork(cardId) {
+      void forkChat(companyId, chatId(), cardId)
+        .then((r) => {
+          const out = forkOutcome(companyId, r)
+          // A full load, so the sidebar's chat list shows the new chat (as Clear chat does).
+          if ("href" in out) window.location.assign(out.href)
+          else setNotice(out.message)
+        })
+        .catch(() => setNotice(NOT_THROUGH))
+    },
+    goToCard: (cardId) => goToCard(cardId),
     scrolled() {
       const el = logRef.current
       if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
     },
+  }
+
+  // The chat's reactions and pins, read once when it opens; each mark after that returns the new set.
+  const hasInitialMeta = props.initialMeta !== undefined
+  useEffect(() => {
+    if (isNew || hasInitialMeta) return
+    let current = true
+    void getChatMeta(companyId, props.chatId)
+      .then((r) => {
+        if (current && !markedRef.current && r.ok && r.meta) setMeta(r.meta)
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [companyId, props.chatId, isNew, hasInitialMeta])
+
+  /** A reaction or a pin: the returned marks replace the shown ones; a refusal is said under the chat. */
+  function marked(result: Promise<{ ok: boolean; message?: string; meta?: ChatMeta }>) {
+    void result
+      .then((r) => {
+        if (r.ok && r.meta) {
+          markedRef.current = true
+          setMeta(r.meta)
+        } else if (!r.ok) setNotice(r.message ?? NOT_THROUGH)
+      })
+      .catch(() => setNotice(NOT_THROUGH))
   }
 
   // Follows the reader, for the composer's "Stop reading" button.
@@ -528,8 +606,15 @@ export function CompanyChat(props: CompanyChatProps) {
     skillsHref: props.skillsHref,
     skillsOpen: props.skillsOpen,
     level,
+    meta,
+    replyTo,
+    readOptions,
   })
 }
+
+const NOT_THROUGH = "That didn't go through. Try again."
+/** The card the next message replies to; `label` is its "Replying to:" line (absent on a retry). */
+type Reply = { cardId: string; label?: string }
 
 const chatPath = (companyId: string, chatId: string) => `/api/chat/${[companyId, chatId].map(encodeURIComponent).join("/")}`
 
@@ -582,6 +667,7 @@ export function ChatView(v: ChatViewProps) {
   const glyph = (v.assistantName.trim().charAt(0) || "?").toUpperCase()
   return (
     <section className="home-chat" aria-label={`Chat with ${v.assistantName}`}>
+      <PinnedStrip pins={pinnedCards(v.meta?.pins ?? [], v.thread)} onGo={(id) => v.on.goToCard?.(id)} onUnpin={(id) => v.on.pin?.(id)} />
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
         {v.earlierHref ? (
           <Link href={v.earlierHref} scroll={false} className="chat-earlier">
@@ -618,6 +704,7 @@ export function ChatView(v: ChatViewProps) {
           <ol className="home-chat-turns">
             {v.thread.map((entry) => {
               const summary = summaryOf(entry)
+              const part = replyPartLabel(v.thread, entry.user.replyTo)
               return summary ? (
                 <li key={entry.user.id}>
                   <SummaryNote text={summary.text} />
@@ -625,6 +712,7 @@ export function ChatView(v: ChatViewProps) {
               ) : (
                 <li key={entry.user.id}>
                   <div className="chat-user">
+                    {part ? <span className="chat-reply-ref">{part}</span> : null}
                     <p>{entry.user.text}</p>
                   </div>
                   <Reply entry={entry} v={v} />
@@ -638,6 +726,14 @@ export function ChatView(v: ChatViewProps) {
         {v.announcement}
       </div>
       {v.notice ? <p className="home-chat-notice">{v.notice}</p> : null}
+      {v.replyTo ? (
+        <div className="chat-replying">
+          <span>{v.replyTo.label}</span>
+          <button type="button" aria-label="Stop replying" title="Stop replying" onClick={v.on.clearReply}>
+            <X aria-hidden />
+          </button>
+        </div>
+      ) : null}
       <Composer
         value={v.draft}
         onChange={v.on.draft}
@@ -719,23 +815,27 @@ const engineCards = (cards: ChatCard[]) => cards.filter((c): c is PermissionCard
 const engineCardKey = (c: PermissionCardData | GateCardData) => (c.kind === "permission" ? `permission-${c.requestId}` : `gate-${c.id}`)
 
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
+  // Fallback clock for a live answer that arrived without a start time.
+  const mountedAt = useRef(new Date().toISOString())
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">
-        {v.live.text ? <ChatAnswerText text={v.live.text} /> : null}
-        <StepList steps={v.live.steps ?? []} live />
+        {/* Cards appear as they form; they take reactions and the menu once the answer is saved. */}
+        {splitLive(v.live.text).map((text, i) => (
+          <div key={i} className="chat-card">
+            <ChatAnswerText text={text} />
+          </div>
+        ))}
         {engineCards(v.live.cards ?? []).map((card) => (
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
         ))}
-        {/* Once there are steps, their folded line says what it's doing; this is for an answer that has none yet. */}
-        {(v.live.steps ?? []).length === 0 ? (
-          <p className="chat-writing">
-            <span aria-hidden>
-              <Thinking label="Writing" />
-            </span>
-            Writing…
-          </p>
-        ) : null}
+        <WorkingLine
+          activity={v.live.activity ?? "thinking"}
+          steps={v.live.steps ?? []}
+          startedAt={v.live.startedAt ?? mountedAt.current}
+          glyph={(v.assistantName.trim().charAt(0) || "?").toUpperCase()}
+          color={ASSISTANT_COLOR}
+        />
       </div>
     )
   }
@@ -754,7 +854,23 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   }
   return (
     <div className="chat-answer" data-status={answer.status}>
-      {answer.text ? <ChatAnswerText text={answer.text} /> : null}
+      {cardsOf(answer).map((text, i) => {
+        const id = `${answer.id}#${i}`
+        return (
+          <MessageCard
+            key={id}
+            cardId={id}
+            text={text}
+            reactions={v.meta?.reactions[id] ?? []}
+            pinned={v.meta?.pins.includes(id) ?? false}
+            onReply={() => v.on.reply?.(id, text)}
+            onReact={(emoji) => v.on.react?.(id, emoji)}
+            onPin={() => v.on.pin?.(id)}
+            onFork={() => v.on.fork?.(id)}
+            readOptions={v.readOptions ?? { speaker: "system", language: DEFAULT_ASSISTANT_LANGUAGE }}
+          />
+        )
+      })}
       <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
@@ -842,11 +958,6 @@ function AnsweredBy({ executorId, model }: { executorId: string; model?: string 
   if (!Object.hasOwn(AI_EXECUTORS, executorId)) return null
   const label = AI_EXECUTORS[executorId as AiExecutorId].label
   return <span className="chat-by">{model ? `Answered by ${label} · ${modelLabel(agents, executorId, model)}` : `Answered by ${label}`}</span>
-}
-
-/** The answer's own words: markdown structure as React text nodes, never HTML. */
-export function ChatAnswerText({ text }: { text: string }) {
-  return <PureMarkdown src={text} variant="reading" />
 }
 
 function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; user: UserTurn; executorId: string; v: ChatViewProps }) {

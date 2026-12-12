@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
-import { claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
+import { CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
 import { LEVELS, type EngineEvent, type Selection } from "./types"
 
 class FakeChild extends EventEmitter {
@@ -40,12 +40,8 @@ afterEach(() => vi.useRealTimers())
 
 describe("claudeEngineArgs", () => {
   it.each(LEVELS)("args never grant more than asked, at %s", (level) => {
-    const a = args({ selection: { ...SELECTION, level } })
+    const a = args({ selection: { ...SELECTION, level }, unattended: true })
     for (const flag of ["--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
-    // Not --restricted: it refuses every file outside the company before the app is asked, so no card can appear.
-    expect(a).not.toContain("--restricted")
-    // What --restricted did that matters: no user, project or local settings file can pre-approve a tool.
-    expect(after(a, "--setting-sources")).toBe("")
     expect(after(a, "--permission-prompt-tool")).toBe("stdio")
     expect(after(a, "--permission-prompts")).toBe("host")
     const joined = a.join(" ")
@@ -73,8 +69,8 @@ describe("claudeEngineArgs", () => {
   })
 
   it("settings ask for every command and every memory edit, with auto memory off", () => {
-    expect(JSON.parse(claudeEngineSettings())).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
-    expect(after(args(), "--settings")).toBe(claudeEngineSettings())
+    expect(JSON.parse(claudeEngineSettings({ unattended: true }))).toEqual({ autoMemoryEnabled: false, permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } })
+    expect(after(args({ unattended: true }), "--settings")).toBe(claudeEngineSettings({ unattended: true }))
   })
 
   it("the standing rules go in --append-system-prompt", () => {
@@ -86,8 +82,44 @@ describe("claudeEngineArgs", () => {
     expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] } })).not.toContain("--mcp-config")
   })
 
-  it("a summary run gets no tools at all", () => {
-    expect(after(args({ noTools: true }), "--tools")).toBe("")
+  it("a summary run gets no tools at all, in both shapes", () => {
+    for (const unattended of [true, false]) expect(after(args({ noTools: true, unattended }), "--tools")).toBe("")
+  })
+
+  it("attended: loads every setting source, MCP server and default tool", () => {
+    const a = args()
+    for (const flag of ["--restricted", "--setting-sources", "--strict-mcp-config", "--tools"]) expect(a).not.toContain(flag)
+    for (const flag of ["--no-session-persistence", "--permission-prompt-tool", "--settings", "--disallowedTools"]) expect(a).toContain(flag)
+    expect(after(a, "--permission-prompt-tool")).toBe("stdio")
+  })
+
+  it("unattended: today's lockdown exactly", () => {
+    const a = args({ unattended: true })
+    expect(after(a, "--setting-sources")).toBe("")
+    expect(a).toContain("--strict-mcp-config")
+    expect(after(a, "--tools")).toBe(CLAUDE_TOOLS)
+  })
+
+  it("both shapes disallow the questions and plan-mode tools, alongside the existing denies", () => {
+    for (const unattended of [true, false]) {
+      const denied = after(args({ unattended }), "--disallowedTools").split(",")
+      for (const n of ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "Read(./secrets/**)"]) expect(denied).toContain(n)
+    }
+    expect(CHAT_DISALLOWED).toEqual(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"])
+  })
+
+  it("auto memory: the person's setting when attended, off when unattended", () => {
+    const att = JSON.parse(claudeEngineSettings({ unattended: false }))
+    const un = JSON.parse(claudeEngineSettings({ unattended: true }))
+    expect(att).not.toHaveProperty("autoMemoryEnabled")
+    expect(un.autoMemoryEnabled).toBe(false)
+    expect(att.permissions.ask).toEqual(un.permissions.ask)
+  })
+
+  it("the app's own MCP config is still added when attended", () => {
+    const a = args({ mcp: { configPath: "/tmp/run.json", tools: ["mcp__figma__get"] } })
+    expect(after(a, "--mcp-config")).toBe("/tmp/run.json")
+    expect(after(a, "--allowedTools")).toBe("mcp__figma__get")
   })
 })
 
@@ -103,7 +135,7 @@ describe("createClaudeDriver", () => {
     const { driver, child, events } = await started()
     driver.send("Tidy the notes")
     child.lines(readFileSync(path.join(__dirname, "fixtures/claude-turn.jsonl"), "utf8").split("\n").filter(Boolean))
-    const shape = events.map((e) => (e.type === "text" ? `text:${e.delta}` : e.type === "step" ? `step:${e.step.id}:${e.step.status}` : e.type === "permission" ? `permission:${e.request.requestId}` : `done:${e.stop}`))
+    const shape = events.map((e) => (e.type === "text" ? `text:${e.delta}` : e.type === "step" ? `step:${e.step.id}:${e.step.status}` : e.type === "permission" ? `permission:${e.request.requestId}` : e.type === "break" || e.type === "thinking" ? e.type : `done:${e.stop}`))
     expect(shape).toEqual([
       "text:I'll read the ",
       "text:notes first.",
@@ -114,7 +146,7 @@ describe("createClaudeDriver", () => {
       "step:toolu_edit:running",
       "permission:req-1",
       "step:toolu_edit:done",
-      "text:\n\n",
+      "break",
       "text:Done: one duplicate out.",
       "done:finished",
     ])
@@ -225,5 +257,143 @@ describe("createClaudeDriver", () => {
     expect(child.signals).toEqual(["SIGTERM"])
     child.emit("close", 0)
     expect(events).toEqual([])
+  })
+})
+
+describe("card breaks and thinking", () => {
+  const ev = (event: unknown) => JSON.stringify({ type: "stream_event", event })
+  const textBlock = (t: string) => [ev({ type: "content_block_start", content_block: { type: "text" } }), ev({ type: "content_block_delta", delta: { type: "text_delta", text: t } })]
+  const tool = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/c/a.md" } }] } })
+  const kinds = (events: EngineEvent[]) => events.map((e) => e.type)
+
+  it("text, then a tool_use, then text emits exactly one break between them", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "step", "break", "text"])
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta)).toEqual(["one", "two"])
+  })
+
+  it("text, then a thinking block, then text emits no break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), ev({ type: "content_block_start", content_block: { type: "thinking" } }), ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "thinking", "text", "text"])
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta)).toEqual(["one", "\n\n", "two"])
+  })
+
+  it("a thinking block emits thinking once", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([
+      ev({ type: "content_block_start", content_block: { type: "thinking" } }),
+      ev({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } }),
+      ev({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } }),
+    ])
+    expect(kinds(events)).toEqual(["thinking"])
+  })
+
+  it("a U+E000 in the agent's text is removed", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines(textBlock("a\uE000b"))
+    expect(events).toEqual([{ type: "text", delta: "ab" }])
+  })
+
+  it("the first text after a step emits no break when nothing was said before it", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([tool, ...textBlock("two")])
+    expect(kinds(events)).toEqual(["step", "text"])
+  })
+
+  it("a delta that is only U+E000 does not cost a second break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ...textBlock("\uE000"), ...textBlock("x")])
+    expect(kinds(events).filter((k) => k === "break")).toHaveLength(1)
+  })
+
+  it("a thinking block between a step and text does not cancel the break", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), tool, ev({ type: "content_block_start", content_block: { type: "thinking" } }), ...textBlock("two")])
+    expect(kinds(events)).toEqual(["text", "step", "thinking", "break", "text"])
+  })
+})
+
+describe("subagent lines", () => {
+  const P = "toolu_task1"
+  const sub = (o: Record<string, unknown>, parent: string | null = P) => JSON.stringify({ ...o, parent_tool_use_id: parent })
+  const ev = (event: unknown, parent: string | null = null) => sub({ type: "stream_event", event }, parent)
+  const textBlock = (t: string, parent: string | null = null) => [ev({ type: "content_block_start", content_block: { type: "text" } }, parent), ev({ type: "content_block_delta", delta: { type: "text_delta", text: t } }, parent)]
+  const asst = (content: unknown[], parent: string | null = P) => sub({ type: "assistant", message: { content } }, parent)
+  const taskUse = asst([{ type: "tool_use", id: P, name: "Task", input: { description: "List notes" } }], null)
+  const readUse = (parent: string | null = P) => asst([{ type: "tool_use", id: "toolu_r1", name: "Read", input: { file_path: "notes/a.md" } }], parent)
+  const steps = (events: EngineEvent[]) => events.flatMap((e) => (e.type === "step" ? [e.step] : []))
+
+  it("a subagent's words never reach the answer", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("main one"), asst([{ type: "text", text: "secret subagent words" }]), ev({ type: "content_block_delta", delta: { type: "text_delta", text: "more subagent words" } }, P), ...textBlock("main two")])
+    expect(events.map((e) => (e.type === "text" ? e.delta : e.type))).toEqual(["main one", "\n\n", "main two"])
+  })
+
+  it("a subagent's tool call is a step under its parent, settled by its result", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, readUse(), sub({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_r1", content: "ok" }] } })])
+    const r = steps(events).filter((s) => s.id === "toolu_r1")
+    expect(r.map((s) => [s.status, s.parent])).toEqual([["running", P], ["done", P]])
+  })
+
+  it("a step first seen through a permission request takes its parent from the later tool_use", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([
+      taskUse,
+      JSON.stringify({ type: "control_request", request_id: "q1", request: { subtype: "can_use_tool", tool_name: "Read", tool_use_id: "toolu_r1", input: { file_path: "notes/a.md" } } }),
+      readUse(),
+    ])
+    expect(steps(events).filter((s) => s.id === "toolu_r1").at(-1)?.parent).toBe(P)
+  })
+
+  it("a subagent tool call with an unknown parent still shows", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([readUse("toolu_never_seen")])
+    expect(steps(events)[0].parent).toBe("toolu_never_seen")
+  })
+
+  it("a subagent's permission request is matched to its step", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, readUse(), JSON.stringify({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Read", tool_use_id: "toolu_r1", input: { file_path: "notes/a.md" } } })])
+    const p = events.find((e) => e.type === "permission")
+    expect(p && p.type === "permission" && p.request.stepId).toBe("toolu_r1")
+  })
+
+  it("a subagent's message_start doesn't make a card break in the main answer", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), ev({ type: "message_start" }, P), ev({ type: "content_block_start", content_block: { type: "thinking" } }, P), ev({ type: "content_block_delta", delta: { type: "text_delta", text: "x" } }, P), JSON.stringify({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", delta: { type: "text_delta", text: " two" } } })])
+    expect(events.map((e) => e.type)).toEqual(["text", "text"])
+  })
+
+  it("the Task step settles when its result arrives, output never answer text", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([taskUse, sub({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: P, content: "subagent report" }] } }, null)])
+    const t = steps(events).filter((s) => s.id === P)
+    expect(t.at(-1)?.status).toBe("done")
+    expect(t.at(-1)?.detail?.output).toBe("subagent report")
+    expect(events.some((e) => e.type === "text")).toBe(false)
+  })
+
+  it("a subagent's result line never ends the main turn", async () => {
+    const { child, driver, events } = await started()
+    driver.send("hi")
+    child.lines([...textBlock("one"), sub({ type: "result", subtype: "success", is_error: false, result: "sub" }), ...textBlock(" two"), JSON.stringify({ type: "result", subtype: "success", is_error: false, parent_tool_use_id: null })])
+    expect(events.map((e) => (e.type === "text" ? e.delta : e.type))).toEqual(["one", "\n\n", " two", "done"])
   })
 })

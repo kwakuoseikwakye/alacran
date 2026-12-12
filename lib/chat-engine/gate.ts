@@ -1,6 +1,6 @@
 import { ASSISTANT_RULES, GATE_ROWS } from "@/lib/assistant/gate"
 import { cleanJsonString } from "@/lib/assistant/action-envelope"
-import type { ChatCard } from "@/lib/chat/thread"
+import { CARD_BREAK, type ChatCard } from "@/lib/chat/thread"
 import type { GateRow } from "./types"
 
 /**
@@ -31,7 +31,8 @@ export function parseGateBlocks(text: string, newId: () => string): { text: stri
   for (const m of text.matchAll(GATE_BLOCK)) {
     if (gates.length >= GATES_MAX) break
     try {
-      const o = JSON.parse(cleanJsonString(m[1])) as Record<string, unknown> | null
+      // The card break belongs to the text around the block, never its body.
+      const o = JSON.parse(cleanJsonString(m[1].replaceAll(CARD_BREAK, ""))) as Record<string, unknown> | null
       if (!o || typeof o !== "object") continue
       const { row, title, draft, next } = o
       if (typeof row !== "string" || !ROW_IDS.includes(row as GateRow)) continue
@@ -50,3 +51,6 @@ export function parseGateBlocks(text: string, newId: () => string): { text: stri
  */
 export const gateApprovalMessage = (card: { title: string }): string =>
   `Approved: the card "${card.title.replace(/\s+/g, " ").replaceAll('"', "'").slice(0, 120)}". Go ahead with what you said happens next.`
+
+/** True for the message `gateApprovalMessage` produces: the app's words, not the person's. */
+export const isGateApproval = (text: string): boolean => /^Approved: the card ".*"\. Go ahead with what you said happens next\.$/.test(text)

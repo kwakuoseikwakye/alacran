@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, chatFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
 
 const ACME: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
@@ -203,5 +203,14 @@ describe("unread marker (F4)", () => {
   it("refuses a chat id that isn't one", async () => {
     await expect(markChatUnread({ ...ACME, chatId: "../x" }, deps)).rejects.toThrow()
     await expect(clearChatUnread({ ...ACME, chatId: "../x" }, deps)).rejects.toThrow()
+  })
+})
+
+describe("chatTitle with a stored title", () => {
+  it("prefers meta.title over the first message", async () => {
+    await appendTurn(ACME, user(1, "derived"), deps)
+    expect((await listChats("acme", deps))[0].title).toBe("derived")
+    await writeFile(chatMarksFile(ACME, deps), JSON.stringify({ v: 1, title: "Stored" }))
+    expect((await listChats("acme", deps))[0].title).toBe("Stored")
   })
 })

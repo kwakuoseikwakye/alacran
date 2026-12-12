@@ -174,4 +174,14 @@ describe("send-later is per chat", () => {
     await expect(runDueChatSends(deps())).resolves.toBeUndefined()
     expect(started).toEqual([])
   })
+
+  it("queues the same turn id separately in two chats", async () => {
+    for (const ref of [CHAT, OTHER]) {
+      await appendTurn(ref, user, { dataDir })
+      await appendTurn(ref, failed(), { dataDir })
+      expect((await queueChatSend(ref, TURN, deps())).ok).toBe(true)
+    }
+    expect(await listQueuedSends(CHAT, { dataDir })).toHaveLength(1)
+    expect(await listQueuedSends(OTHER, { dataDir })).toHaveLength(1)
+  })
 })

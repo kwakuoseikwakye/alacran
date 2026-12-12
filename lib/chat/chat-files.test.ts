@@ -5,7 +5,8 @@ import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { recentTurnsForPrompt } from "./prompt"
-import { appendTurn, chatFile, chatLockFile, chatUnreadFile, listChats, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
+import { appendTurn, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, listChats, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -187,5 +188,18 @@ describe("AC14: nothing leaves, and it all stays in app data", () => {
     expect(src).toContain("path.join(chatsRoot({ dataDir: deps.dataDir }), OPEN_CHAT_FILE)")
     const ops = readFileSync(path.join(process.cwd(), "lib/file-ops-impl.ts"), "utf-8")
     expect(ops).toMatch(/export function trashDir\(\): string \{\n\s+return dataPath\("trash"\)/)
+  })
+})
+
+describe("clearChatImpl and the marks file", () => {
+  it("removes the marks file and keeps the chat's AI choice", async () => {
+    await say(REF, "hello")
+    await writeFile(chatMarksFile(REF, { dataDir: chatDir }), "{}")
+    expect((await clearChatImpl("acme", CHAT, deps())).ok).toBe(true)
+    await expect(stat(chatMarksFile(REF, { dataDir: chatDir }))).rejects.toThrow()
+    expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { dataDir: chatDir, agents: async () => [{ id: "acme" }] })).ok).toBe(true)
+    await writeFile(chatMarksFile(REF, { dataDir: chatDir }), "{}")
+    await clearChatImpl("acme", CHAT, deps())
+    expect(await readSelection(REF, [{ agentId: "claude-code", label: "C", version: null, levels: ["ask"], models: [{ id: "opus", label: "O", efforts: [], suggested: true, supportsAuto: true }] }], { dataDir: chatDir })).toMatchObject({ source: "chat" })
   })
 })

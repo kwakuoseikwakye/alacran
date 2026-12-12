@@ -224,7 +224,7 @@ describe("keyboard and screen readers (AC39)", () => {
     expect(out).toMatch(/<div class="sr-only" aria-live="polite">Here you go\.<\/div>/)
     expect(out).not.toContain('role="log"')
     const writing = html(view({ thread: buildThread([user], "u1"), live: { turnId: "u1", text: "Half" } }))
-    expect(writing).toMatch(/<span aria-hidden="true"><span class="thinking" role="status"/)
+    expect(writing).toMatch(/<span role="status" class="working-status"><span class="sr-only">Thinking<\/span><span class="working-words"[^>]*aria-hidden/)
   })
 
   it("a source chip is a button", () => {
@@ -379,5 +379,79 @@ describe("the Skills button", () => {
       })
     )
     expect(html).toMatch(/class="composer-skills"><\/a><i class="mic"><\/i>/)
+  })
+})
+
+describe("message cards (cards, reactions, pins, reply)", () => {
+  const U = "bbbbbbbb-1111-4222-8333-444444444444"
+  const U2 = "dddddddd-1111-4222-8333-444444444444"
+  const A = "aaaaaaaa-1111-4222-8333-444444444444"
+  const asked: ChatTurn = { v: 1, id: U, role: "user", text: "plan it", at: "2026-11-05T10:00:00Z" }
+  const answer = (over: Partial<AssistantTurn> = {}): AssistantTurn => ({
+    v: 1, id: A, role: "assistant", replyTo: U, status: "finished", text: "Just one.", sources: [], cards: [], executorId: "claude-code", at: "2026-11-05T10:00:05Z", ...over,
+  })
+  const cards = (out: string) => out.match(/<div class="chat-card">/g)?.length ?? 0
+
+  it("an old answer (no breaks) renders as one card, with Copy all and the byline still under it", () => {
+    const out = html(view({ thread: buildThread([asked, answer()]) }))
+    expect(cards(out)).toBe(1)
+    expect(out).toMatch(/<div class="chat-card">[\s\S]*Just one\.[\s\S]*<div class="chat-answer-actions">/)
+  })
+
+  it("a two-break answer renders three cards, in order", () => {
+    const out = html(view({ thread: buildThread([asked, answer({ text: "One.\n\nTwo.\n\nThree.", breaks: [6, 12] })]) }))
+    expect(cards(out)).toBe(3)
+    expect(out.indexOf("One.")).toBeLessThan(out.indexOf("Two."))
+    expect(out.indexOf("Two.")).toBeLessThan(out.indexOf("Three."))
+  })
+
+  it("the live answer renders a card per break, and the sentinel never reaches the screen", () => {
+    const out = html(view({ thread: buildThread([asked], U), live: { turnId: U, text: "Looking.Found it." } }))
+    expect(cards(out)).toBe(2)
+    expect(out).not.toContain("")
+  })
+
+  it("reactions from the chat's marks show as chips under their card", () => {
+    const meta = { v: 1 as const, reactions: { [`${A}#0`]: ["👍" as const] }, pins: [], reactedSince: [] }
+    const out = html(view({ thread: buildThread([asked, answer()]), meta }))
+    expect(out).toMatch(/<div class="chat-reactions"><button[^>]*aria-pressed="true"[^>]*>👍 1<\/button>/)
+  })
+
+  it("pins show the pinned strip above the conversation", () => {
+    const meta = { v: 1 as const, reactions: {}, pins: [`${A}#0`], reactedSince: [] }
+    const out = html(view({ thread: buildThread([asked, answer()]), meta }))
+    expect(out).toContain("📌 1 pinned")
+    expect(out.indexOf("pinned-strip")).toBeLessThan(out.indexOf("home-chat-log"))
+    expect(html(view({ thread: buildThread([asked, answer()]) }))).not.toContain("pinned-strip")
+  })
+
+  it("Replying to: sits above the box with a × that clears it", () => {
+    const v = view({ thread: buildThread([asked, answer()]), replyTo: { cardId: `${A}#0`, label: "Replying to: Just one." } })
+    v.on.clearReply = vi.fn()
+    const out = html(v)
+    expect(out).toMatch(/<div class="chat-replying"><span>Replying to: Just one\.<\/span><button type="button" aria-label="Stop replying"/)
+    expect(out.indexOf("chat-replying")).toBeLessThan(out.indexOf('class="composer"'))
+    const x = findAll(ChatView(v), (el) => (el.props as { "aria-label"?: string })["aria-label"] === "Stop replying")[0]
+    ;(x.props as { onClick: () => void }).onClick()
+    expect(v.on.clearReply).toHaveBeenCalledOnce()
+  })
+
+  it("a message that replies to a card here says ↩ part n; one whose card isn't here says nothing", () => {
+    const reply: ChatTurn = { v: 1, id: U2, role: "user", text: "why?", at: "2026-11-05T10:01:00Z", replyTo: `${A}#1` }
+    const two = answer({ text: "One.\n\nTwo.", breaks: [6] })
+    expect(html(view({ thread: buildThread([asked, two, reply]) }))).toContain('<span class="chat-reply-ref">↩ part 2</span>')
+    expect(html(view({ thread: buildThread([asked, answer(), reply]) }))).not.toContain("chat-reply-ref")
+  })
+
+  it("the hover row shows on hover or focus within a card, and always on touch; hidden, it takes no clicks", () => {
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    expect(css.match(/\.chat-card-row \{[^}]*\}/)![0]).toMatch(/opacity: 0; pointer-events: none;/)
+    expect(css).toMatch(/\.chat-card-wrap:hover > \.chat-card-row, \.chat-card-wrap:focus-within > \.chat-card-row[^{]*\{ opacity: 1; pointer-events: auto; \}/)
+    expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-row \{[^}]*opacity: 1; pointer-events: auto;/)
+    // The row is 34px tall and hangs 20px below its card; the space under each card keeps it off the next one.
+    expect(css).toMatch(/\.chat-card-wrap \{[^}]*padding-bottom: 16px;/)
+    expect(css.match(/\.chat-card-row \{[^}]*\}/)![0]).toMatch(/margin-top: -30px;/)
+    expect(css).toMatch(/@media \(hover: none\) \{[^}]*\.chat-card-wrap \{ padding-bottom: 0; \}/)
+    expect(css).toMatch(/\.chat-card \{ background: var\(--surface-2\); border-radius: var\(--r-panel\); padding: 12px 14px;/)
   })
 })

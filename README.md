@@ -114,7 +114,10 @@ no address bar.
   Routines and messages sent later run while you're away, so they never change
   anything. If your AI's allowance runs out, the chat can send your message for
   you when it resets. The picker at the top of the chat chooses the model and
-  how hard it thinks, for this chat or as the company's default. Point at an
+  how hard it thinks, for this chat or as the company's default. Where it ran a step in the
+  middle of an answer, the answer is split into cards; point at one to react,
+  reply, pin, copy, read it aloud, see its raw markdown, or fork a new chat
+  from it. Point at an
   answer to copy it or see which AI wrote it. The picker also shows how
   much of its usage limits you've used, read only from what Claude Code itself
   printed during your last chat answer, so nothing extra is sent anywhere.
@@ -603,7 +606,10 @@ list of what actually leaves your machine:
 1. **Your prompts**, to whichever AI a company is pointed at, whenever you
    press Run or send a chat message. Each chat message also carries that
    company's recent conversation and what the app read from its files for
-   the answer. That's just the agent CLI doing its job.
+   the answer. That's just the agent CLI doing its job. In a chat the AI can
+   also search the web, open pages and use the MCP servers you added to Claude
+   Code, as it can in your terminal; each asks first unless your Claude Code
+   settings allow it.
 2. **A version number check** against the public releases page, at most
    once a day, so the app can tell you when an update exists. An anonymous
    read of a public URL, and you can dismiss or disable it.

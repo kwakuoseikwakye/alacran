@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, stat } from "node:fs/promises"
+import { mkdir, readFile, readdir, rename, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -9,6 +9,7 @@ import {
   assistantChatsDir,
   chatFile,
   chatLockFile,
+  chatMarksFile,
   chatsRoot,
   clearChatUnread,
   COMPANY_ID,
@@ -63,7 +64,8 @@ const NO_COMPANY = "That company isn't on this computer."
 /**
  * Clear chat: the chat's file moves to the app's trash (never deleted), and its unread marker goes. Under
  * the chat's own lock, which every answer holds (typed, routine, send-later and Summarize alike), so
- * nothing is cleared mid-answer. A file already gone counts as cleared. Nothing else is touched: the chat
+ * nothing is cleared mid-answer. A file already gone counts as cleared. Its marks (reactions, pins, a fork's
+ * title) go too, since their cards are gone. Nothing else is touched: the chat's AI choice, the chat
  * model, the usage readings, the send-later queue and the open-chat pointer stay as they are.
  */
 export async function clearChatImpl(companyId: string, chatId: string, deps: ChatFilesDeps = {}): Promise<{ ok: boolean; message: string }> {
@@ -82,6 +84,7 @@ export async function clearChatImpl(companyId: string, chatId: string, deps: Cha
         if (err.code !== "ENOENT") throw err
       })
       await clearChatUnread(ref, convo)
+      await unlink(chatMarksFile(ref, convo)).catch(() => {})
       return { ok: true, message: "Chat cleared." }
     } finally {
       await releaseLock(lock)

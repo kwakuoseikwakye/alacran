@@ -18,14 +18,18 @@ export const LEVEL_LABEL: Record<Level, string> = {
   "full-access": "Full access",
 }
 
-export type StepKind = "read" | "search" | "edit" | "create" | "delete" | "move" | "command" | "fetch" | "tool" | "other"
+export type StepKind = "read" | "search" | "edit" | "create" | "delete" | "move" | "command" | "fetch" | "tool" | "agent" | "skill" | "plan" | "other"
 
 export type Step = {
   id: string
   kind: StepKind
   /** A plain verb phrase the app builds from the tool's input, never from the agent's prose. */
   title: string
+  /** Present tense for the live line, no trailing ellipsis. Absent on steps saved before it existed: read it with doingOf. */
+  doing?: string
   target?: string
+  /** The id of the subagent step this one ran inside (set by the driver). */
+  parent?: string
   status: "running" | "done" | "failed" | "denied"
   /** Each side of a diff and an output are capped (steps.ts capDetail). `diff` is DiffView's two texts. */
   detail?: { diff?: { before: string; after: string }; output?: string }
@@ -49,6 +53,10 @@ export type PermissionRequest = {
 export type EngineEvent =
   | { type: "text"; delta: string }
   | { type: "step"; step: Step }
+  /** A tool step ran between two runs of text: the answer so far is one card and what follows is the next. */
+  | { type: "break" }
+  /** The agent started a thinking block. */
+  | { type: "thinking" }
   | { type: "permission"; request: PermissionRequest }
   /** `errorCode` is the spawn error's code (ENOENT: the agent isn't installed). `exited`: the process is gone, so the session is too. */
   | { type: "done"; stop: "finished" | "stopped" | "failed"; error?: string; errorCode?: string; usage?: unknown; exited?: true }
@@ -69,6 +77,8 @@ export type DriverStart = {
   supportsEffort?: boolean
   /** A one-off run with no tools at all (Summarize earlier messages). */
   noTools?: boolean
+  /** Nobody is watching (routines, Send later): the locked-down argv, not the person's whole setup. */
+  unattended?: boolean
 }
 
 export interface Driver {
@@ -110,6 +120,9 @@ const VERB: Record<StepKind, string> = {
   delete: "delete",
   move: "move",
   tool: "use",
+  agent: "run a subagent",
+  skill: "use a skill",
+  plan: "plan",
   fetch: "fetch",
   read: "read",
   search: "search",

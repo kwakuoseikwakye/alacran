@@ -67,7 +67,7 @@ describe("the chat engine's routes", () => {
       handlePermission(req("/p", { origin: evil, body: { requestId: "r1", allow: true } }), REF),
       handleGate(req("/g", { origin: evil, body: { cardId: "c1", approve: true } }), REF, h.deps()),
       handleStop(req("/s", { origin: evil }), REF),
-      handleAgents(req("/api/chat-agents", { origin: evil, body: { companyId: "acme", chatId: CHAT } }), { catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir }),
+      handleAgents(req("/api/chat-agents", { origin: evil, body: { companyId: "acme", chatId: CHAT } }), { agents: async () => [{ id: "acme", rootPath: "/co" }], readClaudeDefaultLevel: async () => null, catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir }),
       handleChatPost(req(`/api/chat/acme/${CHAT}`, { origin: evil, body: { turnId: TURN, text: "hi" } }), "acme", CHAT, h.deps()),
     ])
     expect(responses.map((r) => r.status)).toEqual([403, 403, 403, 403, 403, 403])
@@ -150,7 +150,7 @@ describe("the chat engine's routes", () => {
     const agents = await chatAgents({ catalogs: async () => [loose, stranger] })
     expect(agents.map((a) => [a.agentId, a.levels])).toEqual([["claude-code", ["ask", "auto-edits"]]])
 
-    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme", chatId: CHAT } }), { catalogs: async () => [loose, stranger], dataDir: h.chatDir })
+    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme", chatId: CHAT } }), { agents: async () => [{ id: "acme", rootPath: "/co" }], readClaudeDefaultLevel: async () => null, catalogs: async () => [loose, stranger], dataDir: h.chatDir })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.agents.map((a: AgentChoice) => a.agentId)).toEqual(["claude-code"])
@@ -162,9 +162,19 @@ describe("the chat engine's routes", () => {
   })
 
   it("agents for a new chat, with no id yet, gives the company's default", async () => {
-    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme" } }), { catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir })
+    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme" } }), { agents: async () => [{ id: "acme", rootPath: "/co" }], readClaudeDefaultLevel: async () => null, catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir })
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ ok: true, selection: { agentId: "claude-code", model: "opus", effort: "high", level: "auto-edits" }, source: "fallback" })
+  })
+
+  it("a new chat's picker follows Claude Code's default mode too", async () => {
+    const res = await handleAgents(req("/api/chat-agents", { body: { companyId: "acme" } }), {
+      agents: async () => [{ id: "acme", rootPath: "/co" }],
+      readClaudeDefaultLevel: async () => "ask",
+      catalogs: async () => [CLAUDE_CHOICE],
+      dataDir: h.chatDir,
+    })
+    expect(await res.json()).toMatchObject({ selection: { level: "ask" }, companyDefault: { level: "ask" }, source: "fallback" })
   })
 
   it(`a malformed body is 400 with "${UNREADABLE}"`, async () => {
@@ -173,7 +183,7 @@ describe("the chat engine's routes", () => {
       handlePermission(req("/p", { body: { requestId: "r1", allow: "yes" } }), REF),
       handleGate(req("/g", { body: { cardId: 7, approve: true } }), REF, h.deps()),
       handleStop(req("/s", { raw: "[]" }), REF),
-      handleAgents(req("/api/chat-agents", { body: { companyId: "acme", chatId: "../../x" } }), { catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir }),
+      handleAgents(req("/api/chat-agents", { body: { companyId: "acme", chatId: "../../x" } }), { agents: async () => [{ id: "acme", rootPath: "/co" }], readClaudeDefaultLevel: async () => null, catalogs: async () => [CLAUDE_CHOICE], dataDir: h.chatDir }),
     ])
     for (const r of cases) {
       expect(r.status).toBe(400)

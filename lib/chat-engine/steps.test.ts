@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { capDetail, permissionVerb, STEP_DETAIL_MAX, stepFromAcpToolCall, stepFromClaudeToolUse } from "./steps"
+import { bashDoing, doingOf, capDetail, permissionVerb, STEP_DETAIL_MAX, stepFromAcpToolCall, stepFromClaudeToolUse } from "./steps"
 
 const NOW = "2026-12-03T14:21:00Z"
 const claude = (name: string, input: Record<string, unknown>) => {
@@ -62,5 +62,106 @@ describe("permissionVerb", () => {
     expect(["command", "edit", "create", "delete", "move", "tool", "fetch", "read", "search", "other"].map((k) => permissionVerb(k as never))).toEqual([
       "run", "edit", "create", "delete", "move", "use", "fetch", "read", "search", "do",
     ])
+  })
+})
+
+describe("present-tense labels", () => {
+  const doing = (name: string, input: Record<string, unknown>) => stepFromClaudeToolUse("t1", name, input, "/c", NOW).doing
+  it.each([
+    ["Read", { file_path: "/c/notes.md" }, "Reading notes.md"],
+    ["Edit", { file_path: "/c/notes.md" }, "Editing notes.md"],
+    ["Write", { file_path: "/c/notes.md" }, "Writing notes.md"],
+    ["Grep", { pattern: "tatami" }, "Searching for 'tatami'"],
+    ["Glob", { pattern: "*.md" }, "Looking for files"],
+    ["WebFetch", { url: "https://example.com/a" }, "Opening example.com"],
+    ["WebSearch", { query: "q" }, "Searching the web for 'q'"],
+    ["mcp__figma__whoami", {}, "Using figma"],
+  ])("doing for %s", (name, input, want) => expect(doing(name, input)).toBe(want))
+
+  it.each([
+    ["git clone https://github.com/a/repo.git", "Cloning repo"],
+    ["git pull", "Pulling"],
+    ["git fetch origin", "Fetching"],
+    ["git commit -m x", "Committing"],
+    ["git push", "Pushing"],
+    ["npm install", "Installing"],
+    ["npm i x", "Installing"],
+    ["pnpm install", "Installing"],
+    ["yarn", "Installing"],
+    ["yarn install", "Installing"],
+    ["yarn add x", "Installing"],
+    ["yarn test", "Running tests"],
+    ["yarn build", "Building"],
+    ["cd x", "Running cd x"],
+    ["git clone --depth 1 https://github.com/a/repo.git", "Cloning repo"],
+    ["pip install x", "Installing"],
+    ["brew install x", "Installing"],
+    ["npm test", "Running tests"],
+    ["vitest run", "Running tests"],
+    ["pytest", "Running tests"],
+    ["npm run test", "Running tests"],
+    ["npm run build", "Building"],
+    ["next build", "Building"],
+    ["ls -la", "Looking through files"],
+    ["find . -name x", "Looking through files"],
+    ["cat notes.md", "Reading notes.md"],
+    ["curl https://x", "Downloading"],
+    ["wget x", "Downloading"],
+    ["make deploy", "Running make deploy"],
+    ["cd app && git pull", "Pulling"],
+    ["FOO=1 npm test", "Running tests"],
+  ])("bashDoing %s", (cmd, want) => expect(bashDoing(cmd)).toBe(want))
+
+  it("doingOf derives from kind for a saved step without doing", () => {
+    const base = { id: "1", status: "done" as const, startedAt: NOW }
+    expect(doingOf({ ...base, kind: "read", target: "a.md", title: "Read a.md" })).toBe("Reading a.md")
+    expect(doingOf({ ...base, kind: "command", target: "git push", title: "Ran git push" })).toBe("Pushing")
+    expect(doingOf({ ...base, kind: "other", title: "Frobnicate" })).toBe("Frobnicate")
+  })
+  it("doingOf covers edit, create, fetch and empty targets", () => {
+    const base = { id: "1", status: "done" as const, startedAt: NOW, title: "T" }
+    expect(doingOf({ ...base, kind: "edit", target: "a.md" })).toBe("Editing a.md")
+    expect(doingOf({ ...base, kind: "create", target: "a.md" })).toBe("Writing a.md")
+    expect(doingOf({ ...base, kind: "fetch", target: "https://example.com/x" })).toBe("Opening example.com")
+    expect(doingOf({ ...base, kind: "fetch" })).toBe("T")
+  })
+
+  it("ACP steps never get an empty-target label", () => {
+    expect(stepFromAcpToolCall({ toolCallId: "a", kind: "execute", title: "ls" }, "/c", NOW).doing).toBe("Looking through files")
+    expect(stepFromAcpToolCall({ toolCallId: "b", kind: "execute" }, "/c", NOW).doing).toBe("Ran a command")
+    expect(stepFromAcpToolCall({ toolCallId: "c", kind: "read", title: "Reading" }, "/c", NOW).doing).toBe("Reading")
+    expect(stepFromAcpToolCall({ toolCallId: "d", kind: "delete", locations: [{ path: "/c/a.md" }] }, "/c", NOW).doing).toBe("Deleting a.md")
+  })
+})
+
+describe("subagent, skill and plan steps", () => {
+  const full = (name: string, input: Record<string, unknown>) => stepFromClaudeToolUse("t1", name, input, "/c", NOW)
+  it("Task and Agent are a subagent step", () => {
+    for (const name of ["Task", "Agent"]) {
+      const s = full(name, { description: "Summarise the decisions", prompt: "SECRET PROMPT", subagent_type: "general-purpose" })
+      expect([s.kind, s.title, s.doing, s.target]).toEqual(["agent", "Ran a subagent: Summarise the decisions", "Running a subagent: Summarise the decisions", "Summarise the decisions"])
+      expect(JSON.stringify(s)).not.toContain("SECRET PROMPT")
+    }
+    const bare = full("Task", { prompt: "x" })
+    expect([bare.title, bare.doing]).toEqual(["Ran a subagent", "Running a subagent"])
+  })
+  it("Skill names the skill", () => {
+    const s = full("Skill", { skill: "verify" })
+    expect([s.kind, s.title, s.doing, s.target]).toEqual(["skill", "Used the verify skill", "Using the verify skill", "verify"])
+    expect(full("Skill", { command: "digest" }).title).toBe("Used the digest skill")
+    expect(full("Skill", { name: "retro" }).title).toBe("Used the retro skill")
+    const none = full("Skill", {})
+    expect([none.title, none.doing]).toEqual(["Used a skill", "Using a skill"])
+  })
+  it("TodoWrite is planning", () => {
+    const s = full("TodoWrite", { todos: [] })
+    expect([s.kind, s.title, s.doing]).toEqual(["plan", "Planned the steps", "Planning the steps"])
+    expect(permissionVerb("plan")).toBe("plan")
+  })
+  it("doingOf derives the new kinds for a step saved without doing", () => {
+    const base = { id: "a", title: "t", status: "done" as const, startedAt: NOW }
+    expect(doingOf({ ...base, kind: "agent", target: "X" })).toBe("Running a subagent: X")
+    expect(doingOf({ ...base, kind: "skill", target: "verify" })).toBe("Using the verify skill")
+    expect(doingOf({ ...base, kind: "plan" })).toBe("Planning the steps")
   })
 })

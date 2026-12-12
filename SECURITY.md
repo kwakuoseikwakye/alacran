@@ -113,9 +113,10 @@ to revoke the app's credentials.
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. Every chat runs with `--setting-sources ""` and
-  `--strict-mcp-config`, so no settings file and no MCP config on the Mac
-  can widen what the agent may call.
+  a write. An unattended run (a routine or a
+  send-later turn) uses `--setting-sources ""`, so no settings file can
+  widen what the agent may call; an attended chat loads the person's own
+  Claude Code setup (see "The chat acts behind cards").
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
@@ -136,21 +137,76 @@ Mac, including Alacrán's saved keys.
 
 The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers its permission requests. Reading inside the
-company goes ahead; reading a file outside it waits for Allow on a card. At the default level, **Auto-accept edits**, an edit or a
+company goes ahead. At the default level, **Auto-accept edits**, an edit or a
 new file inside the company also goes ahead and is listed as a step under the
 answer; every deletion, move and command waits for Allow on a card that shows
 it, and Deny tells the agent not to try another way. At **Ask**, every edit
 waits for a card too. Nothing is read from `secrets/`, a `.env` file, the key
-files or the outside-message folders, whatever you answer. At every level, a
-change to the company memory or to a file that configures an agent is always a
-card, and so is a path that leaves the folder or can't be resolved, and so is
-every change after the session has read text from outside the company (a
+files or the outside-message folders, whatever you answer. For every request that
+reaches Alacrán, at every level, a change to the company memory or to a file
+that configures an agent is a card, and so is a path that leaves the folder or
+can't be resolved, and so is every change after the session has read text from
+outside the company (a
 command's or tool's output, or a search whose results come from the
 outside-message folders). Routines and send-later turns run with nobody there,
 so every request is refused. Approve for me and Full access exist in the code
 but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
+
+**An attended chat loads your whole Claude Code setup.** Like the terminal, it
+reads your settings, skills, agents, plugins, MCP servers and auto memory.
+Anything your settings (or a skill's `allowed-tools`) allow runs with no card,
+**even after the session has read web text**; that is the accepted cost of the
+chat doing what the terminal does. What still holds whatever your settings say is Alacrán's deny list and
+nothing else: this company's `secrets/`, `.env` files and outside-message
+folders, the key files by their absolute paths, and `AskUserQuestion`,
+`EnterPlanMode` and `ExitPlanMode`, which are disallowed in every chat because
+nobody could answer them. Cards apply only to requests Claude Code actually
+sends to Alacrán: a request your settings allow (an `allow` rule such as
+`Edit(~/x/**)` or `Write(**)`, a hook of yours that approves it, a custom
+agent's own permission mode) is answered by Claude Code before Alacrán sees it,
+so it has no card even outside the folder, and folders you add with
+`additionalDirectories` are readable without one (the deny list's read rules
+are relative to this company's folder). A request to start a subagent,
+run a skill or plan is allowed when someone is there and refused when not; the
+subagent's own tool calls are asked about one by one like any other. Text that
+arrives from the web (a finished fetch or search) counts as outside text, so
+requests that reach Alacrán after it become cards.
+
+**Claude Code's memory folder** (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<the
+company's path, encoded>/memory`) is readable, and writable until outside text
+has arrived, after which a write is a card. If that folder resolves inside the
+company there is no exemption. The path is computed from the company's real
+path, so a company reached through a symlink fails safe to a card.
+
+**Unattended runs keep the lockdown and never reuse a session a person
+started.** Routines, send-later turns and chat summaries run with
+`--setting-sources ""` and `--strict-mcp-config`, with auto memory off and only
+the built-in tools `Read, Edit, Write, Glob, Grep, Bash` (summaries get none),
+so no user setting, plugin or MCP server reaches them.
+
+A new chat starts at the level you chose for it, else the company's default,
+else the one your Claude Code `permissions.defaultMode` implies (`acceptEdits`
+is Auto-accept edits, `default` is Ask, anything else the app's default),
+read from the company's `settings.local.json`, `settings.json`, then your user
+`settings.json`, the first that sets it. This applies to Claude Code only.
+
+**Reactions, replies and pins are references.** A thumbs-up or a reply is told
+to the assistant as one line naming the part, the time and the person's own
+message: `(The person reacted 👍 to part 2 of your answer at 14:02 to "<their
+message, up to 60 characters>".)`. Only the person's own typed message is
+quoted, never a card's text or the answer's. The marks live in a per-chat
+`<chatId>.marks.json` beside the chat's record file (written atomically, under
+its own lock, separate from the chat's AI choice): emoji, card ids and
+timestamps, and for a fork a title made from the source chat's title (which
+comes from the person's first message) plus " (fork)". A fork copies the
+conversation up to a card but never an approval that is still waiting: a
+pending permission card is copied as expired, pending gate and fact cards and
+all action cards are left out, and the note "Approval cards stayed in the
+original chat." is added. The fork keeps the source chat's AI and approval
+level. The reaction, pin and fork actions take the chat from its id and
+check that the card id belongs to that chat before writing anything.
 
 A file attached with the chat's paperclip is saved inside the company, under
 `state/uploads/` (which the starter template keeps out of git), and the

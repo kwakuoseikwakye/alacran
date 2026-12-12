@@ -132,3 +132,36 @@ describe("following the company's default", () => {
     expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, null, "default", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
   })
 })
+
+describe("readSelection: Claude Code's default mode", () => {
+  const claude: AgentChoice = { ...CLAUDE, levels: ["ask", "auto-edits"] }
+  const read = (level: "ask" | "auto-edits" | null) => async () => level
+  it("with no chat or company choice, the level follows Claude Code's default mode", async () => {
+    const r = await readSelection(REF, [claude], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("ask") })
+    expect(r?.source).toBe("fallback")
+    expect(r?.selection.level).toBe("ask")
+  })
+  it("a chat's own choice and the company default still win over it", async () => {
+    await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "auto-edits" }, "chat+company", { dataDir, agents })
+    const r = await readSelection(REF, [claude], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("ask") })
+    expect(r?.source).toBe("chat")
+    expect(r?.selection.level).toBe("auto-edits")
+    const other = { companyId: "acme", chatId: "dddddddd-2222-4333-8444-555555555555" }
+    const c = await readSelection(other, [claude], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("ask") })
+    expect(c?.source).toBe("company")
+    expect(c?.selection.level).toBe("auto-edits")
+  })
+  it("no rootPath given: unchanged (DEFAULT_LEVEL)", async () => {
+    const r = await readSelection(REF, [claude], { dataDir, readClaudeDefaultLevel: read("ask") })
+    expect(r?.selection.level).toBe("auto-edits")
+  })
+  it("a mapped level the agent doesn't offer is ignored", async () => {
+    const r = await readSelection(REF, [CLAUDE], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("auto-edits") })
+    expect(r?.selection.level).toBe("ask")
+  })
+  it("only applies when the fallback agent is Claude Code", async () => {
+    const r = await readSelection(REF, [OTHER, claude], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("ask") })
+    expect(r?.selection.agentId).toBe("other-agent")
+    expect(r?.selection.level).toBe("auto-edits")
+  })
+})

@@ -8,6 +8,7 @@ import { withFileLock } from "@/lib/os/records/write"
 import { chatFile, chatsRoot, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import { readChatModel } from "@/lib/chat/chat-ai-store"
 import type { AgentCatalog } from "./catalog"
+import { readClaudeDefaultLevel as defaultReadClaudeLevel } from "./claude-default-mode"
 import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
 
 /**
@@ -29,7 +30,8 @@ export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask",
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"
-const metaFile = (ref: ChatRef, dataDir?: string) => chatFile(ref, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+/** The chat's own choice. Not the marks file (`<chat>.marks.json`, chat/meta.ts): each rewrites its whole file. */
+export const chatSelectionFile = (ref: ChatRef, dataDir?: string) => chatFile(ref, { dataDir }).replace(/\.jsonl$/, ".meta.json")
 const defaultsFile = (dataDir?: string) => path.join(chatsRoot({ dataDir }), DEFAULTS_FILE)
 
 async function readJson(file: string): Promise<unknown> {
@@ -69,14 +71,27 @@ export function resolveSelection(saved: Partial<Selection> | null, catalogs: Age
 export async function readSelection(
   ref: ChatRef,
   catalogs: AgentChoice[],
-  deps: { dataDir?: string } = {}
+  deps: { dataDir?: string; rootPath?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
 ): Promise<{ selection: Selection; source: "chat" | "company" | "fallback" } | null> {
   if (catalogs.length === 0 || !isChatRef(ref)) return null
-  const meta = partial(((await readJson(metaFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
+  const meta = partial(((await readJson(chatSelectionFile(ref, deps.dataDir))) as { selection?: unknown } | null)?.selection)
   if (meta) return { selection: resolveSelection(meta, catalogs)!, source: "chat" }
   const company = await readCompanyDefault(ref.companyId, catalogs, deps)
   if (company) return { selection: company, source: "company" }
-  return { selection: resolveSelection(null, catalogs)!, source: "fallback" }
+  return { selection: (await fallbackSelection(catalogs, deps))!, source: "fallback" }
+}
+
+/** With nothing chosen: the first agent's suggested model, on the level Claude Code's own default mode implies (Claude Code only). */
+export async function fallbackSelection(
+  catalogs: AgentChoice[],
+  deps: { rootPath?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
+): Promise<Selection | null> {
+  const fallback = resolveSelection(null, catalogs)
+  if (fallback && deps.rootPath && fallback.agentId === "claude-code") {
+    const level = await (deps.readClaudeDefaultLevel ?? defaultReadClaudeLevel)(deps.rootPath)
+    if (level) return resolveSelection({ level }, catalogs)
+  }
+  return fallback
 }
 
 /** The company's chat default (or the AI menu's old per-company model), fitted to what is installed; null when there is none. Never throws. */
@@ -109,7 +124,7 @@ export async function saveSelectionImpl(
     if (scope !== "chat" && scope !== "chat+company" && scope !== "default") return { ok: false, message: "That couldn't be read, so nothing changed." }
     if (scope === "default") {
       if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
-      await rm(metaFile(ref, deps.dataDir), { force: true })
+      await rm(chatSelectionFile(ref, deps.dataDir), { force: true })
       return { ok: true }
     }
     const s = selection as Partial<Record<keyof Selection, unknown>> | null
@@ -127,7 +142,7 @@ export async function saveSelectionImpl(
     if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
     const clean: Selection = { agentId: s.agentId, model: s.model, ...(s.effort ? { effort: s.effort as string } : {}), level: s.level as Level }
     const stored = clean.level === "ask" ? { ...clean, askChosen: true } : clean
-    await writeJsonAtomic(metaFile(ref, deps.dataDir), { v: 1, selection: stored })
+    await writeJsonAtomic(chatSelectionFile(ref, deps.dataDir), { v: 1, selection: stored })
     if (scope === "chat+company") {
       const file = defaultsFile(deps.dataDir)
       await withFileLock(file, async () => {

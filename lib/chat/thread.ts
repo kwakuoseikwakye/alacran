@@ -24,6 +24,8 @@ export type UserTurn = {
    * AI's context for everything before it (sinceLastSummary).
    */
   request?: "skill" | "compact"
+  /** The card (`<answer id>#<index>`) this message replies to. Not an AssistantTurn's `replyTo`, which is a message id. */
+  replyTo?: string
 }
 
 /** What the "Make a skill from this chat" button sends, as the person's message. */
@@ -57,6 +59,8 @@ export type AssistantTurn = {
   replyTo: string
   status: AnswerStatus
   text: string
+  /** Offsets in `text` where the answer splits into cards (where a tool step fell between two runs of text). */
+  breaks?: number[]
   sources: SourceChip[]
   cards: ChatCard[]
   failure?: ChatFailure
@@ -79,8 +83,40 @@ export type AssistantTurn = {
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
+/** The six reactions a card can carry. Here rather than in meta.ts so the client can use them (meta.ts reads files). */
+export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const
+export type Reaction = (typeof REACTIONS)[number]
+
+/** Marks a card break in the LIVE answer text only; saved text uses `breaks` offsets instead. */
+export const CARD_BREAK = "\uE000"
+
+/** The live text's cards, split on CARD_BREAK. */
+export const splitLive = (text: string): string[] => text.split(CARD_BREAK).map((p) => p.trim()).filter(Boolean)
+
+/** A saved answer's cards: its text cut at `breaks`, each trimmed, none empty. */
+export function cardsOf(answer: Pick<AssistantTurn, "text" | "breaks">): string[] {
+  const cuts = [0, ...(answer.breaks ?? []), answer.text.length]
+  return cuts.slice(1).map((end, i) => answer.text.slice(cuts[i], end).trim()).filter(Boolean)
+}
+
+/** Sentinels become "\n\n" (so the text reads as it always did) plus the offset just after each one. */
+export function withBreaks(text: string, maxLength: number): { text: string; breaks: number[] } {
+  if (!text.includes(CARD_BREAK)) return { text, breaks: [] }
+  const parts = splitLive(text)
+  const breaks: number[] = []
+  let at = 0
+  for (const p of parts.slice(0, -1)) {
+    at += p.length + 2
+    breaks.push(at)
+  }
+  const joined = parts.join("\n\n")
+  return { text: joined, breaks: breaks.filter((b) => b < Math.min(joined.length, maxLength)) }
+}
+
 /** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
-export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string }
+export type Activity = "thinking" | "writing" | "step" | "waiting"
+
+export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string; activity: Activity; startedAt: string }
 
 /** What the chat routes stream. `text` is the visible answer so far, never a delta. */
 export type ChatEvent =
@@ -91,9 +127,13 @@ export type ChatEvent =
   | { type: "snapshot"; live: LiveAnswer | null }
   | { type: "step"; step: Step }
   | { type: "card"; card: ChatCard }
+  | { type: "activity"; activity: Activity }
 
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** `<answer id>#<card index>` */
+export const CARD_ID = new RegExp(`^${TURN_ID.source.slice(1, -1)}#\\d{1,3}$`, "i")
 
 export function isChatTurn(o: unknown): o is ChatTurn {
   const t = o as ChatTurn
@@ -104,6 +144,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     if (r !== undefined && (!r || typeof r !== "object" || typeof r.id !== "string" || typeof r.name !== "string")) delete t.routine
     // Only the one request the app knows; anything else is dropped, never acted on.
     if (t.request !== undefined && t.request !== "skill" && t.request !== "compact") delete t.request
+    // A reply names a card or nothing; anything else is dropped and the turn kept.
+    if (t.replyTo !== undefined && !(typeof t.replyTo === "string" && CARD_ID.test(t.replyTo))) delete t.replyTo
     return true
   }
   const ok =
@@ -116,6 +158,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
   // A model that isn't a string is dropped, never shown; so are steps that aren't a list.
   if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
   if (ok && t.steps !== undefined && !Array.isArray(t.steps)) delete t.steps
+  // Breaks must be strictly ascending positive integers inside the text, or the answer is one card.
+  if (ok && t.breaks !== undefined && !(Array.isArray(t.breaks) && t.breaks.every((b, i) => Number.isInteger(b) && b > 0 && b < t.text.length && (i === 0 || b > t.breaks![i - 1])))) delete t.breaks
   return ok
 }
 
@@ -190,13 +234,14 @@ export type ChatAction =
   | { type: "snapshot"; live: LiveAnswer | null }
   | { type: "step"; step: Step }
   | { type: "card"; card: ChatCard }
+  | { type: "activity"; activity: Activity }
 
 export function initialChatState(turns: ChatTurn[]): ChatState {
   return { turns, live: null, liveAnswers: [], dropped: {} }
 }
 
 /** A live answer the page started: who answers is filled in by the server's snapshot. */
-const startedLive = (turnId: string): LiveAnswer => ({ turnId, text: "", steps: [], cards: [], agentId: "", model: "" })
+const startedLive = (turnId: string): LiveAnswer => ({ turnId, text: "", steps: [], cards: [], agentId: "", model: "", activity: "thinking", startedAt: new Date().toISOString() })
 
 /** Permission cards are keyed by request, gate cards by id; other cards never change once shown. */
 const cardKey = (c: ChatCard): string | null => (c.kind === "permission" ? `permission:${c.requestId}` : c.kind === "gate" ? `gate:${c.id}` : null)
@@ -239,7 +284,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "server":
       return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
     case "snapshot":
-      return { ...state, live: action.live }
+      // An older server's snapshot has neither field: thinking, since now.
+      return { ...state, live: action.live && { ...action.live, activity: action.live.activity ?? "thinking", startedAt: action.live.startedAt ?? new Date().toISOString() } }
+    case "activity":
+      return state.live ? { ...state, live: { ...state.live, activity: action.activity } } : state
     case "step":
       return state.live ? { ...state, live: { ...state.live, steps: upsert(state.live.steps, action.step, (s) => s.id === action.step.id) } } : state
     case "card": {

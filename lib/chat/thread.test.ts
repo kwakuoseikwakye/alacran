@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest"
 import {
   chatStarters,
   buildThread,
+  CARD_BREAK,
+  cardsOf,
+  splitLive,
+  withBreaks,
   chatReducer,
   chatTips,
   chipLabel,
@@ -14,6 +18,7 @@ import {
   parseSseFrames,
   type AssistantTurn,
   type ChatTurn,
+  type LiveAnswer,
   type UserTurn,
 } from "./thread"
 import { LEVEL_LABEL } from "@/lib/chat-engine/types"
@@ -225,5 +230,69 @@ describe("chat engine fields (Task 1)", () => {
   it("LEVEL_LABEL names every level", () => {
     expect(Object.keys(LEVEL_LABEL)).toEqual(["ask", "auto-edits", "approve-for-me", "full-access"])
     expect(LEVEL_LABEL).toEqual({ ask: "Ask", "auto-edits": "Auto-accept edits", "approve-for-me": "Approve for me", "full-access": "Full access" })
+  })
+})
+
+describe("saved card breaks", () => {
+  const B = "\uE000"
+  it("cardsOf with no breaks is one card", () => {
+    expect(cardsOf({ text: "hello" })).toEqual(["hello"])
+  })
+  it("cardsOf splits at offsets and trims each card", () => {
+    expect(cardsOf({ text: "a\n\nb", breaks: [3] })).toEqual(["a", "b"])
+  })
+  it("withBreaks turns sentinels into offsets", () => {
+    const r = withBreaks(`a${B}b${B}c`, 100)
+    expect(r).toEqual({ text: "a\n\nb\n\nc", breaks: [3, 6] })
+    expect(cardsOf(r)).toEqual(["a", "b", "c"])
+  })
+  it("breaks past the saved text are dropped", () => {
+    expect(withBreaks(`aaaa${B}bbbb`, 5).breaks).toEqual([])
+  })
+  it("a sentinel at the start, end, or doubled makes no empty card", () => {
+    for (const t of [`${B}a${B}b`, `a${B}b${B}`, `a${B}${B}b`]) {
+      const r = withBreaks(t, 100)
+      expect(cardsOf(r)).toEqual(["a", "b"].slice(0, cardsOf(r).length))
+      expect(cardsOf(r).every((c) => c.length > 0)).toBe(true)
+    }
+    expect(withBreaks(`a${B}${B}b`, 100)).toEqual({ text: "a\n\nb", breaks: [3] })
+  })
+  it("splitLive splits on the sentinel and drops empty parts", () => {
+    expect(splitLive(`a${B}${B} ${B}b`)).toEqual(["a", "b"])
+    expect(CARD_BREAK).toBe(B)
+  })
+  it("isChatTurn drops breaks that are not ascending positive integers", () => {
+    const t = (breaks: unknown) => ({ ...answer("a", "u", "t"), text: "abcdef", breaks }) as unknown
+    const good = t([2, 4]) as AssistantTurn
+    expect(isChatTurn(good) && good.breaks).toEqual([2, 4])
+    for (const bad of [[4, 2], [0], [1.5], [2, 2], ["a"], "x"]) {
+      const o = t(bad) as AssistantTurn
+      expect(isChatTurn(o)).toBe(true)
+      expect(o.breaks).toBeUndefined()
+    }
+  })
+})
+
+describe("live activity", () => {
+  it("a page-started live answer begins as thinking with startedAt set", () => {
+    const user = { v: 1, id: "u1", role: "user", text: "hi", at: "t" } as unknown as UserTurn
+    const s = chatReducer(initialChatState([]), { type: "send", turn: user })
+    expect(s.live?.activity).toBe("thinking")
+    expect(Number.isNaN(Date.parse(s.live!.startedAt))).toBe(false)
+  })
+
+  it("activity updates the live answer", () => {
+    const user = { v: 1, id: "u1", role: "user", text: "hi", at: "t" } as unknown as UserTurn
+    let s = chatReducer(initialChatState([]), { type: "send", turn: user })
+    s = chatReducer(s, { type: "activity", activity: "writing" })
+    expect(s.live?.activity).toBe("writing")
+    expect(chatReducer(initialChatState([]), { type: "activity", activity: "writing" }).live).toBeNull()
+  })
+
+  it("an older snapshot without activity does not crash", () => {
+    const old = { turnId: "u1", text: "", steps: [], cards: [], agentId: "", model: "" } as unknown as LiveAnswer
+    const s = chatReducer(initialChatState([]), { type: "snapshot", live: old })
+    expect(s.live?.activity).toBe("thinking")
+    expect(typeof s.live?.startedAt).toBe("string")
   })
 })

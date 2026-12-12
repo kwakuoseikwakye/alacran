@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
+import { CHAT_DISALLOWED } from "@/lib/chat-engine/claude-driver"
 import { keepProposal, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { _resetForTests, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { handleStop } from "@/lib/chat-engine/routes-impl"
@@ -540,13 +541,12 @@ describe("H3: granted tools can read during a chat", () => {
     const { res, waitForSpawn } = await send("hello", { d: withTools([]) })
     const s = await waitForSpawn()
     const abs = (p: string) => `Read(//${path.resolve(p).slice(1)})`
-    expect(arg(s, "--setting-sources")).toBe("")
-    for (const flag of ["--strict-mcp-config", "--no-session-persistence"]) expect(s.args).toContain(flag)
+    expect(s.args).toContain("--no-session-persistence")
+    for (const flag of ["--restricted", "--setting-sources", "--strict-mcp-config", "--tools"]) expect(s.args).not.toContain(flag)
     expect(arg(s, "--permission-prompt-tool")).toBe("stdio")
     expect(arg(s, "--permission-mode")).toBe("manual")
-    expect(arg(s, "--tools")).toBe("Read,Edit,Write,Glob,Grep,Bash")
     const engineDenies = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)"]
-    expect(arg(s, "--disallowedTools").split(",")).toEqual([...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`)])
+    expect(arg(s, "--disallowedTools").split(",")).toEqual([...CHAT_DISALLOWED, ...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`)])
     expect(s.args.join(" ")).not.toMatch(/dangerously|bypassPermissions|acceptEdits/)
     expect(systemOf(s)).not.toContain("Tools you can use")
     expect(s.args).not.toContain("--mcp-config")
@@ -558,7 +558,7 @@ describe("H3: granted tools can read during a chat", () => {
   it("a figma grant: --mcp-config with exactly the read names allowed; the file is 0600, holds only granted servers, and goes when the session ends", async () => {
     const { res, waitForSpawn } = await send("hello", { d: withTools(["mcp:figma", "mcp:mine", "mcp:gone"]) })
     const s = await waitForSpawn()
-    expect(s.args).toContain("--strict-mcp-config")
+    for (const flag of ["--restricted", "--setting-sources", "--strict-mcp-config", "--tools"]) expect(s.args).not.toContain(flag)
     expect(arg(s, "--allowedTools")).toBe("mcp__figma__get_metadata,mcp__figma__whoami")
     const file = arg(s, "--mcp-config")
     expect((await stat(file)).mode & 0o777).toBe(0o600)
