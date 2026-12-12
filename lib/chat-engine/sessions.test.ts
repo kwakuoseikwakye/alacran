@@ -278,6 +278,12 @@ describe("sessions", () => {
     expect(await done).toMatchObject({ status: "failed", failure: { kind: "other", message: expect.stringContaining("Switch to Ask") } })
   })
 
+  it("a turn at Ask whose error happens to mention auto mode never gets the Auto sentence", async () => {
+    const { driver, done } = await send({ selection: { ...SEL, level: "ask" } })
+    driver.emit({ type: "done", stop: "failed", error: AUTO_UNAVAILABLE, usage: [], exited: true })
+    expect(((await done) as { failure?: { message: string } }).failure?.message).not.toContain("Switch to Ask")
+  })
+
   it("driver.start gets unattended: true for a routine or Send later turn, false for a person's", async () => {
     expect((await send({ unattended: true })).driver.started?.unattended).toBe(true)
     _resetForTests()

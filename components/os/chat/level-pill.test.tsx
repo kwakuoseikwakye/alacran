@@ -70,6 +70,13 @@ describe("LevelPill", () => {
     expect(menuOf(render({ offered: ["ask"] })).levels).toEqual(["ask"])
   })
 
+  // Design r0: the two levels people choose between say what they mean on hover.
+  it("Auto and Ask carry a short title saying what each does", () => {
+    const out = menuHtml(["ask", "auto-edits"])
+    expect(out).toContain('title="Auto: works like your terminal; finished jobs save themselves"')
+    expect(out).toContain('title="Ask: you approve each step"')
+  })
+
   it("the pill names the level", () => {
     h.i = 0
     expect(renderToStaticMarkup(<>{LevelPill({ level: "ask", offered: ["ask"], busy: false, onChange: () => {} })}</>)).toContain("Approvals: Ask")

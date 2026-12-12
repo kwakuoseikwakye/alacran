@@ -7,7 +7,8 @@ import { COMPANY_COMMANDS_DATA_DIR } from "../company-commands/paths"
 import { checkRunLockStatus } from "../company-commands/run-lock"
 import { getCompanyCommandResultImpl, type CompanyCommandResult } from "../company-commands/company-command-result-impl"
 import { parseProposedFacts } from "../company-commands/fact-changes"
-import { commitCompanyCommandResultImpl } from "../company-commands/commit-company-command-result-impl"
+import { commitCompanyCommandResultImpl, type CommitCompanyCommandResult } from "../company-commands/commit-company-command-result-impl"
+import type { ExecFileFn } from "../git-commit-file"
 
 type AfterCommit = NonNullable<Parameters<typeof commitCompanyCommandResultImpl>[6]>
 import { getEffectiveAgents } from "../get-effective-agents"
@@ -244,13 +245,17 @@ export type CommitFinishedRunOptions = {
   ready?: (result: Extract<CompanyCommandResult, { changed: true }>) => boolean
   /** Passed to the commit as its afterCommit. Absent, the commit is called exactly as schedules always called it. */
   afterCommit?: AfterCommit
+  /** The commit's git exec. The Auto sweep passes `withoutRepoHooks()`; absent, the commit's own default. */
+  execFn?: ExecFileFn
+  /** Called by the chat's Auto sweep: a `readsOutsideNotes` command (digest) waits for a person instead. */
+  atAuto?: boolean
 }
 
 export async function commitFinishedRun(
   agentId: string,
   commandId: string,
   opts: CommitFinishedRunOptions = {}
-): Promise<{ committed: boolean; message: string } | null> {
+): Promise<CommitCompanyCommandResult | null> {
   const agents = await getEffectiveAgents()
   const agent = agents.find((a) => a.id === agentId)
   if (!agent) return { committed: false, message: `Unknown company "${agentId}"` }
@@ -268,6 +273,10 @@ export async function commitFinishedRun(
   // this path can skip it.
   if (getCompanyCommand(commandId)?.untrustedInput) {
     return { committed: false, message: "Waiting for you — this job reads text written by people outside this company, so its result always waits for you to read it." }
+  }
+  // At Auto, a job that read the notes folders holding outside text waits too: that text could steer what it wrote.
+  if (opts.atAuto && getCompanyCommand(commandId)?.readsOutsideNotes) {
+    return { committed: false, message: "Waiting for you — this job reads all your notes, including messages and emails people outside this company wrote, so its result waits for you to read it." }
   }
 
   // Auto-commit is the one path where nobody looks at the diff, so it is the
@@ -306,8 +315,8 @@ export async function commitFinishedRun(
   if (commandId === "session-note" && parseProposedFacts(result.newText).state !== "none") {
     return { committed: false, message: "Waiting for you — this note proposes changes to your company facts. Tick the ones to keep." }
   }
-  return opts.afterCommit
-    ? commitCompanyCommandResultImpl(commandId, result.outputPath, agentId, undefined, undefined, undefined, opts.afterCommit)
+  return opts.afterCommit || opts.execFn
+    ? commitCompanyCommandResultImpl(commandId, result.outputPath, agentId, opts.execFn, undefined, undefined, opts.afterCommit)
     : commitCompanyCommandResultImpl(commandId, result.outputPath, agentId)
 }
 

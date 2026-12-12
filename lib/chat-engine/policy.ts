@@ -8,8 +8,9 @@ import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
  * The one answer to every permission request an agent sends: go ahead, ask the
  * person on a card, or refuse. At Ask the agent runs in its mode that asks, so
  * every request comes here. At Auto Claude Code runs in its own auto mode, like
- * the person's Terminal: its classifier decides commands, and every file change
- * still comes here (claude-driver's settings), so the floors below hold.
+ * the person's Terminal: its classifier decides commands (except ones naming agent
+ * config), and every change its file tools make still comes here (claude-driver's
+ * settings), so the floors below hold for those.
  *
  * The rules run in order and the first match wins (spec §6.5). Containment is
  * decided on real paths, never on the strings the agent sent.

@@ -105,10 +105,12 @@ to revoke the app's credentials.
 - **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
   ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
   and read only by the local server, never shown back, and never put in an
-  agent's arguments, environment or tool config. Every chat is denied reading
-  both files (and their temporary copies), the per-run temp directory,
-  `secrets/` and any `.env` file, by Claude Code's own rules and by Alacrán's
-  permission check.
+  agent's arguments, environment or tool config. Every chat's file tools are
+  denied reading both files (and their temporary copies), the per-run temp
+  directory, `secrets/` and any `.env` file, by Claude Code's own rules and by
+  Alacrán's permission check. A command that names one is refused too, but that
+  is a match on the command's text, not a guarantee: at Auto a command that
+  reaches one indirectly is Claude Code's classifier's call.
 - **The relay.** Reading through Composio goes via a local endpoint on
   `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
   pass that is revoked when the run ends. It lists and runs only the granted
@@ -144,22 +146,28 @@ company goes ahead.
 At the default level, **Auto**, the chat works like your Terminal: Claude Code
 runs in its own auto mode (`--permission-mode auto`, the mode a Terminal with
 `defaultMode: "auto"` uses), where its classifier decides each command with no
-card. Every edit, new file, deletion and move still comes to Alacrán: inside the
-company it goes ahead and is listed as a step under the answer, including after
-a command's or a fetch's output has arrived. If Claude Code would not start in
+card. What the agent changes with its own file-editing tools (Edit, Write)
+still comes to Alacrán: inside the company it goes ahead and is listed as a step
+under the answer, including after a command's or a fetch's output has arrived.
+Commands (including ones that delete, move or write files), web fetches and your
+own MCP tools are the classifier's call, as in your Terminal, with one
+exception: a command whose text names a file that configures an agent
+(`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.git/`, `.mcp.json` and the like) still
+comes back as a card. If Claude Code would not start in
 auto mode (an old version, or a setting that turns it off), the chat stops
 before doing anything and says to switch to Ask. At **Ask**, Claude Code runs in
 the mode that asks, and every edit, deletion, move and command waits for Allow
 on a card that shows it; Deny tells the agent not to try another way.
 
-Whatever you answer and whatever the classifier decides, at every level: nothing
-is read from `secrets/`, a `.env` file, the key files, the outside-message
-folders or the shared-knowledge file, and a command whose text names one of
-them is refused by Claude Code itself (a text match: a command that reaches one
-indirectly, say after a `cd`, isn't caught by it). A change to a file that
-configures an agent is a card, and so is a path that leaves the folder or can't
-be resolved. A change to the company memory (`definitions/`) is a card at Ask,
-and at Auto once the session has read text from outside the company (a
+Whatever you answer, at every level: the agent's file tools never read
+`secrets/`, a `.env` file, the key files, the outside-message folders or the
+shared-knowledge file. A command whose text names one of them is refused by
+Claude Code itself, but that is a text match, not a guarantee: a command that
+reaches one indirectly (after a `cd`, or through a wildcard) isn't caught, and
+at Auto it is the classifier's call. For a change the agent's file tools make, a
+file that configures an agent is a card, and so is a path that leaves the folder
+or can't be resolved. A change to the company memory (`definitions/`) is a card
+at Ask, and at Auto once the session has read text from outside the company (a
 command's or tool's output, a fetch, or a search whose results come from the
 outside-message folders); at Ask every change after that is a card. Routines
 and send-later turns run with nobody there, so every request is refused and
@@ -173,9 +181,12 @@ not changed for a minute), through the same commit Approve makes. It never
 saves, and leaves in the "Waiting for your OK" tray with the reason: a job
 that also changed files outside its own folder (or where that couldn't be
 told), one that changed a field people own, one that changed company facts or
-whose note proposes fact changes, and any job that reads text written by people
+whose note proposes fact changes, any job that reads text written by people
 outside the company (`refresh`, `learn-preferences`, `check-messages`,
-`check-inbox`). At Ask every diff waits for Approve. Approve for me and Full access exist in the code
+`check-inbox`), and `digest`, which reads all the notes, the outside-message
+folders included. That commit runs with the repository's own git hooks and
+fsmonitor switched off, so nothing planted in `.git/` runs with nobody there.
+At Ask every diff waits for Approve. Approve for me and Full access exist in the code
 but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.

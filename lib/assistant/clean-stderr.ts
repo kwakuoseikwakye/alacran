@@ -170,11 +170,12 @@ export function chatFailure(kind: FailureKind, label: string, extra: { detail?: 
 }
 
 /** A failed chat run's output, as a kind with its sentence; the raw text goes only to `detail`. */
-export function classifyAssistantFailure(raw: string, label: string, now: Date): ClassifiedFailure {
+export function classifyAssistantFailure(raw: string, label: string, now: Date, opts: { atAuto?: boolean } = {}): ClassifiedFailure {
   const text = cleanAssistantStderr(raw) || raw.trim()
   if (NOT_INSTALLED.test(text)) return chatFailure("not-installed", label, { detail: text })
   if (SIGNED_OUT.test(text)) return chatFailure("signed-out", label, { detail: text })
-  if (AUTO_MODE.test(text)) return { kind: "other", message: `${label} couldn't work at Auto here, so it stopped. Switch to Ask to approve each step yourself.`, detail: text }
+  // Only a turn that ran at Auto: at Ask the same words in some other error would name the wrong fix.
+  if (opts.atAuto && AUTO_MODE.test(text)) return { kind: "other", message: `${label} couldn't work at Auto here, so it stopped. Switch to Ask to approve each step yourself.`, detail: text }
   if (OUT_OF_USAGE.test(text) || LIMIT_REACHED.test(text)) {
     return chatFailure("out-of-usage", label, { detail: text, resetAt: parseResetTime(text, now) ?? undefined, now })
   }

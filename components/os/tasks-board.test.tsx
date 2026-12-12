@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import React from "react"
 globalThis.React = React
 
-import { TasksBoard } from "./tasks-board"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { namesStrays, TasksBoard } from "./tasks-board"
 import * as CompanyCommandResult from "@/lib/company-commands/company-command-result"
 
 vi.mock("next/link", () => ({ default: "a" }))
@@ -87,7 +89,7 @@ describe("TasksBoard", () => {
   // Owner, 2026-12-12: at Auto a review waits only when the sweep refused it, and the tray says why (AC10).
   it("a review the Auto sweep refused says it waited, and why", () => {
     vi.mocked(CompanyCommandResult.getCompanyCommandResult).mockResolvedValue({ changed: true, outputPath: "notes/company/messages/m.md", oldText: "", newText: "x", extraFiles: [], strays: [] })
-    const why = "Waiting for you — this job reads text written by people outside this company, so its result always waits for you to read it."
+    const why = "This job reads text written by people outside this company, so its result always waits for you to read it."
     const el = TasksBoard({ reviews: [{ agentId: "test-co", commandId: "check-messages", waiting: why }] })
     expect(JSON.stringify(el)).toContain("Waited for you")
     const find = (node: unknown): React.ReactElement | null => {
@@ -106,5 +108,20 @@ describe("TasksBoard", () => {
     expect(rendered).toContain("Waited for you")
     const plain = find(TasksBoard({ reviews: [{ agentId: "test-co", commandId: "digest" }] }))!
     expect(JSON.stringify((plain.type as (p: unknown) => unknown)(plain.props))).toContain("Ready for your decision")
+  })
+
+  // Design r0: a reason that already names the files outside the folder doesn't get the same callout a second time.
+  it("knows which waiting reasons already name the stray files", () => {
+    expect(namesStrays("This run also changed 2 file(s) outside its own folder: a.md, b.md")).toBe(true)
+    expect(namesStrays("Couldn't verify what else this run touched.")).toBe(true)
+    expect(namesStrays("This job reads text written by people outside this company, so its result always waits for you to read it.")).toBe(false)
+    expect(namesStrays(undefined)).toBe(false)
+  })
+
+  // Design r0: at 390px the card's action buttons wrap instead of pushing the tray sideways.
+  it("the card's action row wraps", () => {
+    const src = readFileSync(path.join(__dirname, "tasks-board.tsx"), "utf-8")
+    expect(src).toContain('<div className="flex flex-wrap gap-2 pt-1">')
+    expect(src).not.toContain('<div className="flex gap-2 pt-1">')
   })
 })

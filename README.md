@@ -105,14 +105,17 @@ no address bar.
   the company switcher, or from the menu on the assistant's name above the
   chat. The chat runs on Claude Code: you see the words as they happen and one
   line saying what it's doing, which opens to every step. By default it works
-  like your Terminal (**Auto**): Claude Code's own auto mode decides each
-  command, and it edits, creates, moves and deletes files in the company as it
-  goes, each change listed under the answer. It still shows you the change and
-  waits for **Allow** before it touches the files that configure your AI,
-  anything outside the company's folder, anything Claude Code itself would ask
-  about, or the company memory once it has read someone else's words; and it
-  never reads your keys or other people's messages. Switch the message box to
-  **Ask** to approve every edit and command.
+  like your Terminal (**Auto**): it gets on with the job, and each step is
+  listed under the answer. When it edits a file itself, it still stops for
+  **Allow** before it changes the files that configure your AI, anything
+  outside the company's folder, or the company memory once it has read someone
+  else's words. Its commands (including ones that delete, move or write files),
+  web fetches and your own connected tools are Claude Code's call, the same as
+  in your Terminal, except that a command touching the files that configure
+  your AI still stops for **Allow**. A command that names your keys or other
+  people's messages is refused, but that check reads the command's text, so
+  treat it as a safety net, not a guarantee. Switch the message box to **Ask**
+  to approve every edit and command.
   The paperclip attaches a picture, a PDF or a text file to your message for
   the assistant to look at. Leave the chat and come back, and the answer is still going.
   Routines and messages sent later run while you're away, so they never change
@@ -189,7 +192,8 @@ no address bar.
   something people own or the company facts, or came from a job that reads text
   written by people outside your company — today that's `refresh`,
   `learn-preferences`, `check-messages` and `check-inbox`, which always wait for
-  you. Turn on **Advanced mode** in Settings to see the schedule controls.
+  you. On Auto, `digest` waits too, because it reads all your notes, including
+  the messages and emails other people wrote. Turn on **Advanced mode** in Settings to see the schedule controls.
 - **Your company's skills, beside the chat.** Choose **Skills** under the
   message box (or in the company menu, in both modes) to see every skill in
   the company's `.agents/skills`. Open one to read, edit, rename, move or

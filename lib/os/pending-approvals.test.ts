@@ -98,17 +98,22 @@ describe("countWaitingApprovals", () => {
 // sentence why) is waiting. The badge and the tray still read one function.
 describe("listWaitingReviews at Auto", () => {
   it("counts only reviews that waited, at Auto; every review at Ask", async () => {
-    listPendingReviews.mockResolvedValue([review("digest"), { ...review("check-messages"), waiting: "Waiting for you — outside text." }])
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("check-messages"), waiting: "This job reads outside text." }])
     expect(await countWaitingApprovals(agent)).toBe(2)
     companyLevel.mockResolvedValueOnce("auto-edits")
     expect(await countWaitingApprovals(agent)).toBe(1)
-    expect(await listWaitingReviews(agent, async () => "auto-edits")).toEqual([{ ...review("check-messages"), waiting: "Waiting for you — outside text." }])
+    expect(await listWaitingReviews(agent, async () => "auto-edits")).toEqual([{ ...review("check-messages"), waiting: "This job reads outside text." }])
     expect(await listWaitingReviews(agent, async () => "ask")).toHaveLength(2)
+  })
+
+  it("a company the sweep never commits for (not command-set) keeps every review waiting, even at Auto", async () => {
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("refresh"), waiting: "x" }])
+    expect(await listWaitingReviews({ ...agent, kind: "report-log" as const }, async () => "auto-edits")).toHaveLength(2)
   })
 
   it("the tray fed listWaitingReviews equals the badge at Auto", async () => {
     const HERE = "aaaaaaaa-1111-4222-8333-444444444444"
-    listPendingReviews.mockResolvedValue([review("digest"), { ...review("refresh"), waiting: "Waiting for you." }, { agentId: "other", commandId: "x", waiting: "y" }])
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("refresh"), waiting: "Couldn't verify." }, { agentId: "other", commandId: "x", waiting: "y" }])
     companyLevel.mockResolvedValue("auto-edits")
     const reviews = await listWaitingReviews(agent)
     countPendingProposals.mockResolvedValueOnce(0)

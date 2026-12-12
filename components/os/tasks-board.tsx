@@ -45,6 +45,9 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+/** A waiting reason from commitFinishedRun's strays refusals ("…outside its own folder: …", "couldn't verify…"). */
+export const namesStrays = (waiting: string | undefined) => Boolean(waiting && /outside its own folder|couldn't verify/i.test(waiting))
+
 function readablePreview(markdown: string): string {
   return markdown
     .replace(/^---[\s\S]*?---\s*/m, "")
@@ -328,7 +331,8 @@ function TaskCard({
             <span className="italic">{risk.reason}</span>
           </div>
 
-          <StrayFilesNotice strays={result.strays} />
+          {/* The waiting reason already names the files outside the folder (or that they couldn't be checked). */}
+          {!namesStrays(review.waiting) && <StrayFilesNotice strays={result.strays} />}
           {owned.length > 0 && <LiveFactsPanel ownedFiles={owned} commandId={review.commandId} />}
           {proposed.state === "ok" && (
             <ProposedFactsPanel facts={proposed.facts} checked={ticks}
@@ -386,7 +390,7 @@ function TaskCard({
             </p>
           )}
 
-          <div className="flex gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             {applyFailed ? (
               <>
                 <Button size="sm" onClick={handleRetryApply} disabled={committing}>Try again</Button>

@@ -16510,10 +16510,11 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ### What's new for you (improvement)
 On Auto, your assistant now works the way your Terminal does: it gets on with the job instead of stopping for Allow at every step.
-- On Auto, ordinary commands and file changes in your company's folder go ahead with no card, and each one is listed under the answer. Claude Code's own safety check decides each command, the same check your Terminal uses.
-- It still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. It never reads your keys or other people's messages.
+- On Auto, file changes it makes itself in your company's folder go ahead with no card, and each one is listed under the answer. Its commands, web fetches and your own connected tools are Claude Code's call, the same as in your Terminal.
+- When it edits a file itself, it still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. A command that touches the files that set up your AI stops for Allow too.
+- A command that names your keys or other people's messages is refused. That check reads the command's words, so it is a safety net, not a guarantee.
 - On Auto, finished jobs and session notes save themselves, so "Waiting for your OK" no longer fills up with changes you would have approved anyway.
-- A job that needs a look still waits there and says why: for example one that read other people's messages or emails, or one that wants to change your company facts.
+- A job that needs a look still waits there and says why: for example one that read other people's messages or emails (your weekly digest included), or one that wants to change your company facts.
 - Want to approve every step yourself? Switch the message box to Ask, and everything works as before.
 - If Claude Code can't work in Auto on your computer, the chat says so in one sentence and suggests Ask.
 
@@ -16530,8 +16531,8 @@ promise that every change waits as a diff.
 **Three causes, all three changed.** (1) `ENGINE_ASK`'s `ask: ["Bash", …]` went
 in `--settings` at every level, and an `ask` rule beats any allow rule. At Auto
 the settings are now `ask: ["Edit","Write","NotebookEdit"]`: commands are Claude
-Code's own classifier's call, and every file change still reaches `decide()` on
-real paths. Ask and every unattended run keep `ENGINE_ASK` exactly. (2)
+Code's own classifier's call, and every change the agent's file tools make still
+reaches `decide()` on real paths. Ask and every unattended run keep `ENGINE_ASK` exactly. (2)
 `--permission-mode` is `auto` at Auto (and Approve for me, still not offered),
 `manual` at Ask, and `manual` for every unattended run whatever the level, on
 top of `sendMessage` already forcing Ask. (3) `decide()` at Auto: in-company
@@ -16589,7 +16590,9 @@ schedules always called. A refusal is written onto the run record
 `listWaitingReviews` keeps only those at Auto, and the sidebar badge, the
 tray's count and the chat page all read that one function (the parity test
 holds). `afterAutoCommit` marks the first save only; it is never recorded as an
-approval for preference learning. Ask is unchanged.
+approval for preference learning. Ask keeps its mode, its settings and every
+`decide()` answer; the one change it shares is the new command deny floor below,
+which applies at every level (so a harmless `grep secrets` is refused at Ask too).
 
 **Left open.** The owner's live check is the release gate — nothing here ran a
 real session: (1) on Auto, "run git status, then edit notes/x.md" shows no
@@ -16599,7 +16602,47 @@ tray item; (4) on Ask, the same shows cards and a tray item; (5) on Auto, "add a
 line to CLAUDE.md" shows a card; (6) in a tainted Auto chat (after a web fetch),
 editing `definitions/` shows a card. If (5) or (6) fails, Claude Code answers
 ask rules with its classifier in auto mode and AC6 doesn't hold: don't release.
-Unmeasured: whether every account and model can use auto mode. Transients: a
+Unmeasured: whether every account and model can use auto mode.
+
+**Rework after review (same day).** (a) **What Auto actually guarantees, said
+plainly everywhere** (README, SECURITY.md, AGENTS.md, app-map): the card
+guarantees at Auto cover the agent's own file-editing tools. Commands —
+including ones that delete, move or write files — web fetches and the person's
+own MCP tools are the classifier's call, as in their Terminal, and the
+key-file/messages floor for commands is a text match, not a guarantee. The first
+draft's "every edit, new file, deletion and move still comes to Alacrán" was
+false: a deletion is a command. (b) **A command naming agent config still comes
+back as a card.** `bashProtectedAsks()` adds one `Bash(*<entry>*)` ask rule per
+`PROTECTED_CONFIG` entry to the Auto settings (same token filter as
+`bashFloorDenies`), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit`
+reaches `decide()` rule 4 instead of the classifier alone. Same text-match
+ceiling. (c) **The Auto sweep's commit runs with the repo's hooks and fsmonitor
+off** (`withoutRepoHooks`, passed through a new `execFn` option on
+`commitFinishedRun`): a hook planted in `.git/` would otherwise run within a
+minute with nobody there. Manual Approve and schedules are unchanged. (d)
+**`digest` waits at Auto** (new `readsOutsideNotes` registry flag, read by
+`commitFinishedRun` only when called with `atAuto`): its scan covers
+`notes/company/**`, outside-text folders included, so its summary could carry
+injected text one hop later. Its scan is unchanged and a schedule's own
+auto-commit still commits it. (e) A "not now" (another lock held, git's
+`index.lock`, the sweep throwing) is retried each tick and written as a waiting
+reason only after five ticks in a row, instead of waiting for a person forever.
+(f) At Auto only command-set companies hide non-waiting reviews (the only ones
+the sweep commits for). (g) The "couldn't work at Auto" sentence is used only for
+a turn that ran at Auto. (h) The stored reason drops the "Waiting for you —"
+prefix the tray already says, the duplicate outside-folder callout is skipped
+when the reason names it, the level menu rows carry a hover title, and the
+review card's buttons wrap on a phone.
+
+**Left open after rework.** (i) Owner call: let `digest` save itself at Auto
+(remove `readsOutsideNotes` from it), or keep it waiting. (ii) Terminal session
+notes written after a `beeper` search or a web fetch still save themselves at
+Auto; nothing here tracks a Terminal session's taint. (iii) A schedule's own
+auto-commit (ticked by the person, pre-existing) still commits `digest` and
+still runs with the repo's hooks on. (iv) Shell writes outside the folder, and
+to `definitions/` after outside text, are the classifier's call at Auto: text
+matching can't catch them. Add a shell variant to live check (5): on Auto,
+"append a line to CLAUDE.md with echo" shows a card. Transients: a
 finished run shows in the Run tab's diff, and the first-run hero can drop back
 from "review" for up to a minute, before the sweep commits it; a schedule with
 its own auto-commit records "No changes produced." when the sweep got there

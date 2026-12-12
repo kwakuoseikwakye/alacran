@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import { AUTO_UNAVAILABLE, bashFloorDenies, CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
+import { AUTO_UNAVAILABLE, bashFloorDenies, bashProtectedAsks, CHAT_DISALLOWED, claudeEngineArgs, claudeEngineSettings, CLAUDE_TOOLS, createClaudeDriver } from "./claude-driver"
 import { LEVELS, type EngineEvent, type Selection } from "./types"
+import { PROTECTED_CONFIG } from "./policy"
 
 class FakeChild extends EventEmitter {
   stdout = new EventEmitter()
@@ -67,12 +68,22 @@ describe("claudeEngineArgs", () => {
   })
 
   it("AC2: at Auto no command is forced to the app, and every file change still is; Ask is unchanged", () => {
-    expect(JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask).toEqual(["Edit", "Write", "NotebookEdit"])
+    expect(JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask).toEqual(["Edit", "Write", "NotebookEdit", ...bashProtectedAsks()])
     expect(after(args({ selection: { ...SELECTION, level: "auto-edits" } }), "--settings")).toBe(claudeEngineSettings({ unattended: false, level: "auto-edits" }))
     for (const level of ["ask", "approve-for-me", "full-access"] as const) {
       expect(JSON.parse(claudeEngineSettings({ unattended: false, level })).permissions.ask).toEqual(["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"])
     }
     expect(claudeEngineSettings({ unattended: false })).toBe(claudeEngineSettings({ unattended: false, level: "ask" }))
+  })
+
+  // Security r0: at Auto a command that names an agent-config file still comes back to the app (decide() rule 4: a
+  // card), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit` isn't left to the classifier alone.
+  it("AC6: at Auto a command naming an instruction file, .claude/, .git/ or .mcp.json is asked about; no bare Bash rule", () => {
+    const ask: string[] = JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask
+    for (const rule of ["Bash(*AGENTS.md*)", "Bash(*CLAUDE.md*)", "Bash(*.claude*)", "Bash(*.git*)", "Bash(*.mcp.json*)"]) expect(ask).toContain(rule)
+    expect(ask).not.toContain("Bash")
+    for (const r of bashProtectedAsks()) expect(r.slice(5, -1)).not.toMatch(/[,() ]/)
+    expect(bashProtectedAsks()).toHaveLength(PROTECTED_CONFIG.length)
   })
 
   // AC5: at Auto a command no longer comes to a card, so a command naming a floor path is refused by Claude Code.

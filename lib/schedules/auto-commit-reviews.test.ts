@@ -6,7 +6,7 @@ import type { Agent } from "../adapters/types"
 import type { Level } from "../chat-engine/types"
 import type { PendingReview } from "../company-commands/pending-reviews"
 import { afterAutoCommit } from "../os/preferences/outcome-hooks"
-import { _resetAutoCommitForTests, autoCommitReviews, markReviewWaiting, type AutoCommitDeps } from "./auto-commit-reviews"
+import { _resetAutoCommitForTests, autoCommitReviews, markReviewWaiting, TRANSIENT_TICKS, type AutoCommitDeps } from "./auto-commit-reviews"
 import type { CommitFinishedRunOptions } from "./schedules-impl"
 
 // Owner, 2026-12-12: "the divs are the git changes" should save themselves at Auto. Every seam is injected: nothing
@@ -34,10 +34,10 @@ beforeEach(() => _resetAutoCommitForTests())
 
 describe("autoCommitReviews", () => {
   it("AC9: at Auto a finished run-locked review is committed once, through afterAutoCommit", async () => {
-    const t = deps({ reviews: [{ agentId: "acme", commandId: "digest" }] })
+    const t = deps({ reviews: [{ agentId: "acme", commandId: "decision" }] })
     expect(await autoCommitReviews(t.d)).toBe(1)
     expect(t.commits).toHaveLength(1)
-    expect(t.commits[0]).toMatchObject({ agentId: "acme", commandId: "digest" })
+    expect(t.commits[0]).toMatchObject({ agentId: "acme", commandId: "decision" })
     expect(t.commits[0].opts.afterCommit).toBe(afterAutoCommit)
     expect(t.commits[0].opts.ready!(changed())).toBe(true)
     expect(t.waiting).toEqual([])
@@ -81,16 +81,54 @@ describe("autoCommitReviews", () => {
   it("AC10: a refusal writes its sentence onto the review, and a review that already waited is not retried", async () => {
     const t = deps({ reviews: [{ agentId: "acme", commandId: "check-messages" }], commit: async () => ({ committed: false, message: "Waiting for you — outside text." }) })
     await autoCommitReviews(t.d)
-    expect(t.waiting).toEqual([["acme", "check-messages", "Waiting for you — outside text."]])
-    const again = deps({ reviews: [{ agentId: "acme", commandId: "check-messages", waiting: "Waiting for you — outside text." }] })
+    // Design r0: the tray already says "Waited for you", so the stored sentence drops the prefix.
+    expect(t.waiting).toEqual([["acme", "check-messages", "Outside text."]])
+    const again = deps({ reviews: [{ agentId: "acme", commandId: "check-messages", waiting: "Outside text." }] })
     await autoCommitReviews(again.d)
     expect(again.commits).toEqual([])
   })
 
-  it("AC10: a sweep that throws leaves a sentence instead of hiding the review", async () => {
+  // Code review r0: a lock someone else holds, or git's index.lock, is "not now", not a reason to wait for a person.
+  it("a transient 'not now' or a throw is retried next tick, and written only once it has lasted", async () => {
+    for (const commit of [
+      async () => ({ committed: false, message: "Changes are still being prepared. Review again when the work finishes.", transient: true as const }),
+      async () => { throw new Error("fatal: Unable to create '.git/index.lock': File exists.") },
+    ] as Commit[]) {
+      _resetAutoCommitForTests()
+      const t = deps({ reviews: [{ agentId: "acme", commandId: "decision" }], commit })
+      for (let i = 1; i < TRANSIENT_TICKS; i++) await autoCommitReviews(t.d)
+      expect(t.waiting).toEqual([])
+      expect(t.commits).toHaveLength(TRANSIENT_TICKS - 1)
+      await autoCommitReviews(t.d)
+      expect(t.waiting).toHaveLength(1)
+    }
+  })
+
+  it("a transient failure that then commits leaves nothing behind", async () => {
+    let n = 0
+    const t = deps({ reviews: [{ agentId: "acme", commandId: "decision" }], commit: async () => (++n === 1 ? { committed: false, message: "busy", transient: true } : { committed: true, message: "Committed" }) })
+    expect(await autoCommitReviews(t.d)).toBe(0)
+    expect(await autoCommitReviews(t.d)).toBe(1)
+    expect(t.waiting).toEqual([])
+  })
+
+  it("AC10: a sweep that keeps throwing leaves a sentence instead of hiding the review", async () => {
     const t = deps({ reviews: [{ agentId: "acme", commandId: "digest" }], commit: async () => { throw new Error("git broke") } })
-    await autoCommitReviews(t.d)
+    for (let i = 0; i < TRANSIENT_TICKS; i++) await autoCommitReviews(t.d)
     expect(t.waiting).toEqual([["acme", "digest", "Couldn't save this on its own: git broke"]])
+  })
+
+  // Security r0: the unattended commit runs with the repo's hooks and fsmonitor off, and says it is the Auto sweep.
+  it("commits with hooks and fsmonitor off, as the Auto sweep", async () => {
+    const t = deps({ reviews: [{ agentId: "acme", commandId: "decision" }] })
+    await autoCommitReviews(t.d)
+    expect(t.commits[0].opts.atAuto).toBe(true)
+    const calls: string[][] = []
+    const hardened = deps({ reviews: [{ agentId: "acme", commandId: "decision" }] })
+    hardened.d.gitExec = async (_c, args) => (calls.push(args), { stdout: "", stderr: "" })
+    await autoCommitReviews(hardened.d)
+    await hardened.commits[0].opts.execFn!("git", ["-C", "/r", "commit", "-m", "x"])
+    expect(calls).toEqual([["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", "/r", "commit", "-m", "x"]])
   })
 })
 

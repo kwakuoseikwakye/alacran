@@ -3,6 +3,7 @@ import path from "node:path"
 import { absRule, CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { SHARED_FILE } from "@/lib/sharing/shared-file"
+import { PROTECTED_CONFIG } from "./policy"
 import { capDetail, pathsFromClaudeInput, permissionVerb, STEP_DETAIL_MAX, stepFromClaudeToolUse } from "./steps"
 import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Level, Selection, Step } from "./types"
 
@@ -26,10 +27,12 @@ export const CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
 const ENGINE_ASK = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"] } }
 /**
  * At Auto (owner, 2026-12-12: "like the terminal") commands are Claude Code's own auto-mode classifier's call, as in
- * the person's Terminal, so no `Bash` rule. Every file change still comes to the app, where `decide()` judges it on
- * real paths: protected config, outside the folder and memory-after-outside-text stay cards there.
+ * the person's Terminal, so no bare `Bash` rule. Every change the agent's own file tools make still comes to the app,
+ * where `decide()` judges it on real paths: protected config, outside the folder and memory-after-outside-text stay
+ * cards there. A command that names an agent-config file (`echo >> AGENTS.md`, `printf > .git/hooks/x`) also comes
+ * back as a card (decide() rule 4): a write there plants instructions or a hook for every later session.
  */
-const ENGINE_ASK_AUTO = { permissions: { ask: ["Edit", "Write", "NotebookEdit"] } }
+const engineAskAuto = () => ({ permissions: { ask: ["Edit", "Write", "NotebookEdit", ...bashProtectedAsks()] } })
 /** Questions and plan mode need a person at a terminal's prompt; the chat has no such prompt, in either shape. */
 export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
 /**
@@ -38,10 +41,20 @@ export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMod
  */
 const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
 /** Auto runs in Claude Code's own auto mode, attended only: nobody can answer anything in an unattended run. */
-const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
+export const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
 // Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
 export const claudeEngineSettings = (o: { unattended: boolean; level?: Level }): string =>
-  JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : o.level === "auto-edits" ? ENGINE_ASK_AUTO : ENGINE_ASK)
+  JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : o.level === "auto-edits" ? engineAskAuto() : ENGINE_ASK)
+
+/** `Bash(*name*)` per name, leaving out (never mangling) a name that can't be one argv rule token: a comma or bracket would split or end the rule. */
+const bashRules = (names: string[]) => [...new Set(names)].filter((n) => /^[^,()\s*]+$/.test(n)).map((n) => `Bash(*${n}*)`)
+
+/**
+ * At Auto, the commands that still come back as a card: any whose text names one of `decide()`'s protected config
+ * entries. Same text match, same ceiling, as `bashFloorDenies` below; a harmless `cat AGENTS.md` asks too, which is
+ * the safe direction.
+ */
+export const bashProtectedAsks = (): string[] => bashRules(PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")))
 
 /**
  * The floor for commands. `Read(...)` denies don't reach Bash, and at Auto a command no longer comes to a card, so a
@@ -53,9 +66,7 @@ export const claudeEngineSettings = (o: { unattended: boolean; level?: Level }):
  * sandbox `denyRead`, which the OS enforces.
  */
 export function bashFloorDenies(keyPaths: string[]): string[] {
-  const names = ["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))]
-  // A name that can't be one argv rule token (a comma or bracket would split or end the rule) is left out, never mangled.
-  return [...new Set(names)].filter((n) => /^[^,()\s*]+$/.test(n)).map((n) => `Bash(*${n}*)`)
+  return bashRules(["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))])
 }
 
 /** The sentence a chat shows when Auto was asked for and Claude Code would not run in its auto mode. */

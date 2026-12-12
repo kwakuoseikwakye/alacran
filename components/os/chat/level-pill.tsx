@@ -92,6 +92,12 @@ export function LevelPill({ level, offered, busy, onChange }: { level: Level; of
   )
 }
 
+/** What a level means, as a hover title on its menu row. */
+export const LEVEL_TITLE: Partial<Record<Level, string>> = {
+  "auto-edits": "Auto: works like your terminal; finished jobs save themselves",
+  ask: "Ask: you approve each step",
+}
+
 /** The menu's rows: presentational, so a test renders it without a portal. */
 export function LevelMenu({ level, levels, onChoose }: { level: Level; levels: Level[]; onChoose: (l: Level) => void }) {
   return (
@@ -99,7 +105,7 @@ export function LevelMenu({ level, levels, onChoose }: { level: Level; levels: L
       <DropdownMenu.Label className="ai-menu-label">Approvals</DropdownMenu.Label>
       <DropdownMenu.RadioGroup value={level} onValueChange={(v) => onChoose(v as Level)}>
         {levels.map((l) => (
-          <DropdownMenu.RadioItem key={l} value={l} className="glass-menu-item ai-menu-item">
+          <DropdownMenu.RadioItem key={l} value={l} className="glass-menu-item ai-menu-item" title={LEVEL_TITLE[l]}>
             <span className="ai-menu-name">{LEVEL_LABEL[l]}</span>
           </DropdownMenu.RadioItem>
         ))}

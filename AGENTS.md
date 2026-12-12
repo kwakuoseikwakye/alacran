@@ -308,26 +308,34 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **Compare resolved real paths, never raw strings**, and shape-validate
   anything that becomes an argv token.
 - **Auto runs Claude Code's own auto mode, never `acceptEdits`** (owner,
-  2026-12-12: "like the terminal"). Its classifier decides commands; every file
-  change still reaches `decide()` through `Edit`/`Write`/`NotebookEdit` ask
-  rules, which is why a chat session may carry Write. Outside the chat, never
+  2026-12-12: "like the terminal"). Every change the agent's own file tools make
+  still reaches `decide()` through `Edit`/`Write`/`NotebookEdit` ask rules,
+  which is why a chat session may carry Write. Commands (including `rm`, `mv`
+  and redirects), web fetches and the person's own MCP tools are the
+  classifier's call, except a command naming a `PROTECTED_CONFIG` entry
+  (`bashProtectedAsks`, a card). Never write a doc that promises more than that. Outside the chat, never
   grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
   path-matched by Claude Code.
 - **Every chat session has the app as the only permission host, and the floors
   hold at every level.** Unattended turns add `--setting-sources ""`,
   `--strict-mcp-config` and `--tools` and always run in the mode that asks.
   `decide()` in `lib/chat-engine/policy.ts` is the one place that answers: key
-  files, `secrets/` and `.env*` are never read (and `bashFloorDenies` refuses a
-  command naming one), outside text is never read by a file tool, agent-config
-  files and paths outside the company are always a card, commands are a card at
-  every level (at Auto only the ones Claude Code itself asked about arrive), the
+  files, `secrets/` and `.env*` are never read by a file tool (`bashFloorDenies`
+  refuses a command naming one at every level, a text match and not a
+  guarantee), outside text is never read by a file tool, agent-config files and
+  paths outside the company are always a card for a file tool, commands are a
+  card at every level (at Auto only the ones Claude Code itself asked about, or
+  that name agent config, arrive), the
   company memory is a card at Ask and after outside text at Auto, an unattended
   turn denies everything, and unknown tools are writes.
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
   add a second commit path: its refusals (strays or can't tell, fields people
-  own, company facts, proposed facts, `untrustedInput`) are what make "nobody
-  looked" safe, and a refused review carries its sentence into the tray.
+  own, company facts, proposed facts, `untrustedInput`, and at Auto
+  `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
+  carries its sentence into the tray. The sweep's commit runs git with
+  `withoutRepoHooks` (hooks and fsmonitor off); a transient failure is retried,
+  not written.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
 - **A skill drafted in chat is a pending `alacran:skill` tool action** in app

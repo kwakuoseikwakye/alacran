@@ -24,7 +24,7 @@ export type AgentChoice = AgentCatalog & { levels: Level[] }
 /**
  * The levels each agent offers. A level is offered only once it is here. Auto (stored as `auto-edits`) runs Claude
  * Code in its own auto mode, like the owner's Terminal (owner, 2026-12-12): its classifier decides commands, and
- * every file change still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
+ * every change its file tools make still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
  * me and Full access still wait on their live checks.
  */
 export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"] }

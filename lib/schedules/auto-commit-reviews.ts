@@ -4,11 +4,13 @@ import type { Agent } from "../adapters/types"
 import { writeJsonAtomic } from "../assistant/routines"
 import { companyLevel } from "../chat-engine/selection"
 import type { Level } from "../chat-engine/types"
+import type { CommitCompanyCommandResult } from "../company-commands/commit-company-command-result-impl"
 import { COMPANY_COMMANDS_DATA_DIR } from "../company-commands/paths"
 import { listPendingReviews, type PendingReview } from "../company-commands/pending-reviews"
 import { getCompanyCommand } from "../company-commands/registry"
 import { lockReview } from "../company-commands/review-lock"
 import { getEffectiveAgents } from "../get-effective-agents"
+import { withoutRepoHooks, type ExecFileFn } from "../git-commit-file"
 import { afterAutoCommit } from "../os/preferences/outcome-hooks"
 import { commitFinishedRun, type CommitFinishedRunOptions } from "./schedules-impl"
 
@@ -16,8 +18,10 @@ export type AutoCommitDeps = {
   agents?: () => Promise<Agent[]>
   levelOf?: (companyId: string, rootPath: string) => Promise<Level>
   listReviews?: (agents: Agent[]) => Promise<PendingReview[]>
-  commit?: (agentId: string, commandId: string, opts: CommitFinishedRunOptions) => Promise<{ committed: boolean; message: string } | null>
+  commit?: (agentId: string, commandId: string, opts: CommitFinishedRunOptions) => Promise<CommitCompanyCommandResult | null>
   markWaiting?: (agentId: string, commandId: string, sentence: string) => Promise<void>
+  /** The git exec under the commit's hooks-off wrapper. Tests only. */
+  gitExec?: ExecFileFn
 }
 
 /**
@@ -28,11 +32,24 @@ export type AutoCommitDeps = {
  * uncommitted edit for the next review. The upgrade is the terminal session's own idle signal.
  */
 const lastSeen = new Map<string, string>()
+/**
+ * Ticks in a row a review hit a "not now" (a lock someone else holds, git failing, the sweep throwing). Tried again
+ * each tick; only after this many is the reason written, so a lasting failure still shows up instead of hiding.
+ */
+const transientTicks = new Map<string, number>()
+export const TRANSIENT_TICKS = 5
 let sweeping = false
+
+/** The sentence a review waits with. The tray already says "Waited for you", so the schedules' prefix is dropped. */
+export const waitingReason = (message: string): string => {
+  const rest = message.replace(/^Waiting for you\s*[—-]\s*/, "")
+  return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
 
 /** Tests only. */
 export function _resetAutoCommitForTests(): void {
   lastSeen.clear()
+  transientTicks.clear()
   sweeping = false
 }
 
@@ -78,14 +95,24 @@ async function sweep(deps: AutoCommitDeps): Promise<number> {
           return same
         }
       : () => true
+    // Counts this tick's "not now"; true while it should just be tried again next tick.
+    const retry = () => {
+      const n = (transientTicks.get(key) ?? 0) + 1
+      transientTicks.set(key, n)
+      return n < TRANSIENT_TICKS
+    }
     try {
-      const outcome = await commit(review.agentId, review.commandId, { ready, afterCommit: afterAutoCommit })
+      const outcome = await commit(review.agentId, review.commandId, { ready, afterCommit: afterAutoCommit, execFn: withoutRepoHooks(deps.gitExec), atAuto: true })
       if (!outcome) continue
+      if (!outcome.committed && outcome.transient && retry()) continue
       lastSeen.delete(key)
+      transientTicks.delete(key)
       if (outcome.committed) committed++
-      else await markWaiting(review.agentId, review.commandId, outcome.message)
+      else await markWaiting(review.agentId, review.commandId, waitingReason(outcome.message))
     } catch (err) {
+      if (retry()) continue
       lastSeen.delete(key)
+      transientTicks.delete(key)
       await markWaiting(review.agentId, review.commandId, `Couldn't save this on its own: ${err instanceof Error ? err.message : String(err)}`).catch(() => {})
     }
   }

@@ -30,6 +30,7 @@ export async function countWaitingApprovals(agent: Agent): Promise<number | null
  */
 export async function listWaitingReviews(agent: Agent, levelOf: (companyId: string, rootPath: string) => Promise<Level> = companyLevel): Promise<PendingReview[]> {
   const reviews = (await listPendingReviews([agent])).filter((r) => r.agentId === agent.id)
-  if (reviews.length === 0) return reviews
+  // Only what the sweep would commit can be hidden: it sweeps command-set companies only.
+  if (reviews.length === 0 || agent.kind !== "command-set") return reviews
   return (await levelOf(agent.id, agent.rootPath)) === "auto-edits" ? reviews.filter((r) => r.waiting) : reviews
 }

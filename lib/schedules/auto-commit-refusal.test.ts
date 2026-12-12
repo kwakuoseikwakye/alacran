@@ -139,6 +139,29 @@ describe("commitFinishedRun: the Auto sweep's options and refusals", () => {
     expect(mod.commitSpy).not.toHaveBeenCalled()
   })
 
+  // Security r0: digest reads notes/company/** including the outside-text folders, so at Auto it waits. Schedules
+  // (no atAuto) are unchanged.
+  it("at Auto refuses digest, which reads the notes holding outside text; a schedule's call still commits it", async () => {
+    let mod = await loadWith({ ...clean, outputPath: "notes/company/digests/d.md" })
+    const outcome = await mod.commitFinishedRun("acme", "digest", { atAuto: true })
+    expect(outcome?.committed).toBe(false)
+    expect(outcome?.message).toMatch(/messages and emails people outside this company wrote/)
+    expect(mod.commitSpy).not.toHaveBeenCalled()
+    vi.resetModules()
+    mod = await loadWith({ ...clean, outputPath: "docs/decisions/x.md" })
+    expect((await mod.commitFinishedRun("acme", "decision", { atAuto: true }))?.committed).toBe(true)
+    vi.resetModules()
+    mod = await loadWith({ ...clean, outputPath: "notes/company/digests/d.md" })
+    expect((await mod.commitFinishedRun("acme", "digest"))?.committed).toBe(true)
+  })
+
+  it("passes the commit's exec through, so the Auto sweep's commit runs with hooks off", async () => {
+    const execFn = vi.fn()
+    const mod = await loadWith(clean)
+    await mod.commitFinishedRun("acme", "session-note", { ready: () => true, execFn })
+    expect(mod.commitSpy.mock.calls[0][3]).toBe(execFn)
+  })
+
   it("passes afterCommit through; with no options the commit is called with today's three arguments", async () => {
     const afterCommit = vi.fn(async () => {})
     let mod = await loadWith(clean)
