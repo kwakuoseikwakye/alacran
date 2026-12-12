@@ -201,7 +201,7 @@ export function AgentAvatarForm({
                 variant="ghost"
                 onClick={handleRemove}
                 disabled={pending}
-                className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                className="h-8 text-xs text-muted-foreground"
               >
                 <Trash2 className="mr-1 size-3.5" />
                 Remove
