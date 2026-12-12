@@ -58,6 +58,8 @@ export type SidebarAssistant = {
   name: string
   chats: Array<{ chatId: string; title: string; updatedAt: string; unread?: boolean }>
   more: boolean
+  /** At least one chat is archived, so the sidebar offers "Archived". */
+  hasArchived?: boolean
 }
 export const SIDEBAR_CHATS = 8
 

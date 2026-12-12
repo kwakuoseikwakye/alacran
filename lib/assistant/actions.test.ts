@@ -99,6 +99,11 @@ describe("listAssistantChats", () => {
     expect(await listAssistantChats("acme")).toEqual({ ok: true, chats: [{ chatId: "c", title: "t", updatedAt: "u" }] })
     expect(listChats).toHaveBeenCalledWith("acme")
   })
+  it("with archived, lists only the archived chats (the sidebar's Archived)", async () => {
+    listChats.mockClear()
+    expect((await listAssistantChats("acme", true)).ok).toBe(true)
+    expect(listChats).toHaveBeenCalledWith("acme", {}, undefined, true)
+  })
   it("refuses a company that isn't registered, without reading anything", async () => {
     listChats.mockClear()
     expect(await listAssistantChats("nobody")).toEqual({ ok: false, message: expect.any(String) })

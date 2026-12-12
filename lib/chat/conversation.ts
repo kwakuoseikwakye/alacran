@@ -103,6 +103,37 @@ export async function clearChatUnread(ref: ChatRef, deps: ConversationDeps = {})
   )
 }
 
+/** Empty marker beside the chat: the person archived it, so it leaves the normal list. App data only. */
+export const chatArchivedFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.archived`)
+
+/** Idempotent. Never makes a folder: only a chat that is there can be archived. */
+export async function markChatArchived(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
+  await writeFile(chatArchivedFile(ref, deps), "", { flag: "wx", mode: 0o600 }).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== "EEXIST") throw err
+  })
+}
+
+/** Idempotent: no marker is already unarchived. True when a marker was actually removed. */
+export async function clearChatArchived(ref: ChatRef, deps: ConversationDeps = {}): Promise<boolean> {
+  return unlink(chatArchivedFile(ref, deps)).then(
+    () => true,
+    (err: NodeJS.ErrnoException) => {
+      if (err.code !== "ENOENT") throw err
+      return false
+    },
+  )
+}
+
+/** Whether any chat that still has a file is archived: one readdir, no file opened. Never throws. */
+export async function hasArchivedChats(companyId: string, deps: ConversationDeps = {}): Promise<boolean> {
+  try {
+    const names = new Set(await readdir(assistantChatsDir(companyId, deps)))
+    return [...names].some((n) => n.endsWith(".archived") && names.has(`${n.slice(0, -9)}.jsonl`))
+  } catch {
+    return false
+  }
+}
+
 export async function ensureChatDir(ref: ChatRef, deps: ConversationDeps = {}): Promise<string> {
   const dir = checked(ref, deps)
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -219,16 +250,22 @@ const FIRST_LINE_BYTES = 32 * 1024
 /**
  * The assistant's chats, newest first, at most 50. The title is derived, never stored:
  * the routine's name for a routine's chat, else the first message's first 60
- * characters. `unread` comes from the same readdir, so it costs no file open.
+ * characters. `unread` and archived come from the same readdir, so they cost no file open.
  * Plain reads only. Never throws.
  * `limit` caps how many are returned, and so how many files are opened for a title.
+ * `archived`: false (the normal list) leaves archived chats out BEFORE the cap, so the list still fills;
+ * true lists only the archived ones, newest first by their own last update.
  */
-export async function listChats(companyId: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS): Promise<ChatSummary[]> {
+export async function listChats(companyId: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS, archived = false): Promise<ChatSummary[]> {
   try {
     const dir = assistantChatsDir(companyId, deps)
     const names = await readdir(dir)
     const unread = new Set(names.filter((n) => n.endsWith(".unread")).map((n) => n.slice(0, -7)))
-    const ids = names.filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6))).map((n) => n.slice(0, -6))
+    const archivedIds = new Set(names.filter((n) => n.endsWith(".archived")).map((n) => n.slice(0, -9)))
+    const ids = names
+      .filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6)))
+      .map((n) => n.slice(0, -6))
+      .filter((chatId) => archivedIds.has(chatId) === archived)
     const dated = await Promise.all(
       ids.map(async (chatId) => ({ chatId, mtime: await stat(path.join(dir, `${chatId}.jsonl`)).then((s) => s.mtimeMs, () => -1) }))
     )

@@ -132,7 +132,11 @@ no address bar.
   came after. **Clear chat** asks first, then moves that chat to Alacrán's own
   trash (in its data folder, so it can be recovered by hand) and opens a new
   one; your company's files and anything you already kept or approved are not
-  changed.
+  changed. In the sidebar, each chat's **⋯** menu (or a
+  right-click) offers **Archive**, which tucks the chat under **Archived**
+  until you bring it back or write in it, and **Delete…**, the same move to
+  the trash after you confirm. **Search chats** finds a chat by its title or
+  anything said in it, archived chats included.
 - **Create a company.** One folder holding everything an AI should know
   about a business. By default it starts with company memory, scaffolded from
   one of 7 starter packs (General, Software engineering, Sales, Marketing,

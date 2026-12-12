@@ -5,7 +5,7 @@ import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { buildCommands } from "@/lib/os/palette-sources"
 import { TerminalPersist } from "@/components/terminal-persist"
 import { assistantDisplayName } from "@/lib/assistant/basics"
-import { listChats } from "@/lib/chat/conversation"
+import { hasArchivedChats, listChats } from "@/lib/chat/conversation"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import { SIDEBAR_CHATS, type SidebarAssistant } from "@/lib/os/nav"
 
@@ -39,8 +39,13 @@ export default async function CompanyLayout({
   // The sidebar's chats: the assistant's newest eight — nine are asked for,
   // which is how "more" is known — so a render opens at most nine files for
   // titles. "All chats" fetches the rest on demand. Plain file reads, no git, no CLI.
-  const [chats, persona] = await Promise.all([listChats(companyId, {}, SIDEBAR_CHATS + 1), readPersonaForCompany(agent.rootPath).catch(() => null)])
-  const assistant: SidebarAssistant = { name: assistantDisplayName(persona), chats: chats.slice(0, SIDEBAR_CHATS), more: chats.length > SIDEBAR_CHATS }
+  // Archived chats are left out before the cap; whether any exist is one more readdir, no file opened.
+  const [chats, persona, hasArchived] = await Promise.all([
+    listChats(companyId, {}, SIDEBAR_CHATS + 1),
+    readPersonaForCompany(agent.rootPath).catch(() => null),
+    hasArchivedChats(companyId),
+  ])
+  const assistant: SidebarAssistant = { name: assistantDisplayName(persona), chats: chats.slice(0, SIDEBAR_CHATS), more: chats.length > SIDEBAR_CHATS, hasArchived }
 
   // "agents" in the palette sense (a sub-agent WITHIN a company) has no data
   // source yet — `getEffectiveAgents()` here is the company list, not that.

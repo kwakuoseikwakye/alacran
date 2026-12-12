@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { readFileSync } from "node:fs"
+import path from "node:path"
 globalThis.React = React
 
 const route = { pathname: "/c/acme/chat", advanced: false }
@@ -236,5 +238,77 @@ describe("chatRowKey", () => {
     expect(chatRowKey({ chat: uuid(9) }, chats, false)).toBe("chat")
     expect(chatRowKey({ chat: uuid(1) }, chats, false)).toBe(`chat:${uuid(1)}`)
     expect(chatRowKey({ chat: uuid(1) }, chats, true)).toBe("chat")
+  })
+})
+
+describe("the sidebar's chat actions (v276)", () => {
+  beforeEach(() => {
+    route.pathname = "/c/acme/chat/new"
+    route.advanced = false
+  })
+
+  // AC1: a ⋯ button beside each chat's link, never inside it, named for the chat.
+  it.each([
+    ["expanded sidebar", false],
+    ["phone drawer", true],
+  ])("every chat row in the %s has its own ⋯ menu button, beside the link", (_where, drawerOpen) => {
+    const html = render({ assistant: ASSISTANT, drawerOpen })
+    for (let n = 1; n <= 8; n++) {
+      expect(html).toMatch(new RegExp(`</a><button type="button" class="app-sidebar-chat-more" aria-label="More for Chat ${n}"[^>]*aria-haspopup="menu"`))
+    }
+    expect(html.match(/class="app-sidebar-chat-more"/g)).toHaveLength(8)
+    expect(html).not.toContain("More for New chat")
+    // No button nested in a link: opening the menu never navigates.
+    expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<button/)
+  })
+
+  it("the drawer's key trap leaves the menus and the delete confirmation their own keys", () => {
+    const src = readFileSync(path.join(process.cwd(), "components/os/sidebar.tsx"), "utf-8")
+    expect(src).toContain(`'[role="menu"], [role="alertdialog"]'`)
+  })
+
+  // AC2: both modes, and AGENTS.md says so.
+  it.each([false, true])("the menu, Search chats and Archived show with Advanced %s", (advanced) => {
+    route.advanced = advanced
+    const html = render({ assistant: { ...ASSISTANT, hasArchived: true } })
+    expect(html.match(/class="app-sidebar-chat-more"/g)).toHaveLength(8)
+    expect(html).toContain('aria-label="Search chats"')
+    expect(html).toContain(">Archived<")
+  })
+
+  it("AGENTS.md records them under the chat exception", () => {
+    const agents = readFileSync(path.join(process.cwd(), "AGENTS.md"), "utf-8")
+    expect(agents).toMatch(/Archive[\s\S]*Delete[\s\S]*Search chats/)
+  })
+
+  // AC9: Archived only when there is something archived.
+  it("offers Archived, collapsed, only when a chat is archived", () => {
+    expect(render({ assistant: { ...ASSISTANT, hasArchived: true } })).toMatch(/aria-expanded="false"[^>]*><span class="app-sidebar-label">Archived</)
+    expect(render({ assistant: ASSISTANT })).not.toContain(">Archived<")
+    expect(render({ assistant: { ...ASSISTANT, hasArchived: false } })).not.toContain(">Archived<")
+  })
+
+  // AC12: the field sits at the top of the chat group, in the sidebar and the drawer; not in the rail or fallback.
+  it("shows Search chats above the chat list in the expanded sidebar and the drawer, not in the rail or the root fallback", () => {
+    for (const drawerOpen of [false, true]) {
+      const html = render({ assistant: ASSISTANT, drawerOpen })
+      expect(html).toMatch(/<input type="search"[^>]*aria-label="Search chats"[^>]*placeholder="Search chats"[^>]*maxLength="200"/)
+      expect(html.indexOf("Search chats")).toBeLessThan(html.indexOf('class="app-sidebar-chats"'))
+    }
+    expect(render({ pendingReviews: 0 })).not.toContain("Search chats")
+    expect(render({ assistant: { ...ASSISTANT, chats: [], more: false } })).not.toContain("Search chats")
+    expect(render({ assistant: { ...ASSISTANT, chats: [], more: false, hasArchived: true } })).toContain("Search chats")
+  })
+
+  it("has one always-present status line for what an action did", () => {
+    expect(render({ assistant: ASSISTANT })).toMatch(/<\/div><p class="app-sidebar-chat-note" role="status"><\/p>/)
+  })
+
+  // AC15: the new rules are built from tokens only.
+  it("the new CSS uses tokens, never a raw colour", () => {
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8")
+    const rules = css.split("}").filter((rule) => /app-sidebar-chat-more|app-sidebar-search|app-sidebar-result|app-sidebar-snippet|app-sidebar-tag|data-destructive/.test(rule))
+    expect(rules.length).toBeGreaterThan(8)
+    for (const rule of rules) expect(rule.slice(rule.indexOf("{"))).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
   })
 })

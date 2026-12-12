@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { readFileSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { recentTurnsForPrompt } from "./prompt"
 import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
-import { appendTurn, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, listChats, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, hasArchivedChats, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -17,6 +17,12 @@ import {
   rememberOpenChatImpl,
   resolveLaunchTarget,
   STILL_ANSWERING_CLEAR,
+  STILL_ANSWERING_DELETE,
+  archiveChatImpl,
+  deleteChatImpl,
+  searchChatsImpl,
+  SEARCH_MAX_RESULTS,
+  unarchiveChatImpl,
 } from "./chat-files"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
@@ -176,7 +182,7 @@ describe("chatFilesView", () => {
 
 describe("AC14: nothing leaves, and it all stays in app data", () => {
   it("no network code in the new files", () => {
-    for (const rel of ["lib/chat/chat-files.ts", "lib/chat/chat-actions.ts", "components/os/chat/chat-controls.tsx"]) {
+    for (const rel of ["lib/chat/chat-files.ts", "lib/chat/chat-actions.ts", "components/os/chat/chat-controls.tsx", "components/os/sidebar-chats.tsx"]) {
       const src = readFileSync(path.join(process.cwd(), rel), "utf-8")
       expect(src).not.toMatch(/fetch\(|http:|https:/)
     }
@@ -201,5 +207,220 @@ describe("clearChatImpl and the marks file", () => {
     await writeFile(chatMarksFile(REF, { dataDir: chatDir }), "{}")
     await clearChatImpl("acme", CHAT, deps())
     expect(await readSelection(REF, [{ agentId: "claude-code", label: "C", version: null, levels: ["ask"], models: [{ id: "opus", label: "O", efforts: [], suggested: true, supportsAuto: true }] }], { dataDir: chatDir })).toMatchObject({ source: "chat" })
+  })
+})
+
+const id = (n: number) => `${String(n).padStart(8, "0")}-2222-4333-8444-555555555555`
+const ref = (n: number): ChatRef => ({ companyId: "acme", chatId: id(n) })
+const exists = (p: string) => stat(p).then(() => true, () => false)
+const answerTo = (r: ChatRef, text: string) =>
+  appendTurn(r, { v: 1, id: "a-1", role: "assistant", replyTo: "u-1", status: "finished", text, sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T09:00:01Z" }, { dataDir: chatDir })
+/** Chat n's file last changed n minutes after a fixed time, so newest-first order is n descending. */
+const age = (r: ChatRef, n: number) => utimes(chatFile(r, { dataDir: chatDir }), 1_800_000_000 + n * 60, 1_800_000_000 + n * 60)
+
+describe("AC4: Delete moves the chat to the app trash and drops every marker", () => {
+  it("same rename and name as Clear, never unlinked; unread, marks, archived and lock gone; out of the list", async () => {
+    await say(REF, "first chat")
+    await say({ companyId: "acme", chatId: OTHER }, "second chat")
+    const convo = { dataDir: chatDir }
+    await markChatUnread(REF, convo)
+    await markChatArchived(REF, convo)
+    await writeFile(chatMarksFile(REF, convo), '{"title":"Kept"}')
+    const bytes = await readFile(chatFile(REF, convo))
+
+    expect(await deleteChatImpl("acme", CHAT, deps())).toEqual({ ok: true, message: "Chat deleted. It's in Alacrán's trash." })
+
+    expect(await readFile(path.join(trash, `STAMP-chat-acme-${CHAT}.jsonl`))).toEqual(bytes)
+    for (const file of [chatFile(REF, convo), chatUnreadFile(REF, convo), chatMarksFile(REF, convo), chatArchivedFile(REF, convo), chatLockFile(REF, convo)]) {
+      expect(await exists(file)).toBe(false)
+    }
+    expect((await listChats("acme", convo)).map((c) => c.chatId)).toEqual([OTHER])
+    expect(await listChats("acme", convo, undefined, true)).toEqual([])
+  })
+
+  it("Clear now drops the archive marker too", async () => {
+    await say(REF, "hello")
+    await markChatArchived(REF, { dataDir: chatDir })
+    expect((await clearChatImpl("acme", CHAT, deps())).ok).toBe(true)
+    expect(await exists(chatArchivedFile(REF, { dataDir: chatDir }))).toBe(false)
+  })
+})
+
+describe("AC6: Delete is refused while an answer is being written", () => {
+  it("lock held: its own sentence (never 'cleared'), nothing moves, the trash stays empty", async () => {
+    await say(REF, "hello")
+    const lock = chatLockFile(REF, { dataDir: chatDir })
+    expect(await acquireLock(lock)).toBe(true)
+    try {
+      const res = await deleteChatImpl("acme", CHAT, deps())
+      expect(res).toEqual({ ok: false, message: STILL_ANSWERING_DELETE })
+      expect(res.message).not.toMatch(/cleared/)
+      expect(res.message).toMatch(/nothing was deleted/)
+      expect(await exists(chatFile(REF, { dataDir: chatDir }))).toBe(true)
+      expect(await readdir(trash).catch(() => [])).toEqual([])
+    } finally {
+      await releaseLock(lock)
+    }
+  })
+})
+
+describe("AC8: Archive", () => {
+  it("works while an answer holds the lock, never stops it, and touches neither the chat file nor its marks", async () => {
+    await say(REF, "hello")
+    const convo = { dataDir: chatDir }
+    await writeFile(chatMarksFile(REF, convo), '{"title":"Kept"}')
+    const before = [await readFile(chatFile(REF, convo)), await readFile(chatMarksFile(REF, convo))]
+    const lock = chatLockFile(REF, convo)
+    expect(await acquireLock(lock)).toBe(true)
+    try {
+      expect(await archiveChatImpl("acme", CHAT, deps())).toEqual({ ok: true, message: "Chat archived. Find it under Archived." })
+      expect(await exists(lock)).toBe(true)
+    } finally {
+      await releaseLock(lock)
+    }
+    expect([await readFile(chatFile(REF, convo)), await readFile(chatMarksFile(REF, convo))]).toEqual(before)
+    expect(await exists(chatArchivedFile(REF, convo))).toBe(true)
+    expect(await listChats("acme", convo)).toEqual([])
+    // Twice is fine.
+    expect((await archiveChatImpl("acme", CHAT, deps())).ok).toBe(true)
+  })
+
+  it("refuses a chat whose file is gone, and writes no marker", async () => {
+    await mkdir(path.join(chatDir, "acme", "assistant"), { recursive: true })
+    expect(await archiveChatImpl("acme", CHAT, deps())).toEqual({ ok: false, message: "That chat isn't there any more." })
+    expect(await exists(chatArchivedFile(REF, { dataDir: chatDir }))).toBe(false)
+  })
+})
+
+describe("AC9: Archived lists, and Unarchive puts a chat back in its own place", () => {
+  it("lists only archived chats newest first; Unarchive returns one at its own last-updated position", async () => {
+    const convo = { dataDir: chatDir }
+    for (const n of [1, 2, 3, 4]) {
+      await say(ref(n), `chat ${n}`)
+      await age(ref(n), n)
+    }
+    expect(await hasArchivedChats("acme", convo)).toBe(false)
+    for (const n of [2, 3]) expect((await archiveChatImpl("acme", id(n), deps())).ok).toBe(true)
+    expect(await hasArchivedChats("acme", convo)).toBe(true)
+    expect((await listChats("acme", convo, undefined, true)).map((c) => c.chatId)).toEqual([id(3), id(2)])
+    expect((await listChats("acme", convo)).map((c) => c.chatId)).toEqual([id(4), id(1)])
+
+    expect(await unarchiveChatImpl("acme", id(3), deps())).toEqual({ ok: true, message: "Chat moved back to your chats." })
+    expect((await listChats("acme", convo)).map((c) => c.chatId)).toEqual([id(4), id(3), id(1)])
+    expect((await listChats("acme", convo, undefined, true)).map((c) => c.chatId)).toEqual([id(2)])
+    // Unarchiving a chat that isn't archived is fine.
+    expect((await unarchiveChatImpl("acme", id(3), deps())).ok).toBe(true)
+  })
+
+  it("hasArchivedChats ignores an orphan marker, and is false for a company with no folder", async () => {
+    expect(await hasArchivedChats("acme", { dataDir: chatDir })).toBe(false)
+    await mkdir(path.join(chatDir, "acme", "assistant"), { recursive: true })
+    await writeFile(path.join(chatDir, "acme", "assistant", `${CHAT}.archived`), "")
+    expect(await hasArchivedChats("acme", { dataDir: chatDir })).toBe(false)
+    expect(await hasArchivedChats("../x", { dataDir: chatDir })).toBe(false)
+  })
+})
+
+describe("AC12: Search chats", () => {
+  it("matches user text, assistant text and a stored title, case-insensitively, newest first, archived ones labelled", async () => {
+    const convo = { dataDir: chatDir }
+    await say(ref(1), "Can you plan the Harvest dinner for Friday?")
+    await age(ref(1), 1)
+    await say(ref(2), "hello")
+    await answerTo(ref(2), "I drafted the HARVEST menu.")
+    await age(ref(2), 2)
+    await say(ref(3), "nothing related")
+    await writeFile(chatMarksFile(ref(3), convo), '{"title":"Harvest fork"}')
+    await age(ref(3), 3)
+    await say(ref(4), "unrelated too")
+    await age(ref(4), 4)
+    await markChatArchived(ref(1), convo)
+
+    const res = await searchChatsImpl("acme", "  harvest ", deps())
+    expect(res).toEqual({
+      ok: true,
+      results: [
+        { chatId: id(3), title: "Harvest fork", snippet: "", archived: false },
+        { chatId: id(2), title: "hello", snippet: "I drafted the HARVEST menu.", archived: false },
+        { chatId: id(1), title: "Can you plan the Harvest dinner for Friday?", snippet: "Can you plan the Harvest dinner for Friday?", archived: true },
+      ],
+    })
+  })
+
+  it("gives a snippet around a mid-text match with an ellipsis at both cut ends", async () => {
+    const long = `${"a".repeat(80)} the secret word is pineapple and then ${"b".repeat(120)}`
+    await say(ref(1), long)
+    const res = await searchChatsImpl("acme", "PINEAPPLE", deps())
+    if (!res.ok) throw new Error(res.message)
+    const snippet = res.results[0].snippet
+    expect(snippet.startsWith("…")).toBe(true)
+    expect(snippet.endsWith("…")).toBe(true)
+    expect(snippet).toContain("pineapple")
+    expect(snippet.length).toBeLessThan(long.length)
+  })
+
+  it("finds a chat past the 50-chat list cap", async () => {
+    for (let n = 1; n <= 55; n++) {
+      await say(ref(n), n === 1 ? "the oldest one mentions zebras" : `chat ${n}`)
+      await age(ref(n), n)
+    }
+    expect((await listChats("acme", { dataDir: chatDir })).some((c) => c.chatId === id(1))).toBe(false)
+    const res = await searchChatsImpl("acme", "zebras", deps())
+    expect(res.ok && res.results.map((r) => r.chatId)).toEqual([id(1)])
+  })
+
+  it("no match, an empty or whitespace query: an empty list; another company's chats are never read", async () => {
+    await say(ref(1), "hello")
+    await say({ companyId: "beta", chatId: id(2) }, "hello from beta")
+    const twoCompanies = { ...deps(), agents: async () => [{ id: "acme" }, { id: "beta" }] }
+    expect(await searchChatsImpl("acme", "zzz", twoCompanies)).toEqual({ ok: true, results: [] })
+    expect(await searchChatsImpl("acme", "   ", twoCompanies)).toEqual({ ok: true, results: [] })
+    expect(await searchChatsImpl("acme", "", twoCompanies)).toEqual({ ok: true, results: [] })
+    const res = await searchChatsImpl("acme", "hello", twoCompanies)
+    expect(res.ok && res.results.map((r) => r.chatId)).toEqual([id(1)])
+  })
+})
+
+describe("AC13: Search is capped and stays plain file reads", () => {
+  it(`35 matching chats return exactly ${SEARCH_MAX_RESULTS}`, async () => {
+    for (let n = 1; n <= 35; n++) await say(ref(n), `budget item ${n}`)
+    const res = await searchChatsImpl("acme", "budget", deps())
+    expect(res.ok && res.results).toHaveLength(30)
+    expect(SEARCH_MAX_RESULTS).toBe(30)
+  })
+
+  it("an over-long query is refused in a sentence", async () => {
+    const res = await searchChatsImpl("acme", "x".repeat(201), deps())
+    expect(res).toEqual({ ok: false, message: expect.stringMatching(/^[A-Z][^\n]*\.$/) })
+  })
+
+  it("chat-files.ts runs nothing: no subprocess, no git", () => {
+    const src = readFileSync(path.join(process.cwd(), "lib/chat/chat-files.ts"), "utf-8")
+    expect(src).not.toMatch(/child_process|execFile|spawn\(|from "@\/lib\/git|commitFile/)
+  })
+})
+
+describe("AC14: forged ids are refused, touch nothing and never throw", () => {
+  const bad: Array<[unknown, unknown]> = [["../x", CHAT], ["acme", "../../x"], [42, CHAT], ["ghost", CHAT], ["acme", null]]
+  it.each([
+    ["delete", deleteChatImpl],
+    ["archive", archiveChatImpl],
+    ["unarchive", unarchiveChatImpl],
+  ] as const)("%s", async (_name, impl) => {
+    await say(REF, "hello")
+    await markChatArchived(REF, { dataDir: chatDir })
+    for (const [c, chat] of bad) {
+      const res = await impl(c as string, chat as string, deps())
+      expect(res).toEqual({ ok: false, message: expect.any(String) })
+    }
+    expect(await exists(chatFile(REF, { dataDir: chatDir }))).toBe(true)
+    expect(await exists(chatArchivedFile(REF, { dataDir: chatDir }))).toBe(true)
+    expect(await readdir(trash).catch(() => [])).toEqual([])
+  })
+
+  it("search", async () => {
+    for (const [c, q] of [["../x", "a"], [123, "a"], ["acme", 5], ["ghost", "a"]] as Array<[unknown, unknown]>) {
+      expect((await searchChatsImpl(c as string, q as string, deps())).ok).toBe(false)
+    }
   })
 })

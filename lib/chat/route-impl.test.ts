@@ -7,11 +7,11 @@ import { dataPath } from "@/lib/data-dir"
 import { CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { CHAT_DISALLOWED } from "@/lib/chat-engine/claude-driver"
 import { keepProposal, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
-import { _resetForTests, type EngineDeps } from "@/lib/chat-engine/sessions"
+import { _resetForTests, startChat, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { handleStop } from "@/lib/chat-engine/routes-impl"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import { handleChatPost } from "./route-impl"
-import { chatFile, readRecentTurns, type ChatRef } from "./conversation"
+import { chatArchivedFile, chatFile, ensureChatDir, markChatArchived, readRecentTurns, type ChatRef } from "./conversation"
 import { failureActions, parseSseFrames, type AssistantTurn, type ChatEvent } from "./thread"
 import { argvWithoutRules, CLAUDE_CHOICE, FakeChild, promptOf, systemOf, type Spawned } from "./test-chat-harness"
 
@@ -235,6 +235,40 @@ describe("AC14: the message is saved before the agent starts, and the answer whe
     expect(texts.length).toBeGreaterThanOrEqual(2)
     for (const t of texts) expect(t).not.toMatch(/<|sources|notes\/x/)
     expect(answerOf(evts)?.text).toBe("Hello there, this is the answer.")
+  })
+})
+
+describe("AC10: writing in an archived chat unarchives it", () => {
+  const archived = async () => {
+    await ensureChatDir(REF, { dataDir: chatDir })
+    await markChatArchived(REF, { dataDir: chatDir })
+  }
+  const isArchived = () => stat(chatArchivedFile(REF, { dataDir: chatDir })).then(() => true, () => false)
+
+  it("a message the person sends takes the chat out of Archived", async () => {
+    await archived()
+    const { res, waitForSpawn } = await send("Back to this one")
+    expect(res.status).toBe(200)
+    expect(await isArchived()).toBe(false)
+    answerWith(await waitForSpawn(), "Sure.")
+    await events(res)
+  })
+
+  it("a refused message leaves it archived", async () => {
+    await archived()
+    const res = await handleChatPost(request("acme", { turnId: TURN, text: "a".repeat(4001) }), "acme", CHAT, deps())
+    expect(res.status).toBe(400)
+    expect(await isArchived()).toBe(true)
+  })
+
+  it("an answer started without the person (a routine or Send later) leaves it archived", async () => {
+    await archived()
+    const started = await startChat({ companyId: "acme", chatId: CHAT, turnId: TURN, text: "Morning check", unattended: true }, deps())
+    expect(started.ok).toBe(true)
+    await until(() => spawns.length === 1 && spawns[0].child.written.length > 0)
+    answerWith(spawns[0], "Done.")
+    if (started.ok) await started.done
+    expect(await isArchived()).toBe(true)
   })
 })
 
