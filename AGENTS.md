@@ -157,6 +157,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   `components/ui/*`** to fix a styling issue; fix the token or the consumer's
   className. The main colour is neutral; the brand red (`--brand`, `--marker`,
   `--focus`) is for the mark, focus rings and "needs you" markers only.
+  `bg-accent` / `text-accent-foreground` are shadcn's hover pair (a faint tint and
+  `--foreground`); the near-white main colour is `--accent`, reached as
+  `bg-primary` / `bg-os-accent`, never `bg-accent`.
 - **Glass in four places only:** the sidebar, the toolbar once content scrolls
   under it, the ask box, and overlays. Never on cards or behind dense text.
   Motion answers something the person did and is off under reduced motion

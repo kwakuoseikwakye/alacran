@@ -548,7 +548,7 @@ export function Workspace({
                   running{liveTerminals > 1 ? ` ×${liveTerminals}` : ""}…
                 </span>
               ) : (
-                <kbd className="shrink-0 rounded border border-border px-1 py-0.5 font-mono text-[9px] font-normal text-muted-foreground">
+                <kbd className="shrink-0 rounded border border-border px-1 py-0.5 font-mono text-[9px] font-normal text-current">
                   ⌘J
                 </kbd>
               )}

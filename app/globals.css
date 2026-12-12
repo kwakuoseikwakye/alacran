@@ -196,8 +196,10 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  /* shadcn's "accent" is a subtle hover tint, not this app's near-white --accent: the
+     primitives' outline/ghost hover put --accent-ink text on a dark fill (1.16:1). */
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -1762,6 +1764,13 @@ select option {
   color: var(--text);
 }
 
+/* The destructive variant's hover:bg-destructive/90 outranks its dark:bg-destructive/60 and puts white text on
+   near-opaque red (~3.8:1). A darker red keeps a hover cue at ~6:1. Badge-as-link is an <a> with data-variant too. */
+:is(button, a)[data-variant="destructive"]:hover { background-color: color-mix(in srgb, var(--destructive) 70%, black); }
+
+/* The Switch primitive's checked thumb is white on a near-white --primary track. */
+[data-slot="switch-thumb"][data-state="checked"] { background-color: var(--primary-foreground); }
+
 /* ---- the commit: primary buttons -----------------------------------------
    Only the default variant, because only it means "do the thing" — outline,
    ghost and secondary are navigation wearing a button's clothes.
@@ -2202,6 +2211,8 @@ select option {
 .glass-menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glass-menu-item > svg { width: 15px; height: 15px; flex: none; color: var(--text-2); }
 .glass-menu-item[data-highlighted] { background: var(--accent-soft); }
+/* For the chat row menu's Delete item (PR #39): red text on the highlight fill is ~3.7:1. */
+.glass-menu-item[data-destructive][data-highlighted] { color: var(--text); background: color-mix(in srgb, var(--destructive) 18%, transparent); }
 .glass-menu-check { width: 15px; height: 15px; color: var(--text-2); }
 .glass-menu-separator { height: 1px; margin: 6px 4px; background: var(--border); }
 .glass-menu-search {
@@ -2496,7 +2507,7 @@ select option {
 .agent-picker-rail-item { display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
 .agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
 .agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
-.agent-picker-sub { flex-basis:100%; color:var(--text-3); font-size:12px; }
+.agent-picker-sub { flex-basis:100%; color:var(--text-2); font-size:12px; }
 .agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
 .agent-picker-hint { padding-top:0; color:var(--text-3); }
 .agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
@@ -3039,6 +3050,8 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .save-card-outside { color: var(--warning); font-size: 13px; }
 .save-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .save-card-actions .save-card-keep { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+/* Outranks `.save-card-actions button:hover`, which would paint Keep dark under its dark label. */
+.save-card-actions .save-card-keep:hover { background: var(--accent-2); }
 .save-card-actions button:disabled { cursor: default; opacity: .6; }
 /* A settled card stays in the chat as a one-line record. */
 .save-card-settled { gap: 4px; padding: 8px 12px; }

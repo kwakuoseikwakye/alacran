@@ -16505,3 +16505,58 @@ The subagent wire shape is unrecorded on Claude Code 2.1.345 (parsed
 defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
 in intent and used only for unattended runs; recommended order is merge #36,
 then #37, then this branch rebased on both, or close #36 as folded into this one.
+
+## v278 (2026-12-12): buttons and menus stay readable on hover
+
+### What's new for you (fix)
+Buttons, menus and the buttons in your chats stay readable when you point at them or move to them with the keyboard.
+- Outline and plain buttons, in pages and in windows, no longer turn their text near-black on a dark fill.
+- Keep, Allow and Approve on a chat card stay light with dark text when you point at them.
+- Red delete buttons stay readable when you point at them.
+- A switch that is on now shows a dark knob you can see.
+- The "Sign in with Microsoft" button's label is readable again.
+
+**Cause.** v272's `@custom-variant dark (&)` switched on the primitives'
+`dark:hover:bg-input/50` (outline) and `dark:hover:bg-accent/50` (ghost) with no
+matching hover text, so the label stayed `hover:text-accent-foreground` =
+`--accent-ink` `#18181b`: 1.16:1 on the outline hover fill. shadcn's `accent`
+means "a subtle hover surface"; this app had mapped it to the near-white main
+colour. **`--color-accent` is now `--accent-soft` and `--color-accent-foreground`
+is `--foreground`** in `@theme inline`. The `--accent` custom property is
+untouched (about 30 rules read it as the near-white main colour), and so is
+`--accent-foreground`, which `--color-os-accent-foreground` still needs. The
+`*-accent` utilities appear only behind `hover:` in `button.tsx`, `badge.tsx`
+and `update-banner.tsx`, so no resting pixel moves. `components/ui/*` is unchanged.
+
+**Consumer CSS, all unlayered** (an unlayered rule beats any utility):
+`.save-card-actions .save-card-keep:hover` (the generic `button:hover` rule
+outranked Keep and painted it dark under its dark label); a checked
+`[data-slot="switch-thumb"]` takes `--primary-foreground` (white thumb on a
+near-white track was 1.1:1); `.agent-picker-sub` is `--text-2`, not `--text-3`,
+on a highlighted row; and `.glass-menu-item[data-destructive][data-highlighted]`
+for PR #39's chat-row Delete item (red text on the highlight was ~3.7:1).
+**One the design missed:** the destructive variant's `hover:bg-destructive/90`
+(0,2,0) outranks `dark:bg-destructive/60` (0,1,0), so its hover was white on
+near-opaque red, ~3.8:1. `:is(button, a)[data-variant="destructive"]:hover` now
+paints `color-mix(in srgb, var(--destructive) 70%, black)`, ~6:1 with a hover cue.
+
+**Consumer classNames.** `outlook-setup.tsx` named `text-os-accent-ink` and
+`brain-dump.tsx` `focus:border-os-border-bright`; neither is mapped, so both
+generated nothing (the label inherited light text on a near-white fill).
+They are `text-os-ink` and `focus:border-os-border-strong`. The avatar Remove
+ghost button lost `hover:text-destructive` (red cannot reach 4.5:1 on any
+visible hover fill over a card), and the Terminal row's ⌘J follows its button's
+colour.
+
+**Guards** in `lib/os/theme-tokens.test.ts`: a resolver follows `var()` chains
+from `@theme inline` and `:root` and composites alpha over `--bg`, `--surface`
+and `--surface-2`, asserting ≥ 4.5:1 for each primitive hover pair, the
+destructive hover, `.save-card-keep:hover`, highlighted menu items and the
+banner dismiss, and ≥ 3:1 for the switch thumb. A second test compiles
+`globals.css` with Tailwind's own `compile` and fails on any colour utility in a
+non-test `.tsx` under `app/` or `components/` that generates no CSS.
+
+**Left open.** A Badge rendered as a link: none exists today, and the
+destructive Badge would be covered by the same unlayered rule. Noted, not
+fixed: resting `--text-3` labels on glass (~3.1:1), `.company-footer`'s 0.75
+opacity, and the invisible secondary hover in `.save-card-actions`.
