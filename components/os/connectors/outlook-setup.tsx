@@ -144,7 +144,7 @@ export function OutlookSetup({ connectStatus, onRecheck }: { connectStatus?: Con
           disabled={busy}
           onClick={() => void signIn()}
           title="Shows a short code to type on Microsoft's own page. Nothing is entered here."
-          className="rounded-lg bg-os-accent px-3 py-1.5 font-medium text-os-accent-ink hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-os-accent px-3 py-1.5 font-medium text-os-ink hover:opacity-90 disabled:opacity-50"
         >
           {busy ? "Starting…" : "Sign in with Microsoft"}
         </button>

@@ -207,7 +207,7 @@ export function BrainDump({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Title (optional — derived from first words)"
-            className="flex-1 rounded-lg border border-os-border bg-os-bg px-3 py-2 text-xs text-os-text placeholder:text-os-dim focus:border-os-border-bright focus:outline-none"
+            className="flex-1 rounded-lg border border-os-border bg-os-bg px-3 py-2 text-xs text-os-text placeholder:text-os-dim focus:border-os-border-strong focus:outline-none"
           />
           <select
             value={folder}
@@ -226,7 +226,7 @@ export function BrainDump({
             onChange={(e) => setText(e.target.value)}
             rows={4}
             placeholder="Capture a thought here"
-            className="w-full resize-y rounded-lg border border-os-border bg-os-bg px-3 py-2 pr-12 text-sm leading-relaxed text-os-text placeholder:text-os-dim focus:border-os-border-bright focus:outline-none"
+            className="w-full resize-y rounded-lg border border-os-border bg-os-bg px-3 py-2 pr-12 text-sm leading-relaxed text-os-text placeholder:text-os-dim focus:border-os-border-strong focus:outline-none"
           />
           <span className="dictation-corner [--corner-inset:8px]">
             <DictationButton value={text} onChange={setText} locale={dictationLocale} />
