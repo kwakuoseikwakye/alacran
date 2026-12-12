@@ -30,6 +30,8 @@ specific promises about what leaves a user's machine.
   the approvals pill, and the usage Claude Code reports. Full access, once
   verified, is the one Advanced-only level. So do Summarize earlier messages
   and Clear chat, in the chat's ⋯ menu.
+  So do the sidebar's chat menu (Archive, Unarchive, and Delete…, the same
+  move to the app trash as Clear) and Search chats.
   "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).

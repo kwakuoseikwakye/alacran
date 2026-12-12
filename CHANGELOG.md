@@ -16505,3 +16505,79 @@ The subagent wire shape is unrecorded on Claude Code 2.1.345 (parsed
 defensively). PR #36 (`--setting-sources ""` for the outside-file card) is kept
 in intent and used only for unattended runs; recommended order is merge #36,
 then #37, then this branch rebased on both, or close #36 as folded into this one.
+
+## v276 (2026-12-12): delete, archive and search chats from the sidebar
+
+### What's new for you (feature, v1.4.0)
+You can now tidy and find your chats right from the sidebar.
+- Delete a chat from its ⋯ menu or with a right-click. You confirm first, and it goes to Alacrán's trash, so your company's files and anything you already approved stay as they are.
+- Archive a chat to tuck it away under Archived. Unarchive it any time, or just write in it and it comes back.
+- Search chats finds a chat by its title or by anything you or your assistant said in it, archived chats included.
+
+**Archive is an empty `<chat>.archived` marker beside `.unread`.** `listChats`
+already does one readdir of the chat folder, so the archived set comes from the
+same listing and is filtered out *before* stat, sort and the cap: the sidebar's
+newest eight still fill to eight. `listChats(..., archived = true)` lists only
+the archived ones, by their own `.jsonl` mtime, which archiving never touches,
+so Unarchive puts a chat back in its own place. `hasArchivedChats` is one more
+readdir in the layout's `Promise.all` and ignores an orphan marker. Archive and
+Unarchive take no lock, so archiving during an answer never stops it; Archive
+refuses a chat whose file is gone.
+
+**Delete is Clear under another name.** `clearChatImpl`'s body moved verbatim
+into a private `trashChat` with per-caller words; `clearChatImpl` and the new
+`deleteChatImpl` both call it. Same lock, same rename into the app trash as
+`<stamp>-chat-<company>-<chat>.jsonl`, never an unlink. It now also drops the
+archive marker, for Clear too. Delete's busy refusal says "nothing was deleted",
+never "cleared". Send later's `mustExist` path is what keeps a deleted chat from
+coming back, as it does for Clear (pinned through the delete path).
+
+**Unarchive on send** lives in `handleChatPost` after `startChat` succeeds:
+that route is exactly "the person sent a message". Routines, Send later and
+gate approvals call `startChat` directly, so an answer landing in an archived
+chat leaves it archived (its unread marker shows inside Archived).
+
+**Search** (`searchChatsImpl`) is one readdir of that company's folder, every
+`.jsonl` (archived and past the 50-chat cap included), newest first, each read
+whole, matching user and assistant text case-insensitively on
+whitespace-flattened text, else the title; stops at 30 results; query capped at
+200 characters. Plain file reads through a server action that shape-checks the
+company id; no git, no CLI, no agent, nothing off the machine. Snippets render
+as plain React text. Results never reach a prompt, so no fence applies.
+
+**The waiting tray is unaffected.** `countWaitingApprovals` reads only the
+review, proposal and action stores. An archived chat's waiting item stays a
+link to that chat; a deleted chat's item moves into the tray as a card, as
+after Clear. A test pins that the count does not move.
+
+**UI.** `components/os/sidebar-chats.tsx`: `ChatRowMenu` (one controlled radix
+`DropdownMenu`, opened by its ⋯ button or a right-click on the row, the button
+a sibling of the row's link so opening never navigates), the Delete
+confirmation, `ChatSearchField` and `ChatSearchResults`. The drawer's key trap
+now skips `[role="alertdialog"]` as well as menus, and Esc in a search field
+with text clears it instead of closing the drawer. The icon rail is unchanged.
+Both modes, under the chat exception recorded in AGENTS.md.
+
+**Rejected.** A radix `ContextMenu` plus a `DropdownMenu` (two menus with the
+same items); the archive flag in `marks.json` or an index file (a file open per
+chat to filter before the cap, or a writer and a lock); an optimistic local
+"gone" set (it races `router.refresh()` and unarchive-on-send; the lists are
+re-read instead); unarchive inside `startChat` (it is also the approval path);
+search in ⌘K or through an index; a GET route for search.
+
+**Review round.** Focus after Archive or Unarchive is handed to New chat from
+the menu's own `onCloseAutoFocus` (and after Delete from the dialog's): a rAF
+focus lost to Radix restoring focus to the ⋯ the change then unmounted, which
+left focus on `<body>`. The "Archived" list is forgotten when nothing is
+archived any more, so the next archive shows it closed rather than a stale list
+open. The status note clears when a search starts and after `CHAT_NOTE_MS`
+(6s), after being announced. Under `(hover: none)` the chat rows, the ⋯ and the
+search field grow to 40px and the clear button to 36px. A search result's
+Archived tag moved to the snippet line, so it takes no width from the title.
+
+**Left open.** Search has no index (a linear read, marked `ponytail:`); review
+measured the worst case, 300 chats of 200 turns (~60MB) with no match, at
+270ms. Add a byte budget or an index if a real folder is slower. There is no in-app restore from the trash: a deleted chat is
+recoverable by hand from Alacrán's trash folder. Whether Clear chat should be
+renamed Delete for consistency is the owner's call. Check in the Mac shell that
+the row's right-click suppresses the shell's own context menu.
