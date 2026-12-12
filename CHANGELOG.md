@@ -16508,6 +16508,8 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ## v276 (2026-12-12): delete, archive and search chats from the sidebar
 
+*Ships in v1.4.0.*
+
 ### What's new for you (feature, v1.4.0)
 You can now tidy and find your chats right from the sidebar.
 - Delete a chat from its ⋯ menu or with a right-click. You confirm first, and it goes to Alacrán's trash, so your company's files and anything you already approved stay as they are.
@@ -16583,6 +16585,8 @@ renamed Delete for consistency is the owner's call. Check in the Mac shell that
 the row's right-click suppresses the shell's own context menu.
 
 ## v277 (2026-12-12): Auto works like the Terminal
+
+*Ships in v1.4.0.*
 
 ### What's new for you (improvement, v1.4.0)
 On Auto, your assistant now works the way your Terminal does: it gets on with the job instead of stopping for Allow at every step.
@@ -16732,6 +16736,8 @@ tick. `approve-for-me` is now redundant and left in place. (v) The sweep's
 `.git/config` applies there; a cwd-aware hooks-off exec is the upgrade path.
 
 ## v278 (2026-12-12): buttons and menus stay readable on hover
+
+*Ships in v1.4.0.*
 
 ### What's new for you (fix, v1.4.0)
 Buttons, menus and the buttons in your chats stay readable when you point at them or move to them with the keyboard.
