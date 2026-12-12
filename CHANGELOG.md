@@ -16508,7 +16508,7 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ## v277 (2026-12-12): Auto works like the Terminal
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.4.0)
 On Auto, your assistant now works the way your Terminal does: it gets on with the job instead of stopping for Allow at every step.
 - On Auto, file changes it makes itself in your company's folder go ahead with no card, and each one is listed under the answer. Its commands, web fetches and your own connected tools are Claude Code's call, the same as in your Terminal.
 - When it edits a file itself, it still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. A command that names the files that set up your AI stops for Allow too.
