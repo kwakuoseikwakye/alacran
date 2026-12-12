@@ -1,7 +1,7 @@
 "use server"
 
 import { forkChatImpl } from "./fork"
-import { clearChatImpl, rememberOpenChatImpl } from "./chat-files"
+import { archiveChatImpl, clearChatImpl, deleteChatImpl, rememberOpenChatImpl, searchChatsImpl, unarchiveChatImpl, type ChatSearchResult } from "./chat-files"
 
 const FAILED = "That didn't go through. Try again in a moment."
 
@@ -30,6 +30,42 @@ export async function rememberOpenChat(companyId: string, chatId: string): Promi
 export async function forkChat(companyId: string, chatId: string, cardId: string): Promise<{ ok: true; chatId: string } | { ok: false; message: string }> {
   try {
     return await forkChatImpl(companyId, chatId, cardId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Delete…, from the sidebar: the same move to Alacrán's trash as Clear, under the chat's lock. */
+export async function deleteChat(companyId: string, chatId: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    return await deleteChatImpl(companyId, chatId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Archive: out of the normal list, into "Archived". Never waits on or stops an answer. */
+export async function archiveChat(companyId: string, chatId: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    return await archiveChatImpl(companyId, chatId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Unarchive: back into the normal list at its own place. */
+export async function unarchiveChat(companyId: string, chatId: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    return await unarchiveChatImpl(companyId, chatId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Search chats: plain reads of this company's chat files, capped. */
+export async function searchChats(companyId: string, query: string): Promise<{ ok: true; results: ChatSearchResult[] } | { ok: false; message: string }> {
+  try {
+    return await searchChatsImpl(companyId, query)
   } catch {
     return { ok: false, message: FAILED }
   }

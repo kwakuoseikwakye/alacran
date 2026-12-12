@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatArchivedFile, clearChatArchived, markChatArchived, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
 
 const ACME: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
@@ -212,5 +212,32 @@ describe("chatTitle with a stored title", () => {
     expect((await listChats("acme", deps))[0].title).toBe("derived")
     await writeFile(chatMarksFile(ACME, deps), JSON.stringify({ v: 1, title: "Stored" }))
     expect((await listChats("acme", deps))[0].title).toBe("Stored")
+  })
+})
+
+describe("archive marker (AC8, AC9)", () => {
+  it("archived chats leave the normal list BEFORE the cap, so it still fills; the archived list holds only them, newest first", async () => {
+    for (let n = 1; n <= 12; n++) {
+      await appendTurn(chat(n), user(n), deps)
+      await utimes(chatFile(chat(n), deps), new Date(Date.UTC(2026, 10, n)), new Date(Date.UTC(2026, 10, n)))
+    }
+    for (const n of [10, 11, 12]) await markChatArchived(chat(n), deps)
+    const normal = await listChats("acme", deps, 9)
+    // Cap-then-filter would give 6.
+    expect(normal.map((c) => c.chatId)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => chat(n).chatId))
+    expect((await listChats("acme", deps, 50, true)).map((c) => c.chatId)).toEqual([12, 11, 10].map((n) => chat(n).chatId))
+  })
+
+  it("is an owner-only empty file; marking and clearing are idempotent; never makes a folder", async () => {
+    await appendTurn(ACME, user(1), deps)
+    await markChatArchived(ACME, deps)
+    await markChatArchived(ACME, deps)
+    const s = await stat(chatArchivedFile(ACME, deps))
+    expect([s.size, s.mode & 0o777]).toEqual([0, 0o600])
+    expect(await clearChatArchived(ACME, deps)).toBe(true)
+    expect(await clearChatArchived(ACME, deps)).toBe(false)
+    await expect(markChatArchived({ ...ACME, companyId: "nofolder" }, deps)).rejects.toThrow()
+    await expect(stat(path.join(dataDir, "nofolder"))).rejects.toThrow()
+    await expect(markChatArchived({ ...ACME, chatId: "../x" }, deps)).rejects.toThrow()
   })
 })

@@ -23,12 +23,14 @@ vi.mock("@/lib/get-effective-agents", () => ({
 
 // Hermetic chat reads: no data folder.
 const chatLimits: Array<number | undefined> = []
+const archived = vi.hoisted(() => ({ has: false }))
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 vi.mock("@/lib/chat/conversation", () => ({
   listChats: async (_company: string, _deps: unknown, limit?: number) => {
     chatLimits.push(limit)
     return Array.from({ length: 12 }, (_, i) => ({ chatId: uuid(i), title: `Chat ${i}`, updatedAt: "x" })).slice(0, limit ?? 50)
   },
+  hasArchivedChats: async () => archived.has,
 }))
 vi.mock("@/lib/assistant/resolve-persona", () => ({ readPersonaForCompany: async () => ({ assistantName: "Ada" }) }))
 
@@ -107,6 +109,14 @@ describe("CompanyLayout", () => {
     const commands = props?.commands as Array<{ label: string; href: string }>
     expect(commands.find((c) => c.label === "New chat")?.href).toBe("/c/acme/chat/new")
     expect(commands.some((c) => /bot/i.test(c.label))).toBe(false)
+  })
+
+  it("tells the sidebar whether any chat is archived, so it offers Archived only then", async () => {
+    const assistantOf = async () => findShellProps(await CompanyLayout({ children: null, params: Promise.resolve({ companyId: "acme" }) }))?.assistant as { hasArchived?: boolean }
+    archived.has = true
+    expect((await assistantOf()).hasArchived).toBe(true)
+    archived.has = false
+    expect((await assistantOf()).hasArchived).toBe(false)
   })
 
   it("counts facts the chat suggested saving in the badge (AC10)", async () => {
