@@ -184,8 +184,11 @@ told), one that changed a field people own, one that changed company facts or
 whose note proposes fact changes, any job that reads text written by people
 outside the company (`refresh`, `learn-preferences`, `check-messages`,
 `check-inbox`), and `digest`, which reads all the notes, the outside-message
-folders included. That commit runs with the repository's own git hooks and
-fsmonitor switched off, so nothing planted in `.git/` runs with nobody there.
+folders included. Git hooks are off for that commit's own git calls, so a hook planted in
+`.git/hooks` doesn't run; other `.git/config` settings still apply, which is why
+a change under `.git/` is a card. A session note or task typed into the Terminal
+after the AI searched chats or the web still saves itself at Auto: nothing
+tracks a Terminal session's outside reading, and that is accepted for now.
 At Ask every diff waits for Approve. Approve for me and Full access exist in the code
 but are not offered until each passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)

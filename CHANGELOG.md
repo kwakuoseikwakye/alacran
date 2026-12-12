@@ -16511,8 +16511,8 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 ### What's new for you (improvement)
 On Auto, your assistant now works the way your Terminal does: it gets on with the job instead of stopping for Allow at every step.
 - On Auto, file changes it makes itself in your company's folder go ahead with no card, and each one is listed under the answer. Its commands, web fetches and your own connected tools are Claude Code's call, the same as in your Terminal.
-- When it edits a file itself, it still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. A command that touches the files that set up your AI stops for Allow too.
-- A command that names your keys or other people's messages is refused. That check reads the command's words, so it is a safety net, not a guarantee.
+- When it edits a file itself, it still stops for Allow before it changes the files that set up your AI, touches anything outside your company's folder, or changes your company facts after it has read someone else's words. A command that names the files that set up your AI stops for Allow too.
+- A command that names your keys or other people's messages is refused. Both checks read the command's words, so they are a safety net, not a guarantee.
 - On Auto, finished jobs and session notes save themselves, so "Waiting for your OK" no longer fills up with changes you would have approved anyway.
 - A job that needs a look still waits there and says why: for example one that read other people's messages or emails (your weekly digest included), or one that wants to change your company facts.
 - Want to approve every step yourself? Switch the message box to Ask, and everything works as before.
@@ -16616,10 +16616,13 @@ back as a card.** `bashProtectedAsks()` adds one `Bash(*<entry>*)` ask rule per
 `PROTECTED_CONFIG` entry to the Auto settings (same token filter as
 `bashFloorDenies`), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit`
 reaches `decide()` rule 4 instead of the classifier alone. Same text-match
-ceiling. (c) **The Auto sweep's commit runs with the repo's hooks and fsmonitor
-off** (`withoutRepoHooks`, passed through a new `execFn` option on
-`commitFinishedRun`): a hook planted in `.git/` would otherwise run within a
-minute with nobody there. Manual Approve and schedules are unchanged. (d)
+ceiling. (c) **Git hooks are off for the Auto sweep commit's own git calls**
+(`withoutRepoHooks`, passed through a new `execFn` option on
+`commitFinishedRun`): a hook planted in `.git/hooks` would otherwise run within
+a minute with nobody there. Other `.git/config` settings still apply (the
+sweep's earlier `git status` read runs a planted `core.fsmonitor`, and the
+commit honours `commit.gpgSign`/`gpg.program`), which is why a change under
+`.git/` is a card. Manual Approve and schedules are unchanged. (d)
 **`digest` waits at Auto** (new `readsOutsideNotes` registry flag, read by
 `commitFinishedRun` only when called with `atAuto`): its scan covers
 `notes/company/**`, outside-text folders included, so its summary could carry
@@ -16636,8 +16639,9 @@ review card's buttons wrap on a phone.
 
 **Left open after rework.** (i) Owner call: let `digest` save itself at Auto
 (remove `readsOutsideNotes` from it), or keep it waiting. (ii) Terminal session
-notes written after a `beeper` search or a web fetch still save themselves at
-Auto; nothing here tracks a Terminal session's taint. (iii) A schedule's own
+notes and delegated tasks written after a `beeper` search or a web fetch still
+save themselves at Auto (accepted for now, and said so in README and
+SECURITY.md); nothing here tracks a Terminal session's taint. (iii) A schedule's own
 auto-commit (ticked by the person, pre-existing) still commits `digest` and
 still runs with the repo's hooks on. (iv) Shell writes outside the folder, and
 to `definitions/` after outside text, are the classifier's call at Auto: text
@@ -16647,4 +16651,6 @@ finished run shows in the Run tab's diff, and the first-run hero can drop back
 from "review" for up to a minute, before the sweep commits it; a schedule with
 its own auto-commit records "No changes produced." when the sweep got there
 first; switching a company to Auto commits reviews already waiting on the next
-tick. `approve-for-me` is now redundant and left in place.
+tick. `approve-for-me` is now redundant and left in place. (v) The sweep's
+`getCompanyCommandResultImpl` read still uses the default exec, so a planted
+`.git/config` applies there; a cwd-aware hooks-off exec is the upgrade path.

@@ -111,10 +111,10 @@ no address bar.
   outside the company's folder, or the company memory once it has read someone
   else's words. Its commands (including ones that delete, move or write files),
   web fetches and your own connected tools are Claude Code's call, the same as
-  in your Terminal, except that a command touching the files that configure
+  in your Terminal, except that a command that names the files that configure
   your AI still stops for **Allow**. A command that names your keys or other
-  people's messages is refused, but that check reads the command's text, so
-  treat it as a safety net, not a guarantee. Switch the message box to **Ask**
+  people's messages is refused. Both checks read the command's text, so treat
+  them as a safety net, not a guarantee. Switch the message box to **Ask**
   to approve every edit and command.
   The paperclip attaches a picture, a PDF or a text file to your message for
   the assistant to look at. Leave the chat and come back, and the answer is still going.
@@ -193,7 +193,9 @@ no address bar.
   written by people outside your company — today that's `refresh`,
   `learn-preferences`, `check-messages` and `check-inbox`, which always wait for
   you. On Auto, `digest` waits too, because it reads all your notes, including
-  the messages and emails other people wrote. Turn on **Advanced mode** in Settings to see the schedule controls.
+  the messages and emails other people wrote. A session note or task you save
+  from the Terminal still saves itself on Auto, even if the AI searched your
+  chats or the web first; that is accepted for now. Turn on **Advanced mode** in Settings to see the schedule controls.
 - **Your company's skills, beside the chat.** Choose **Skills** under the
   message box (or in the company menu, in both modes) to see every skill in
   the company's `.agents/skills`. Open one to read, edit, rename, move or

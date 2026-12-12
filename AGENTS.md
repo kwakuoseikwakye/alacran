@@ -334,7 +334,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   own, company facts, proposed facts, `untrustedInput`, and at Auto
   `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
   carries its sentence into the tray. The sweep's commit runs git with
-  `withoutRepoHooks` (hooks and fsmonitor off); a transient failure is retried,
+  `withoutRepoHooks` (hooks off for that commit's own git calls only; other
+  `.git/config` settings still apply, which is why a `.git/` change is a card);
+  a transient failure is retried,
   not written.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
