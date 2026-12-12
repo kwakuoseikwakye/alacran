@@ -16308,6 +16308,8 @@ against the built payload with an empty data folder: 307 to `/welcome`, then
 
 ## v273 (2026-12-11): the chat can read a file outside the company, after asking
 
+*Ships in v1.3.0.*
+
 A real user reported that the chat couldn't see a file the terminal could
 read. Measured with the chat's exact argv on Claude Code 2.1.345: `--restricted`
 confines the file tools to the working directory, and Claude refused the read
@@ -16333,6 +16335,8 @@ it needs their error text and Claude Code version (the chat's flags were
 measured on 2.1.341+ and nothing checks the installed version).
 
 ## v274 (2026-12-11): chat cards, a live working line, reactions and a message menu
+
+*Ships in v1.3.0.*
 
 An answer is no longer one block. Where the assistant ran a step in the middle
 of answering (read a file, ran a command), the text before and after the step
@@ -16434,6 +16438,8 @@ beside the cards says "Copy", not "Copy all"; and the live answer's cards have
 no row until the answer is saved (ids are not valid before then).
 
 ## v275 (2026-12-11): the chat does what the terminal does
+
+*Ships in v1.3.0.*
 
 An attended chat now loads the person's whole Claude Code setup: their settings,
 skills, agents, plugins, MCP servers and auto memory, as the terminal does.
