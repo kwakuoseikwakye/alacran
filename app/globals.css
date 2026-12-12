@@ -2152,7 +2152,6 @@ select option {
 .app-sidebar-chat-more[data-state="open"] { opacity: 1; }
 .app-sidebar-chat-more:hover, .app-sidebar-chat-more[data-state="open"] { color: var(--text); background: var(--accent-soft); }
 .app-sidebar-chat-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-@media (hover: none) { .app-sidebar-chat-more { opacity: 1; } }
 .glass-menu-item[data-destructive] { color: var(--destructive); }
 .app-sidebar-chats[hidden] { display: none; }
 .app-sidebar-archived { display: flex; flex-direction: column; gap: 1px; }
@@ -2170,6 +2169,14 @@ select option {
 .app-sidebar-search-clear svg { width: 13px; height: 13px; }
 .app-sidebar-search-clear:hover { color: var(--text); background: var(--accent-soft); }
 .app-sidebar-search-clear:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Touch: no hover to reveal the ⋯, and a finger needs a bigger target than a pointer — rows grow to fit it. */
+@media (hover: none) {
+  .app-sidebar-chat-more { opacity: 1; right: 0; width: 40px; height: 40px; }
+  .app-sidebar-link.app-sidebar-chat { min-height: 40px; }
+  .app-sidebar-chat-row > .app-sidebar-link { padding-right: 44px; }
+  .app-sidebar-search .glass-menu-search { height: 40px; padding-right: 40px; }
+  .app-sidebar-search-clear { right: 2px; width: 36px; height: 36px; }
+}
 .app-sidebar-results { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-result {
   display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--r-control);
@@ -2186,6 +2193,7 @@ select option {
   flex: none; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-pill);
   color: var(--text-3); font-size: 11px; line-height: 16px;
 }
+.app-sidebar-snippet .app-sidebar-tag { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 .app-sidebar-chat-note { padding: 2px 10px 4px 38px; color: var(--text-3); font-size: 12px; }
 .app-sidebar-link:focus-visible, .app-sidebar-toggle:focus-visible,
 .company-switcher:focus-visible, .bottom-nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

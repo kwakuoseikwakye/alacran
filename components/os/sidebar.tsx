@@ -137,6 +137,9 @@ export function chatRowKey(open: { chat: string | undefined }, chats: Chat[], ra
   return "chat"
 }
 
+/** How long an Archive, Unarchive or Delete note stays in the sidebar. */
+export const CHAT_NOTE_MS = 6000
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
@@ -203,6 +206,8 @@ export function Sidebar({
   const searching = query.trim() !== ""
   const archivedOpen = openKey !== null && archivedList?.key === openKey && Boolean(assistant?.hasArchived)
   const archivedChats = archivedOpen && Array.isArray(archivedList?.chats) ? archivedList.chats : []
+  // Nothing archived any more: forget the list, so the next archive shows "Archived" closed, never a stale one open.
+  if (archivedList && !assistant?.hasArchived) setArchivedList(null)
   const onScreen = open ? chatRowKey(open, [...openChats, ...archivedChats], rail) : (current?.slug ?? null)
   // The highlight moves on click, before the next page has rendered.
   const selected = pendingSlug ?? onScreen
@@ -226,6 +231,12 @@ export function Sidebar({
   }, [])
 
   useEffect(() => applyGeometry(collapsed, width), [collapsed, width])
+  // An action's note is said once (role=status), then cleared: it never lingers under later results or a reopen.
+  useEffect(() => {
+    if (!chatNote) return
+    const timer = setTimeout(() => setChatNote(null), CHAT_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [chatNote])
   useEffect(() => {
     if (!rail) setTip(null)
   }, [rail])
@@ -402,8 +413,11 @@ export function Sidebar({
       )
     } else setAllChats(null)
     if (archivedOpen) loadArchived(key, false)
-    // The row that had focus is gone: land on New chat rather than nowhere.
-    requestAnimationFrame(() => asideRef.current?.querySelector<HTMLElement>('[data-slug="new"]')?.focus())
+  }
+
+  /** The row that had focus is about to go: land on New chat rather than nowhere. */
+  function focusNewChat() {
+    asideRef.current?.querySelector<HTMLElement>('[data-slug="new"]')?.focus()
   }
 
   const chatRow = (chat: Chat, archived: boolean) => (
@@ -414,6 +428,7 @@ export function Sidebar({
       archived={archived}
       onScreen={open?.chat === chat.chatId}
       onChanged={chatChanged}
+      focusElsewhere={focusNewChat}
     >
       <SidebarRow
         {...shared}
@@ -503,7 +518,15 @@ export function Sidebar({
                     ) : null}
                   </p>
                   {assistant.chats.length > 0 || assistant.hasArchived ? (
-                    <ChatSearchField value={query} onChange={(q) => openKey && setChatQuery({ key: openKey, q })} />
+                    <ChatSearchField
+                      value={query}
+                      onChange={(q) => {
+                        if (!openKey) return
+                        setChatQuery({ key: openKey, q })
+                        // A search replaces the list the note was about.
+                        if (q.trim()) setChatNote(null)
+                      }}
+                    />
                   ) : null}
                   {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} /> : null}
                   <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`} hidden={searching}>

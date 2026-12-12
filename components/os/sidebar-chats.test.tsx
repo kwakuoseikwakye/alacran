@@ -28,7 +28,7 @@ const actions = vi.hoisted(() => ({ archiveChat: vi.fn(), unarchiveChat: vi.fn()
 vi.mock("@/lib/chat/chat-actions", () => actions)
 
 import { DropdownMenu } from "radix-ui"
-import { AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults, DELETE_COPY, DELETED_NOTE, SEARCH_DELAY_MS, type ChatRowMenuProps } from "./sidebar-chats"
 import { draftKey } from "@/lib/chat/thread"
@@ -51,7 +51,7 @@ const CHAT = "cccccccc-2222-4333-8444-555555555555"
 const DRAFT = draftKey({ companyId: "acme", chatId: CHAT })
 
 const props = (over: Partial<ChatRowMenuProps> = {}): ChatRowMenuProps => ({
-  companyId: "acme", chat: { chatId: CHAT, title: "Plan the dinner" }, onScreen: false, onChanged: vi.fn(), children: "row link", ...over,
+  companyId: "acme", chat: { chatId: CHAT, title: "Plan the dinner" }, onScreen: false, onChanged: vi.fn(), focusElsewhere: vi.fn(), children: "row link", ...over,
 })
 const run = <T,>(fn: () => T): T => {
   h.stateI = 0
@@ -143,6 +143,41 @@ describe("AC8, AC9: Archive and Unarchive", () => {
   })
 })
 
+describe("focus after Archive or Unarchive", () => {
+  const closeMenu = (tree: El) => {
+    const content = find(tree, (el) => el.type === DropdownMenu.Content)[0]
+    const preventDefault = vi.fn()
+    ;(content.props.onCloseAutoFocus as (e: unknown) => void)({ preventDefault })
+    return preventDefault
+  }
+
+  it.each([false, true])("the menu's close hands focus to New chat, not back to the row's ⋯ (archived %s)", (archived) => {
+    actions.archiveChat.mockResolvedValue({ ok: true, message: "Chat archived." })
+    actions.unarchiveChat.mockResolvedValue({ ok: true, message: "Chat moved back." })
+    const p = props({ archived })
+    const tree = menu(p)
+    ;(items(tree)[0].props.onSelect as () => void)()
+    expect(closeMenu(tree)).toHaveBeenCalled()
+    expect(p.focusElsewhere).toHaveBeenCalledTimes(1)
+    // Once only: a later plain close (Esc) returns focus to the ⋯ as usual.
+    expect(closeMenu(tree)).not.toHaveBeenCalled()
+    expect(p.focusElsewhere).toHaveBeenCalledTimes(1)
+  })
+
+  it("closing the menu without an action, or for Delete…, leaves focus to Radix", () => {
+    const p = props()
+    const tree = menu(p)
+    expect(closeMenu(tree)).not.toHaveBeenCalled()
+    ;(items(tree)[1].props.onSelect as () => void)()
+    expect(closeMenu(tree)).not.toHaveBeenCalled()
+    expect(p.focusElsewhere).not.toHaveBeenCalled()
+  })
+
+  it("the ⋯ says what it holds", () => {
+    expect(find(menu(props()), (el) => el.type === "button")[0].props.title).toBe("More actions for this chat")
+  })
+})
+
 describe("AC3: Delete asks first", () => {
   it("Delete… opens the confirmation, which names the chat and says it goes to the trash and what stays", () => {
     const tree = menu(props())
@@ -197,11 +232,12 @@ describe("AC5: after a delete", () => {
     expect(replaced).toEqual([])
     expect(h.setters[1]).toHaveBeenCalledWith(false)
     expect(local.has(DRAFT)).toBe(false)
-    // Focus is not handed back to a row that is about to vanish.
-    const content = find(menu(p), (el) => typeof el.props.onCloseAutoFocus === "function")[0]
+    // Focus is not handed back to a row that is about to vanish: it goes to New chat.
+    const content = find(menu(p), (el) => el.type === AlertDialogContent)[0]
     const preventDefault = vi.fn()
     ;(content.props.onCloseAutoFocus as (e: unknown) => void)({ preventDefault })
     expect(preventDefault).toHaveBeenCalled()
+    expect(p.focusElsewhere).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -269,7 +305,7 @@ describe("AC12, AC13: Search chats", () => {
     expect(h.setters[0]).not.toHaveBeenCalled()
   })
 
-  it("results are links to each chat, with an Archived tag, and snippets as plain text", () => {
+  it("results are links to each chat, with an Archived tag on the snippet line, and snippets as plain text", () => {
     h.states = [{ results: [
       { chatId: CHAT, title: "Plan the dinner", snippet: "<b>x</b> **y**", archived: true },
       { chatId: "dddddddd-2222-4333-8444-555555555555", title: "Plan B", snippet: "", archived: false },
@@ -277,10 +313,13 @@ describe("AC12, AC13: Search chats", () => {
     const tree = run(() => ChatSearchResults({ companyId: "acme", query: "plan" }) as unknown as El)
     const links = find(tree, (el) => el.type === "a")
     expect(links.map((l) => l.props.href)).toEqual([`/c/acme/chat/${CHAT}`, "/c/acme/chat/dddddddd-2222-4333-8444-555555555555"])
-    expect(find(links[0], (el) => el.props.className === "app-sidebar-tag").map(text)).toEqual(["Archived"])
     expect(find(links[1], (el) => el.props.className === "app-sidebar-tag")).toHaveLength(0)
+    // The tag sits on the snippet line, never beside the title, so it takes no width from it.
+    const title = find(links[0], (el) => el.props.className === "app-sidebar-result-title")[0]
+    expect(find(title, (el) => el.props.className === "app-sidebar-tag")).toHaveLength(0)
     const snippet = find(links[0], (el) => el.props.className === "app-sidebar-snippet")[0]
-    expect(snippet.props.children).toBe("<b>x</b> **y**")
+    expect(find(snippet, (el) => el.props.className === "app-sidebar-tag").map(text)).toEqual(["Archived"])
+    expect((snippet.props.children as unknown[])[1]).toBe("<b>x</b> **y**")
     expect(text(find(tree, (el) => el.props.role === "status")[0])).toBe("2 chats match")
   })
 

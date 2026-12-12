@@ -16565,9 +16565,19 @@ chat to filter before the cap, or a writer and a lock); an optimistic local
 re-read instead); unarchive inside `startChat` (it is also the approval path);
 search in ⌘K or through an index; a GET route for search.
 
-**Left open.** Search cost on a large folder is unmeasured (a linear read with
-no index, marked `ponytail:`); add a byte budget or an index if a real folder
-is slow. There is no in-app restore from the trash: a deleted chat is
+**Review round.** Focus after Archive or Unarchive is handed to New chat from
+the menu's own `onCloseAutoFocus` (and after Delete from the dialog's): a rAF
+focus lost to Radix restoring focus to the ⋯ the change then unmounted, which
+left focus on `<body>`. The "Archived" list is forgotten when nothing is
+archived any more, so the next archive shows it closed rather than a stale list
+open. The status note clears when a search starts and after `CHAT_NOTE_MS`
+(6s), after being announced. Under `(hover: none)` the chat rows, the ⋯ and the
+search field grow to 40px and the clear button to 36px. A search result's
+Archived tag moved to the snippet line, so it takes no width from the title.
+
+**Left open.** Search has no index (a linear read, marked `ponytail:`); review
+measured the worst case, 300 chats of 200 turns (~60MB) with no match, at
+270ms. Add a byte budget or an index if a real folder is slower. There is no in-app restore from the trash: a deleted chat is
 recoverable by hand from Alacrán's trash folder. Whether Clear chat should be
 renamed Delete for consistency is the owner's call. Check in the Mac shell that
 the row's right-click suppresses the shell's own context menu.

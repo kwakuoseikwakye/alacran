@@ -41,6 +41,8 @@ export type ChatRowMenuProps = {
   onScreen: boolean
   /** A one-line result for the sidebar's status line; `changed` when the lists need reading again. */
   onChanged: (message: string, changed: boolean) => void
+  /** Where keyboard focus goes after Archive, Unarchive or Delete, since this row is about to vanish (New chat). */
+  focusElsewhere: () => void
   /** The row's link. */
   children: ReactNode
 }
@@ -49,7 +51,7 @@ export type ChatRowMenuProps = {
  * A chat row with its ⋯ menu, opened by the button or by a right-click (the context-menu key and Shift+F10 fire
  * the same event). The button sits beside the link, never inside it, so opening the menu never navigates.
  */
-export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, children }: ChatRowMenuProps) {
+export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, focusElsewhere, children }: ChatRowMenuProps) {
   const [open, setOpen] = useState(false)
   // Delete's confirmation opens from a menu item, which closes the menu: so it is controlled, not a trigger.
   const [confirming, setConfirming] = useState(false)
@@ -57,6 +59,9 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
   const [error, setError] = useState<string | null>(null)
   // After a delete the row is about to vanish: focus is not handed back to it.
   const deleted = useRef(false)
+  // Archive or Unarchive was picked: the menu's close hands focus on instead of back to this row's ⋯, which the
+  // change unmounts (Radix restores focus after any rAF of ours, so it has to be done here).
+  const leaving = useRef(false)
 
   async function toggleArchive() {
     const res = await (archived ? unarchiveChat : archiveChat)(companyId, chat.chatId).catch(() => ({ ok: false, message: FAILED }))
@@ -106,13 +111,29 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
       {children}
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
-          <button type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`} title="More">
+          <button type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`} title="More actions for this chat">
             <Ellipsis aria-hidden strokeWidth={1.8} />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="start" sideOffset={4} className="glass-menu">
-            <DropdownMenu.Item className="glass-menu-item" onSelect={() => void toggleArchive()}>
+          <DropdownMenu.Content
+            align="start"
+            sideOffset={4}
+            className="glass-menu"
+            onCloseAutoFocus={(event) => {
+              if (!leaving.current) return
+              leaving.current = false
+              event.preventDefault()
+              focusElsewhere()
+            }}
+          >
+            <DropdownMenu.Item
+              className="glass-menu-item"
+              onSelect={() => {
+                leaving.current = true
+                void toggleArchive()
+              }}
+            >
               {archived ? "Unarchive" : "Archive"}
             </DropdownMenu.Item>
             <DropdownMenu.Item className="glass-menu-item" data-destructive="" onSelect={() => setConfirming(true)}>
@@ -134,6 +155,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
             if (!deleted.current) return
             deleted.current = false
             event.preventDefault()
+            focusElsewhere()
           }}
         >
           <AlertDialogHeader>
@@ -253,9 +275,14 @@ export function ChatSearchResults({ companyId, query }: { companyId: string; que
         <Link key={r.chatId} href={`/c/${companyId}/chat/${r.chatId}`} prefetch={false} className="app-sidebar-result">
           <span className="app-sidebar-result-title">
             <span className="app-sidebar-label">{r.title}</span>
-            {r.archived ? <span className="app-sidebar-tag">Archived</span> : null}
           </span>
-          {r.snippet ? <span className="app-sidebar-snippet">{r.snippet}</span> : null}
+          {/* The tag rides the snippet line, so it never takes width from the title. */}
+          {r.snippet || r.archived ? (
+            <span className="app-sidebar-snippet">
+              {r.archived ? <span className="app-sidebar-tag">Archived</span> : null}
+              {r.snippet}
+            </span>
+          ) : null}
         </Link>
       ))}
       <p className={results.length > 0 && !searching ? "sr-only" : "app-sidebar-chat-note"} role="status">
