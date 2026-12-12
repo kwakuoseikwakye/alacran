@@ -93,6 +93,8 @@ Write for someone who has never used a terminal. No code, no file paths, no comm
     ],
     outputKind: "new-file-in-dir",
     usesPreferences: true,
+    // Its scan below includes notes/company/messages/ and the other outside-text folders.
+    readsOutsideNotes: true,
     outputPath: "notes/company/digests",
     buildPrompt: (fields, today) => `Run this repository's /digest command as described in ${commandDoc("digest")}.
 

@@ -20,7 +20,9 @@ const run = (m: Record<string, string>) => {
 }
 
 describe("readClaudeDefaultLevel", () => {
-  it("maps acceptEdits and default", async () => {
+  it("maps auto, acceptEdits and default", async () => {
+    // The owner's Terminal runs Claude Code with `defaultMode: "auto"`, which is the app's Auto (2026-12-12).
+    expect((await run({ [P]: mode("auto") })).level).toBe("auto-edits")
     expect((await run({ [P]: mode("acceptEdits") })).level).toBe("auto-edits")
     expect((await run({ [P]: mode("default") })).level).toBe("ask")
   })
@@ -33,7 +35,7 @@ describe("readClaudeDefaultLevel", () => {
     expect(await readClaudeDefaultLevel("/co", { readFile: (p) => f.readFile.call(f, p), env: { HOME: "/home/x" } })).toBe("auto-edits")
   })
   it("an unmapped mode gives null and later files are not read", async () => {
-    for (const m of ["plan", "auto", "bypassPermissions", "dontAsk", "nonsense"]) {
+    for (const m of ["plan", "bypassPermissions", "dontAsk", "nonsense"]) {
       const r = await run({ [L]: mode(m), [U]: mode("acceptEdits") })
       expect(r.level).toBeNull()
       expect(r.reads).toEqual([L])

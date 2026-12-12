@@ -9,8 +9,10 @@ const countPendingProposals = vi.fn(async () => 0)
 vi.mock("@/lib/memory-core/proposals", () => ({ countPendingProposals: () => countPendingProposals() }))
 const listToolActions = vi.fn(async (): Promise<Array<{ status: string }>> => [])
 vi.mock("@/lib/tools/actions-store", () => ({ listToolActions: (...args: unknown[]) => listToolActions(...(args as [])) }))
+const companyLevel = vi.fn(async () => "ask")
+vi.mock("@/lib/chat-engine/selection", () => ({ companyLevel: () => companyLevel() }))
 
-import { countWaitingApprovals } from "./pending-approvals"
+import { countWaitingApprovals, listWaitingReviews } from "./pending-approvals"
 import { trayFor } from "./waiting"
 import type { PendingReview } from "@/lib/company-commands/pending-reviews"
 import type { ProposalView } from "@/lib/memory-core/proposals"
@@ -89,5 +91,37 @@ describe("countWaitingApprovals", () => {
     const badge = await countWaitingApprovals(agent)
     expect(badge).toBe(trayFor({ reviews, facts, actions }, HERE, turns).count)
     expect(badge).toBe(8)
+  })
+})
+
+// Owner, 2026-12-12: at Auto a finished run's diff saves itself, so only a review the sweep refused (it carries the
+// sentence why) is waiting. The badge and the tray still read one function.
+describe("listWaitingReviews at Auto", () => {
+  it("counts only reviews that waited, at Auto; every review at Ask", async () => {
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("check-messages"), waiting: "This job reads outside text." }])
+    expect(await countWaitingApprovals(agent)).toBe(2)
+    companyLevel.mockResolvedValueOnce("auto-edits")
+    expect(await countWaitingApprovals(agent)).toBe(1)
+    expect(await listWaitingReviews(agent, async () => "auto-edits")).toEqual([{ ...review("check-messages"), waiting: "This job reads outside text." }])
+    expect(await listWaitingReviews(agent, async () => "ask")).toHaveLength(2)
+  })
+
+  it("a company the sweep never commits for (not command-set) keeps every review waiting, even at Auto", async () => {
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("refresh"), waiting: "x" }])
+    expect(await listWaitingReviews({ ...agent, kind: "report-log" as const }, async () => "auto-edits")).toHaveLength(2)
+  })
+
+  it("the tray fed listWaitingReviews equals the badge at Auto", async () => {
+    const HERE = "aaaaaaaa-1111-4222-8333-444444444444"
+    listPendingReviews.mockResolvedValue([review("digest"), { ...review("refresh"), waiting: "Couldn't verify." }, { agentId: "other", commandId: "x", waiting: "y" }])
+    companyLevel.mockResolvedValue("auto-edits")
+    const reviews = await listWaitingReviews(agent)
+    countPendingProposals.mockResolvedValueOnce(0)
+    listToolActions.mockResolvedValueOnce([])
+    const badge = await countWaitingApprovals(agent)
+    expect(badge).toBe(trayFor({ reviews, facts: [], actions: [] }, HERE, []).count)
+    expect(badge).toBe(1)
+    companyLevel.mockReset()
+    companyLevel.mockResolvedValue("ask")
   })
 })

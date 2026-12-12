@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { chatFile } from "@/lib/chat/conversation"
-import { readSelection, resolveSelection, saveSelectionImpl, VERIFIED_LEVELS, type AgentChoice } from "./selection"
+import { companyLevel, readSelection, resolveSelection, saveSelectionImpl, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 
 const CLAUDE: AgentChoice = {
   agentId: "claude-code",
@@ -31,11 +31,11 @@ const agents = async () => [{ id: "acme" }]
 // v99: a guard outlives the configuration that makes it unreachable. This one array is what keeps the floors the
 // higher levels still lack out of reach, so widening it fails here first.
 describe("VERIFIED_LEVELS", () => {
-  it("offers Ask and Auto-accept edits, on Claude Code only", () => {
+  it("offers Ask and Auto, on Claude Code only", () => {
     expect(
       VERIFIED_LEVELS,
-      "Before Approve for me or Full access is added: at Approve for me, a tainted session must switch to manual mode or close and reseed; " +
-        "and the owner's §10 check 7 must pass for that level. (A search that reaches the outside-text folders taints: claude-driver.)"
+      "Auto (`auto-edits`) is Claude Code's own auto mode, like the owner's Terminal (2026-12-12): the floors, protected config and " +
+        "memory-after-outside-text still hold in decide(). Before Approve for me or Full access is added, the owner's live check must pass for that level."
     ).toEqual({ "claude-code": ["ask", "auto-edits"] })
   })
 })
@@ -163,5 +163,28 @@ describe("readSelection: Claude Code's default mode", () => {
     const r = await readSelection(REF, [OTHER, claude], { dataDir, rootPath: "/co", readClaudeDefaultLevel: read("ask") })
     expect(r?.selection.agentId).toBe("other-agent")
     expect(r?.selection.level).toBe("auto-edits")
+  })
+})
+
+// Reviews belong to the company, so whether a finished run's diff saves itself follows the level a chat with nothing
+// saved would run at. Same two calls as readSelection, so the two can't drift.
+describe("companyLevel", () => {
+  const offered: AgentChoice = { ...CLAUDE, levels: VERIFIED_LEVELS["claude-code"] }
+  const same = async (readClaudeDefaultLevel: () => Promise<"ask" | "auto-edits" | null>) => {
+    const deps = { dataDir, rootPath: "/co", readClaudeDefaultLevel }
+    expect(await companyLevel("acme", "/co", deps)).toBe((await readSelection(REF, [offered], deps))!.selection.level)
+  }
+  it("equals a fresh chat's level: fallback, Claude Code's default mode, and the company default", async () => {
+    await same(async () => null)
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => null })).toBe("auto-edits")
+    await same(async () => "ask")
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => "ask" })).toBe("ask")
+    await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat+company", { dataDir, agents })
+    const other = { ...REF, chatId: "ffffffff-2222-4333-8444-555555555555" }
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => "auto-edits" })).toBe((await readSelection(other, [offered], { dataDir, rootPath: "/co", readClaudeDefaultLevel: async () => "auto-edits" }))!.selection.level)
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => "auto-edits" })).toBe("ask")
+  })
+  it("never throws: a broken reader means Ask", async () => {
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => { throw new Error("x") } })).toBe("ask")
   })
 })

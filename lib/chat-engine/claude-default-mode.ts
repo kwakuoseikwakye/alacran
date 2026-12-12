@@ -3,7 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import type { Level } from "./types"
 
-const MAP: Record<string, Level> = { acceptEdits: "auto-edits", default: "ask" }
+// `auto` is Claude Code's own auto mode, which the app's Auto level now runs (owner, 2026-12-12).
+const MAP: Record<string, Level> = { auto: "auto-edits", acceptEdits: "auto-edits", default: "ask" }
 
 /**
  * The approval level Claude Code's own `permissions.defaultMode` implies for a company. The first settings file

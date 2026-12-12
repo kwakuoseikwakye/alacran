@@ -30,8 +30,8 @@ async function write(dir: string, state: FirstRunState): Promise<void> {
 }
 
 // ponytail: read-modify-write with no lock. The writers are one person's
-// approval and one person's dismiss click; a lost update costs one extra hero.
-// Reach for lib/file-lock.ts if a scheduled writer ever joins.
+// approval, one person's dismiss click and the Auto sweep's save; a lost update
+// costs one extra hero. Reach for lib/file-lock.ts if that ever shows.
 export async function markFirstSaved(dir: string, now: () => Date = () => new Date()): Promise<void> {
   const state = await readFirstRun(dir)
   if (state.firstSavedAt) return

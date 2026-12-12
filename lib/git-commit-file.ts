@@ -64,6 +64,14 @@ export async function gitCommit(repoRoot: string, commitArgs: string[], execFn: 
   }
 }
 
+/**
+ * An exec that runs every git call with the repo's own hooks and fsmonitor switched off. For a commit nobody is
+ * watching (the chat's Auto sweep): a hook or an fsmonitor command planted in `.git/` would otherwise run within a
+ * minute, outside any agent's permission check. Same override lib/agent-runs/worktree.ts uses.
+ */
+export const withoutRepoHooks = (exec: ExecFileFn = defaultExecFile): ExecFileFn => (command, args) =>
+  exec(command, command === "git" ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args] : args)
+
 export async function commitFile(
   repoRoot: string,
   // Several paths, one commit — still pathspec-scoped, so nothing outside them

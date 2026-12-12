@@ -55,6 +55,13 @@ export type CompanyCommand = {
    */
   untrustedInput?: true
   /**
+   * This command reads the company's notes wholesale, including the folders where text people outside the company
+   * wrote is kept (OUTSIDE_TEXT_DIRS). Not `untrustedInput` (it runs on any executor), but at the chat's Auto level its
+   * finished result waits for a person instead of saving itself (commitFinishedRun, `atAuto`). Owner call: lift it
+   * from `digest` if they want its summaries to save themselves.
+   */
+  readsOutsideNotes?: true
+  /**
    * Append the owner's approved preferences (definitions/preferences.md) to this command's prompt.
    * Drafting commands only; never the fact pipeline or learn-preferences itself.
    */

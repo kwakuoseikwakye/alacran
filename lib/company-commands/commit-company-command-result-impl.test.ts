@@ -163,7 +163,8 @@ describe("commitCompanyCommandResultImpl", () => {
       fakeExec
     )
 
-    expect(result).toEqual({ committed: false, message: "nothing to commit" })
+    // Marked transient (code review r0): git failing is "not now" to the Auto sweep, which tries again next tick.
+    expect(result).toEqual({ committed: false, message: "nothing to commit", transient: true })
   })
 
   it("reports an error for an unknown agentId", async () => {
