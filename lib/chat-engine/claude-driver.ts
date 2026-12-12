@@ -49,7 +49,12 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     // "manual" is 2.1.341's name for the mode that asks (its --help lists no "default"); "auto" only where the level is Approve for me.
     "--permission-mode",
     o.selection.level === "approve-for-me" ? "auto" : "manual",
-    "--restricted",
+    // Not --restricted: it confines the file tools to the company folder and refuses anything outside it before
+    // this host is asked, so the policy's card for an outside file (rule 5) could never appear and the chat simply
+    // couldn't see a file the terminal could. Measured on 2.1.345. What --restricted did that matters here is kept:
+    // no user, project or local settings file loads, so none can pre-approve a tool past the policy.
+    "--setting-sources",
+    "",
     "--strict-mcp-config",
     "--no-session-persistence",
     "--tools",

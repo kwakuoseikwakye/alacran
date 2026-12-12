@@ -113,8 +113,9 @@ to revoke the app's credentials.
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. Every chat runs with `--restricted`, so a settings file cannot
-  widen what the agent may call.
+  a write. Every chat runs with `--setting-sources ""` and
+  `--strict-mcp-config`, so no settings file and no MCP config on the Mac
+  can widen what the agent may call.
 - **Writes** are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
   contain text from outside), and a second press does nothing.
@@ -135,7 +136,7 @@ Mac, including Alacrán's saved keys.
 
 The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers its permission requests. Reading inside the
-company goes ahead. At the default level, **Auto-accept edits**, an edit or a
+company goes ahead; reading a file outside it waits for Allow on a card. At the default level, **Auto-accept edits**, an edit or a
 new file inside the company also goes ahead and is listed as a step under the
 answer; every deletion, move and command waits for Allow on a card that shows
 it, and Deny tells the agent not to try another way. At **Ask**, every edit

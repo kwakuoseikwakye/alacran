@@ -41,7 +41,11 @@ afterEach(() => vi.useRealTimers())
 describe("claudeEngineArgs", () => {
   it.each(LEVELS)("args never grant more than asked, at %s", (level) => {
     const a = args({ selection: { ...SELECTION, level } })
-    for (const flag of ["--restricted", "--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
+    for (const flag of ["--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)
+    // Not --restricted: it refuses every file outside the company before the app is asked, so no card can appear.
+    expect(a).not.toContain("--restricted")
+    // What --restricted did that matters: no user, project or local settings file can pre-approve a tool.
+    expect(after(a, "--setting-sources")).toBe("")
     expect(after(a, "--permission-prompt-tool")).toBe("stdio")
     expect(after(a, "--permission-prompts")).toBe("host")
     const joined = a.join(" ")
