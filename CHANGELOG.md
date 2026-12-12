@@ -16510,7 +16510,7 @@ then #37, then this branch rebased on both, or close #36 as folded into this one
 
 ### What's new for you (fix)
 Buttons, menus and the buttons in your chats stay readable when you point at them or move to them with the keyboard.
-- Outline and plain buttons, in pages and in windows, no longer turn their text near-black on a dark fill.
+- Outline and plain buttons, in pages and in windows, no longer turn their text near-black on a dark fill, and they now visibly light up when you point at them.
 - Keep, Allow and Approve on a chat card stay light with dark text when you point at them.
 - Red delete buttons stay readable when you point at them.
 - A switch that is on now shows a dark knob you can see.
@@ -16534,11 +16534,23 @@ outranked Keep and painted it dark under its dark label); a checked
 `[data-slot="switch-thumb"]` takes `--primary-foreground` (white thumb on a
 near-white track was 1.1:1); `.agent-picker-sub` is `--text-2`, not `--text-3`,
 on a highlighted row; and `.glass-menu-item[data-destructive][data-highlighted]`
-for PR #39's chat-row Delete item (red text on the highlight was ~3.7:1).
+(red text on the highlight is ~3.7:1), which takes effect once the chat menu's
+Delete item ships (PR #39) and matches nothing before then.
 **One the design missed:** the destructive variant's `hover:bg-destructive/90`
 (0,2,0) outranks `dark:bg-destructive/60` (0,1,0), so its hover was white on
 near-opaque red, ~3.8:1. `:is(button, a)[data-variant="destructive"]:hover` now
 paints `color-mix(in srgb, var(--destructive) 70%, black)`, ~6:1 with a hover cue.
+**Readable was not enough: the hover has to show.** The primitives' outline
+hover steps `input/30` → `input/50` and the ghost hover is a ~3.5% tint, which
+design review saw as no change at all (1.05:1 against rest over `--bg`).
+`:where([data-slot="button"]:is([data-variant="outline"], [data-variant="ghost"]):hover)`
+paints `color-mix(in srgb, white 10%, transparent)`: a translucent tint so it
+steps on every container (1.26-1.37:1 against rest over `--bg`, `--surface`,
+`--surface-2`; `--foreground` stays 9.5-11.5:1 on it). It is wrapped in `:where`
+for zero specificity, so a context with its own unlayered `button:hover` (the
+company action rows' transparent underline, the chat card actions) still wins; a
+consumer `hover:bg-*` className on an outline/ghost Button (one today, Pair Chrome
+in the machine setup window) is a layered utility and now takes the tint.
 
 **Consumer classNames.** `outlook-setup.tsx` named `text-os-accent-ink` and
 `brain-dump.tsx` `focus:border-os-border-bright`; neither is mapped, so both
@@ -16552,9 +16564,11 @@ colour.
 from `@theme inline` and `:root` and composites alpha over `--bg`, `--surface`
 and `--surface-2`, asserting ≥ 4.5:1 for each primitive hover pair, the
 destructive hover, `.save-card-keep:hover`, highlighted menu items and the
-banner dismiss, and ≥ 3:1 for the switch thumb. A second test compiles
+banner dismiss, ≥ 3:1 for the switch thumb, and ≥ 1.2:1 between the outline
+and ghost rest and hover fills over each container. A second test compiles
 `globals.css` with Tailwind's own `compile` and fails on any colour utility in a
-non-test `.tsx` under `app/` or `components/` that generates no CSS.
+quoted string (className, `cn()`, `cva`) of a non-test `.tsx` under `app/` or
+`components/` that generates no CSS; JSX prose is unquoted, so copy never trips it.
 
 **Left open.** A Badge rendered as a link: none exists today, and the
 destructive Badge would be covered by the same unlayered rule. Noted, not

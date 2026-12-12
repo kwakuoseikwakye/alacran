@@ -1768,6 +1768,10 @@ select option {
    near-opaque red (~3.8:1). A darker red keeps a hover cue at ~6:1. Badge-as-link is an <a> with data-variant too. */
 :is(button, a)[data-variant="destructive"]:hover { background-color: color-mix(in srgb, var(--destructive) 70%, black); }
 
+/* Outline and ghost hover: the primitive's input/30 → input/50 and 3.5% tint read as "no hover". A white tint steps
+   on every container (--bg, --surface, --surface-2). Zero specificity, so any context's own button:hover still wins. */
+:where([data-slot="button"]:is([data-variant="outline"], [data-variant="ghost"]):hover) { background-color: color-mix(in srgb, white 10%, transparent); }
+
 /* The Switch primitive's checked thumb is white on a near-white --primary track. */
 [data-slot="switch-thumb"][data-state="checked"] { background-color: var(--primary-foreground); }
 

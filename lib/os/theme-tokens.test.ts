@@ -158,8 +158,6 @@ describe("hover and focus text contrast (AC13)", () => {
   const banner = read("components/update-banner.tsx")
   // [criterion, source, text utility, fill utility] — the fill the cascade really paints in that state.
   const rows: [string, string, string, string][] = [
-    ["AC1 outline hover", button, "hover:text-accent-foreground", "dark:hover:bg-input/50"],
-    ["AC2 ghost hover", button, "hover:text-accent-foreground", "dark:hover:bg-accent/50"],
     ["AC3 default hover", button, "text-primary-foreground", "hover:bg-primary/90"],
     ["AC3 secondary hover", button, "text-secondary-foreground", "hover:bg-secondary/80"],
     ["AC3 destructive rest", button, "text-white", "dark:bg-destructive/60"],
@@ -176,6 +174,21 @@ describe("hover and focus text contrast (AC13)", () => {
       }
     })
   }
+
+  // The design review saw outline (input/30 → input/50) and ghost (a 3.5% tint) hovers as no change at all.
+  it("AC1/AC2 outline and ghost hover is a visible step from rest over every container, with readable text", () => {
+    expect(button).toContain("hover:text-accent-foreground")
+    expect(button).toContain("dark:bg-input/30")
+    const hover = resolve(prop(decls(':where([data-slot="button"]:is([data-variant="outline"], [data-variant="ghost"]):hover)'), "background-color"))
+    const rests: [string, RGBA][] = [["outline", utility("dark:bg-input/30")], ["ghost", [0, 0, 0, 0]]]
+    const text = resolve("var(--color-accent-foreground)").slice(0, 3)
+    for (const base of BASES) {
+      const b = resolve(`var(${base})`)
+      const lit = over(hover, b)
+      for (const [variant, rest] of rests) expect(ratio(over(rest, b), lit), `${variant} over ${base}`).toBeGreaterThanOrEqual(1.2)
+      expect(ratio(text, lit), `text over ${base}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
 
   it("AC3 destructive hover: the unlayered rule wins over hover:bg-destructive/90 with readable white text", () => {
     expect(button).toContain("hover:bg-destructive/90")
@@ -212,7 +225,9 @@ describe("hover and focus text contrast (AC13)", () => {
     // edit-department-dialog's resting text-destructive is a base class, so the primitive's hover text still applies.
     expect(read("components/os/departments/edit-department-dialog.tsx")).toMatch(/variant="ghost" className="text-destructive"/)
     // The Terminal row's ⌘J follows its button's colour into the hover state instead of staying muted.
-    expect(read("components/workspace.tsx")).toContain("font-normal text-current\">")
+    const kbd = read("components/workspace.tsx").match(/<kbd\s[^>]*className="([^"]*)"[^>]*>\s*⌘J/)?.[1].split(/\s+/) ?? []
+    expect(kbd).toContain("text-current")
+    expect(kbd).not.toContain("text-muted-foreground")
   })
 
   it("AC7 a checked Switch's thumb contrasts with its track ≥ 3:1", () => {
@@ -248,7 +263,8 @@ describe("no dead colour tokens (AC10)", () => {
     const COLOUR = /^-?(bg|text|border(-[xytrblse])?|ring(-offset)?|fill|stroke|outline|divide|placeholder|caret|decoration|accent)-[a-z]/
     const candidates = new Set<string>()
     for (const f of [...tsxFiles(path.join(cwd, "app")), ...tsxFiles(path.join(cwd, "components"))])
-      for (const tok of fs.readFileSync(f, "utf-8").split(/[\s"'`{}()<>,]+/))
+      // Only quoted strings (className, cn(), cva): JSX prose is unquoted, so a word in copy is never a candidate.
+      for (const tok of (fs.readFileSync(f, "utf-8").match(/"[^"\n]*"|`[^`]*`/g) ?? []).join(" ").split(/[\s"'`{}()<>,]+/))
         if (COLOUR.test(tok.split(":").pop()!) && !NOT_CLASSES.has(tok)) candidates.add(tok)
     // build() is incremental: a candidate that adds nothing to the output generated nothing.
     let size = build([]).length
