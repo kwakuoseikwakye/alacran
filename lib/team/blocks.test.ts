@@ -33,6 +33,23 @@ describe("parseVerdict", () => {
   })
 })
 
+describe("parseVerdict strictness", () => {
+  const ok = [line(1), line(2), line(3)]
+  it("rejects malformed tests", () => {
+    expect(parseVerdict(vd(ok, { ran: true, passed: "false", summary: "" }), list)).toBeNull()
+    expect(parseVerdict(vd(ok, { ran: true, passed: false }), list)).toBeNull()
+    expect(parseVerdict(vd(ok, null), list)).toBeNull()
+  })
+  it("rejects bad id, met or evidence", () => {
+    expect(parseVerdict(vd([{ id: "1", met: true, evidence: "e" }, line(2), line(3)]), list)).toBeNull()
+    expect(parseVerdict(vd([{ id: 1, met: "true", evidence: "e" }, line(2), line(3)]), list)).toBeNull()
+    expect(parseVerdict(vd([{ id: 1, met: true }, line(2), line(3)]), list)).toBeNull()
+  })
+  it("accepts well-formed tests", () => {
+    expect(parseVerdict(vd(ok, { ran: true, passed: true, summary: "ok" }), list)?.tests?.passed).toBe(true)
+  })
+})
+
 describe("allMet", () => {
   it("is false when tests failed", () => {
     expect(allMet({ lines: [line(1)], tests: { ran: true, passed: false, summary: "" } })).toBe(false)

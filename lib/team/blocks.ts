@@ -23,14 +23,16 @@ export function parseVerdict(text: string, checklist: ChecklistItem[]): Verdict 
   if (!o || !Array.isArray(o.lines)) return null
   const lines: LineVerdict[] = []
   for (const l of o.lines as Record<string, unknown>[]) {
-    if (!l || typeof l.id !== "number" || typeof l.met !== "boolean") return null
-    lines.push({ id: l.id, met: l.met, evidence: typeof l.evidence === "string" ? l.evidence : "" })
+    if (!l || typeof l.id !== "number" || typeof l.met !== "boolean" || typeof l.evidence !== "string") return null
+    lines.push({ id: l.id, met: l.met, evidence: l.evidence })
   }
   const ids = lines.map((l) => l.id).sort((a, b) => a - b)
   if (ids.length !== checklist.length || !checklist.every((c) => ids.includes(c.id)) || new Set(ids).size !== ids.length) return null
-  const t = o.tests as Partial<TestsResult> | undefined
-  const tests = t && typeof t.ran === "boolean" && typeof t.passed === "boolean" ? { ran: t.ran, passed: t.passed, summary: typeof t.summary === "string" ? t.summary : "" } : undefined
-  return tests ? { lines, tests } : { lines }
+  if (o.tests === undefined) return { lines }
+  const t = o.tests as Partial<TestsResult> | null
+  // A present-but-malformed tests object fails the parse: dropping it would let a failed test run read as a pass.
+  if (!t || typeof t.ran !== "boolean" || typeof t.passed !== "boolean" || typeof t.summary !== "string") return null
+  return { lines, tests: { ran: t.ran, passed: t.passed, summary: t.summary } }
 }
 
 export const allMet = (v: Verdict): boolean => v.lines.every((l) => l.met) && (!v.tests || !v.tests.ran || v.tests.passed)
