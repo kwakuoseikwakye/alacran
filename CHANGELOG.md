@@ -16808,7 +16808,9 @@ opacity, and the invisible secondary hover in `.save-card-actions`.
 
 ## v279 (2026-12-13): approvals that clear, no Bash cards at Auto, rename and message times, Preferences without Voice
 
-### What's new for you (improvement)
+*Ships in v1.5.0.*
+
+### What's new for you (improvement, v1.5.0)
 Approving now clears "Waiting for your OK", Auto stops asking about commands, and chats are easier to keep track of.
 - When a job wrote several documents, such as a run of session notes, one Approve saves all of them, so "Waiting for your OK" goes away instead of coming back after every click.
 - On Auto, your assistant runs commands without stopping for Allow, like your Terminal. A command that names the files that set up your AI, your keys or other people's messages still asks first.
