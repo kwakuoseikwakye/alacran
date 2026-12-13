@@ -37,7 +37,7 @@ export default async function SettingsPage() {
       <header className="dash-topbar a-rise">
         <div>
           <h1>Preferences</h1>
-          <p>Choose how Alacrán looks, sounds, and works on this computer.</p>
+          <p>Choose how Alacrán works on this computer.</p>
         </div>
       </header>
       <div className="dash-content">

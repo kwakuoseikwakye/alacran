@@ -154,15 +154,17 @@ describe("the assistant's chat page", () => {
     expect(listQueuedSends).toHaveBeenCalledWith({ companyId: "acme", chatId: CHAT })
   })
 
-  it("reads replies aloud by Preferences, with the voice but never the key", async () => {
+  // Owner, 2026-12-13: Preferences › Voice is gone, so a saved read-aloud "on" or ElevenLabs speaker has no switch left
+  // and is ignored: nothing reads by itself, and Read this aloud uses the Mac's voice.
+  it("ignores a saved read-aloud and ElevenLabs speaker, keeps the system voice, and never passes the key", async () => {
     const persona = { assistantName: "", userName: "", spokenLanguage: "en-US", replyLanguage: "fr-FR", voiceURI: "Samantha" }
     vi.mocked(readVoiceSettingsViewImpl).mockResolvedValue({ readAloud: true, speaker: "elevenlabs", hasElevenLabsKey: true, elevenlabsVoiceId: null, persona })
     vi.mocked(readPersonaForCompany).mockResolvedValue(persona)
     const follows = chatProps(await render())
-    expect(follows).toMatchObject({ readAloud: true, speaker: "elevenlabs", voiceURI: "Samantha", replyLanguage: "fr-FR" })
+    expect(follows).toMatchObject({ voiceURI: "Samantha", replyLanguage: "fr-FR" })
+    expect(follows.readAloud).toBeUndefined()
+    expect(follows.speaker).toBeUndefined()
     expect(JSON.stringify(follows)).not.toMatch(/elevenlabsKey|hasElevenLabsKey/)
-    vi.mocked(readVoiceSettingsViewImpl).mockRejectedValueOnce(new Error("unreadable"))
-    expect(chatProps(await render()).readAloud).toBe(false)
     vi.mocked(readPersonaForCompany).mockResolvedValue(null)
   })
 

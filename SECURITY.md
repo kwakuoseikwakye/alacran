@@ -87,11 +87,10 @@ Explicitly **not** vulnerabilities:
 Dictation (Mac app only) runs on-device through Apple's speech recognition in a
 small helper app; the helper requires on-device recognition and refuses to run
 otherwise, so no audio leaves the Mac. The Web Speech API is never used, since
-it streams audio to Google. Reading replies aloud is off by default and uses
-the Mac's own voice. Only if you choose ElevenLabs and save **your own key**
-is the reply text (never audio, never your files) sent to ElevenLabs. The key
-is stored in `voice.json` on your computer (mode 0600), used only by the local
-server, and never sent to the page.
+it streams audio to Google. A reply is read aloud only when you press Read this
+aloud on it, in the Mac's own voice; nothing is sent to a voice service. (An
+ElevenLabs key saved by an earlier version stays in `voice.json`, mode 0600,
+and is no longer used.)
 
 ## Connected tools and Composio
 
@@ -330,8 +329,9 @@ repository on github.com. It is the app's only fetcher of third-party content
 ## What Alacrán never does
 
 It never proxies a request to a model provider and never holds an OAuth
-credential. The only secrets it stores are the optional ElevenLabs key and the optional
-Composio key above, each in a 0600 file on your computer.
+credential. The only secret it stores is the optional Composio key above, in a
+0600 file on your computer (plus an ElevenLabs key an earlier version may have
+saved, which is no longer used).
 Every other external service is reached through a CLI **you** installed and
 authenticated yourself. The two exceptions are anonymous reads of public
 GitHub data: the version check, and a skill import you start. If you find code doing otherwise, that itself is the

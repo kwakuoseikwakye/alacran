@@ -162,7 +162,7 @@ export async function saveAssistantPersonaImpl(
     return { ok: false, message: "Tell me at least one of the two names before we start." }
   }
   const current = await readVoiceSettingsImpl(filePath)
-  // The voice is chosen under Preferences › Voice, not in the names form, so a
+  // The voice is not chosen in the names form, so a
   // save that does not mention it keeps the stored one.
   const sentVoice = typeof (next as { voiceURI?: unknown }).voiceURI === "string"
   if (!sentVoice) persona.voiceURI = current.persona?.voiceURI ?? ""
