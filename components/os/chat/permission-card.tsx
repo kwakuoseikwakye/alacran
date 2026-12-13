@@ -1,7 +1,11 @@
 import type { ReactNode } from "react"
 import { DiffView } from "@/components/diff-view"
 import type { ChatCard } from "@/lib/chat/thread"
-import { permissionVerb } from "@/lib/chat-engine/types"
+import { MEMORY_DIR, permissionVerb } from "@/lib/chat-engine/types"
+import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+
+/** What a command names that the person should look at twice: the key files, the company memory, outside text. */
+export const PROTECTED_PATHS = ["secrets/", MEMORY_DIR, ...OUTSIDE_TEXT_DIRS]
 
 type PermissionCardData = Extract<ChatCard, { kind: "permission" }>
 const SETTLED: Record<Exclude<PermissionCardData["outcome"], "pending">, string> = { allowed: "Allowed", denied: "Denied", expired: "Expired" }

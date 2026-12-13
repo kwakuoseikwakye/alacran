@@ -47,6 +47,14 @@ describe("Composer", () => {
     expect(css).toMatch(/\.composer textarea::placeholder \{[^}]*white-space: nowrap/)
   })
 
+  it("puts the team toggle just before the Skills button", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(Composer, props({ level: React.createElement("i", { id: "level" }), team: React.createElement("i", { id: "team" }), skills: React.createElement("i", { id: "skills" }) }))
+    )
+    expect(html.indexOf('id="level"')).toBeLessThan(html.indexOf('id="team"'))
+    expect(html.indexOf('id="team"')).toBeLessThan(html.indexOf('id="skills"'))
+  })
+
   it("is Stop while an answer is being written (AC24)", () => {
     const html = renderToStaticMarkup(React.createElement(Composer, props({ busy: true, value: "next question" })))
     expect(html).toContain('aria-label="Stop the answer"')
