@@ -139,6 +139,10 @@ type Handlers = {
   gate?: (card: GateCardData, approve: boolean) => void
   /** The team toggle in the message box: on, Send starts a team run instead of a message. */
   team?: (on: boolean) => void
+  /** A team card's read: whether its run still holds the company. */
+  teamState?: (runId: string, working: boolean) => void
+  /** The message box's Stop while the team works. */
+  stopTeam?: (runId: string) => void
   /** A card's menu and smiley, and the pinned strip. */
   reply?: (cardId: string, text: string) => void
   clearReply?: () => void
@@ -195,6 +199,8 @@ export type ChatViewProps = {
   readOptions?: ReadOptions
   /** Team mode is on: the box asks for the work, and Send hands it to a team. */
   teamOn?: boolean
+  /** A team run shown in this chat still holds the company (its id): the box says so, with Stop. */
+  teamWorking?: string | null
 }
 
 /**
@@ -515,6 +521,19 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     goToCard: (cardId) => goToCard(cardId),
     team: (on) => setBoxMode(on ? "team" : null),
+    teamState: (runId, working) => setTeamRuns((m) => (m[runId] === working ? m : { ...m, [runId]: working })),
+    stopTeam(runId) {
+      void fetch(`/api/team/${encodeURIComponent(companyId)}/${encodeURIComponent(runId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stop" }),
+      })
+        .then(async (res) => {
+          const out = await res.json().catch(() => null)
+          if (!res.ok || !(out as { ok?: boolean } | null)?.ok) setNotice(refusalText(out))
+        })
+        .catch(() => setNotice(FAILED))
+    },
     scrolled() {
       const el = logRef.current
       if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
@@ -565,6 +584,8 @@ export function CompanyChat(props: CompanyChatProps) {
   // What Send does: "team" starts a team run; null sends a message. Last of this component's state, so every
   // earlier hook keeps its place.
   const [boxMode, setBoxMode] = useState<"team" | null>(null)
+  // Each team run's card reports whether it still holds the company; the box says so while one does.
+  const [teamRuns, setTeamRuns] = useState<Record<string, boolean>>({})
   // A team send in flight: a second Send is ignored, so a refusal's put-back can't overwrite what was typed since.
   const teamSendingRef = useRef(false)
   /** Team mode's Send: the run starts on the server, and its message comes back to show here with its card. */
@@ -662,6 +683,7 @@ export function CompanyChat(props: CompanyChatProps) {
     replyTo,
     readOptions,
     teamOn: boxMode === "team",
+    teamWorking: Object.keys(teamRuns).find((id) => teamRuns[id]) ?? null,
   })
 }
 
@@ -780,6 +802,14 @@ export function ChatView(v: ChatViewProps) {
         {v.announcement}
       </div>
       {v.notice ? <p className="home-chat-notice">{v.notice}</p> : null}
+      {v.teamWorking ? (
+        <div className="chat-replying team-working" role="status">
+          <span>The team is working</span>
+          <button type="button" onClick={() => v.on.stopTeam?.(v.teamWorking!)}>
+            Stop
+          </button>
+        </div>
+      ) : null}
       {v.replyTo ? (
         <div className="chat-replying">
           <span>{v.replyTo.label}</span>
@@ -873,7 +903,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   // Fallback clock for a live answer that arrived without a start time.
   const mountedAt = useRef(new Date().toISOString())
   // A team's work: its card is the whole reply (the chat's one-line outcome is for the assistant's own history).
-  if (entry.user.team) return <TeamRunCard companyId={v.companyId} runId={entry.user.team} />
+  if (entry.user.team) return <TeamRunCard companyId={v.companyId} runId={entry.user.team} onWorking={v.on.teamState} />
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">

@@ -20,8 +20,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 const isTerminal = (run: TeamRun) => TERMINAL.includes(run.status)
 /** Finished, unsettled, and something changed: Approve and Undo apply. */
 const settles = (run: TeamRun) => isTerminal(run) && !run.resolution && Object.keys(run.touched).length > 0
-/** Still worth asking about: the team is working, or a finished run may yet be settled (an Auto run saves itself). */
-export const keepsPolling = (run: TeamRun) => !isTerminal(run) || settles(run)
+/**
+ * Still worth asking about: the team is working. Once finished, one more read catches an Auto run saving itself;
+ * after that nothing changes until a button does, and every button restarts the asking.
+ */
+export const keepsPolling = (run: TeamRun, seenFinished: boolean) => !isTerminal(run) || !seenFinished
 /** A refusal's words: the runner's `message`, the local-only gate's `error`, or a plain sentence. */
 export function refusalText(out: unknown): string {
   const o = out as { message?: unknown; error?: unknown } | null
@@ -237,7 +240,8 @@ async function readJson(res: Response): Promise<unknown> {
 }
 
 /** A team run under the message that started it, kept current by asking the app every 1.5 seconds while it can change. */
-export function TeamRunCard({ companyId, runId }: { companyId: string; runId: string }) {
+/** `onWorking`: told on every read whether this run still holds the company (not finished), for the message box. */
+export function TeamRunCard({ companyId, runId, onWorking }: { companyId: string; runId: string; onWorking?: (runId: string, working: boolean) => void }) {
   const [run, setRun] = useState<LiveRun | null>(null)
   const [diff, setDiff] = useState<DiffRow[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -246,9 +250,12 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
   const [reread, setReread] = useState(0)
   const base = `/api/team/${encodeURIComponent(companyId)}/${encodeURIComponent(runId)}`
 
+  const working = useRef(onWorking)
+  working.current = onWorking
   // ponytail: polling; move to the events stream if it ever shows in a profile.
   useEffect(() => {
     let alive = true
+    let seenFinished = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = async () => {
       try {
@@ -257,7 +264,10 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
         if (!alive) return
         if (out?.ok && out.run) {
           setRun(out.run)
-          if (!keepsPolling(out.run)) return
+          working.current?.(runId, !isTerminal(out.run))
+          const again = keepsPolling(out.run, seenFinished)
+          seenFinished ||= isTerminal(out.run)
+          if (!again) return
         } else if (res.status < 500) {
           setNotice(refusalText(out))
           return
@@ -272,7 +282,7 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
       alive = false
       clearTimeout(timer)
     }
-  }, [base, reread])
+  }, [base, runId, reread])
 
   const wantsDiff = run !== null && settles(run)
   useEffect(() => {
@@ -288,7 +298,8 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
     return () => {
       alive = false
     }
-  }, [base, wantsDiff])
+    // Read again after every action: a refused Approve means the files moved under the shown diff.
+  }, [base, wantsDiff, reread])
 
   // Set synchronously: a second click lands before the re-render that disables the buttons.
   const inFlight = useRef(false)

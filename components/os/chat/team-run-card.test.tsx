@@ -125,12 +125,14 @@ describe("TeamRunView", () => {
     expect(buttons(out)).toEqual(expect.arrayContaining(["Deny", "Allow"]))
   })
 
-  it("keeps asking while the team works or a finished run may still be settled, and stops after", () => {
-    expect(keepsPolling(run({ status: "building" }))).toBe(true)
-    expect(keepsPolling(run({ status: "done", touched: touched(1) }))).toBe(true)
-    expect(keepsPolling(run({ status: "done", touched: touched(1), resolution: "auto-approved" }))).toBe(false)
-    expect(keepsPolling(run({ status: "cancelled" }))).toBe(false)
-    expect(keepsPolling(run({ status: "failed" }))).toBe(false)
+  it("keeps asking while the team works; once finished, asks once more (an Auto run saves itself) and then stops", () => {
+    expect(keepsPolling(run({ status: "building" }), false)).toBe(true)
+    expect(keepsPolling(run({ status: "awaiting-start" }), true)).toBe(true)
+    // The first finished read: one more, to catch the self-save.
+    expect(keepsPolling(run({ status: "done", touched: touched(1) }), false)).toBe(true)
+    // The second: stop, even though Approve and Undo still apply (they restart it with the re-read).
+    expect(keepsPolling(run({ status: "done", touched: touched(1) }), true)).toBe(false)
+    expect(keepsPolling(run({ status: "failed" }), true)).toBe(false)
   })
 
   it("a refusal shows the runner's message, else the local gate's error, else a plain sentence", () => {
