@@ -110,7 +110,7 @@ export async function saveBaseline(root: string, dir: string, state: TreeState):
   await writeFile(path.join(dir, "state.json"), JSON.stringify(entries))
 }
 
-const UNREADABLE = "The saved copy of the folder before the run can't be read."
+export const UNREADABLE = "The saved copy of the folder before the run can't be read."
 
 async function savedState(dir: string): Promise<TreeState> {
   try {
