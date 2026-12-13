@@ -16879,7 +16879,9 @@ the fix.
 
 ## v280 (2026-12-13): team runs
 
-### What's new for you (feature)
+*Ships in v1.6.0.*
+
+### What's new for you (feature, v1.6.0)
 
 Ask a team to build something and have it checked before anything is saved.
 
