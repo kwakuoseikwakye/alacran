@@ -476,6 +476,19 @@ describe("team mode in the message box", () => {
     }
   })
 
+  it("a second Send while a team send is pending is ignored", async () => {
+    const slot = teamSlot()
+    const fetched = vi.fn(() => new Promise<Response>(() => {}))
+    vi.stubGlobal("fetch", fetched)
+    h.states = ["Write the guide"]
+    h.states[slot] = "team"
+    ;(composer().props.onSend as () => void)()
+    h.states[0] = "typed since"
+    ;(composer().props.onSend as () => void)()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
   it("a message with a team run shows the run's card, not an interrupted answer", () => {
     const team: ChatTurn = { v: 1, id: "u9", role: "user", text: "Write the guide", at: "2026-12-10T11:00:00Z", team: RUN }
     const v: ChatViewProps = {

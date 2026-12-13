@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { DiffView } from "@/components/diff-view"
 import type { ChatCard, LiveAnswer } from "@/lib/chat/thread"
 import { CHECKLIST_ITEM_MAX_CHARS, CHECKLIST_MAX_ITEMS, TERMINAL, type ChecklistItem, type TeamRun } from "@/lib/team/types"
@@ -83,12 +83,23 @@ function PlanEditor({ items, busy, act, note }: { items: ChecklistItem[]; busy: 
       <ol className="team-plan">
         {lines.map((line, i) => (
           <li key={i}>
-            <input
-              value={line}
-              maxLength={CHECKLIST_ITEM_MAX_CHARS}
-              aria-label={`Line ${i + 1}`}
-              onChange={(e) => setLines((ls) => ls.map((l, j) => (j === i ? e.target.value : l)))}
-            />
+            <div className="team-plan-line">
+              <input
+                value={line}
+                maxLength={CHECKLIST_ITEM_MAX_CHARS}
+                aria-label={`Line ${i + 1}`}
+                onChange={(e) => setLines((ls) => ls.map((l, j) => (j === i ? e.target.value : l)))}
+              />
+              <button
+                type="button"
+                aria-label={`Remove line ${i + 1}`}
+                title="Remove this line"
+                disabled={busy || lines.length === 1}
+                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+              >
+                Remove
+              </button>
+            </div>
           </li>
         ))}
       </ol>
@@ -124,12 +135,15 @@ export function TeamRunView({ run, diff, notice, busy = false, act, answerPermis
   const unmet = run.checklist.filter((item) => !run.verdicts.find((v) => v.id === item.id)?.met).map((item) => item.text)
   const kept = [...new Set(run.turns.flatMap((t) => t.keptChanges ?? []))]
   const live = run.live
-  const dirty =
-    run.dirtyAtStart.length > 0 && !run.resolution ? (
-      <p className="save-card-because">
-        You have unsaved changes in {plural(run.dirtyAtStart.length, "file")}. If the team changes one of them, Approve saves your changes too.
-      </p>
-    ) : null
+  // While it works: whether the team will touch the person's unsaved files isn't known yet. Once finished, it is.
+  const ownTouched = run.dirtyAtStart.filter((p) => p in run.touched)
+  const dirty = isTerminal(run) ? (
+    settle && ownTouched.length > 0 ? <p className="save-card-because">Approve also saves your own unsaved changes in: {ownTouched.join(", ")}</p> : null
+  ) : run.dirtyAtStart.length > 0 ? (
+    <p className="save-card-because">
+      You have unsaved changes in {plural(run.dirtyAtStart.length, "file")}. If the team changes one of them, Approve saves your changes too.
+    </p>
+  ) : null
   const needsYou = run.status === "awaiting-start" || run.status === "waiting" || settle || (live?.cards ?? []).some((c) => c.kind === "permission" && c.outcome === "pending")
   return (
     <section className="save-card team-card" data-status={run.resolution ?? run.status} data-needs={needsYou || undefined} aria-label={TEAM_LABEL}>
@@ -149,13 +163,17 @@ export function TeamRunView({ run, diff, notice, busy = false, act, answerPermis
                 card={card}
                 protectedPaths={PROTECTED_PATHS}
                 diff={live.steps.find((s) => s.id === card.stepId)?.detail?.diff}
-                onAnswer={(allow) => answerPermission(card.requestId, allow)}
+                onAnswer={(allow) => {
+                  if (!busy) answerPermission(card.requestId, allow)
+                }}
               />
             ))}
           <WorkingLine activity={live.activity} steps={live.steps} startedAt={live.startedAt} glyph="T" color="var(--text-2)" />
         </div>
       ) : null}
-      {run.status === "waiting" && run.pendingGate ? <GateCard card={run.pendingGate.card} onSettle={(approve) => act({ action: "gate", approve })} /> : null}
+      {run.status === "waiting" && run.pendingGate ? <GateCard card={run.pendingGate.card} onSettle={(approve) => {
+            if (!busy) act({ action: "gate", approve })
+          }} /> : null}
       {kept.length > 0 ? <p className="save-card-because">Left alone because someone else changed them: {kept.join(", ")}</p> : null}
       {run.resolution === "undone" ? (
         <p className="team-card-resolution">{`Undone.${run.leftAlone?.length ? ` Left alone because they changed since: ${run.leftAlone.join(", ")}` : ""}`}</p>
@@ -272,7 +290,11 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
     }
   }, [base, wantsDiff])
 
+  // Set synchronously: a second click lands before the re-render that disables the buttons.
+  const inFlight = useRef(false)
   async function post(url: string, body: object) {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setNotice(null)
     try {
@@ -282,6 +304,7 @@ export function TeamRunCard({ companyId, runId }: { companyId: string; runId: st
     } catch {
       setNotice(FAILED)
     }
+    inFlight.current = false
     setBusy(false)
     setReread((n) => n + 1)
   }

@@ -565,8 +565,19 @@ export function CompanyChat(props: CompanyChatProps) {
   // What Send does: "team" starts a team run; null sends a message. Last of this component's state, so every
   // earlier hook keeps its place.
   const [boxMode, setBoxMode] = useState<"team" | null>(null)
+  // A team send in flight: a second Send is ignored, so a refusal's put-back can't overwrite what was typed since.
+  const teamSendingRef = useRef(false)
   /** Team mode's Send: the run starts on the server, and its message comes back to show here with its card. */
   async function sendToTeam(text: string) {
+    if (teamSendingRef.current) return
+    teamSendingRef.current = true
+    try {
+      await startTeamRun(text)
+    } finally {
+      teamSendingRef.current = false
+    }
+  }
+  async function startTeamRun(text: string) {
     stickRef.current = true
     cancelDictation()
     stopReading()

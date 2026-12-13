@@ -3165,6 +3165,12 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .team-tick { flex: none; width: 1em; color: var(--text-3); text-align: center; }
 .team-plan { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; font-size: 14px; }
 .team-plan > li::marker { color: var(--text-2); font-size: 12px; }
+.team-plan-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.team-plan input { flex: 1; min-width: 0; }
+.team-plan button { flex: none; padding: 0 8px; border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; }
+.team-plan button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.team-plan button:disabled { opacity: .5; cursor: default; }
+.team-plan button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .team-card-live { display: grid; gap: 8px; }
 .team-card-resolution { font-size: 14px; }
 .team-card-diff { display: grid; gap: 4px; }

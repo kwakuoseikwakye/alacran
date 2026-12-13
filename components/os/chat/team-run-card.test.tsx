@@ -1,10 +1,12 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
 import { FAILED, keepsPolling, refusalText, TeamRunView, type TeamRunViewProps } from "./team-run-card"
 import type { TeamRun } from "@/lib/team/types"
+import { GateCard } from "./gate-card"
+import { PermissionCard } from "./permission-card"
 
 const run = (over: Partial<TeamRun> = {}): TeamRun => ({
   v: 1, id: "11111111-2222-4333-8444-555555555555", companyId: "acme", chatId: "cccccccc-2222-4333-8444-555555555555", turnId: "t1",
@@ -136,5 +138,46 @@ describe("TeamRunView", () => {
     expect(refusalText({ error: "Forbidden." })).toBe("Forbidden.")
     expect(refusalText(null)).toBe(FAILED)
     expect(FAILED).toBe("That didn't go through, so nothing changed. Try again.")
+  })
+
+  it("before Start, each line has a Remove control", () => {
+    const out = html(run({ status: "awaiting-start", round: 0 }))
+    expect(out).toContain('aria-label="Remove line 1"')
+    expect(out).toContain('aria-label="Remove line 2"')
+  })
+
+  it("while the team works, the unsaved-changes sentence stays conditional", () => {
+    const t = text(html(run({ status: "building", dirtyAtStart: ["a.md", "b.md"], touched: { "a.md": "h" } })))
+    expect(t).toContain("You have unsaved changes in 2 files. If the team changes one of them, Approve saves your changes too.")
+    expect(t).not.toContain("Approve also saves")
+  })
+
+  it("once finished, it names exactly which unsaved files the team touched, or says nothing", () => {
+    const hit = text(html(run({ status: "done", dirtyAtStart: ["a.md", "b.md", "c.md"], touched: { "a.md": "h", "b.md": null, "z.md": "h" } })))
+    expect(hit).toContain("Approve also saves your own unsaved changes in: a.md, b.md")
+    expect(hit).not.toContain("If the team changes one of them")
+    const miss = text(html(run({ status: "done", dirtyAtStart: ["c.md"], touched: { "z.md": "h" } })))
+    expect(miss).not.toContain("unsaved changes")
+    const settled = text(html(run({ status: "done", dirtyAtStart: ["a.md"], touched: { "a.md": "h" }, resolution: "approved" })))
+    expect(settled).not.toContain("unsaved changes")
+  })
+
+  it("a gate or permission answer is ignored while an action is in flight", () => {
+    type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
+    const find = (n: unknown, type: unknown): El[] =>
+      Array.isArray(n) ? n.flatMap((c) => find(c, type)) : n && typeof n === "object" && "props" in n ? [...((n as El).type === type ? [n as El] : []), ...find((n as El).props.children, type)] : []
+    const card = { kind: "gate" as const, id: "g1", row: "publication" as const, title: "Post it", draft: "x", next: "y", outcome: "pending" as const }
+    const live = { turnId: "t", text: "", steps: [], agentId: "a", model: "m", activity: "waiting" as const, startedAt: "",
+      cards: [{ kind: "permission" as const, requestId: "r1", stepId: "s1", verb: "run", target: "npm test", outcome: "pending" as const }] }
+    for (const busy of [true, false]) {
+      const act = vi.fn()
+      const answerPermission = vi.fn()
+      const waiting = TeamRunView({ run: run({ status: "waiting", pendingGate: { role: "build", card } }), act, answerPermission, busy })
+      ;(find(waiting, GateCard)[0].props.onSettle as (a: boolean) => void)(true)
+      const building = TeamRunView({ run: { ...run({ status: "building", activeChatId: "x" }), live } as TeamRun, act, answerPermission, busy })
+      ;(find(building, PermissionCard)[0].props.onAnswer as (a: boolean) => void)(true)
+      expect(act).toHaveBeenCalledTimes(busy ? 0 : 1)
+      expect(answerPermission).toHaveBeenCalledTimes(busy ? 0 : 1)
+    }
   })
 })
