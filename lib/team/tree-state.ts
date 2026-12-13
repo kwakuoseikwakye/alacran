@@ -40,6 +40,8 @@ async function parentEscapes(root: string, abs: string): Promise<boolean> {
       const real = await realpath(dir)
       return real !== realRoot && !real.startsWith(realRoot + path.sep)
     } catch {
+      // exists but can't be resolved (dangling or looping link): treat as escaping
+      if (await lstat(dir).then(() => true, () => false)) return true
       const up = path.dirname(dir)
       if (up === dir) return true
       dir = up

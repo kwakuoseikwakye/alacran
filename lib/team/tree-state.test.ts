@@ -99,8 +99,20 @@ describe("baseline", () => {
   })
   it("refuses paths outside the root", async () => {
     const dir = path.join(base, "bl")
-    await expect(restoreFromBaseline(root, dir, ["../evil"])).rejects.toThrow()
-    await expect(restoreFromBaseline(root, dir, ["/etc/x"])).rejects.toThrow()
+    await saveBaseline(root, dir, await treeState(root))
+    await expect(restoreFromBaseline(root, dir, ["../evil"])).rejects.toThrow("Refusing path outside")
+    await expect(restoreFromBaseline(root, dir, ["/etc/x"])).rejects.toThrow("Refusing path outside")
+    expect(existsSync(path.join(base, "evil"))).toBe(false)
+  })
+  it("a dangling symlink parent is refused and the rest still restores", async () => {
+    const dir = path.join(base, "bl")
+    await saveBaseline(root, dir, await treeState(root))
+    symlinkSync(path.join(base, "nonexistent"), path.join(root, "dang"))
+    w("a.txt", "run")
+    const refused = await restoreFromBaseline(root, dir, ["dang/x", "a.txt"])
+    expect(refused).toEqual(["dang/x"])
+    expect(r("a.txt")).toBe("a0")
+    expect(existsSync(path.join(base, "nonexistent"))).toBe(false)
   })
   it("never writes or deletes through a symlink, and lists it as refused", async () => {
     const outside = path.join(base, "outside")
