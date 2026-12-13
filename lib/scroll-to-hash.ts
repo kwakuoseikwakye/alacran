@@ -1,7 +1,7 @@
 /**
  * Scrolls the element the URL's hash names into view. Preferences scrolls in
  * an inner container, where neither a full load nor a client navigation to
- * `/system/settings#voice` lands on the section by itself. `scrollIntoView`
+ * `/system/settings#about` lands on the section by itself. `scrollIntoView`
  * scrolls every scrolling ancestor and honours the section's
  * `scroll-margin-top`, so the heading clears the toolbar.
  */

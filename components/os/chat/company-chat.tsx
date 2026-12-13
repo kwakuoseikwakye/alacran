@@ -38,6 +38,7 @@ import {
 } from "@/lib/chat/thread"
 import { cancelDictation } from "@/lib/desktop-dictation"
 import { isReading, readAloud, replyToRead, stopReading, subscribeReading, takeReadNote, type ReadOptions } from "@/lib/voice/reader"
+import { sentAt } from "@/lib/chat/sent-at"
 import type { Speaker } from "@/lib/voice/settings-impl"
 import { DictationButton } from "./dictation-button"
 import { AttachButton } from "./attach-button"
@@ -715,6 +716,7 @@ export function ChatView(v: ChatViewProps) {
                     {part ? <span className="chat-reply-ref">{part}</span> : null}
                     <p>{entry.user.text}</p>
                   </div>
+                  <SentAt iso={entry.user.at} className="chat-time chat-time-user" />
                   <Reply entry={entry} v={v} />
                 </li>
               )
@@ -924,16 +926,31 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
           <EngineCard key={engineCardKey(card)} card={card} v={v} />
         ) : null
       )}
-      {answer.text ? <AnswerActions text={answer.text} byline={answer.local ? null : <AnsweredBy executorId={answer.executorId} model={answer.model} />} /> : null}
+      {answer.text ? <AnswerActions text={answer.text} at={answer.at} byline={answer.local ? null : <AnsweredBy executorId={answer.executorId} model={answer.model} />} /> : null}
     </div>
   )
 }
 
-/** Under an answer, shown on hover or focus (always on touch): Copy, and which AI and model wrote it. */
-function AnswerActions({ text, byline }: { text: string; byline: ReactNode }) {
+/**
+ * When a message was sent, under it. The server renders it in the server's locale and the browser in its own, so
+ * the text may differ by a word between the two: that one mismatch is expected, not a hydration bug.
+ */
+function SentAt({ iso, className }: { iso: string; className: string }) {
+  const shown = sentAt(iso)
+  if (!shown) return null
+  return (
+    <time className={className} dateTime={iso} title={new Date(iso).toLocaleString()} suppressHydrationWarning>
+      {shown}
+    </time>
+  )
+}
+
+/** Under an answer: when it was sent (always shown), then, on hover or focus (always on touch), Copy and which AI and model wrote it. */
+function AnswerActions({ text, at, byline }: { text: string; at: string; byline: ReactNode }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="chat-answer-actions">
+      <SentAt iso={at} className="chat-time" />
       <button
         type="button"
         onClick={async () => {

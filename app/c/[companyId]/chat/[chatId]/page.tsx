@@ -215,8 +215,8 @@ export default async function ChatPage({
             skillsOpen={skillsOpen}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}
-            readAloud={voice?.readAloud ?? false}
-            speaker={voice?.speaker ?? "system"}
+            // Read-aloud and the ElevenLabs speaker had their only switch in Preferences › Voice, removed 2026-12-13:
+            // a saved "on" or "ElevenLabs" is ignored rather than left on with no way to turn it off.
             voiceURI={voice?.persona?.voiceURI || undefined}
             replyLanguage={persona?.replyLanguage}
             initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}

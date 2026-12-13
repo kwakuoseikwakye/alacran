@@ -213,12 +213,9 @@ function TaskCard({
     setConfirmOpen(false)
     setMessage(response.message)
     if (response.committed) {
-      if (result.extraFiles.length > 0) setReload((value) => value + 1)
-      else {
-        // Saved already; the card flies into the sidebar's count, then goes.
-        await flyToApprovals(card.current)
-        onDone()
-      }
+      // Saved already, the run's other new documents with it; the card flies into the sidebar's count, then goes.
+      await flyToApprovals(card.current)
+      onDone()
       router.refresh()
     }
     } catch { setMessage("Could not save the proposal. Please try again.") }
@@ -386,7 +383,7 @@ function TaskCard({
 
           {result.extraFiles.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Other documents will stay pending for separate review: {result.extraFiles.join(", ")}
+              Approving also saves the other new documents: {result.extraFiles.join(", ")}
             </p>
           )}
 
@@ -486,7 +483,7 @@ function TaskCard({
                 )}
                 {result && result.changed && result.extraFiles.length > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Other documents will stay pending for separate review: {result.extraFiles.join(", ")}
+                    Approving also saves the other new documents: {result.extraFiles.join(", ")}
                   </p>
                 )}
               </div>

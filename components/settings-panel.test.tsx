@@ -25,7 +25,7 @@ vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn
 vi.mock("@/lib/remove-company", () => ({ removeCompany }))
 
 import { SettingsPanel } from "./settings-panel"
-import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, DICTATION_UPDATE, ELEVENLABS_LABEL, NAMES_FIRST } from "./os/settings/voice-section"
+import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, DICTATION_UPDATE } from "./os/settings/dictation-row"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import type { PreferencesCompany } from "./settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
@@ -71,7 +71,7 @@ describe("Preferences page", () => {
   })
   it("renders the sections in order under plain ids", () => {
     const h = html()
-    const ids = ["profile", "voice", "ai", "skills", "tools", "companies", "backup", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
+    const ids = ["profile", "ai", "skills", "tools", "companies", "backup", "updates", "about", "advanced"].map((id) => h.indexOf(`<section id="${id}"`))
     expect(ids.every((i) => i > 0)).toBe(true)
     expect([...ids].sort((a, b) => a - b)).toEqual(ids)
   })
@@ -131,19 +131,17 @@ describe("Preferences page", () => {
     expect(getBackupStates).not.toHaveBeenCalled()
     expect(getCompanyRemote).not.toHaveBeenCalled()
   })
-  it("Voice has read-aloud, the two voices with the ElevenLabs label, and dictation", () => {
-    const v = section(html(), "voice")
-    expect(v).toContain("Read replies aloud")
-    expect(v).toContain("Your assistant reads its chat replies aloud, in every company.")
-    expect(v).not.toMatch(/\bbot\b/i)
-    expect(v).toContain("This Mac&#x27;s voice (free, offline)")
-    expect(v).toContain("ElevenLabs (your own key)")
-    expect(v).toContain(ELEVENLABS_LABEL)
-    expect(v).toContain("Preview")
-    expect(v).toContain("Dictation")
+  // Owner, 2026-12-13: the Voice section is gone; only dictation's row (and its mic reset) stays, under Help & about.
+  it("has no Voice section; Help & about carries dictation and keeps the old #voice anchor", () => {
+    const h = html()
+    expect(h).not.toContain('href="#voice"')
+    for (const gone of ["Read replies aloud", "ElevenLabs", "This Mac&#x27;s voice", "Preview"]) expect(h).not.toContain(gone)
+    const about = section(h, "about")
+    expect(about).toContain("Dictation")
     // The static render is outside the Mac shell: no mic bridge, no reset.
-    expect(v).toContain(DICTATION_ELSEWHERE)
-    expect(v).not.toContain("Reset microphone permission")
+    expect(about).toContain(DICTATION_ELSEWHERE)
+    expect(about).not.toContain("Reset microphone permission")
+    expect(about).toContain('id="voice"')
   })
   it("has none of the removed assistant-era voice controls", () => {
     const h = html()
@@ -155,21 +153,6 @@ describe("Preferences page", () => {
     const p = section(html(), "profile")
     expect(p).not.toContain("My voice")
     expect(p).not.toContain("Preview")
-  })
-  it("never puts the ElevenLabs key in the page, only that one is saved", () => {
-    const v = section(html({ ...VOICE, speaker: "elevenlabs", hasElevenLabsKey: true, elevenlabsVoiceId: "abc123" }), "voice")
-    expect(v).toContain("Key saved")
-    expect(v).toContain("Remove")
-    expect(v).toContain('value="abc123"')
-    expect(v).not.toContain('type="password"')
-  })
-  it("says up front that names come first when there is no persona, and drops the note once there is one", () => {
-    const note = NAMES_FIRST.replace("&", "&amp;")
-    expect(section(html(), "voice")).toContain(note)
-    const persona = { assistantName: "Ada", userName: "Kofi", spokenLanguage: "en-US", replyLanguage: "fr-FR", voiceURI: "" }
-    // Read from the view on every render, not frozen in state: the revalidated page after a names
-    // save is what carries the new persona and reply language into this section.
-    expect(section(html({ ...VOICE, persona }), "voice")).not.toContain(note)
   })
   it("offers the microphone reset only when the shell's mic bridge is there", () => {
     const mic = { force: vi.fn() }
@@ -187,11 +170,6 @@ describe("Preferences page", () => {
     expect(old).toContain("Update the Alacrán app to dictate here.")
     expect(old).not.toContain(DICTATION_TEXT)
     expect(DICTATION_UPDATE).toContain("press Fn twice")
-  })
-  it("the voice section imports only types from the node-only settings module", () => {
-    const src = readFileSync("components/os/settings/voice-section.tsx", "utf8")
-    expect(src).toMatch(/import type \{[^}]*\} from "@\/lib\/voice\/settings-impl"/)
-    expect(src).not.toMatch(/^import \{[^}]*\} from "@\/lib\/voice\/settings-impl"/m)
   })
   it("describes advanced mode as on unless turned off", () => {
     const h = html()

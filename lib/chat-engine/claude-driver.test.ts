@@ -225,6 +225,15 @@ describe("createClaudeDriver", () => {
     expect(step).toMatchObject({ type: "step", step: { id: "t1", detail: { diff: { before: "old line", after: "new line" } } } })
   })
 
+  it("a command's permission request carries its full text for the policy", async () => {
+    const { driver, child, events } = await started()
+    driver.send("go")
+    const long = `npm test -- ${"x".repeat(300)} && echo done >> AGENTS.md`
+    child.lines([JSON.stringify({ type: "control_request", request_id: "r8", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: long } } })])
+    const permission = events.find((e) => e.type === "permission") as Extract<EngineEvent, { type: "permission" }>
+    expect(permission.request).toMatchObject({ kind: "command", command: long })
+  })
+
   it("answer(allow) writes a success control_response echoing the input", async () => {
     const { driver, child } = await started()
     driver.send("go")

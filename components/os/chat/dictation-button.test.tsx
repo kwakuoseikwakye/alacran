@@ -93,9 +93,9 @@ describe("why it stopped (Review Focus 2)", () => {
     expect(dictationMessage("completed", "en-US")).toBeNull()
     expect(dictationMessage("cancelled", "en-US")).toBeNull()
   })
-  it("a denied permission names it and points at Preferences › Voice", () => {
-    expect(dictationMessage("mic-denied", "en-US")).toBe("Alacrán can't use the microphone. Reset it in Preferences › Voice.")
-    expect(dictationMessage("speech-denied", "en-US")).toBe("Alacrán can't use speech recognition. Reset it in Preferences › Voice.")
+  it("a denied permission names it and points at Preferences › Help & about", () => {
+    expect(dictationMessage("mic-denied", "en-US")).toBe("Alacrán can't use the microphone. Reset it in Preferences › Help & about.")
+    expect(dictationMessage("speech-denied", "en-US")).toBe("Alacrán can't use speech recognition. Reset it in Preferences › Help & about.")
   })
   it("a failed session says try again", () => {
     for (const r of ["audio-failed", "recognition-failed"]) expect(dictationMessage(r, "en-US")).toBe("Dictation stopped. Try again.")
@@ -151,7 +151,7 @@ describe("the button", () => {
   it("messages land in a polite live region, and a denial links to the reset", () => {
     const out = view(false, dictationMessage("mic-denied", "en-US"))
     expect(out).toContain('aria-live="polite"')
-    expect(out).toContain('<a href="/system/settings#voice">Preferences › Voice</a>')
+    expect(out).toContain('<a href="/system/settings#about">Preferences › Help &amp; about</a>')
     expect(out).toContain("Alacrán can&#x27;t use the microphone. Reset it in ")
   })
   it("is not rendered without a shell (the server render, a browser, Linux)", () => {

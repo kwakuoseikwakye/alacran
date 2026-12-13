@@ -9,7 +9,6 @@ import { SectionTabs, type SectionTab } from "@/components/section-tabs"
 /** The groups Preferences is sorted into, in page order. */
 export const SECTIONS: SectionTab[] = [
   { id: "profile", label: "Profile & language", group: "You" },
-  { id: "voice", label: "Voice", group: "You" },
   { id: "ai", label: "AI agents", group: "AI" },
   { id: "skills", label: "Skills library", group: "AI" },
   { id: "tools", label: "Connected tools", group: "AI" },
@@ -34,7 +33,7 @@ import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
 import { PersonaForm } from "@/components/assistant/persona-setup"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
-import { VoiceSection } from "@/components/os/settings/voice-section"
+import { DictationSettingsRow } from "@/components/os/settings/dictation-row"
 import { ComposioSection } from "@/components/os/settings/composio-section"
 import type { ComposioSettingsView } from "@/lib/composio/settings-impl"
 import { readAdvancedMode, setAdvancedMode } from "@/components/advanced-only"
@@ -204,9 +203,8 @@ function ResetButton({ storageKey, label, doneLabel }: { storageKey: string; lab
 /**
  * The one switch that turns the terminal-literate half of the app back on.
  *
- * Everything it reveals — the Network map, MCP connectors,
- * Open in Terminal, Notion, the company path
- * field — is either meaningless or actively confusing to someone who has
+ * Everything it reveals — a company's More settings, folder paths, command
+ * names — is either meaningless or actively confusing to someone who has
  * never used a terminal, which is who this app is for now.
  */
 function AdvancedModeSection() {
@@ -219,10 +217,10 @@ function AdvancedModeSection() {
     // Old links to #local still land here.
     <Section id="advanced" alias="local" title="Advanced">
       <p className="text-sm text-muted-foreground">
-        Shows the extra tools: the network map, MCP connectors, opening a company in a terminal, other AI agents,
-        Notion, and choosing where a company&apos;s folder lives. It is on unless you turn it off, and a new
-        install that goes through the welcome screens starts with it off. Nothing here is needed for day-to-day
-        use, and switching it never changes what your companies can do.
+        Shows the extra controls: a company&apos;s More settings (its own keys, the Google account and inbox it
+        reads, and packs), where each company&apos;s folder is, and the command behind a suggested job. It is on
+        unless you turn it off, and a new install that goes through the welcome screens starts with it off.
+        Nothing here is needed for day-to-day use, and switching it never changes what your companies can do.
       </p>
       <Row title="Advanced mode" description={on ? "On" : "Off"}>
         <Switch
@@ -257,7 +255,7 @@ export function SettingsPanel({
 }: {
   currentVersion: string
   canAutoUpdate: boolean
-  /** The view, never the settings: it says whether a key is saved, not what it is. */
+  /** The view, never the settings: only its persona is used here (Profile & language). */
   voice: VoiceSettingsView
   /** Also a view: `hasKey`, never the key. */
   composio?: ComposioSettingsView
@@ -268,7 +266,7 @@ export function SettingsPanel({
   dataDirShown?: string
   companyList?: PreferencesCompany[]
 }) {
-  // A link to #voice from a chat, or a hash change on this page: the sections
+  // A link to #about from a chat (dictation's reset), or a hash change on this page: the sections
   // scroll in an inner container, so the browser's own jump doesn't land.
   // After a frame, so the router's own scroll-on-navigate has already run.
   useEffect(() => {
@@ -298,8 +296,6 @@ export function SettingsPanel({
           <PersonaForm initial={voice.persona} submitLabel="Save" />
         </Section>
 
-        <VoiceSection initial={voice} />
-
         <AiAgentsSection initial={aiStatuses} />
         <SkillsLibrarySection skills={librarySkills} />
         <ConnectedToolsSection>
@@ -310,7 +306,8 @@ export function SettingsPanel({
 
         <UpdatesSection currentVersion={currentVersion} canAutoUpdate={canAutoUpdate} />
 
-        <Section id="about" title="Help & about">
+        {/* Old links to #voice (the dictation messages' reset link among them) land here. */}
+        <Section id="about" alias="voice" title="Help & about">
           <p className="text-sm text-muted-foreground">
             Version {currentVersion} · no account, no telemetry. Your companies&apos; files stay on this
             computer; when you ask something, the relevant part is sent to the AI you&apos;ve connected so it can
@@ -324,6 +321,7 @@ export function SettingsPanel({
             </Button>
           </div>
           <CopySupportDetails version={currentVersion} />
+          <DictationSettingsRow />
         </Section>
 
         <AdvancedModeSection />

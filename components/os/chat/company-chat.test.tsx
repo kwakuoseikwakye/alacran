@@ -140,6 +140,12 @@ describe("the message bar (AC13)", () => {
     expect(out).toMatch(/<div class="chat-answer" data-status="finished">/)
   })
 
+  it("shows when each message was sent: under the person's bubble and at the start of the answer's row (owner, 2026-12-13)", () => {
+    const out = html(view({ thread: buildThread([user, withJob]) }))
+    expect(out).toMatch(/<\/div><time class="chat-time chat-time-user" dateTime="2026-11-05T10:00:00Z"[^>]*>[^<]+<\/time>/)
+    expect(out).toMatch(/<div class="chat-answer-actions"><time class="chat-time" dateTime="2026-11-05T10:00:05Z"[^>]*>[^<]+<\/time>/)
+  })
+
   it("draws the tools line under the bar", () => {
     const out = html(view({ toolsLine: React.createElement("p", { className: "chat-tools-line" }, "tools here") }))
     expect(out.indexOf("chat-tools-line")).toBeGreaterThan(out.indexOf("<form"))

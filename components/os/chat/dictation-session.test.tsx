@@ -227,7 +227,7 @@ describe("a session in the Mac shell", () => {
     ;(el.props.onClick as () => void)()
     await flush()
     bridge.end("mic-denied")
-    expect(h.setters[2]).toHaveBeenLastCalledWith("Alacrán can't use the microphone. Reset it in Preferences › Voice.")
+    expect(h.setters[2]).toHaveBeenLastCalledWith("Alacrán can't use the microphone. Reset it in Preferences › Help & about.")
   })
 
   it("an old Mac shell without the bridge explains Fn twice when pressed", async () => {

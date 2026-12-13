@@ -217,20 +217,33 @@ describe("commitCompanyCommandResultImpl", () => {
 
 
 describe("reviewing multiple documents", () => {
-  it("keeps the second document pending after saving the first", async () => {
+  it("saves every new document of the run in one approval and clears the review (owner, 2026-12-13)", async () => {
     vi.doMock("../config", () => ({ AGENTS: [{ id: "ai-company-starter-main", name: "Test", rootPath: root, kind: "command-set" }] }))
     const data = path.join(root, "run-data")
     await mkdir(data)
-    await mkdir(path.join(root, "notes/company/digests"), { recursive: true })
-    await writeFile(path.join(root, "notes/company/digests/a.md"), "First")
-    await writeFile(path.join(root, "notes/company/digests/b.md"), "Second")
-    await writeFile(path.join(data, "digest.run.json"), JSON.stringify({ commandId: "digest", outputKind: "new-file-in-dir", outputPath: "notes/company/digests", before: [], beforeDirty: [] }))
+    const dir = path.join(root, "notes/company/digests")
+    await mkdir(dir, { recursive: true })
+    await writeFile(path.join(dir, "old.md"), "Already there before the run")
+    await writeFile(path.join(dir, "a.md"), "First")
+    await writeFile(path.join(dir, "b.md"), "Second")
+    await writeFile(path.join(root, "elsewhere.md"), "Outside")
+    await symlink(path.join(root, "elsewhere.md"), path.join(dir, "link.md"))
+    await writeFile(path.join(data, "digest.run.json"), JSON.stringify({ commandId: "digest", outputKind: "new-file-in-dir", outputPath: "notes/company/digests", before: ["old.md"], beforeDirty: [] }))
     const { commitCompanyCommandResultImpl } = await import("./commit-company-command-result-impl")
     const { getCompanyCommandResultImpl } = await import("./company-command-result-impl")
-    const result = await commitCompanyCommandResultImpl("digest", "notes/company/digests/a.md", "ai-company-starter-main", async () => ({ stdout: "", stderr: "" }), data, "First")
-    expect(result.committed).toBe(true)
-    expect(JSON.parse(await readFile(path.join(data, "digest.run.json"), "utf-8")).before).toEqual(["a.md"])
-    expect(await getCompanyCommandResultImpl("digest", data, root, undefined, false)).toMatchObject({ changed: true, outputPath: "notes/company/digests/b.md", newText: "Second" })
+    const calls: string[][] = []
+    const exec = async (_file: string, args: string[]) => {
+      calls.push(args)
+      return { stdout: "", stderr: "" }
+    }
+    const result = await commitCompanyCommandResultImpl("digest", "notes/company/digests/a.md", "ai-company-starter-main", exec, data, "First")
+    expect(result).toMatchObject({ committed: true, message: "Committed" })
+    const committed = calls.find((a) => a.includes("commit"))!
+    expect(committed).toEqual(expect.arrayContaining(["notes/company/digests/a.md", "notes/company/digests/b.md"]))
+    // Not the run's: a file there before it, and a link whatever it points at.
+    expect(committed.some((a) => a.endsWith("old.md") || a.endsWith("link.md"))).toBe(false)
+    expect(await readFile(path.join(data, "digest.run.json"), "utf-8").catch(() => null)).toBeNull()
+    expect(await getCompanyCommandResultImpl("digest", data, root, undefined, false)).toMatchObject({ changed: false })
   })
   it("does not save a draft that changed after the user reviewed it", async () => {
     vi.doMock("../config", () => ({ AGENTS: [{ id: "ai-company-starter-main", name: "Test", rootPath: root, kind: "command-set" }] }))

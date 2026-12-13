@@ -29,8 +29,9 @@ const ENGINE_ASK = { permissions: { ask: ["Bash", "Edit(./definitions/**)", "Wri
  * At Auto (owner, 2026-12-12: "like the terminal") commands are Claude Code's own auto-mode classifier's call, as in
  * the person's Terminal, so no bare `Bash` rule. Every change the agent's own file tools make still comes to the app,
  * where `decide()` judges it on real paths: protected config, outside the folder and memory-after-outside-text stay
- * cards there. A command that names an agent-config file (`echo >> AGENTS.md`, `printf > .git/hooks/x`) also comes
- * back as a card (decide() rule 4): a write there plants instructions or a hook for every later session.
+ * cards there. A command that names an agent-config file (`echo >> AGENTS.md`, `printf > .git/hooks/x`) is asked
+ * about and comes back as a card (decide() rule 4): a write there plants instructions or a hook for every later
+ * session. Any other command Claude Code asks about is allowed by decide() at Auto (owner, 2026-12-13).
  */
 const engineAskAuto = () => ({ permissions: { ask: ["Edit", "Write", "NotebookEdit", ...bashProtectedAsks()] } })
 /** Questions and plan mode need a person at a terminal's prompt; the chat has no such prompt, in either shape. */
@@ -317,7 +318,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
         pending.set(id, input)
         emit({
           type: "permission",
-          request: { requestId: id, stepId, kind: step.kind, toolName: o.request.tool_name, verb: permissionVerb(step.kind), target: step.target ?? step.title, paths: pathsFromClaudeInput(input) },
+          request: { requestId: id, stepId, kind: step.kind, toolName: o.request.tool_name, verb: permissionVerb(step.kind), target: step.target ?? step.title, paths: pathsFromClaudeInput(input), ...(typeof input.command === "string" ? { command: input.command } : {}) },
         })
         return
       }

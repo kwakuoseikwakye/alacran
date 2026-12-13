@@ -10,8 +10,8 @@ const UNAVAILABLE = "Dictation isn't available here. Press Fn twice to use your 
 const RETRY = "Dictation stopped. Try again."
 
 /** Where the reset lives; the denied messages link this phrase to it. */
-export const DICTATION_SETTINGS_PHRASE = "Preferences › Voice"
-export const DICTATION_SETTINGS_HREF = "/system/settings#voice"
+export const DICTATION_SETTINGS_PHRASE = "Preferences › Help & about"
+export const DICTATION_SETTINGS_HREF = "/system/settings#about"
 
 /**
  * The language has no on-device model. Never suggests Fn-Fn: macOS's own

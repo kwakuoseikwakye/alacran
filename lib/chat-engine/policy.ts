@@ -32,6 +32,8 @@ export type PolicyInput = {
   keyPaths: string[]
   /** Claude Code's own memory folder for this company (claudeMemoryDir). */
   memoryDir?: string
+  /** A command's full text, when the request is one. */
+  command?: string
 }
 export type Verdict = "allow" | "card" | "deny"
 
@@ -80,6 +82,17 @@ function isProtected(rel: string): boolean {
 
 const CHANGES: StepKind[] = ["edit", "create", "delete", "move"]
 
+/**
+ * A command whose text names something the file tools are fenced from: agent config (PROTECTED_CONFIG), `secrets`,
+ * `.env`, an outside-text folder, the shared file or a key file. The same text match as claude-driver's
+ * `bashProtectedAsks`/`bashFloorDenies`, with their ceiling: `cd .cl* && …` gets past it, a harmless `cat AGENTS.md`
+ * is caught, which is the safe direction.
+ */
+function namesGuarded(command: string, keyPaths: string[]): boolean {
+  const names = [...PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")), "secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))]
+  return names.some((n) => n !== "" && command.includes(n))
+}
+
 export async function decide(input: PolicyInput, deps: { realpath?: Realpath; exists?: Exists } = {}): Promise<Verdict> {
   const realpath = deps.realpath ?? defaultRealpath
   const exists = deps.exists ?? defaultExists
@@ -109,9 +122,10 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
     if (mem && !within(mem, root) && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
   }
   const auto = input.level === "auto-edits"
-  // 4. A command can reach anything: a card. At Auto a command reaches the app only when Claude Code itself would
-  // have prompted in the Terminal (or fell back to the mode that asks), so it is still the person's call.
-  if (input.kind === "command") return "card"
+  // 4. A command can reach anything. At Ask: a card. At Auto it runs, like the person's Terminal (owner, 2026-12-13:
+  // "it doesn't need to be asking me for bash approvals"), unless its text names agent config, a key file, `.env` or
+  // outside text: a write there plants instructions or reads what a file tool never may, so it stays a card.
+  if (input.kind === "command") return auto && input.command !== undefined && !namesGuarded(input.command, input.keyPaths) ? "allow" : "card"
   // 5. Anything outside the company (or that can't be resolved), and a change that names no path to check.
   if (resolved.some((r) => r.real === null || !within(r.real, root))) return "card"
   if (CHANGES.includes(input.kind) && resolved.length === 0) return "card"

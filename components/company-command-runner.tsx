@@ -196,7 +196,7 @@ export function CompanyCommandRunner({ command, agentId }: { command: CompanyCom
           />
           <DiffView oldText={result.oldText} newText={result.newText} />
           {result.extraFiles.length > 0 && (
-            <p className="text-xs text-muted-foreground">Also created (not shown): {result.extraFiles.join(", ")}</p>
+            <p className="text-xs text-muted-foreground">Approving also saves (not shown): {result.extraFiles.join(", ")}</p>
           )}
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setConfirmOpen(true)} disabled={committing || discarding}>

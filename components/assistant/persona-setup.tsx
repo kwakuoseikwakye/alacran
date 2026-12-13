@@ -6,9 +6,8 @@ import { MAX_PERSONA_NAME_LENGTH, type AssistantPersona } from "@/lib/assistant/
 import { saveAssistantPersona } from "@/lib/voice/voice-actions"
 
 /**
- * The names and languages, under Preferences › Profile & language. The voice
- * that reads replies is chosen under Preferences › Voice, and this form never
- * sends it, so saving names keeps the chosen voice.
+ * The names and languages, under Preferences › Profile & language. This form
+ * never sends the saved system voice, so saving names keeps it.
  *
  * A value import from `lib/assistant/persona` is safe from a client component
  * because that module is deliberately isomorphic; the module that READS and
