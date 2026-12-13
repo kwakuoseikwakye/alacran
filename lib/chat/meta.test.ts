@@ -3,10 +3,10 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { appendTurn, chatLockFile, chatMarksFile, chatMarksLockFile, type ChatRef } from "./conversation"
+import { appendTurn, chatLockFile, chatMarksFile, chatMarksLockFile, chatTitle, type ChatRef } from "./conversation"
 import { readSelection, saveSelectionImpl, type AgentChoice } from "@/lib/chat-engine/selection"
 import type { ChatTurn } from "./thread"
-import { readMeta, writeMeta, takeReactedSince, toggleReaction, togglePin } from "./meta"
+import { readMeta, renameChat, writeMeta, takeReactedSince, toggleReaction, togglePin } from "./meta"
 
 const REF: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
 const U1 = "00000001-2222-4333-8444-555555555555"
@@ -28,6 +28,26 @@ beforeEach(async () => {
   await appendTurn(REF, ans(A1, "one\n\ntwo", [5]), deps)
 })
 afterEach(() => rm(dataDir, { recursive: true, force: true }))
+
+describe("renameChat", () => {
+  it("stores a cleaned title that the sidebar reads, keeps reactions, and an empty title goes back to the first message", async () => {
+    await toggleReaction(REF, C0, "👍", deps)
+    expect(await renameChat(REF, "  Launch   plan  ", deps)).toMatchObject({ ok: true, message: "Chat renamed." })
+    expect(await chatTitle(REF, deps)).toBe("Launch plan")
+    expect((await readMeta(REF, deps)).reactions[C0]).toEqual(["👍"])
+    expect((await renameChat(REF, "x".repeat(200), deps)).ok).toBe(true)
+    expect(await chatTitle(REF, deps)).toHaveLength(60)
+    expect(await renameChat(REF, "   ", deps)).toMatchObject({ ok: true, message: "Chat name reset." })
+    expect(await chatTitle(REF, deps)).toBe("q")
+  })
+
+  it("refuses hidden characters, a chat that isn't there and a malformed id", async () => {
+    expect((await renameChat(REF, "a\u202Eb", deps)).ok).toBe(false)
+    expect((await renameChat({ ...REF, chatId: "99999999-2222-4333-8444-555555555555" }, "x", deps)).ok).toBe(false)
+    expect((await renameChat({ ...REF, chatId: "../x" }, "x", deps)).ok).toBe(false)
+    expect(await chatTitle(REF, deps)).toBe("q")
+  })
+})
 
 describe("chat meta", () => {
   it("toggleReaction adds, then removes; reactedSince follows", async () => {

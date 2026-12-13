@@ -26,6 +26,8 @@ vi.mock("react", async (orig) => {
 vi.mock("next/link", () => ({ default: "a" }))
 const actions = vi.hoisted(() => ({ archiveChat: vi.fn(), unarchiveChat: vi.fn(), deleteChat: vi.fn(), searchChats: vi.fn(), clearChat: vi.fn(), rememberOpenChat: vi.fn() }))
 vi.mock("@/lib/chat/chat-actions", () => actions)
+const meta = vi.hoisted(() => ({ renameChat: vi.fn() }))
+vi.mock("@/lib/chat/meta-actions", () => meta)
 
 import { DropdownMenu } from "radix-ui"
 import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
@@ -60,6 +62,10 @@ const run = <T,>(fn: () => T): T => {
 }
 const menu = (p: ChatRowMenuProps) => run(() => ChatRowMenu(p) as unknown as El)
 const items = (tree: unknown) => find(tree, (el) => el.type === DropdownMenu.Item)
+// By label, so a new item doesn't shift what each test presses: Rename… leads the menu.
+const named = (tree: unknown, label: RegExp) => items(tree).find((el) => label.test(text(el)))!
+const archiveItem = (tree: unknown) => named(tree, /^(Archive|Unarchive)$/)
+const deleteItem = (tree: unknown) => named(tree, /^Delete…$/)
 
 let session: Map<string, string>
 let local: Map<string, string>
@@ -88,9 +94,9 @@ describe("AC1: each chat row's menu", () => {
     const buttons = find(tree, (el) => el.type === "button")
     expect(buttons).toHaveLength(1)
     expect(buttons[0].props).toMatchObject({ type: "button", "aria-label": "More for Plan the dinner" })
-    expect(items(tree).map(text)).toEqual(["Archive", "Delete…"])
-    expect(items(tree)[1].props["data-destructive"]).toBe("")
-    expect(items(tree)[0].props["data-destructive"]).toBeUndefined()
+    expect(items(tree).map(text)).toEqual(["Rename…", "Archive", "Delete…"])
+    expect(deleteItem(tree).props["data-destructive"]).toBe("")
+    expect(archiveItem(tree).props["data-destructive"]).toBeUndefined()
     // The row's link is a sibling of the menu, never wrapped by the button.
     expect(tree.props.children).toEqual(expect.arrayContaining(["row link"]))
   })
@@ -116,11 +122,40 @@ describe("AC1: each chat row's menu", () => {
   })
 })
 
+describe("Rename… (owner, 2026-12-13)", () => {
+  it("opens the rename dialog with the chat's title, saves the typed name and reports a change", async () => {
+    meta.renameChat.mockReset().mockResolvedValue({ ok: true, message: "Chat renamed." })
+    const p = props()
+    ;(named(menu(p), /^Rename…$/).props.onSelect as () => void)()
+    // useState order: open, confirming, pending, error, renaming, name.
+    expect(h.setters[5]).toHaveBeenCalledWith("Plan the dinner")
+    expect(h.setters[4]).toHaveBeenCalledWith(true)
+    h.states[4] = true
+    h.states[5] = "Dinner, Friday"
+    const form = find(menu(p), (el) => el.type === "form")[0]
+    ;(form.props.onSubmit as (e: unknown) => void)({ preventDefault: () => {} })
+    await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith("Chat renamed.", true))
+    expect(meta.renameChat).toHaveBeenCalledWith("acme", CHAT, "Dinner, Friday")
+    expect(h.setters[4]).toHaveBeenCalledWith(false)
+  })
+
+  it("a refusal stays in the dialog with the server's sentence, not as a change", async () => {
+    meta.renameChat.mockReset().mockResolvedValue({ ok: false, message: "That name has hidden characters in it. Type it again." })
+    const p = props()
+    h.states[4] = true
+    const form = find(menu(p), (el) => el.type === "form")[0]
+    ;(form.props.onSubmit as (e: unknown) => void)({ preventDefault: () => {} })
+    await vi.waitFor(() => expect(h.setters[3]).toHaveBeenCalledWith("That name has hidden characters in it. Type it again."))
+    expect(p.onChanged).not.toHaveBeenCalled()
+    expect(h.setters[4]).not.toHaveBeenCalledWith(false)
+  })
+})
+
 describe("AC8, AC9: Archive and Unarchive", () => {
   it("Archive calls the action and reports the result as a change", async () => {
     actions.archiveChat.mockResolvedValue({ ok: true, message: "Chat archived. Find it under Archived." })
     const p = props()
-    ;(items(menu(p))[0].props.onSelect as () => void)()
+    ;(archiveItem(menu(p)).props.onSelect as () => void)()
     await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith("Chat archived. Find it under Archived.", true))
     expect(actions.archiveChat).toHaveBeenCalledWith("acme", CHAT)
   })
@@ -129,8 +164,8 @@ describe("AC8, AC9: Archive and Unarchive", () => {
     actions.unarchiveChat.mockResolvedValue({ ok: true, message: "Chat moved back to your chats." })
     const p = props({ archived: true })
     const tree = menu(p)
-    expect(items(tree).map(text)).toEqual(["Unarchive", "Delete…"])
-    ;(items(tree)[0].props.onSelect as () => void)()
+    expect(items(tree).map(text)).toEqual(["Rename…", "Unarchive", "Delete…"])
+    ;(archiveItem(tree).props.onSelect as () => void)()
     await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith("Chat moved back to your chats.", true))
     expect(actions.archiveChat).not.toHaveBeenCalled()
   })
@@ -138,7 +173,7 @@ describe("AC8, AC9: Archive and Unarchive", () => {
   it("a refusal or a rejected call is reported, not as a change", async () => {
     actions.archiveChat.mockRejectedValue(new Error("boom"))
     const p = props()
-    ;(items(menu(p))[0].props.onSelect as () => void)()
+    ;(archiveItem(menu(p)).props.onSelect as () => void)()
     await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith(expect.stringMatching(/^[A-Z].*\.$/), false))
   })
 })
@@ -156,7 +191,7 @@ describe("focus after Archive or Unarchive", () => {
     actions.unarchiveChat.mockResolvedValue({ ok: true, message: "Chat moved back." })
     const p = props({ archived })
     const tree = menu(p)
-    ;(items(tree)[0].props.onSelect as () => void)()
+    ;(archiveItem(tree).props.onSelect as () => void)()
     expect(closeMenu(tree)).toHaveBeenCalled()
     expect(p.focusElsewhere).toHaveBeenCalledTimes(1)
     // Once only: a later plain close (Esc) returns focus to the ⋯ as usual.
@@ -168,7 +203,7 @@ describe("focus after Archive or Unarchive", () => {
     const p = props()
     const tree = menu(p)
     expect(closeMenu(tree)).not.toHaveBeenCalled()
-    ;(items(tree)[1].props.onSelect as () => void)()
+    ;(deleteItem(tree).props.onSelect as () => void)()
     expect(closeMenu(tree)).not.toHaveBeenCalled()
     expect(p.focusElsewhere).not.toHaveBeenCalled()
   })
@@ -181,7 +216,7 @@ describe("focus after Archive or Unarchive", () => {
 describe("AC3: Delete asks first", () => {
   it("Delete… opens the confirmation, which names the chat and says it goes to the trash and what stays", () => {
     const tree = menu(props())
-    ;(items(tree)[1].props.onSelect as () => void)()
+    ;(deleteItem(tree).props.onSelect as () => void)()
     expect(h.setters[1]).toHaveBeenCalledWith(true)
     expect(text(find(tree, (el) => el.type === AlertDialogTitle)[0])).toBe("Delete “Plan the dinner”?")
     expect(text(find(tree, (el) => el.type === AlertDialogDescription)[0])).toBe(DELETE_COPY)

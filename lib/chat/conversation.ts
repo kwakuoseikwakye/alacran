@@ -243,7 +243,7 @@ export async function readRecentTurns(
 
 export type ChatSummary = { chatId: string; title: string; updatedAt: string; unread: boolean }
 export const LIST_MAX_CHATS = 50
-const TITLE_MAX_CHARS = 60
+export const TITLE_MAX_CHARS = 60
 /** A user message is at most 4,000 characters, so its JSON line fits well inside this. */
 const FIRST_LINE_BYTES = 32 * 1024
 

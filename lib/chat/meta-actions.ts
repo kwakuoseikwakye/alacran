@@ -2,7 +2,7 @@
 
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { isChatRef } from "./conversation"
-import { readMeta, togglePin, toggleReaction, type ChatMeta } from "./meta"
+import { readMeta, renameChat as renameChatImpl, togglePin, toggleReaction, type ChatMeta } from "./meta"
 
 const FAILED = "That didn't go through. Try again in a moment."
 type Result = { ok: boolean; message?: string; meta?: ChatMeta }
@@ -35,6 +35,16 @@ export async function getChatMeta(companyId: string, chatId: string): Promise<Re
   try {
     const bad = await known(companyId, chatId)
     return bad ? { ok: false, message: bad } : { ok: true, meta: await readMeta({ companyId, chatId }) }
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Rename, from the sidebar's chat menu. An empty title goes back to the chat's first message. */
+export async function renameChat(companyId: string, chatId: string, title: string): Promise<Result> {
+  try {
+    const bad = await known(companyId, chatId)
+    return bad ? { ok: false, message: bad } : await renameChatImpl({ companyId, chatId }, title)
   } catch {
     return { ok: false, message: FAILED }
   }

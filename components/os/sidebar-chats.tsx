@@ -14,14 +14,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
+import { renameChat } from "@/lib/chat/meta-actions"
 import { archiveChat, deleteChat, searchChats, unarchiveChat } from "@/lib/chat/chat-actions"
 import type { ChatSearchResult } from "@/lib/chat/chat-files"
 import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
 
 /**
- * The sidebar's chat actions: each chat row's menu (Archive or Unarchive, then Delete…) and Search chats. In both
+ * The sidebar's chat actions: each chat row's menu (Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
  * modes, under the assistant's chat exception in AGENTS.md. App data only: nothing here touches a company folder.
  */
 
@@ -57,6 +61,9 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Rename's dialog likewise; `name` is the field's text while it is open.
+  const [renaming, setRenaming] = useState(false)
+  const [name, setName] = useState(chat.title)
   // After a delete the row is about to vanish: focus is not handed back to it.
   const deleted = useRef(false)
   // Archive or Unarchive was picked: the menu's close hands focus on instead of back to this row's ⋯, which the
@@ -66,6 +73,19 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
   async function toggleArchive() {
     const res = await (archived ? unarchiveChat : archiveChat)(companyId, chat.chatId).catch(() => ({ ok: false, message: FAILED }))
     onChanged(res.message, res.ok)
+  }
+
+  async function saveName() {
+    setPending(true)
+    setError(null)
+    const res = await renameChat(companyId, chat.chatId, name).catch(() => ({ ok: false, message: FAILED }))
+    setPending(false)
+    if (!res.ok) {
+      setError(res.message ?? FAILED)
+      return
+    }
+    setRenaming(false)
+    onChanged(res.message ?? "Chat renamed.", true)
   }
 
   async function confirmDelete() {
@@ -130,6 +150,16 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
             <DropdownMenu.Item
               className="glass-menu-item"
               onSelect={() => {
+                setName(chat.title)
+                setError(null)
+                setRenaming(true)
+              }}
+            >
+              Rename…
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="glass-menu-item"
+              onSelect={() => {
                 leaving.current = true
                 void toggleArchive()
               }}
@@ -142,6 +172,43 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      <Dialog
+        open={renaming}
+        onOpenChange={(next) => {
+          if (pending) return
+          setRenaming(next)
+          if (!next) setError(null)
+        }}
+      >
+        <DialogContent>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveName()
+            }}
+            className="grid gap-4"
+          >
+            <DialogHeader>
+              <DialogTitle className="px-8 sm:pl-0">Rename chat</DialogTitle>
+              <DialogDescription>Leave it empty to name the chat after its first message again.</DialogDescription>
+            </DialogHeader>
+            <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} aria-label="Chat name" autoFocus disabled={pending} />
+            {error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            ) : null}
+            <DialogFooter className="pb-0.5">
+              <Button type="button" variant="outline" onClick={() => setRenaming(false)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? "Saving…" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <AlertDialog
         open={confirming}
         onOpenChange={(next) => {

@@ -1,8 +1,9 @@
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { chatMarksFile, chatMarksLockFile, isChatRef, readRecentTurns, READ_ALL, type ChatRef, type ConversationDeps } from "./conversation"
+import { chatFile, chatMarksFile, chatMarksLockFile, isChatRef, readRecentTurns, READ_ALL, TITLE_MAX_CHARS, type ChatRef, type ConversationDeps } from "./conversation"
+import { hidesText } from "@/lib/hidden-text"
 import { CARD_ID, cardsOf, REACTIONS, type Reaction } from "./thread"
 
 /**
@@ -125,6 +126,30 @@ export function togglePin(ref: ChatRef, cardId: string, deps: MetaDeps = {}): Pr
   return change(ref, cardId, deps, (m) => {
     m.pins = m.pins.includes(cardId) ? m.pins.filter((id) => id !== cardId) : [...m.pins, cardId]
   })
+}
+
+/**
+ * Rename, from the sidebar's chat menu: the title is stored in the marks file, where `chatTitle` reads it first (a
+ * fork's title lives there too). Whitespace collapses and it is cut to the list's 60 characters; an empty title
+ * removes the stored one, so the chat goes back to its first message. Text that hides characters is refused.
+ */
+export async function renameChat(ref: ChatRef, title: string, deps: MetaDeps = {}): Promise<Result> {
+  try {
+    if (!isChatRef(ref) || typeof title !== "string") return { ok: false, message: "That isn't a chat Alacrán keeps." }
+    const clean = title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_CHARS)
+    if (hidesText(clean)) return { ok: false, message: "That name has hidden characters in it. Type it again." }
+    if (!(await stat(chatFile(ref, deps)).then(() => true, () => false))) return { ok: false, message: "That chat isn't there any more." }
+    const out = await withMetaLock(ref, deps, async (): Promise<Result> => {
+      const meta = await readMeta(ref, deps)
+      if (clean) meta.title = clean
+      else delete meta.title
+      await writeMeta(ref, meta, deps)
+      return { ok: true, message: clean ? "Chat renamed." : "Chat name reset.", meta }
+    })
+    return out ?? { ok: false, message: BUSY }
+  } catch {
+    return { ok: false, message: "Couldn't rename this chat. Try again." }
+  }
 }
 
 /** The reactions still on that the AI has not been told about; the list is cleared. */
