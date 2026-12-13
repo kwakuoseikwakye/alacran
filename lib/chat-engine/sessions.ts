@@ -287,6 +287,8 @@ type Session = {
   contextIds: Set<string>
   /** The kind of turn that started it: a routine or Send later's session never carries a person's setup, and the reverse. */
   unattended: boolean
+  /** The team role that started it: a session is never reused across roles. */
+  team?: "plan" | "build" | "check"
   createdAt: number
   lastUsed: number
   live: Live | null
@@ -304,7 +306,7 @@ function registry(): Registry {
   return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
-const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps) => s.unattended === unattended && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
+const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
 const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
 
 function emit(key: string, event: ChatEvent): void {
@@ -470,7 +472,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {
@@ -519,7 +521,7 @@ export function hasRoom(ref: ChatRef): boolean {
 export async function sendMessage(
   ref: ChatRef,
   turn: UserTurn,
-  opts: { selection: Selection; unattended: boolean; message?: string; answerId?: string },
+  opts: { selection: Selection; unattended: boolean; message?: string; answerId?: string; team?: "plan" | "build" | "check" },
   deps: EngineDeps = {}
 ): Promise<SendResult> {
   // Nobody is there, so the agent never runs in a mode where it approves itself: every request reaches the policy, which denies it.
@@ -529,7 +531,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
-  if (s && !reusable(s, opts.selection, opts.unattended, d)) {
+  if (s && !reusable(s, opts.selection, opts.unattended, d, opts.team)) {
     await closeSession(s)
     s = undefined
   }
@@ -555,7 +557,7 @@ export async function sendMessage(
   }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -580,7 +582,7 @@ export async function sendMessage(
     session.tainted = setup.seed.tainted
     session.contextIds = new Set(setup.contextIds ?? [])
     if (session.closed) return { ok: true, done }
-    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(opts.unattended ? { unattended: true } : {}), ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
+    await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(opts.unattended ? { unattended: true } : {}), ...(opts.team === "plan" || opts.team === "check" ? { readOnly: true as const } : {}), ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
     if (live.stopping) {
       // Stop pressed while the session was starting: nothing is sent.
       await finishAnswer(session, { type: "done", stop: "stopped" })
@@ -729,6 +731,18 @@ export function _resetForTests(): void {
 
 export type ChatStart = { ok: true; turn: UserTurn; done: Promise<AssistantTurn> } | { ok: false; status: number; message: string }
 const refuse = (status: number, message: string): ChatStart => ({ ok: false, status, message })
+
+/** The chat's selection, for callers outside this file. */
+export const selectionFor = (ref: ChatRef, deps: EngineDeps = {}): Promise<Selection> => chatSelection(resolve(deps), ref)
+
+/** Closes the chat's session, if it has one. */
+export async function endSession(ref: ChatRef): Promise<void> {
+  const s = registry().sessions.get(keyOf(ref))
+  if (s) await closeSession(s)
+}
+
+/** What the chat is saying right now, or null. */
+export const liveSnapshot = (ref: ChatRef): LiveAnswer | null => snapshotOf(registry().sessions.get(keyOf(ref)))
 
 /** The chat's selection: its own choice, the company's chat default, or the first agent installed. */
 async function chatSelection(d: Deps, ref: ChatRef): Promise<Selection> {

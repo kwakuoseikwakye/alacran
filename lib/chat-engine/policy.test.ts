@@ -44,6 +44,27 @@ describe("decide: one rule per step of the order", () => {
   })
 })
 
+describe("decide: team roles", () => {
+  it("lets a team builder change a file inside the company at Ask, even after a command tainted the session", async () => {
+    expect(await run({ kind: "edit", paths: ["/c/notes/a.md"], level: "ask", tainted: true, team: "build" })).toBe("allow")
+  })
+  it("still cards a team builder's write to company memory and to agent config", async () => {
+    expect(await run({ kind: "edit", paths: ["/c/definitions/ontology/company.yaml"], level: "ask", team: "build" })).toBe("card")
+    expect(await run({ kind: "edit", paths: ["/c/AGENTS.md"], level: "auto-edits", team: "build" })).toBe("card")
+  })
+  it("still cards a team builder's write outside the company, and denies key files", async () => {
+    expect(await run({ kind: "create", paths: ["/tmp/x.md"], level: "auto-edits", team: "build" })).toBe("card")
+    expect(await run({ kind: "edit", paths: ["/c/secrets/k"], level: "auto-edits", team: "build" })).toBe("deny")
+  })
+  it("denies every change from a team planner or checker, at every level", async () => {
+    for (const team of ["plan", "check"] as const)
+      for (const level of ["ask", "auto-edits"] as const) expect(await run({ kind: "edit", paths: ["/c/notes/a.md"], level, team }), `${team} ${level}`).toBe("deny")
+  })
+  it("treats a team checker's command like any command at its level", async () => {
+    expect(await run({ kind: "command", command: "npm test", paths: [], level: "ask", team: "check" })).toBe("card")
+  })
+})
+
 describe("decide: the security review's cases", () => {
   it("a dangling link inside the company is a card at every level, never an allow", async () => {
     // notes/link.md is there (lstat finds it) but has no real path: it points outside, at nothing yet.

@@ -11,6 +11,8 @@ import {
   BUSY_MESSAGE,
   FULL_MESSAGE,
   IDLE_MS,
+  endSession,
+  liveSnapshot,
   MAX_SESSIONS,
   sendMessage,
   settleGate,
@@ -308,6 +310,43 @@ describe("sessions", () => {
     expect(first.driver.closed).toBe(true)
     expect(drivers).toHaveLength(2)
     expect(second.driver.started?.unattended).toBeFalsy()
+  })
+
+  it("a team turn gives the policy its role, and only a planner or checker starts read-only", async () => {
+    const seen: Array<string | undefined> = []
+    const policy = (async (i: { team?: string }) => (seen.push(i.team), "allow" as const)) as unknown as EngineDeps["policy"]
+    const run = async (team: "plan" | "build" | "check") => {
+      _resetForTests()
+      const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false, team }, deps({ policy }))
+      if (!r.ok) throw new Error(r.message)
+      return drivers[drivers.length - 1]
+    }
+    const b = await run("build")
+    b.emit(ask("r1", "edit", ["/c/notes/a.md"]))
+    await until(() => seen.length === 1)
+    expect(seen[0]).toBe("build")
+    expect(b.started?.readOnly).toBeUndefined()
+    expect((await run("check")).started?.readOnly).toBe(true)
+    expect((await run("plan")).started?.readOnly).toBe(true)
+  })
+
+  it("endSession closes the driver and clears the live snapshot", async () => {
+    const { driver } = await send()
+    expect(liveSnapshot(REF)).not.toBeNull()
+    await endSession(REF)
+    expect(driver.closed).toBe(true)
+    expect(liveSnapshot(REF)).toBeNull()
+  })
+
+  it("a team session is not reused for a message with no team", async () => {
+    const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false, team: "build" }, deps())
+    if (!r.ok) throw new Error(r.message)
+    const first = drivers[0]
+    finished(first)
+    await r.done
+    await send({ turnId: "u2" })
+    expect(first.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
   })
 
   it("same kind, same selection: reused as before", async () => {

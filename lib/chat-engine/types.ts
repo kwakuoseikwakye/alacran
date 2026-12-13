@@ -81,6 +81,8 @@ export type DriverStart = {
   noTools?: boolean
   /** Nobody is watching (routines, Send later): the locked-down argv, not the person's whole setup. */
   unattended?: boolean
+  /** A team planner or checker turn: file-changing tools are refused in argv too. */
+  readOnly?: true
 }
 
 export interface Driver {
