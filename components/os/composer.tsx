@@ -43,6 +43,7 @@ export function Composer({
   onStopReading,
   attach,
   skills,
+  team,
   level,
 }: {
   value: string
@@ -60,7 +61,9 @@ export function Composer({
   attach?: ReactNode
   /** The Skills button, when the chat has one; it sits just before the mic. */
   skills?: ReactNode
-  /** The approval level pill, when the chat has one; it sits just before the Skills button. */
+  /** The team toggle, when the chat has one; it sits just before the Skills button. */
+  team?: ReactNode
+  /** The approval level pill, when the chat has one; it sits just before the team toggle and the Skills button. */
   level?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
@@ -113,6 +116,7 @@ export function Composer({
         </button>
       ) : null}
       {level}
+      {team}
       {skills}
       {dictation}
       {busy ? (

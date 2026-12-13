@@ -11,6 +11,8 @@ import {
   BUSY_MESSAGE,
   FULL_MESSAGE,
   IDLE_MS,
+  endSession,
+  liveSnapshot,
   MAX_SESSIONS,
   sendMessage,
   settleGate,
@@ -21,6 +23,7 @@ import {
   type SessionSetup,
 } from "./sessions"
 import { DENY_MESSAGE } from "./policy"
+import { _registerTeamForTests, TEAM_WORKING } from "@/lib/team/live"
 import { AUTO_UNAVAILABLE } from "./claude-driver"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
@@ -308,6 +311,43 @@ describe("sessions", () => {
     expect(first.driver.closed).toBe(true)
     expect(drivers).toHaveLength(2)
     expect(second.driver.started?.unattended).toBeFalsy()
+  })
+
+  it("a team turn gives the policy its role, and only a planner or checker starts read-only", async () => {
+    const seen: Array<string | undefined> = []
+    const policy = (async (i: { team?: string }) => (seen.push(i.team), "allow" as const)) as unknown as EngineDeps["policy"]
+    const run = async (team: "plan" | "build" | "check") => {
+      _resetForTests()
+      const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false, team }, deps({ policy }))
+      if (!r.ok) throw new Error(r.message)
+      return drivers[drivers.length - 1]
+    }
+    const b = await run("build")
+    b.emit(ask("r1", "edit", ["/c/notes/a.md"]))
+    await until(() => seen.length === 1)
+    expect(seen[0]).toBe("build")
+    expect(b.started?.readOnly).toBeUndefined()
+    expect((await run("check")).started?.readOnly).toBe(true)
+    expect((await run("plan")).started?.readOnly).toBe(true)
+  })
+
+  it("endSession closes the driver and clears the live snapshot", async () => {
+    const { driver } = await send()
+    expect(liveSnapshot(REF)).not.toBeNull()
+    await endSession(REF)
+    expect(driver.closed).toBe(true)
+    expect(liveSnapshot(REF)).toBeNull()
+  })
+
+  it("a team session is not reused for a message with no team", async () => {
+    const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false, team: "build" }, deps())
+    if (!r.ok) throw new Error(r.message)
+    const first = drivers[0]
+    finished(first)
+    await r.done
+    await send({ turnId: "u2" })
+    expect(first.closed).toBe(true)
+    expect(drivers).toHaveLength(2)
   })
 
   it("same kind, same selection: reused as before", async () => {
@@ -668,5 +708,41 @@ describe("isChatTurn and replyTo", () => {
     expect(t).not.toHaveProperty("replyTo")
     const ok = { v: 1, id: "u", role: "user", text: "hi", at: "x", replyTo: "aaaaaaaa-2222-4333-8444-555555555551#2" }
     expect(isChatTurn(ok) && ok.replyTo).toBe("aaaaaaaa-2222-4333-8444-555555555551#2")
+  })
+})
+
+describe("final review fixes", () => {
+  it("a start-up abandoned before its setup resolved still closes that setup (10)", async () => {
+    let resolveSetup!: (s: SessionSetup) => void
+    const d = deps({ setup: () => new Promise<SessionSetup>((res) => (resolveSetup = res)) })
+    const sending = sendMessage(REF, user("u1"), { selection: SEL, unattended: false }, d)
+    await until(() => resolveSetup !== undefined)
+    await endSession(REF)
+    resolveSetup({ seed: { system: "R", firstMessage: "S", tainted: false }, cwd: "/c", keyPaths: [], agent: { id: "acme", rootPath: "/c", canSave: true }, grants: [], close: async () => void closes++ })
+    const r = await sending
+    if (!r.ok) throw new Error(r.message)
+    await r.done
+    await until(() => closes === 1)
+    expect(drivers[0].started).toBeNull()
+  })
+
+  it("while a team works in the company, a person's chat send is refused before anything is saved or spawned; routines and role turns are not (2a)", async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "alacran-team-busy-"))
+    const off = _registerTeamForTests("acme")
+    try {
+      const d = deps({ dataDir, agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never], catalogs: async () => [], answerLocally: async () => null })
+      expect(await startChat({ companyId: "acme", chatId: CHAT(2), turnId: "dddddddd-2222-4333-8444-555555555551", text: "hello" }, d)).toEqual({ ok: false, status: 409, message: TEAM_WORKING })
+      expect(saved).toEqual([])
+      expect(drivers).toHaveLength(0)
+      // A routine is unattended: it can change no file, so it isn't refused here.
+      const routine = await startChat({ companyId: "acme", chatId: CHAT(3), turnId: "dddddddd-2222-4333-8444-555555555552", text: "routine", unattended: true }, d)
+      expect(routine.ok).toBe(true)
+      // A team role turn goes straight to sendMessage.
+      expect((await sendMessage({ companyId: "acme", chatId: CHAT(4) }, user("u9"), { selection: SEL, unattended: false, team: "build" }, d)).ok).toBe(true)
+      expect(TEAM_WORKING).toBe("The team is working in this company. Wait for it, or press Stop on its card.")
+    } finally {
+      off()
+      await rm(dataDir, { recursive: true, force: true })
+    }
   })
 })

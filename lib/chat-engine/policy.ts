@@ -34,6 +34,8 @@ export type PolicyInput = {
   memoryDir?: string
   /** A command's full text, when the request is one. */
   command?: string
+  /** A team run's role for this turn: the planner and checker change nothing; the builder changes the company at any level. */
+  team?: "plan" | "build" | "check"
 }
 export type Verdict = "allow" | "card" | "deny"
 
@@ -51,6 +53,9 @@ const defaultExists: Exists = (p) => lstat(p).then(() => true, () => false)
 
 /** A `.env` file, or one of its variants: the company's own secrets (the Notion token among them). */
 const isEnvFile = (p: string) => path.basename(p).startsWith(".env")
+
+/** The company's own key files, by path relative to the company: anything under `secrets/`, and any `.env*`. */
+export const isCompanyKeyFile = (rel: string): boolean => rel.split(/[\\/]/)[0] === "secrets" || isEnvFile(rel)
 
 /** The real path, or for a path that doesn't exist yet the real path of its nearest existing parent plus the rest. */
 async function realOrParent(abs: string, realpath: Realpath, exists: Exists): Promise<string | null> {
@@ -111,11 +116,12 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   // 1. Nobody is here.
   if (input.unattended) return "deny"
   // 2. Key files: never, at any level. A `.env` anywhere counts.
-  if (any((p) => within(p, path.join(root, "secrets")) || isEnvFile(p) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
+  if (any((p) => isCompanyKeyFile(path.relative(root, p)) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
   // 3. Text people outside the company wrote, and other companies' shared knowledge (already in the seed, fenced): never read by a file tool.
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
   // 3b. Subagents, skills and planning change nothing themselves; what they then do is asked about on its own.
   if (input.kind === "agent" || input.kind === "skill" || input.kind === "plan") return "allow"
+  if ((input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind)) return "deny"
   // 3c. Claude Code's memory folder: readable; writable until outside text has arrived.
   if (input.memoryDir && ["read", "search", "edit", "create"].includes(input.kind) && resolved.length > 0) {
     const mem = await realOrParent(path.resolve(input.memoryDir), realpath, exists)
@@ -135,6 +141,7 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   // text has arrived (owner, 2026-12-12).
   if (resolved.some((r) => isProtected(path.relative(root, r.real!)))) return "card"
   if ((!auto || input.tainted) && resolved.some((r) => within(r.real!, path.join(root, MEMORY_DIR)))) return "card"
+  if (input.team === "build" && CHANGES.includes(input.kind)) return "allow"
   // 8. After outside text every change asks, except at Auto, which works like the Terminal.
   if (input.tainted && !auto) return "card"
   // 9-11. The level.

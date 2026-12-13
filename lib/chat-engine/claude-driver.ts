@@ -73,9 +73,9 @@ export function bashFloorDenies(keyPaths: string[]): string[] {
 /** The sentence a chat shows when Auto was asked for and Claude Code would not run in its auto mode. */
 export const AUTO_UNAVAILABLE = "Claude Code didn't start in auto mode (--permission-mode auto), so it stopped before doing anything."
 
-export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean }): string[] {
+export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean; readOnly?: boolean }): string[] {
   const unattended = o.unattended === true
-  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...bashFloorDenies(o.keyPaths)]
+  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...bashFloorDenies(o.keyPaths), ...(o.readOnly ? ["Edit", "Write", "NotebookEdit"] : [])]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -353,7 +353,7 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
     async start(input: DriverStart) {
       cwd = input.cwd
       autoAsked = runsAuto(input.selection.level, input.unattended === true)
-      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools, unattended: input.unattended })
+      const args = claudeEngineArgs({ system: input.system, selection: input.selection, supportsEffort: input.supportsEffort === true, keyPaths: input.keyPaths, mcp: input.mcp, noTools: input.noTools, unattended: input.unattended, readOnly: input.readOnly })
       try {
         child = spawn("claude", args, { cwd: input.cwd, stdio: ["pipe", "pipe", "pipe"] })
       } catch (err) {

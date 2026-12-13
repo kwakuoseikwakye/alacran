@@ -33,6 +33,8 @@ specific promises about what leaves a user's machine.
   and Clear chat, in the chat's ⋯ menu.
   So do the sidebar's chat menu (Rename…, Archive, Unarchive, and Delete…, the same
   move to the app trash as Clear) and Search chats.
+  So does "Build with a team" in the chat's composer (a recorded exception: it
+  is the same chat, asked to check its own work, so it ships to everyone).
   "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).
@@ -334,9 +336,34 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   key file, `.env` or outside text is a card (owner, 2026-12-13), the
   company memory is a card at Ask and after outside text at Auto, an unattended
   turn denies everything, and unknown tools are writes.
+- **A team run's roles differ in what they may change** (`team` in `decide()`).
+  The planner and the checker change no file at any level (a change is denied,
+  and a checker turn that changed anything is voided and its own changes put
+  back). The builder may change files inside the company without a card at each
+  one; `PROTECTED_CONFIG` and anything outside the company stay cards, and the
+  key-file and outside-text floors still hold. The company memory
+  (`definitions/`) is a card at Ask or after outside text; at Auto before
+  outside text the builder writes it with no card, and only the run's
+  auto-commit refusal (`definitions/` or `records/` touched) makes it wait for
+  Approve. The checker always runs in a new hidden chat.
+- **A team run stops on real outside text**: a web fetch or search, a connected
+  (MCP) tool (even one that errored) or a step flagged `outside`. Command output
+  is not outside text. After it every later permission request in that turn is
+  denied and the run stops after the turn.
+- **A run that ran a command never commits itself.** A team run commits through
+  `commitFile` in `lib/team/runner.ts`, its own path, not `commitFinishedRun`,
+  with its own refusals (a command ran, outside text, `definitions/` or
+  `records/` touched, a file the person had unsaved changes in, a file no
+  builder edit step changed, or a file changed after the run finished) so it
+  waits for Approve. It commits only the run's own files that differ from the
+  last commit, and only at the hash the run left them (else Approve refuses).
+  Undo never overwrites a file changed since the last builder turn. While a
+  company has a live team run, a person's chat message there is refused before
+  anything is saved (`lib/team/live.ts`).
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
-  add a second commit path: its refusals (strays or can't tell, fields people
+  add another commit path (the one recorded exception is a team run's
+  `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people
   own, company facts, proposed facts, `untrustedInput`, and at Auto
   `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
   carries its sentence into the tray. The sweep's commit runs git with

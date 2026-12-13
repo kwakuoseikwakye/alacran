@@ -3071,6 +3071,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-replying button, .pinned-strip li > button:last-child { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-pill); color: var(--text-2); }
 .chat-replying button:hover, .pinned-strip li > button:last-child:hover { background: var(--surface-2); color: var(--text); }
 .chat-replying svg, .pinned-strip svg { width: 14px; height: 14px; }
+.chat-replying.team-working button { width: auto; padding: 0 12px; border: 1px solid var(--border); color: var(--text); }
 .pinned-strip { flex: none; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); font-size: 13px; }
 .pinned-strip > summary { padding: 6px 12px; color: var(--text-2); cursor: pointer; list-style: none; }
 .pinned-strip ul { display: grid; gap: 2px; max-height: 30dvh; overflow-y: auto; padding: 0 6px 6px; list-style: none; }
@@ -3150,6 +3151,37 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .gate-card-row { color: var(--text-2); font-size: 12px; font-weight: 600; }
 .gate-card-draft > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; }
 .gate-card-draft > div { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A team run (components/os/chat/team-run-card.tsx): the Save card's shape, the needs-you edge only while it waits on the person. */
+.team-card { border-left-color: var(--border); }
+.team-card[data-needs] { border-left-color: var(--marker); }
+.team-card[data-status="approved"], .team-card[data-status="auto-approved"] { border-left-color: var(--success); }
+.team-card-title { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.team-strip { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
+.team-strip > li { padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; }
+.team-strip > li[aria-current] { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
+.team-strip-round { color: var(--text-2); }
+.team-checklist { display: grid; gap: 4px; list-style: none; font-size: 14px; }
+.team-checklist > li { display: flex; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.team-checklist > li[data-met="true"] .team-tick { color: var(--success); }
+.team-tick { flex: none; width: 1em; color: var(--text-3); text-align: center; }
+.team-plan { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; font-size: 14px; }
+.team-plan > li::marker { color: var(--text-2); font-size: 12px; }
+.team-plan-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.team-plan input { flex: 1; min-width: 0; }
+.team-plan button { flex: none; padding: 0 8px; border-radius: var(--r-pill); color: var(--text-2); font-size: 12px; }
+.team-plan button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.team-plan button:disabled { opacity: .5; cursor: default; }
+.team-plan button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.team-card-live { display: grid; gap: 8px; }
+.team-card-resolution { font-size: 14px; }
+.team-card-diff { display: grid; gap: 4px; }
+.team-card-diff > details > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.team-card-diff > details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.team-card-diff pre { max-height: 320px; margin-top: 4px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface-2); font-family: var(--typeface-mono); }
+/* The team toggle, beside Skills and as quiet; pressed reads like an open Skills list. */
+.composer .composer-team { background: transparent; color: var(--text-2); }
+.composer .composer-team:not(:disabled):hover, .composer .composer-team[aria-pressed="true"] { color: var(--text); background: var(--surface-3); }
+.composer .composer-team:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* A drafted skill's files, each in full under its path. */
 .skill-draft-file { display: grid; gap: 4px; min-width: 0; }
 .skill-draft-file figcaption { color: var(--text-2); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }

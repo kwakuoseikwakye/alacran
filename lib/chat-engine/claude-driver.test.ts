@@ -41,6 +41,14 @@ async function started(over: { stopGraceMs?: number } = {}, selection: Selection
 afterEach(() => vi.useRealTimers())
 
 describe("claudeEngineArgs", () => {
+  it("readOnly adds the file-changing tools to the denied list, and nothing else does", () => {
+    const denied = (a: string[]) => after(a, "--disallowedTools").split(",")
+    for (const t of ["Edit", "Write", "NotebookEdit"]) {
+      expect(denied(args({ readOnly: true }))).toContain(t)
+      expect(denied(args())).not.toContain(t)
+    }
+  })
+
   it.each(LEVELS)("args never grant more than asked, at %s", (level) => {
     const a = args({ selection: { ...SELECTION, level }, unattended: true })
     for (const flag of ["--strict-mcp-config", "--no-session-persistence", "-p"]) expect(a).toContain(flag)

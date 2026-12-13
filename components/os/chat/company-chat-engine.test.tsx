@@ -58,6 +58,7 @@ import { PermissionCard } from "./permission-card"
 import { ChatCard as MessageCard } from "./chat-card"
 import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
+import { TeamRunCard } from "./team-run-card"
 import { Composer } from "@/components/os/composer"
 import { buildThread, chatReducer, initialChatState, type AssistantTurn, type ChatAction, type ChatCard, type ChatTurn, type LiveAnswer } from "@/lib/chat/thread"
 
@@ -79,7 +80,7 @@ const expand = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(expand)
   if (!node || typeof node !== "object" || !("props" in node)) return node
   const el = node as El
-  if (typeof el.type === "function" && el.type !== PermissionCard && el.type !== GateCard && el.type !== LevelPill && el.type !== Composer && el.type !== MessageCard) {
+  if (typeof el.type === "function" && el.type !== PermissionCard && el.type !== GateCard && el.type !== LevelPill && el.type !== Composer && el.type !== MessageCard && el.type !== TeamRunCard) {
     return expand((el.type as (p: unknown) => unknown)(el.props))
   }
   return { ...el, props: { ...el.props, children: expand(el.props.children) } }
@@ -413,5 +414,91 @@ describe("message cards on the page (reply, reactions, pins, fork)", () => {
     chatActions.forkChat.mockResolvedValueOnce({ ok: false, message: "Wait for the answer to finish first." })
     ;(card(0).props.onFork as () => void)()
     await vi.waitFor(() => expect(h.setters[1]).toHaveBeenCalledWith("Wait for the answer to finish first."))
+  })
+})
+
+describe("team mode in the message box", () => {
+  const RUN = "11111111-2222-4333-8444-555555555555"
+  const composer = () => find(mount(), (el) => el.type === Composer)[0]
+  /** The slot of the team toggle's state: the one its onChange(true) sets. */
+  const teamSlot = () => {
+    ;(composer().props.team as React.ReactElement<{ onChange: (on: boolean) => void }>).props.onChange(true)
+    return h.setters.findIndex((s) => s.mock.calls.some((c) => c[0] === "team"))
+  }
+
+  it("the toggle sits in the box only where the company can save, off at first", () => {
+    const team = composer().props.team as React.ReactElement<{ on: boolean }>
+    expect(renderToStaticMarkup(team)).toContain('aria-pressed="false"')
+    expect(composer().props.placeholder).toBe("Message Ama…")
+    h.stateI = 0
+    expect(find(mount({ canSave: false }), (el) => el.type === Composer)[0].props.team).toBeUndefined()
+  })
+
+  it("on: the box asks for the work, and Send starts a run instead of a message", async () => {
+    const slot = teamSlot()
+    expect(slot).toBeGreaterThanOrEqual(0)
+    const turn = { v: 1, id: "u9", role: "user", text: "Write the guide", at: "2026-12-10T11:00:00Z", team: RUN }
+    const fetched = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ ok: true, run: {}, turn }))
+    vi.stubGlobal("fetch", fetched)
+    h.states = ["Write the guide"]
+    h.states[slot] = "team"
+    h.setters.forEach((s) => s.mockClear())
+    const c = composer()
+    expect(c.props.placeholder).toBe("Describe the work for the team")
+    ;(c.props.onSend as () => void)()
+    await vi.waitFor(() => expect(h.dispatch).toHaveBeenCalledWith({ type: "server", turns: [turn] }))
+    expect(fetched.mock.calls[0][0]).toBe("/api/team/acme")
+    expect(fetched.mock.calls[0][1]?.method).toBe("POST")
+    expect(JSON.parse(fetched.mock.calls[0][1]!.body as string)).toEqual({ chatId: CHAT, request: "Write the guide" })
+    expect(h.setters[0]).toHaveBeenCalledWith("")
+    expect(h.setters[slot]).toHaveBeenCalledWith(null)
+    // No message went to the assistant.
+    expect(fetched.mock.calls.some(([url]) => String(url).startsWith("/api/chat/"))).toBe(false)
+  })
+
+  it("a refusal puts the words back and says why; the local gate's error is shown too", async () => {
+    const slot = teamSlot()
+    for (const [body, status, said] of [
+      [{ ok: false, message: "The team is already working in this company. Wait for it to finish, or press Stop." }, 409, "The team is already working in this company. Wait for it to finish, or press Stop."],
+      [{ error: "Not from here." }, 403, "Not from here."],
+      [{}, 500, "That didn't go through, so nothing changed. Try again."],
+    ] as const) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status })))
+      h.states = ["Write the guide"]
+      h.states[slot] = "team"
+      h.setters.forEach((s) => s.mockClear())
+      h.dispatch.mockClear()
+      ;(composer().props.onSend as () => void)()
+      await vi.waitFor(() => expect(h.setters[1]).toHaveBeenLastCalledWith(said))
+      expect(h.setters[0]).toHaveBeenLastCalledWith("Write the guide")
+      expect(h.setters[slot]).not.toHaveBeenCalledWith(null)
+      expect(h.dispatch).not.toHaveBeenCalled()
+    }
+  })
+
+  it("a second Send while a team send is pending is ignored", async () => {
+    const slot = teamSlot()
+    const fetched = vi.fn(() => new Promise<Response>(() => {}))
+    vi.stubGlobal("fetch", fetched)
+    h.states = ["Write the guide"]
+    h.states[slot] = "team"
+    ;(composer().props.onSend as () => void)()
+    h.states[0] = "typed since"
+    ;(composer().props.onSend as () => void)()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
+  it("a message with a team run shows the run's card, not an interrupted answer", () => {
+    const team: ChatTurn = { v: 1, id: "u9", role: "user", text: "Write the guide", at: "2026-12-10T11:00:00Z", team: RUN }
+    const v: ChatViewProps = {
+      companyId: "acme", companyName: "Acme", assistantName: "Ama", aiHref: null, greeting: "Hi.", canSave: true, executorId: "claude-code",
+      now: new Date("2026-12-10T12:00:00Z"), thread: buildThread([team]), live: null, liveAnswers: [], dropped: {},
+      proposals: {}, queued: {}, tips: [], draft: "", notice: null, announcement: "",
+      on: { draft: vi.fn(), send: vi.fn(), stop: vi.fn(), retry: vi.fn(), sendLater: vi.fn(), cancelLater: vi.fn(), refresh: vi.fn(), scrolled: vi.fn(), notice: vi.fn() },
+    }
+    const cards = find(expand(ChatView(v)), (el) => el.type === TeamRunCard)
+    expect(cards.map((c) => c.props)).toEqual([{ companyId: "acme", runId: RUN }])
+    expect(renderToStaticMarkup(ChatView(v))).not.toContain("Interrupted")
   })
 })

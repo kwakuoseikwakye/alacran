@@ -48,14 +48,15 @@ import { SaveCard } from "./save-card"
 import { SourceChip } from "./source-chip"
 import { DEFAULT_ASSISTANT_LANGUAGE } from "@/lib/assistant/languages"
 import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
-import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import { MEMORY_DIR, type Level } from "@/lib/chat-engine/types"
+import type { Level } from "@/lib/chat-engine/types"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
 import { WorkingLine } from "./working-line"
-import { PermissionCard } from "./permission-card"
+import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
+import { TeamToggle } from "./team-toggle"
+import { FAILED, refusalText, TeamRunCard } from "./team-run-card"
 import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
 import { ChatAnswerText, ChatCard as MessageCard, forkOutcome, replyingLabel, replyPartLabel } from "./chat-card"
@@ -66,8 +67,7 @@ import type { ChatMeta } from "@/lib/chat/meta"
 
 export { ChatAnswerText }
 
-/** What a command names that the person should look at twice: the key files, the company memory, outside text. */
-export const PROTECTED_PATHS = ["secrets/", MEMORY_DIR, ...OUTSIDE_TEXT_DIRS]
+export { PROTECTED_PATHS }
 type PermissionCardData = Extract<ChatCard, { kind: "permission" }>
 type GateCardData = Extract<ChatCard, { kind: "gate" }>
 
@@ -137,6 +137,12 @@ type Handlers = {
   permission?: (requestId: string, allow: boolean) => void
   /** A gate card's Approve or Not now. */
   gate?: (card: GateCardData, approve: boolean) => void
+  /** The team toggle in the message box: on, Send starts a team run instead of a message. */
+  team?: (on: boolean) => void
+  /** A team card's read: whether its run still holds the company. */
+  teamState?: (runId: string, working: boolean) => void
+  /** The message box's Stop while the team works. */
+  stopTeam?: (runId: string) => void
   /** A card's menu and smiley, and the pinned strip. */
   reply?: (cardId: string, text: string) => void
   clearReply?: () => void
@@ -191,6 +197,10 @@ export type ChatViewProps = {
   replyTo?: { cardId: string; label: string } | null
   /** The speaker Preferences chose: automatic read-aloud and a card's Read this aloud both use it. */
   readOptions?: ReadOptions
+  /** Team mode is on: the box asks for the work, and Send hands it to a team. */
+  teamOn?: boolean
+  /** A team run shown in this chat still holds the company (its id): the box says so, with Stop. */
+  teamWorking?: string | null
 }
 
 /**
@@ -419,6 +429,7 @@ export function CompanyChat(props: CompanyChatProps) {
     send(text) {
       const trimmed = text.trim()
       if (!trimmed || state.live) return
+      if (boxMode === "team") return void sendToTeam(trimmed)
       const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString(), ...(replyTo ? { replyTo: replyTo.cardId } : {}) }
       stickRef.current = true
       // Before the box empties, so a transcript in flight can't refill it.
@@ -509,6 +520,20 @@ export function CompanyChat(props: CompanyChatProps) {
         .catch(() => setNotice(NOT_THROUGH))
     },
     goToCard: (cardId) => goToCard(cardId),
+    team: (on) => setBoxMode(on ? "team" : null),
+    teamState: (runId, working) => setTeamRuns((m) => (m[runId] === working ? m : { ...m, [runId]: working })),
+    stopTeam(runId) {
+      void fetch(`/api/team/${encodeURIComponent(companyId)}/${encodeURIComponent(runId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stop" }),
+      })
+        .then(async (res) => {
+          const out = await res.json().catch(() => null)
+          if (!res.ok || !(out as { ok?: boolean } | null)?.ok) setNotice(refusalText(out))
+        })
+        .catch(() => setNotice(FAILED))
+    },
     scrolled() {
       const el = logRef.current
       if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
@@ -555,6 +580,53 @@ export function CompanyChat(props: CompanyChatProps) {
     sync()
     return subscribeReading(sync)
   }, [])
+
+  // What Send does: "team" starts a team run; null sends a message. Last of this component's state, so every
+  // earlier hook keeps its place.
+  const [boxMode, setBoxMode] = useState<"team" | null>(null)
+  // Each team run's card reports whether it still holds the company; the box says so while one does.
+  const [teamRuns, setTeamRuns] = useState<Record<string, boolean>>({})
+  // A team send in flight: a second Send is ignored, so a refusal's put-back can't overwrite what was typed since.
+  const teamSendingRef = useRef(false)
+  /** Team mode's Send: the run starts on the server, and its message comes back to show here with its card. */
+  async function sendToTeam(text: string) {
+    if (teamSendingRef.current) return
+    teamSendingRef.current = true
+    try {
+      await startTeamRun(text)
+    } finally {
+      teamSendingRef.current = false
+    }
+  }
+  async function startTeamRun(text: string) {
+    stickRef.current = true
+    cancelDictation()
+    stopReading()
+    storeDraft("")
+    setNotice(null)
+    let message = FAILED
+    try {
+      const res = await fetch(`/api/team/${encodeURIComponent(companyId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chatId: chatId(), request: text }),
+      })
+      const out = (await res.json().catch(() => null)) as { ok?: boolean; turn?: UserTurn } | null
+      if (res.ok && out?.ok && out.turn) {
+        dispatch({ type: "server", turns: [out.turn] })
+        setBoxMode(null)
+        settle()
+        return
+      }
+      message = refusalText(out)
+    } catch {
+      // The request itself failed: the plain sentence.
+    }
+    // Refused or not sent: nothing started, and the words go back in the box.
+    storeDraft(text)
+    setNotice(message)
+    setAnnouncement(message)
+  }
 
   // The approval level, in the message box, once the chat's choice has loaded.
   const loaded = menu?.loaded
@@ -610,6 +682,8 @@ export function CompanyChat(props: CompanyChatProps) {
     meta,
     replyTo,
     readOptions,
+    teamOn: boxMode === "team",
+    teamWorking: Object.keys(teamRuns).find((id) => teamRuns[id]) ?? null,
   })
 }
 
@@ -728,6 +802,14 @@ export function ChatView(v: ChatViewProps) {
         {v.announcement}
       </div>
       {v.notice ? <p className="home-chat-notice">{v.notice}</p> : null}
+      {v.teamWorking ? (
+        <div className="chat-replying team-working" role="status">
+          <span>The team is working</span>
+          <button type="button" onClick={() => v.on.stopTeam?.(v.teamWorking!)}>
+            Stop
+          </button>
+        </div>
+      ) : null}
       {v.replyTo ? (
         <div className="chat-replying">
           <span>{v.replyTo.label}</span>
@@ -742,10 +824,11 @@ export function ChatView(v: ChatViewProps) {
         onSend={() => v.on.send(v.draft)}
         onStop={v.on.stop}
         busy={Boolean(v.live)}
-        placeholder={`Message ${v.assistantName}…`}
+        placeholder={v.teamOn ? "Describe the work for the team" : `Message ${v.assistantName}…`}
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
+        team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
         skills={
           v.skillsHref ? (
@@ -819,6 +902,8 @@ const engineCardKey = (c: PermissionCardData | GateCardData) => (c.kind === "per
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   // Fallback clock for a live answer that arrived without a start time.
   const mountedAt = useRef(new Date().toISOString())
+  // A team's work: its card is the whole reply (the chat's one-line outcome is for the assistant's own history).
+  if (entry.user.team) return <TeamRunCard companyId={v.companyId} runId={entry.user.team} onWorking={v.on.teamState} />
   if (v.live && v.live.turnId === entry.user.id) {
     return (
       <div className="chat-answer" data-writing="">

@@ -461,3 +461,17 @@ describe("message cards (cards, reactions, pins, reply)", () => {
     expect(css).toMatch(/\.chat-card \{ background: var\(--surface-2\); border-radius: var\(--r-panel\); padding: 12px 14px;/)
   })
 })
+
+describe("while the team works (2a)", () => {
+  it("the box says the team is working, above it, with a Stop that stops that run", () => {
+    const v = view({ teamWorking: "11111111-2222-4333-8444-555555555555" })
+    v.on.stopTeam = vi.fn()
+    const out = html(v)
+    expect(out).toContain("The team is working")
+    expect(out.indexOf("The team is working")).toBeLessThan(out.indexOf('class="composer"'))
+    const stop = findAll(ChatView(v), (el) => el.type === "button" && (el.props as { children?: unknown }).children === "Stop")[0]
+    ;(stop.props as { onClick: () => void }).onClick()
+    expect(v.on.stopTeam).toHaveBeenCalledWith("11111111-2222-4333-8444-555555555555")
+    expect(html(view())).not.toContain("The team is working")
+  })
+})
