@@ -60,6 +60,10 @@ describe("decide: team roles", () => {
     for (const team of ["plan", "check"] as const)
       for (const level of ["ask", "auto-edits"] as const) expect(await run({ kind: "edit", paths: ["/c/notes/a.md"], level, team }), `${team} ${level}`).toBe("deny")
   })
+  it("denies a planner's or checker's write into Claude's memory folder too", async () => {
+    for (const team of ["plan", "check"] as const)
+      for (const kind of ["edit", "create"] as const) expect(await run({ kind, paths: ["/mem/x.md"], memoryDir: "/mem", level: "ask", team }), `${team} ${kind}`).toBe("deny")
+  })
   it("treats a team checker's command like any command at its level", async () => {
     expect(await run({ kind: "command", command: "npm test", paths: [], level: "ask", team: "check" })).toBe("card")
   })

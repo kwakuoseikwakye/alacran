@@ -118,12 +118,12 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
   // 3b. Subagents, skills and planning change nothing themselves; what they then do is asked about on its own.
   if (input.kind === "agent" || input.kind === "skill" || input.kind === "plan") return "allow"
+  if ((input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind)) return "deny"
   // 3c. Claude Code's memory folder: readable; writable until outside text has arrived.
   if (input.memoryDir && ["read", "search", "edit", "create"].includes(input.kind) && resolved.length > 0) {
     const mem = await realOrParent(path.resolve(input.memoryDir), realpath, exists)
     if (mem && !within(mem, root) && resolved.every((r) => r.real !== null && within(r.real, mem))) return read || !input.tainted ? "allow" : "card"
   }
-  if ((input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind)) return "deny"
   const auto = input.level === "auto-edits"
   // 4. A command can reach anything. At Ask: a card. At Auto it runs, like the person's Terminal (owner, 2026-12-13:
   // "it doesn't need to be asking me for bash approvals"), unless its text names agent config, a key file, `.env` or
