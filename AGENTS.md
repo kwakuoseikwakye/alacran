@@ -317,8 +317,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   still reaches `decide()` through `Edit`/`Write`/`NotebookEdit` ask rules,
   which is why a chat session may carry Write. Commands (including `rm`, `mv`
   and redirects), web fetches and the person's own MCP tools are the
-  classifier's call, except a command naming a `PROTECTED_CONFIG` entry
-  (`bashProtectedAsks`, a card). Never write a doc that promises more than that. Outside the chat, never
+  classifier's call; a command Claude Code asks about is allowed by `decide()`
+  at Auto, except one naming a `PROTECTED_CONFIG` entry (`bashProtectedAsks`),
+  a key file, `.env` or outside text (a card). Never write a doc that promises more than that. Outside the chat, never
   grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
   path-matched by Claude Code.
 - **Every chat session has the app as the only permission host, and the floors
@@ -329,8 +330,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   refuses a command naming one at every level, a text match and not a
   guarantee), outside text is never read by a file tool, agent-config files and
   paths outside the company are always a card for a file tool, commands are a
-  card at every level (at Auto only the ones Claude Code itself asked about, or
-  that name agent config, arrive), the
+  card at Ask; at Auto they run, and only one whose text names agent config, a
+  key file, `.env` or outside text is a card (owner, 2026-12-13), the
   company memory is a card at Ask and after outside text at Auto, an unattended
   turn denies everything, and unknown tools are writes.
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**

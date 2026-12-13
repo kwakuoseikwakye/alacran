@@ -95,8 +95,18 @@ describe("decide: the named cases", () => {
     expect(await run({ level: "auto-edits", tainted: true, paths: ["/c/definitions/ontology/company.yaml"] })).toBe("card")
   })
   it("auto-edits still cards an edit to AGENTS.md", async () => expect(await run({ level: "auto-edits", paths: ["/c/AGENTS.md"] })).toBe("card"))
-  // AC2: at Auto a command reaches the app only when Claude Code itself asked, so it is still the person's call.
-  it("a command that reaches the app at Auto is one Claude Code asked about: a card", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
+  // Owner, 2026-12-13: at Auto a command runs like the Terminal, even one Claude Code asked about, even after outside text.
+  it("auto-edits allows a command", async () => {
+    expect(await run({ level: "auto-edits", kind: "command", paths: [], command: "npm test && git log -3" })).toBe("allow")
+    expect(await run({ level: "auto-edits", tainted: true, kind: "command", paths: [], command: "ls -la notes" })).toBe("allow")
+  })
+  it("auto-edits still cards a command naming agent config, a key file, .env or outside text", async () => {
+    for (const command of ["echo x >> AGENTS.md", "cat .git/config", "cat secrets/token", "cat .env.local", "ls notes/company/email-checks", "cat /data/composio.json"]) {
+      expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("card")
+    }
+  })
+  it("auto-edits cards a command whose text it was not given", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
+  it("ask cards a command", async () => expect(await run({ level: "ask", kind: "command", paths: [], command: "ls" })).toBe("card"))
   it("auto-edits allows an in-company edit after outside text, like the Terminal", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("allow"))
   it("auto-edits cards an edit outside the company", async () => expect(await run({ level: "auto-edits", paths: ["/elsewhere/x.md"] })).toBe("card"))
   it("ask cards an edit", async () => expect(await run({ level: "ask" })).toBe("card"))

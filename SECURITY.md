@@ -150,10 +150,13 @@ card. What the agent changes with its own file-editing tools (Edit, Write)
 still comes to Alacrán: inside the company it goes ahead and is listed as a step
 under the answer, including after a command's or a fetch's output has arrived.
 Commands (including ones that delete, move or write files), web fetches and your
-own MCP tools are the classifier's call, as in your Terminal, with one
-exception: a command whose text names a file that configures an agent
-(`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.git/`, `.mcp.json` and the like) still
-comes back as a card. If Claude Code would not start in
+own MCP tools are the classifier's call, as in your Terminal. When Claude Code
+would stop to ask you about a command, Alacrán answers yes for you at Auto, so a
+command never waits on a card there, with one exception: a command whose text
+names a file that configures an agent (`AGENTS.md`, `CLAUDE.md`, `.claude/`,
+`.git/`, `.mcp.json` and the like), a key file, `secrets/`, a `.env` file or an
+outside-message folder still comes back as a card. Web fetches and MCP tools
+Claude Code asks about are still a card. If Claude Code would not start in
 auto mode (an old version, or a setting that turns it off), the chat stops
 before doing anything and says to switch to Ask. At **Ask**, Claude Code runs in
 the mode that asks, and every edit, deletion, move and command waits for Allow

@@ -48,6 +48,8 @@ export type PermissionRequest = {
   target: string
   /** As the agent sent them (absolute, or relative to the session's folder). */
   paths: string[]
+  /** A command's full text, uncapped (the step's `target` is a shortened one-line copy). */
+  command?: string
 }
 
 export type EngineEvent =
