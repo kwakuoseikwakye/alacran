@@ -46,7 +46,7 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
   input.onChat?.(chatId)
 
   let ranCommand = false
-  let timedOut = false
+  let fired = false
   const off = subscribe(ref, (e) => {
     if (e.type !== "step") return
     if (e.step.kind === "command") ranCommand = true
@@ -55,22 +55,34 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
       stopAnswer(ref)
     }
   })
+  let onTimeout!: () => void
+  const timeout = new Promise<"timeout">((r) => (onTimeout = () => r("timeout")))
   const cancel = (deps.startTimer ?? realTimer)(ROLE_TURN_MS, () => {
-    timedOut = true
+    fired = true
     stopAnswer(ref)
+    onTimeout()
+  })
+  const failedTurn = (message: string): AssistantTurn => ({
+    v: 1, id: newId(), role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [],
+    failure: { ...chatFailure("other", "The AI"), message }, executorId: selection.agentId, at: now().toISOString(),
   })
   try {
-    const sent = await sendMessage(ref, turn, { selection, unattended: false, team: role }, engine)
-    if (!sent.ok) {
-      const answer: AssistantTurn = {
-        v: 1, id: newId(), role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [],
-        failure: { ...chatFailure("other", "The AI"), message: sent.message }, executorId: selection.agentId, at: now().toISOString(),
-      }
+    const sent = await Promise.race([sendMessage(ref, turn, { selection, unattended: false, team: role }, engine), timeout])
+    if (sent === "timeout") {
+      // A hung start-up: nothing is waited for any more.
+      const answer = failedTurn("This step ran out of time.")
       await appendRoleTurn(companyId, runId, chatId, answer, deps.store).catch(() => {})
-      return { chatId, answer, outside, ranCommand, timedOut }
+      return { chatId, answer, outside, ranCommand, timedOut: true }
     }
+    if (!sent.ok) {
+      const answer = failedTurn(sent.message)
+      await appendRoleTurn(companyId, runId, chatId, answer, deps.store).catch(() => {})
+      return { chatId, answer, outside, ranCommand, timedOut: false }
+    }
+    // The timer may have fired while the session was starting, when there was nothing to stop yet.
+    if (fired) stopAnswer(ref)
     const answer = await sent.done
-    return { chatId, answer, outside, ranCommand, timedOut }
+    return { chatId, answer, outside, ranCommand, timedOut: fired && answer.status !== "finished" }
   } finally {
     off()
     cancel()

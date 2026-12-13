@@ -157,6 +157,43 @@ describe("runRoleTurn", () => {
     expect(timers[0].cancelled).toBe(true)
   })
 
+  it("a timer that fires during start-up cuts the turn, and the late session never runs", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const e = engine()
+    const base = e.setup!
+    e.setup = async (...a) => { await gate; return base(...a) }
+    const p = runRoleTurn(input(), deps({ engine: e }))
+    await until(() => timers.length > 0)
+    timers[0].fire()
+    release()
+    const r = await p
+    expect(r.timedOut).toBe(true)
+    expect(r.answer.status).toBe("failed")
+    await new Promise((x) => setTimeout(x, 20))
+    expect(driver.sent).toEqual([])
+    expect(driver.closes).toBe(1)
+  })
+
+  it("a setup that never resolves is cut at the time limit and the session is ended", async () => {
+    const e = engine()
+    e.setup = () => new Promise<SessionSetup>(() => {})
+    const p = runRoleTurn(input(), deps({ engine: e }))
+    await until(() => timers.length > 0 && spawned > 0)
+    timers[0].fire()
+    const r = await p
+    expect(r.timedOut).toBe(true)
+    expect(r.answer.status).toBe("failed")
+    expect(driver.closes).toBe(1)
+  })
+
+  it("an answer that finishes normally is not timed out", async () => {
+    const p = runRoleTurn(input(), deps())
+    await until(() => Boolean(driver?.started))
+    finish()
+    expect((await p).timedOut).toBe(false)
+  })
+
   it("a refused send (every slot working) resolves to a failed answer and never throws", async () => {
     const live = Array.from({ length: 4 }, () => runRoleTurn(input(), deps()))
     await until(() => spawned === 4)
