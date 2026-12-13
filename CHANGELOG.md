@@ -16805,3 +16805,72 @@ quoted string (className, `cn()`, `cva`) of a non-test `.tsx` under `app/` or
 destructive Badge would be covered by the same unlayered rule. Noted, not
 fixed: resting `--text-3` labels on glass (~3.1:1), `.company-footer`'s 0.75
 opacity, and the invisible secondary hover in `.save-card-actions`.
+
+## v279 (2026-12-13): approvals that clear, no Bash cards at Auto, rename and message times, Preferences without Voice
+
+### What's new for you (improvement)
+Approving now clears "Waiting for your OK", Auto stops asking about commands, and chats are easier to keep track of.
+- When a job wrote several documents, such as a run of session notes, one Approve saves all of them, so "Waiting for your OK" goes away instead of coming back after every click.
+- On Auto, your assistant runs commands without stopping for Allow, like your Terminal. A command that names the files that set up your AI, your keys or other people's messages still asks first.
+- Every chat in the sidebar's ⋯ menu can be renamed. Leave the name empty to go back to the first message.
+- Each message shows when it was sent: just the time for today, the date too for earlier days.
+- Preferences no longer has a Voice section. Nothing reads replies aloud by itself, and Read this aloud uses your Mac's own voice. Dictation and the microphone reset are now under Help & about.
+
+**Approvals (the reported bug).** A `new-file-in-dir` review committed one
+document per Approve and wrote the rest back as still pending, so a review that
+held fourteen session notes needed fourteen approvals; the owner saw "Waiting
+for your OK" survive each click. Measured on the owner's own data before the
+fix: the Alacrán company's `session-note.run.json` held 14 new notes since its
+`before` snapshot, and today's two "Run /session-note" commits were one note
+each. `commitCompanyCommandResultImpl` now commits the reviewed document plus
+every other new plain file in the output folder (not in `before`,
+`isSafePostFileName`, `lstat().isFile()`, so a link is skipped whatever it
+points at) in one pathspec-scoped commit, then deletes the record. The review
+cards say "Approving also saves the other new documents" instead of "will stay
+pending". **Left open:** the reason those notes were waiting at Auto at all is
+that the record's baseline dates from 2026-11-08 (v148 keeps it while a note is
+unapproved), so every unrelated file changed since then reads as a stray and the
+sweep refuses. A baseline that old should probably be re-taken once the pending
+notes are committed; not changed here.
+
+**Commands at Auto.** `decide()` rule 4 returned "card" for every command, so
+any command Claude Code's auto mode handed to the permission host (its own
+fallback asks, and the user's settings' ask rules, which load in attended chat)
+stopped on a card. At Auto a command is now "allow" unless its full text names
+`PROTECTED_CONFIG`, `secrets`, `.env`, an outside-text folder, the shared file
+or a key file's basename (the same text match, and ceiling, as
+`bashProtectedAsks`/`bashFloorDenies`). The driver passes the uncapped command
+(`PermissionRequest.command`) because the step's `target` is a shortened copy
+that could hide a protected name past the cut; with no text the verdict stays a
+card. Ask is unchanged. Web fetches and MCP tools Claude Code asks about are
+still cards. SECURITY.md and AGENTS.md say so.
+
+**Rename.** `renameChat` writes `title` into the chat's marks file, where
+`chatTitle` already reads a fork's stored title first, under the marks lock.
+Whitespace collapses, 60 characters, `hidesText` refused, empty deletes the
+stored title. The sidebar menu is now Rename…, Archive/Unarchive, Delete….
+
+**Message times.** `lib/chat/sent-at.ts` formats `at` (time today, date and
+time before, year when it differs). Under the user's bubble, and first in the
+answer's action row, which now fades only its other children on hover. The
+`<time>` carries `suppressHydrationWarning`: the server and the browser format
+in their own locales.
+
+**Preferences.** The Voice section, `SystemVoicePicker` and the four voice
+server actions (`saveReadAloud`, `saveSpeaker`, `saveSystemVoice`,
+`removeElevenLabsKey`) are deleted; the owner chose "remove the whole section".
+The chat page no longer passes a saved `readAloud` or `speaker`, because with no
+switch left a saved "on" or ElevenLabs could never be turned off.
+`DictationRow` and its microphone reset (v146's escape hatch, which the denied
+dictation message links to) moved to Help & about, which carries the `voice`
+alias so old links land. Advanced's description no longer names the removed
+network map. **Left for later:** the impl writers in `settings-impl.ts`, the
+`/api/voice/speak` route and `elevenlabs-tts-impl.ts` are now unreachable from
+any screen and can be deleted in a follow-up.
+
+Verified: `tsc`, 4,714 tests, `next build`, lint (warnings only in untouched
+files), and a live pass on a throwaway server and data directory (times on a
+seeded chat, Rename end to end, `/system/settings#voice` landing on Help &
+about, no console errors). The approval and the Auto command paths were not run
+against a real agent, per the standing rule; both have tests that fail without
+the fix.
