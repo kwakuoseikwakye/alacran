@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs"
+import { symlinkSync, mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -101,5 +101,38 @@ describe("baseline", () => {
     const dir = path.join(base, "bl")
     await expect(restoreFromBaseline(root, dir, ["../evil"])).rejects.toThrow()
     await expect(restoreFromBaseline(root, dir, ["/etc/x"])).rejects.toThrow()
+  })
+  it("never writes or deletes through a symlink, and lists it as refused", async () => {
+    const outside = path.join(base, "outside")
+    mkdirSync(outside)
+    writeFileSync(path.join(outside, "keep.txt"), "keep")
+    const dir = path.join(base, "bl")
+    await saveBaseline(root, dir, await treeState(root))
+    symlinkSync(outside, path.join(root, "link"))
+    symlinkSync(outside, path.join(root, "a.txt-dir"))
+    const refused = await restoreFromBaseline(root, dir, ["link", "link/keep.txt", "a.txt-dir"])
+    expect(refused).toEqual(["link", "link/keep.txt", "a.txt-dir"])
+    expect(readFileSync(path.join(outside, "keep.txt"), "utf8")).toBe("keep")
+    expect(existsSync(path.join(root, "link"))).toBe(true)
+  })
+  it("hashOf on a symlink does not read the target's content", async () => {
+    const outside = path.join(base, "secret.txt")
+    writeFileSync(outside, "one")
+    symlinkSync(outside, path.join(root, "s"))
+    const h1 = await hashOf(root, "s")
+    writeFileSync(outside, "two")
+    expect(await hashOf(root, "s")).toBe(h1)
+    const dir = path.join(base, "bl")
+    await saveBaseline(root, dir, await treeState(root))
+    expect(existsSync(path.join(dir, "files", "s"))).toBe(false)
+  })
+  it.each(["missing", "corrupt"])("a %s state.json throws and changes nothing", async (kind) => {
+    const dir = path.join(base, "bl")
+    mkdirSync(dir)
+    if (kind === "corrupt") writeFileSync(path.join(dir, "state.json"), "{nope")
+    w("a.txt", "dirty")
+    await expect(restoreFromBaseline(root, dir, ["a.txt"])).rejects.toThrow("can't be read")
+    await expect(baselineContent(root, dir, "a.txt")).rejects.toThrow("can't be read")
+    expect(r("a.txt")).toBe("dirty")
   })
 })

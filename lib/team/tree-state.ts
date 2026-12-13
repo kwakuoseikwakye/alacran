@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { execFile } from "node:child_process"
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { defaultExecFile } from "../default-exec-file"
 import type { ExecFileFn } from "../git-commit-file"
@@ -29,12 +29,35 @@ function inside(root: string, rel: string): string {
   return path.join(root, rel)
 }
 
+const SYMLINK = "symlink:"
+
+/** True when the nearest existing parent of `abs` resolves outside the real root. */
+async function parentEscapes(root: string, abs: string): Promise<boolean> {
+  const realRoot = await realpath(root)
+  let dir = path.dirname(abs)
+  for (;;) {
+    try {
+      const real = await realpath(dir)
+      return real !== realRoot && !real.startsWith(realRoot + path.sep)
+    } catch {
+      const up = path.dirname(dir)
+      if (up === dir) return true
+      dir = up
+    }
+  }
+}
+
+/** sha1 of content; a symlink hashes its link text (never its target's content); null when missing. */
 export async function hashOf(root: string, rel: string): Promise<string | null> {
+  const abs = inside(root, rel)
   try {
-    const buf = await readFile(inside(root, rel))
-    return createHash("sha1").update(buf).digest("hex")
-  } catch (e) {
-    if ((e as Error).message.startsWith("Refusing")) throw e
+    if (await parentEscapes(root, abs)) return `${SYMLINK}outside`
+    const st = await lstat(abs)
+    if (st.isSymbolicLink()) {
+      return SYMLINK + createHash("sha1").update(await readlink(abs)).digest("hex")
+    }
+    return createHash("sha1").update(await readFile(abs)).digest("hex")
+  } catch {
     return null
   }
 }
@@ -76,7 +99,7 @@ export async function saveBaseline(root: string, dir: string, state: TreeState):
   const entries = [...state.entries()]
   for (const [rel, hash] of entries) {
     inside(root, rel)
-    if (hash === null) continue
+    if (hash === null || hash.startsWith(SYMLINK)) continue
     const dest = inside(path.join(dir, "files"), rel)
     await mkdir(path.dirname(dest), { recursive: true })
     await writeFile(dest, await readFile(inside(root, rel)))
@@ -85,12 +108,27 @@ export async function saveBaseline(root: string, dir: string, state: TreeState):
   await writeFile(path.join(dir, "state.json"), JSON.stringify(entries))
 }
 
+const UNREADABLE = "The saved copy of the folder before the run can't be read."
+
 async function savedState(dir: string): Promise<TreeState> {
   try {
-    const raw = JSON.parse(await readFile(path.join(dir, "state.json"), "utf8")) as [string, string | null][]
-    return new Map(raw)
+    const raw = JSON.parse(await readFile(path.join(dir, "state.json"), "utf8"))
+    if (!Array.isArray(raw)) throw new Error("bad shape")
+    return new Map(raw as [string, string | null][])
   } catch {
-    return new Map()
+    throw new Error(UNREADABLE)
+  }
+}
+
+async function contentFrom(
+  saved: TreeState, root: string, dir: string, rel: string, readHeadBlob: ReadHeadBlobFn,
+): Promise<Buffer | null> {
+  inside(root, rel)
+  if (saved.get(rel) === null) return null // already deleted at baseline
+  try {
+    return await readFile(inside(path.join(dir, "files"), rel))
+  } catch {
+    return readHeadBlob(root, rel)
   }
 }
 
@@ -101,26 +139,28 @@ export async function baselineContent(
   _exec: ExecFileFn = defaultExecFile,
   readHeadBlob: ReadHeadBlobFn = defaultReadHeadBlob,
 ): Promise<Buffer | null> {
-  inside(root, rel)
-  const saved = await savedState(dir)
-  if (saved.get(rel) === null) return null // already deleted at baseline
-  try {
-    return await readFile(inside(path.join(dir, "files"), rel))
-  } catch {
-    return readHeadBlob(root, rel)
-  }
+  return contentFrom(await savedState(dir), root, dir, rel, readHeadBlob)
 }
 
+/** Returns the rels it refused to touch (a symlink, or a parent that leads outside the folder). */
 export async function restoreFromBaseline(
   root: string,
   dir: string,
   rels: string[],
-  exec: ExecFileFn = defaultExecFile,
+  _exec: ExecFileFn = defaultExecFile,
   readHeadBlob: ReadHeadBlobFn = defaultReadHeadBlob,
-): Promise<void> {
+): Promise<string[]> {
+  const saved = await savedState(dir) // before touching anything
+  const refused: string[] = []
   for (const rel of rels) {
     const target = inside(root, rel)
-    const content = await baselineContent(root, dir, rel, exec, readHeadBlob)
+    const wasLink = saved.get(rel)?.startsWith(SYMLINK)
+    const isLink = await lstat(target).then((s) => s.isSymbolicLink(), () => false)
+    if (wasLink || isLink || (await parentEscapes(root, target))) {
+      refused.push(rel)
+      continue
+    }
+    const content = await contentFrom(saved, root, dir, rel, readHeadBlob)
     if (content === null) {
       await rm(target, { force: true })
     } else {
@@ -128,4 +168,5 @@ export async function restoreFromBaseline(
       await writeFile(target, content)
     }
   }
+  return refused
 }
