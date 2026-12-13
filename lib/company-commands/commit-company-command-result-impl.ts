@@ -1,4 +1,4 @@
-import { realpath, unlink, readFile, readdir, writeFile, lstat } from "node:fs/promises"
+import { realpath, unlink, readFile, readdir, lstat } from "node:fs/promises"
 import path from "node:path"
 import { getEffectiveAgents } from "../get-effective-agents"
 import { resolveWithinAgentRoot } from "../path-guard"
@@ -105,7 +105,7 @@ export async function commitCompanyCommandResultImpl(
     const relativeToRoot = path.relative(guard.agentRootPath, guard.realPath)
     const recordPath = path.join(dataDir, `${command.id}.run.json`)
     const record = await readFile(recordPath, "utf-8").then((raw) => JSON.parse(raw)).catch(() => null) as
-      { ownedBaseline?: string[] | null; trailer?: string } | null
+      { ownedBaseline?: string[] | null; trailer?: string; before?: unknown } | null
     // What the run changed inside its `alsoWrites` lanes since the agent was asked (ownedBaseline),
     // committed with the output. Anything dirty before that, or claimed by another pending review, is
     // not this run's and is never swept in (see ownedLanesFor).
@@ -137,42 +137,42 @@ export async function commitCompanyCommandResultImpl(
       }
       owned.push(p)
     }
+    // A run that wrote several new documents is one review: Approve saves all of them in one commit (owner,
+    // 2026-12-13), so the tray clears on the first click instead of after one click per document. Only plain files
+    // the run itself created in its own folder (not there in `before`, a safe name, not a link) are swept in.
+    const others = command.outputKind === "new-file-in-dir" ? await otherNewFiles(expectedOutputAbs, path.basename(relativeToRoot), record) : []
     const message = `Run /${command.id} via AI-Native control panel` + (record?.trailer ? `\n\n${record.trailer}` : "")
-    await commitFile(guard.agentRootPath, [relativeToRoot, ...owned], message, execFn)
+    await commitFile(guard.agentRootPath, [relativeToRoot, ...others.map((name) => path.relative(guard.agentRootPath, path.join(expectedOutputAbs, name))), ...owned], message, execFn)
     try {
       await afterCommit?.(dataDir, { commandId: command.id, outputKind: command.outputKind })
     } catch {
       // A bookkeeping marker that could not be written must not turn a saved approval into a reported failure.
     }
-    // The run record is what makes an unapproved result *findable* after the
-    // page that produced it is gone (lib/company-commands/pending-reviews.ts),
-    // which is the whole reason a scheduled overnight run is reviewable at all.
-    // Approving is therefore the moment it stops being pending — without this
-    // every committed run would sit in that list forever. Best-effort: a commit
-    // that really happened must not be reported as failed because a stale
-    // bookkeeping file couldn't be removed.
-    //
-    // ponytail: for a command that wrote more than one new file this clears the
-    // review for all of them, not just the one committed. The extras are named
-    // in the UI ("Also created (not shown)") and still sit in the repo
-    // uncommitted; per-file review is a bigger feature than this one.
-    if (command.outputKind === "new-file-in-dir") {
-      try {
-        const record = JSON.parse(await readFile(recordPath, "utf-8"))
-        const before: string[] = Array.isArray(record.before) ? record.before : []
-        const reviewed = path.basename(relativeToRoot)
-        const remaining = (await readdir(expectedOutputAbs)).filter((name) => name !== reviewed && !before.includes(name) && isSafePostFileName(name))
-        if (remaining.length > 0) {
-          await writeFile(recordPath, JSON.stringify({ ...record, before: [...before, reviewed] }), "utf-8")
-          return { committed: true, message: "Saved this document. Other documents still need your review." }
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return { committed: true, message: "Saved. Please refresh to check whether more documents need review." }
-      }
-    }
+    // The run record is what makes an unapproved result *findable* after the page that produced it is gone
+    // (lib/company-commands/pending-reviews.ts). Approving is the moment it stops being pending; without this every
+    // committed run would sit in that list forever. Best-effort: a commit that really happened must not be reported
+    // as failed because a stale bookkeeping file couldn't be removed.
     await unlink(recordPath).catch(() => {})
     return { committed: true, message: "Committed" }
   } catch (err) {
     return { committed: false, message: err instanceof Error ? err.message : String(err), transient: true }
   } finally { await releaseReview().catch(() => {}) }
+}
+
+/**
+ * The other documents a `new-file-in-dir` run created beside the reviewed one: names in the output folder that were
+ * not there before the run (`record.before`), pass `isSafePostFileName`, and are plain files (a link is skipped
+ * whatever it points at). No record, or no `before`, means nothing else is swept in.
+ */
+async function otherNewFiles(dir: string, reviewed: string, record: { before?: unknown } | null): Promise<string[]> {
+  if (!record || !Array.isArray(record.before)) return []
+  const before = new Set(record.before.filter((n): n is string => typeof n === "string"))
+  const names = await readdir(dir).catch(() => [] as string[])
+  const out: string[] = []
+  for (const name of names.sort()) {
+    if (name === reviewed || before.has(name) || !isSafePostFileName(name)) continue
+    const info = await lstat(path.join(dir, name)).catch(() => null)
+    if (info?.isFile()) out.push(name)
+  }
+  return out
 }
