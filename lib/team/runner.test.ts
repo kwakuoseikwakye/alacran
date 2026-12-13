@@ -240,7 +240,7 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
         expect(i.message).toContain("a.md")
         expect(i.message).toContain("+the builder's line")
         w("cache/coverage.json", "{}") // a test runner's output: never a void
-        w("b.md", "the checker cheated")
+        w("a.md", "the checker cheated")
         return { text: VERDICT(true, true) }
       },
       check(true, true),
@@ -248,20 +248,39 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
     const { runId } = await started()
     let run = await load(runId)
     expect(run.status).toBe("done")
-    expect(r("b.md")).toBe("b0")
+    expect(r("a.md")).toBe("the builder's line")
     expect(run.turns.filter((t) => t.role === "check").map((t) => t.outcome)).toEqual(["voided", "finished"])
     expect(existsSync(path.join(runDir("acme", runId, store()), "check-1", "state.json"))).toBe(true)
     expect(run.touched).not.toHaveProperty("b.md")
     expect(run.touched).not.toHaveProperty("cache/coverage.json")
 
-    script = { plan: [plan()], build: [build()], check: [() => (w("b.md", "x1"), { text: VERDICT(true, true) }), () => (w("c.md", "x2"), { text: VERDICT(true, true) })] }
+    script = { plan: [plan()], build: [build(() => w("a.md", "round one"))], check: [() => (w("a.md", "x1"), { text: VERDICT(true, true) }), () => (w("a.md", "x2"), { text: VERDICT(true, true) })] }
     expect(git("status", "--porcelain")).toBe("") // the first run saved itself (Auto)
     const second = await started()
     run = await load(second.runId)
     expect(run.status).toBe("failed")
-    expect(r("b.md")).toBe("b0")
-    expect(r("c.md")).toBe("c0")
+    expect(r("a.md")).toBe("round one")
     expect(run.turns.filter((t) => t.role === "check").map((t) => t.outcome)).toEqual(["voided", "voided"])
+  })
+
+  it("a voided check puts back only the run's own files: another writer's change during the check is kept and named", async () => {
+    script.build = [build(() => w("a.md", "the builder's line"))]
+    script.check = [
+      () => {
+        w("a.md", "the checker cheated")
+        w("c.md", "the person, in another chat") // not the run's file
+        return { text: VERDICT(true, true) }
+      },
+      check(true, true),
+    ]
+    levels = ["ask"]
+    const { runId } = await started()
+    const run = await load(runId)
+    expect(run.status).toBe("done")
+    expect(r("a.md")).toBe("the builder's line")
+    expect(r("c.md")).toBe("the person, in another chat")
+    expect(run.turns.filter((t) => t.role === "check").map((t) => [t.outcome, t.keptChanges])).toEqual([["voided", ["c.md"]], ["finished", undefined]])
+    expect(run.touched).not.toHaveProperty("c.md")
   })
 
   it("an unparseable verdict fails the run", async () => {
@@ -314,7 +333,7 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
     script.build = [() => (w("a.md", "half done"), { text: "Read a page.", outside: true })]
     const { runId } = await started()
     const run = await load(runId)
-    expect(run).toMatchObject({ status: "outside-text", outsideText: true, reason: "The builder read a web page, so the team stopped." })
+    expect(run).toMatchObject({ status: "outside-text", outsideText: true, reason: "The builder brought in text from outside the company, so the team stopped." })
     expect(run.touched).toHaveProperty("a.md")
     expect(roleCalls("check")).toHaveLength(0)
     expect(run.turns.at(-1)?.outcome).toBe("outside")
@@ -481,13 +500,10 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
   })
 
   it("readRun of a non-terminal run with no live controller (Alacrán quit mid-run) saves it stopped and frees the company; Approve and Undo then work from what was saved (Review Focus 4)", async () => {
-    expect(await takeCompanyLock("acme", store())).toBe(true)
     const undoId = await crashedRun("building")
     const read = await readRun("acme", undoId, deps())
     expect(read).toMatchObject({ status: "stopped", reason: "Alacrán was closed while the team was working.", live: null })
     expect(await load(undoId)).toMatchObject({ status: "stopped" })
-    expect(await takeCompanyLock("acme", store())).toBe(true)
-    await releaseCompanyLock("acme", store())
     expect(await runDiff("acme", undoId, deps())).toEqual([{ path: "a.md", before: "a0", after: "changed by the builder" }])
     expect(await undoRun("acme", undoId, deps())).toEqual({ ok: true, leftAlone: [] })
     expect(r("a.md")).toBe("a0")
@@ -521,5 +537,97 @@ describe("one change to a run at a time", () => {
     const results = await Promise.all([approveRun("acme", runId, deps()), undoRun("acme", runId, deps())])
     expect(results.filter((x) => x.ok)).toHaveLength(1)
     expect(results.find((x) => !x.ok)).toMatchObject({ status: 409, message: "That's already been settled." })
+  })
+})
+
+describe("review fixes", () => {
+  it("recovering a run cut short by a quit never frees the lock another live run holds", async () => {
+    const live = await createRun({ companyId: "acme", chatId: CHAT, request: "The live one" }, deps())
+    if (!live.ok) throw new Error(live.message)
+    await _drainForTests()
+    const stale = await crashedRun("building")
+    expect((await readRun("acme", stale, deps()))?.status).toBe("stopped")
+    expect((await load(live.run.id)).status).toBe("awaiting-start")
+    expect(await createRun({ companyId: "acme", chatId: CHAT, request: "A third" }, deps())).toMatchObject({ ok: false, status: 409 })
+    expect(await cancelRun("acme", live.run.id, deps())).toEqual({ ok: true })
+    expect(await takeCompanyLock("acme", store())).toBe(true)
+  })
+
+  it("a run being created is live: a readRun while it is saved never takes it for a quit", async () => {
+    let seen: string[] = []
+    let creating = true
+    const watch = (async () => {
+      const dir = path.join(base, "team", "acme")
+      while (creating) {
+        const { readdirSync } = await import("node:fs")
+        for (const id of existsSync(dir) ? readdirSync(dir).filter((n) => n.length === 36) : []) {
+          const got = await readRun("acme", id, deps())
+          if (got) seen.push(got.status)
+        }
+        await new Promise((res) => setImmediate(res))
+      }
+    })()
+    const made = await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, deps())
+    creating = false
+    await watch
+    if (!made.ok) throw new Error(made.message)
+    await _drainForTests()
+    expect(seen).not.toContain("stopped")
+    expect((await load(made.run.id)).status).toBe("awaiting-start")
+    seen = []
+  })
+
+  it("a role turn that throws still leaves what the builder wrote in touched", async () => {
+    script.build = [() => {
+      w("a.md", "written before the crash")
+      throw new Error("the session died")
+    }]
+    const { runId } = await started()
+    const run = await load(runId)
+    expect(run.status).toBe("failed")
+    expect(run.touched).toEqual({ "a.md": await hashOf(repo, "a.md") })
+    expect(await undoRun("acme", runId, deps())).toEqual({ ok: true, leftAlone: [] })
+    expect(r("a.md")).toBe("a0")
+  })
+
+  it("Stop pressed between turns starts nothing more", async () => {
+    let stopNext = false
+    let runId = ""
+    const d = deps({
+      agents: async () => {
+        if (stopNext) {
+          stopNext = false
+          expect(await stopRun("acme", runId, d)).toEqual({ ok: true })
+        }
+        return agents
+      },
+    })
+    script.build = [build(() => { stopNext = true })]
+    const made = await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, d)
+    if (!made.ok) throw new Error(made.message)
+    runId = made.run.id
+    await _drainForTests()
+    expect((await startRun("acme", runId, ["one"], d)).ok).toBe(true)
+    await _drainForTests()
+    expect(roleCalls("check")).toHaveLength(0)
+    expect(await load(runId)).toMatchObject({ status: "stopped", reason: "You pressed Stop." })
+    expect(await takeCompanyLock("acme", store())).toBe(true)
+  })
+
+  it("runDiff is null, not a throw, when the saved copy can't be read", async () => {
+    levels = ["ask"]
+    script.build = [build()]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    writeFileSync(path.join(runDir("acme", runId, store()), "baseline", "state.json"), "{not json")
+    expect(await runDiff("acme", runId, deps())).toBeNull()
+  })
+
+  it("a finished run at Auto that can't save itself says why", async () => {
+    script.build = [() => (w("a.md", "cmd"), { text: "ok", ranCommand: true })]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    expect(await load(runId)).toMatchObject({ status: "done", heldBecause: "A command ran during the run, so it waits for your OK." })
+    expect((await load(runId)).resolution).toBeUndefined()
   })
 })

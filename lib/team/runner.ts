@@ -140,10 +140,13 @@ export async function createRun(input: { companyId: string; chatId: string; requ
     }
     let run: TeamRun
     let turn: UserTurn
+    let runId: string | undefined
     try {
       const selection = await selectionFor(ref, r.engine)
       const at = r.now().toISOString()
-      const runId = r.newId()
+      runId = r.newId()
+      // Live before it is on disk, so a readRun in between never takes it for a run cut short by a quit.
+      registry().controllers.set(runId, { running: false, stopRequested: false, owesFinish: false })
       turn = { v: 1, id: r.newId(), role: "user", text: request, at, team: runId }
       run = {
         v: 1, id: runId, companyId: agent.id, chatId: input.chatId, turnId: turn.id, request, selection, status: "planning",
@@ -152,10 +155,12 @@ export async function createRun(input: { companyId: string; chatId: string; requ
       }
       await writeRun(run, r.store)
       await appendTurn(ref, turn, r.chats)
+    } catch (err) {
+      if (runId) registry().controllers.delete(runId)
+      throw err
     } finally {
       await releaseLock(lock)
     }
-    registry().controllers.set(run.id, { running: false, stopRequested: false, owesFinish: false })
     kick(r, run)
     return { ok: true, run, turn }
   } catch (err) {
@@ -374,23 +379,29 @@ export async function runDiff(companyId: string, runId: string, deps: RunnerDeps
   if (!run || !agent) return null
   const dir = path.join(runDir(companyId, runId, r.store), "baseline")
   const rows = []
-  for (const rel of Object.keys(run.touched).sort()) {
-    const before = await baselineContent(agent.rootPath, dir, rel, r.exec)
-    rows.push({ path: rel, before: before ? before.toString("utf8") : null, after: await readInside(agent.rootPath, rel) })
+  try {
+    for (const rel of Object.keys(run.touched).sort()) {
+      const before = await baselineContent(agent.rootPath, dir, rel, r.exec)
+      rows.push({ path: rel, before: before ? before.toString("utf8") : null, after: await readInside(agent.rootPath, rel) })
+    }
+  } catch {
+    return null // the saved copy can't be read
   }
   return rows
 }
 
 // ---- the loop ----
 
-const autoCommits = (run: TeamRun) =>
-  run.status === "done" &&
-  run.selection.level === "auto-edits" &&
-  !run.ranCommand &&
-  !run.outsideText &&
-  !Object.keys(run.touched).some((p) => NEVER_AUTO.test(p)) &&
+/** Null when a finished run at Auto saves itself; otherwise why it waits for the person. Undefined: not a run that could. */
+function heldBecause(run: TeamRun): string | null | undefined {
+  if (run.status !== "done" || run.selection.level !== "auto-edits") return undefined
+  if (run.ranCommand) return "A command ran during the run, so it waits for your OK."
+  if (run.outsideText) return "The team brought in text from outside the company, so it waits for your OK."
+  if (Object.keys(run.touched).some((p) => NEVER_AUTO.test(p))) return "The team changed company facts or records, so it waits for your OK."
   // A file the person had unsaved changes in would be committed with the run's: they look first.
-  !run.dirtyAtStart.some((p) => Object.hasOwn(run.touched, p))
+  if (run.dirtyAtStart.some((p) => Object.hasOwn(run.touched, p))) return "The team changed a file you had unsaved changes in, so it waits for your OK."
+  return null
+}
 
 function outcomeLine(run: TeamRun): string {
   if (run.status === "done") return `The team finished in ${plural(run.round, "round")}: ${plural(Object.keys(run.touched).length, "file")} changed.`
@@ -417,12 +428,21 @@ async function outcomeTurn(r: R, run: TeamRun): Promise<void> {
 
 /** A run reached a terminal status: auto-commit if it may, say how it ended, and free the company. Never throws. */
 async function finish(r: R, run: TeamRun): Promise<void> {
-  registry().controllers.delete(run.id)
+  // The company lock is this run's only while this process runs it. A run found cut short by a quit holds nothing
+  // here: its dead writer's lock is already collectable, and the lock file may now be another run's.
+  const owned = registry().controllers.delete(run.id)
   try {
-    if (autoCommits(run)) await approve(r, run.companyId, run.id, true).catch(() => {})
+    const held = heldBecause(run)
+    if (held === null) await approve(r, run.companyId, run.id, true).catch(() => {})
+    else if (held) {
+      await serial(run.id, async () => {
+        const cur = await loadRun(run.companyId, run.id, r.store)
+        if (cur && !cur.resolution) await save(r, { ...cur, heldBecause: held })
+      }).catch(() => {})
+    }
     await outcomeTurn(r, run).catch(() => {})
   } finally {
-    await releaseCompanyLock(run.companyId, r.store).catch(() => {})
+    if (owned) await releaseCompanyLock(run.companyId, r.store).catch(() => {})
   }
 }
 
@@ -507,8 +527,34 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     message = buildRoleMessage({ ...base, checklist: run.checklist, changed: { paths, diff } })
   }
 
+  // Stop pressed after the loop chose this turn: nothing is started.
+  if (ctl.stopRequested) return serial(runId, async () => exitLoop(ctl, await loadRun(companyId, runId, r.store), false))
+
+  // What the turn changed, measured from git, whatever the answer says — even when it was stopped or threw.
+  const touched: Record<string, string | null> = {}
+  let voided = false
+  let keptChanges: string[] = []
+  const measure = async () => {
+    if (!before) return
+    const after = await treeState(root, r.exec)
+    const changed = changedBetween(before, after)
+    if (role === "build") {
+      for (const p of changed) touched[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
+    } else if (changed.length) {
+      // The checker changes nothing, so any change voids the check. Only the run's own files go back to how the
+      // check found them: anything else may be another writer's (spec §4.7), so it is kept and named.
+      // Gitignored output never shows up here.
+      // ponytail: a path restore refuses (the checker made a link) stays as it is; fail the run on it if that ever happens.
+      voided = true
+      await restoreFromBaseline(root, checkDir, changed.filter((p) => Object.hasOwn(run.touched, p)), r.exec)
+      keptChanges = changed.filter((p) => !Object.hasOwn(run.touched, p))
+    }
+  }
+
   ctl.activeChatId = undefined
-  const result = await r.roleTurn(
+  let result: Awaited<ReturnType<R["roleTurn"]>>
+  try {
+    result = await r.roleTurn(
     {
       companyId, runId, role, selection: run.selection, message, ...(parentTurns ? { parentTurns } : {}),
       onChat: (chatId) => {
@@ -523,23 +569,19 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
       },
     },
     { engine: r.engine, store: r.store, ...(r.deps.now ? { now: r.deps.now } : {}) },
-  )
-
-  // What the turn changed, measured from git, whatever the answer says — even when it was stopped.
-  const touched: Record<string, string | null> = {}
-  let voided = false
-  if (before) {
-    const after = await treeState(root, r.exec)
-    const changed = changedBetween(before, after)
-    if (role === "build") {
-      for (const p of changed) touched[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
-    } else if (changed.length) {
-      // The checker changes nothing: whatever it changed goes back. Gitignored output never shows up here.
-      // ponytail: a path restore refuses (the checker made a link) stays as it is; fail the run on it if that ever happens.
-      await restoreFromBaseline(root, checkDir, changed, r.exec)
-      voided = true
+    )
+  } catch (err) {
+    // The loop fails the run; what the builder wrote first stays the run's, for Undo.
+    await measure().catch(() => {})
+    if (Object.keys(touched).length) {
+      await serial(runId, async () => {
+        const cur = await loadRun(companyId, runId, r.store)
+        if (cur) await save(r, { ...cur, touched: { ...cur.touched, ...touched } })
+      }).catch(() => {})
     }
+    throw err
   }
+  await measure()
 
   return serial(runId, async () => {
     const cur = await loadRun(companyId, runId, r.store)
@@ -548,7 +590,8 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     const turns = cur.turns.some((t) => t.chatId === result.chatId) ? cur.turns : [...cur.turns, { role, round: cur.round, chatId: result.chatId, startedAt: at }]
     const next: TeamRun = { ...cur, touched: { ...cur.touched, ...touched }, ranCommand: cur.ranCommand || result.ranCommand, activeChatId: undefined }
     const outcome = (o: NonNullable<TeamRun["turns"][number]["outcome"]>) => {
-      next.turns = turns.map((t) => (t.chatId === result.chatId ? { ...t, endedAt: at, outcome: o } : t))
+      const kept = o === "voided" && keptChanges.length ? { keptChanges } : {}
+      next.turns = turns.map((t) => (t.chatId === result.chatId ? { ...t, endedAt: at, outcome: o, ...kept } : t))
     }
     const end = (status: TeamStatus, reason: string) => Object.assign(next, { status, reason })
 
@@ -563,7 +606,7 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     if (result.outside) {
       outcome("outside")
       next.outsideText = true
-      end("outside-text", `The ${ROLE_NAME[role]} read a web page, so the team stopped.`)
+      end("outside-text", `The ${ROLE_NAME[role]} brought in text from outside the company, so the team stopped.`)
     } else if (result.timedOut) {
       outcome("timeout")
       end("failed", "This step ran out of time.")
