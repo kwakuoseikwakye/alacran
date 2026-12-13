@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto"
 import { lstat, readFile, realpath, rm } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
+import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
 import { chatFailure } from "@/lib/assistant/clean-stderr"
 import { appendTurn, chatLockFile, COMPANY_ID, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, READ_ALL, type ChatRef } from "@/lib/chat/conversation"
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
-import { gateApprovalMessage } from "@/lib/chat-engine/gate"
 import { liveSnapshot, selectionFor, stopAnswer, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { capDetail } from "@/lib/chat-engine/types"
 import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
@@ -16,7 +16,8 @@ import { commitFile, withoutRepoHooks, type ExecFileFn } from "@/lib/git-commit-
 import { allMet, parseChecklist, parseVerdict } from "./blocks"
 import { runRoleTurn } from "./role-turn"
 import { buildRoleMessage, readRoleInstructions } from "./roles"
-import { isTerminal, loadRun, releaseCompanyLock, runDir, takeCompanyLock, writeRun, type StoreDeps } from "./store"
+import { teamRegistry as registry, type Controller } from "./live"
+import { clearTurnBefore, isTerminal, loadRun, readTurnBefore, releaseCompanyLock, runDir, takeCompanyLock, writeRun, writeTurnBefore, type StoreDeps } from "./store"
 import { baselineContent, changedBetween, hashOf, restoreFromBaseline, saveBaseline, treeState, UNREADABLE, type TreeState } from "./tree-state"
 import { CHECKLIST_ITEM_MAX_CHARS, CHECKLIST_MAX_ITEMS, MAX_ROUNDS, MORE_ROUNDS, type LineVerdict, type TeamRole, type TeamRun, type TeamStatus } from "./types"
 
@@ -54,11 +55,10 @@ const ROLE_OF: Partial<Record<TeamStatus, TeamRole>> = { planning: "plan", build
 /** Auto-commit never saves these by itself: company facts, and records people own fields in. */
 const NEVER_AUTO = /^(definitions|records)\//
 
-type Controller = { running: boolean; stopRequested: boolean; owesFinish: boolean; activeChatId?: string }
-type Registry = { controllers: Map<string, Controller>; chains: Map<string, Promise<unknown>>; pending: Set<Promise<unknown>> }
-const KEY = Symbol.for("alacran.teamRuns")
-const registry = (): Registry =>
-  ((globalThis as Record<symbol, unknown>)[KEY] ??= { controllers: new Map(), chains: new Map(), pending: new Set() }) as Registry
+/** What a role resumed after a gate card is told: `note` in the app's words; the approved card's words go in the fence. */
+type GateNote = { note: string; approved?: { title: string; draft: string; next: string } }
+/** Said when the company's lock is taken: the other run may be working, waiting on a card, or waiting for Start. */
+const LOCKED = "A team is already working on something in this company. Find its card to Stop or Cancel it."
 
 /** One read-modify-write of a run at a time, in arrival order. A throw rejects this call only, never the chain. */
 function serial<T>(runId: string, fn: () => Promise<T>): Promise<T> {
@@ -110,11 +110,11 @@ function track(p: Promise<unknown>) {
 }
 
 /** Starts (or resumes) the loop in the background. Never awaited by callers, never rejects. */
-function kick(r: R, run: TeamRun, gateNote?: string) {
+function kick(r: R, run: TeamRun, gate?: GateNote) {
   const ctl = registry().controllers.get(run.id)
   if (!ctl) return
   ctl.running = true
-  track(loop(r, run.companyId, run.id, ctl, gateNote).catch(() => {}))
+  track(loop(r, run.companyId, run.id, ctl, gate).catch(() => {}))
 }
 
 export async function createRun(input: { companyId: string; chatId: string; request: string }, deps: RunnerDeps = {}): Promise<{ ok: true; run: TeamRun; turn: UserTurn } | Refusal> {
@@ -129,9 +129,14 @@ export async function createRun(input: { companyId: string; chatId: string; requ
   if (request.length > MAX_MESSAGE_LENGTH) {
     return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
   }
-  if (!(await takeCompanyLock(agent.id, r.store))) return refuse(409, "The team is already working in this company. Wait for it to finish, or press Stop.")
+  const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
+  // The chat's own agent answers every role, so one that can't chat can't run a team either: the chat's sentence.
+  const selection = await selectionFor(ref, r.engine)
+  if (!(Object.hasOwn(AI_EXECUTORS, selection.agentId) && canChat(AI_EXECUTORS[selection.agentId as AiExecutorId]))) {
+    return refuse(400, chatFailure("unsupported", AI_EXECUTORS[selection.agentId as AiExecutorId]?.label ?? "The AI").message)
+  }
+  if (!(await takeCompanyLock(agent.id, r.store))) return refuse(409, LOCKED)
   try {
-    const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
     const lock = chatLockFile(ref, r.chats)
     await ensureChatDir(ref, r.chats)
     if (!(await acquireLock(lock))) {
@@ -142,15 +147,14 @@ export async function createRun(input: { companyId: string; chatId: string; requ
     let turn: UserTurn
     let runId: string | undefined
     try {
-      const selection = await selectionFor(ref, r.engine)
       const at = r.now().toISOString()
       runId = r.newId()
       // Live before it is on disk, so a readRun in between never takes it for a run cut short by a quit.
-      registry().controllers.set(runId, { running: false, stopRequested: false, owesFinish: false })
+      registry().controllers.set(runId, { companyId: agent.id, running: false, stopRequested: false, owesFinish: false })
       turn = { v: 1, id: r.newId(), role: "user", text: request, at, team: runId }
       run = {
         v: 1, id: runId, companyId: agent.id, chatId: input.chatId, turnId: turn.id, request, selection, status: "planning",
-        checklist: [], verdicts: [], round: 0, maxRounds: MAX_ROUNDS, turns: [], touched: {}, ranCommand: false, outsideText: false,
+        checklist: [], verdicts: [], round: 0, maxRounds: MAX_ROUNDS, turns: [], touched: {}, builderPaths: [], ranCommand: false, outsideText: false,
         dirtyAtStart: [], createdAt: at, updatedAt: at,
       }
       await writeRun(run, r.store)
@@ -241,7 +245,7 @@ export async function addRounds(companyId: string, runId: string, deps: RunnerDe
     const run = await loadRun(companyId, runId, r.store)
     if (!run) return refuse(404, NOT_FOUND)
     if (run.status !== "out-of-rounds" || run.resolution) return refuse(409, "More rounds are only for a team that ran out of rounds.")
-    if (!(await takeCompanyLock(companyId, r.store))) return refuse(409, "The team is already working in this company. Wait for it to finish, or press Stop.")
+    if (!(await takeCompanyLock(companyId, r.store))) return refuse(409, LOCKED)
     const next: TeamRun = { ...run, status: "building", reason: undefined, round: run.round + 1, maxRounds: run.maxRounds + MORE_ROUNDS }
     try {
       await save(r, next)
@@ -249,7 +253,7 @@ export async function addRounds(companyId: string, runId: string, deps: RunnerDe
       await releaseCompanyLock(companyId, r.store).catch(() => {})
       throw err
     }
-    registry().controllers.set(runId, { running: true, stopRequested: false, owesFinish: false })
+    registry().controllers.set(runId, { companyId, running: true, stopRequested: false, owesFinish: false })
     return next
   })
   if ("ok" in res) return res
@@ -266,16 +270,21 @@ export async function settleRunGate(companyId: string, runId: string, approve: b
     const ctl = registry().controllers.get(runId)
     if (!ctl) return refuse(409, QUIT)
     const { role, card } = run.pendingGate
-    // The title is the agent's words: one line, quoted the way gateApprovalMessage quotes it.
-    const title = card.title.replace(/\s+/g, " ").replaceAll('"', "'").slice(0, 120)
-    const gateNote = approve ? gateApprovalMessage(card) : `The person said no to: ${title}. Don't try another way.`
+    // The resumed role is a new session that never saw the card, so an approval carries the card itself (the
+    // agent's words, fenced); the instruction around it is the app's. The outward step stays the person's.
+    const gate: GateNote = approve
+      ? {
+          note: "The person approved the card below (Approved card, in the fenced section) as the finished draft. They will take that step themselves, whether it is sending, publishing, paying or granting access. Do not take it. Carry on with the rest of the checklist.",
+          approved: { title: card.title, draft: card.draft, next: card.next },
+        }
+      : { note: `The person said no to: ${card.title.replace(/\s+/g, " ").replaceAll('"', "'").slice(0, 120)}. Don't try another way.` }
     const next: TeamRun = { ...run, status: STATUS_OF[role], pendingGate: undefined }
     await save(r, next)
     ctl.running = true
-    return { next, gateNote }
+    return { next, gate }
   })
   if ("ok" in res) return res
-  kick(r, res.next, res.gateNote)
+  kick(r, res.next, res.gate)
   return { ok: true }
 }
 
@@ -298,6 +307,12 @@ async function approve(r: R, companyId: string, runId: string, auto: boolean): P
     // Only paths that differ from HEAD now: one created and deleted inside the run is not a path git knows.
     const now = await treeState(agent.rootPath, r.exec)
     const paths = Object.keys(run.touched).filter((p) => now.has(p)).sort()
+    // As Undo does: a file changed since the run last left it is not what the person looked at. Nothing is saved.
+    if (paths.some((p) => now.get(p) !== run.touched[p])) {
+      if (!auto) return refuse(409, "A file changed after the team finished. Look at the changes again.")
+      await save(r, { ...run, heldBecause: "A file changed after the team finished, so it waits for your OK." })
+      return refuse(409, "held")
+    }
     try {
       // Nobody is watching an auto-commit, so the repo's own hooks don't run (same as the chat's Auto sweep).
       await commitFile(agent.rootPath, paths, `Team: ${run.request.replace(/\s+/g, " ").slice(0, 60)}`, auto ? withoutRepoHooks(r.exec) : r.exec)
@@ -347,8 +362,14 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
     const quit = await serial(runId, async () => {
       const cur = await loadRun(companyId, runId, r.store)
       if (!cur || isTerminal(cur.status) || registry().controllers.has(runId)) return { run: cur, quit: false }
-      const next: TeamRun = { ...cur, status: "stopped", reason: QUIT, activeChatId: undefined, pendingGate: undefined }
+      // A builder turn cut short never measured itself: what changed since it began is the run's, for Undo.
+      const touched = { ...cur.touched }
+      const before = await readTurnBefore(companyId, runId, r.store)
+      const agent = before && (await companyAgent(r, companyId))
+      if (before && agent) await treeState(agent.rootPath, r.exec).then((now) => addChanges(agent.rootPath, before, now, touched)).catch(() => {})
+      const next: TeamRun = { ...cur, touched, status: "stopped", reason: QUIT, activeChatId: undefined, pendingGate: undefined }
       await save(r, next)
+      if (before) await clearTurnBefore(companyId, runId, r.store).catch(() => {})
       return { run: next, quit: true }
     })
     if (!quit.run) return null
@@ -358,6 +379,11 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
   const ctl = registry().controllers.get(runId)
   const live = run.activeChatId && ctl?.running ? liveSnapshot({ companyId, chatId: run.activeChatId }) : null
   return { ...run, live }
+}
+
+/** Adds each path that changed between two states to `into`, at the hash it has now (null: gone). */
+async function addChanges(root: string, before: TreeState, after: TreeState, into: Record<string, string | null>): Promise<void> {
+  for (const p of changedBetween(before, after)) into[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
 }
 
 /** Reads a file inside the company, never through a link: null when missing, a link, or not a file. */
@@ -400,6 +426,8 @@ function heldBecause(run: TeamRun): string | null | undefined {
   if (Object.keys(run.touched).some((p) => NEVER_AUTO.test(p))) return "The team changed company facts or records, so it waits for your OK."
   // A file the person had unsaved changes in would be committed with the run's: they look first.
   if (run.dirtyAtStart.some((p) => Object.hasOwn(run.touched, p))) return "The team changed a file you had unsaved changes in, so it waits for your OK."
+  // A change no builder step made is someone else's (another chat, the person's editor) or can't be told apart: never saved on a guess.
+  if (Object.keys(run.touched).some((p) => !run.builderPaths?.includes(p))) return "Some files changed that the team's builder didn't change itself, so it waits for your OK."
   return null
 }
 
@@ -454,8 +482,8 @@ function exitLoop(ctl: Controller, run: TeamRun | null, endedIt: boolean): TeamR
   return run && isTerminal(run.status) && (endedIt || owes) ? run : null
 }
 
-async function loop(r: R, companyId: string, runId: string, ctl: Controller, gateNote?: string): Promise<void> {
-  let note = gateNote
+async function loop(r: R, companyId: string, runId: string, ctl: Controller, gate?: GateNote): Promise<void> {
+  let note = gate
   try {
     for (;;) {
       const next = await serial(runId, async () => {
@@ -501,9 +529,9 @@ function unmetOf(run: TeamRun): LineVerdict[] {
  * One role turn and what follows from it. Returns undefined to go on to the next turn; otherwise the loop exits,
  * with the run when this exit must finish it.
  */
-async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Controller, gateNote?: string): Promise<TeamRun | null | undefined> {
+async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Controller, gate?: GateNote): Promise<TeamRun | null | undefined> {
   const { companyId, id: runId } = run
-  const base = { role, instructions: await readRoleInstructions(root, role), nonce: newFenceNonce(), request: run.request, ...(gateNote ? { gateNote } : {}) }
+  const base = { role, instructions: await readRoleInstructions(root, role), nonce: newFenceNonce(), request: run.request, ...(gate ? { gateNote: gate.note } : {}), ...(gate?.approved ? { approved: gate.approved } : {}) }
   const checkDir = path.join(runDir(companyId, runId, r.store), `check-${run.round}`)
   let before: TreeState | null = null
   let parentTurns: ChatTurn[] | undefined
@@ -513,9 +541,13 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     const all = await readRecentTurns({ companyId, chatId: run.chatId }, READ_ALL, r.chats)
     const at = all.findIndex((t) => t.id === run.turnId)
     parentTurns = at === -1 ? all : all.slice(0, at)
+    // The planner changes nothing; measured anyway, since nothing else would notice if it did.
+    before = await treeState(root, r.exec)
     message = buildRoleMessage(base)
   } else if (role === "build") {
     before = await treeState(root, r.exec)
+    // On disk before the turn starts, so a quit mid-turn still knows what the turn changed.
+    await writeTurnBefore(companyId, runId, before, r.store)
     message = buildRoleMessage({ ...base, checklist: run.checklist, unmet: unmetOf(run) })
   } else {
     before = await treeState(root, r.exec)
@@ -534,12 +566,17 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
   const touched: Record<string, string | null> = {}
   let voided = false
   let keptChanges: string[] = []
+  let planChanged: string[] = []
+  let after: TreeState | null = null
   const measure = async () => {
     if (!before) return
-    const after = await treeState(root, r.exec)
+    after = await treeState(root, r.exec)
     const changed = changedBetween(before, after)
     if (role === "build") {
-      for (const p of changed) touched[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
+      await addChanges(root, before, after, touched)
+    } else if (role === "plan") {
+      // There is no baseline yet, and whose those changes are can't be known: named, never put back.
+      planChanged = changed
     } else if (changed.length) {
       // The checker changes nothing, so any change voids the check. Only the run's own files go back to how the
       // check found them: anything else may be another writer's (spec §4.7), so it is kept and named.
@@ -572,23 +609,24 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     )
   } catch (err) {
     // The loop fails the run; what the builder wrote first stays the run's, for Undo.
-    await measure().catch(() => {})
-    if (Object.keys(touched).length) {
-      await serial(runId, async () => {
-        const cur = await loadRun(companyId, runId, r.store)
-        if (cur) await save(r, { ...cur, touched: { ...cur.touched, ...touched } })
-      }).catch(() => {})
-    }
+    const measured = await measure().then(() => true, () => false)
+    const kept = !Object.keys(touched).length || (await serial(runId, async () => {
+      const cur = await loadRun(companyId, runId, r.store)
+      if (cur) await save(r, { ...cur, touched: { ...cur.touched, ...touched } })
+    }).then(() => true, () => false))
+    // Kept only while what the turn changed isn't in run.json yet.
+    if (role === "build" && measured && kept) await clearTurnBefore(companyId, runId, r.store).catch(() => {})
     throw err
   }
   await measure()
 
-  return serial(runId, async () => {
+  const ended = await serial(runId, async () => {
     const cur = await loadRun(companyId, runId, r.store)
     if (!cur) return exitLoop(ctl, null, false)
     const at = r.now().toISOString()
     const turns = cur.turns.some((t) => t.chatId === result.chatId) ? cur.turns : [...cur.turns, { role, round: cur.round, chatId: result.chatId, startedAt: at }]
     const next: TeamRun = { ...cur, touched: { ...cur.touched, ...touched }, ranCommand: cur.ranCommand || result.ranCommand, activeChatId: undefined }
+    if (role === "build") next.builderPaths = [...new Set([...(cur.builderPaths ?? []), ...result.changedPaths])].sort()
     const outcome = (o: NonNullable<TeamRun["turns"][number]["outcome"]>) => {
       const kept = o === "voided" && keptChanges.length ? { keptChanges } : {}
       next.turns = turns.map((t) => (t.chatId === result.chatId ? { ...t, endedAt: at, outcome: o, ...kept } : t))
@@ -603,7 +641,10 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     }
     const answer = result.answer
     const pending = answer.cards.find((c): c is GateCard => c.kind === "gate" && c.outcome === "pending")
-    if (result.outside) {
+    if (planChanged.length) {
+      outcome("finished")
+      end("failed", `The planner changed files, so the team stopped: ${planChanged.join(", ")}`)
+    } else if (result.outside) {
       outcome("outside")
       next.outsideText = true
       end("outside-text", `The ${ROLE_NAME[role]} brought in text from outside the company, so the team stopped.`)
@@ -625,7 +666,8 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
       outcome("finished")
       const checklist = parseChecklist(answer.text)
       if (!checklist) end("failed", "The planner didn't write a checklist I could read.")
-      else Object.assign(next, { checklist, status: "awaiting-start" })
+      // What the person has unsaved now, so the card can warn before Start (Start takes it again; that one counts).
+      else Object.assign(next, { checklist, status: "awaiting-start", dirtyAtStart: [...(after ?? new Map()).keys()].sort() })
     } else if (role === "build") {
       outcome("finished")
       next.status = "checking"
@@ -650,6 +692,9 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     if (ROLE_OF[next.status]) return undefined
     return exitLoop(ctl, next, true)
   })
+  // The turn's changes are in run.json now (or the run is gone): nothing left to recover from.
+  if (role === "build") await clearTurnBefore(companyId, runId, r.store).catch(() => {})
+  return ended
 }
 
 /** Test seam: waits for every background loop to settle. */

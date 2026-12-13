@@ -2,10 +2,11 @@ import { createHash } from "node:crypto"
 import { execFile } from "node:child_process"
 import { lstat, mkdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { isCompanyKeyFile } from "../chat-engine/policy"
 import { defaultExecFile } from "../default-exec-file"
 import type { ExecFileFn } from "../git-commit-file"
 
-/** rel path → sha1 of content, or null when deleted; only paths that differ from HEAD, gitignored excluded. */
+/** rel path → sha1 of content, or null when deleted; only paths that differ from HEAD, gitignored and key files excluded. */
 export type TreeState = Map<string, string | null>
 
 /** Reads a blob from HEAD as raw bytes (ExecFileFn is text and would corrupt binaries). Null when absent. */
@@ -72,6 +73,8 @@ export async function treeState(root: string, exec: ExecFileFn = defaultExecFile
   for (const rec of stdout.split("\0")) {
     if (rec.length < 4) continue
     const rel = rec.slice(3)
+    // Key files (decide()'s own rule) are never measured: so never copied to a baseline, diffed, restored or committed.
+    if (isCompanyKeyFile(rel)) continue
     state.set(rel, await hashOf(root, rel))
   }
   return state
@@ -144,7 +147,7 @@ export async function baselineContent(
   return contentFrom(await savedState(dir), root, dir, rel, readHeadBlob)
 }
 
-/** Returns the rels it refused to touch (a symlink, or a parent that leads outside the folder). */
+/** Returns the rels it refused to touch (a symlink, a folder, or a parent that leads outside the folder). */
 export async function restoreFromBaseline(
   root: string,
   dir: string,
@@ -157,8 +160,9 @@ export async function restoreFromBaseline(
   for (const rel of rels) {
     const target = inside(root, rel)
     const wasLink = saved.get(rel)?.startsWith(SYMLINK)
-    const isLink = await lstat(target).then((s) => s.isSymbolicLink(), () => false)
-    if (wasLink || isLink || (await parentEscapes(root, target))) {
+    // A folder there now is someone's: never removed recursively, never written over.
+    const isLinkOrDir = await lstat(target).then((s) => s.isSymbolicLink() || s.isDirectory(), () => false)
+    if (wasLink || isLinkOrDir || (await parentEscapes(root, target))) {
       refused.push(rel)
       continue
     }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { COMPANY_ID } from "@/lib/chat/conversation"
 import { TURN_ID, type ChatTurn } from "@/lib/chat/thread"
@@ -22,13 +22,38 @@ export const runDir = (companyId: string, runId: string, deps: StoreDeps = {}) =
 }
 export const isTerminal = (s: TeamStatus) => TERMINAL.includes(s)
 
-export async function writeRun(run: TeamRun, deps: StoreDeps = {}): Promise<void> {
-  const dir = runDir(run.companyId, run.id, deps)
+/** A whole file or none: written beside it, then renamed over it. */
+async function writeAtomic(dir: string, name: string, data: string): Promise<void> {
   await mkdir(dir, { recursive: true })
   // Unique per write: the run's loop and a route action can write the same run at once.
-  const tmp = path.join(dir, `run.json.${randomUUID()}.tmp`)
-  await writeFile(tmp, JSON.stringify(run), { mode: 0o600 })
-  await rename(tmp, path.join(dir, "run.json"))
+  const tmp = path.join(dir, `${name}.${randomUUID()}.tmp`)
+  await writeFile(tmp, data, { mode: 0o600 })
+  await rename(tmp, path.join(dir, name))
+}
+
+export async function writeRun(run: TeamRun, deps: StoreDeps = {}): Promise<void> {
+  await writeAtomic(runDir(run.companyId, run.id, deps), "run.json", JSON.stringify(run))
+}
+
+/**
+ * The folder as a builder turn found it, kept until the turn's changes are in run.json: a quit mid-turn then still
+ * knows what that turn changed (readRun's recovery).
+ */
+const TURN_BEFORE = "turn-before.json"
+export async function writeTurnBefore(companyId: string, runId: string, state: Map<string, string | null>, deps: StoreDeps = {}): Promise<void> {
+  await writeAtomic(runDir(companyId, runId, deps), TURN_BEFORE, JSON.stringify([...state.entries()]))
+}
+/** Null when there is none (or it can't be read: nothing to recover from). */
+export async function readTurnBefore(companyId: string, runId: string, deps: StoreDeps = {}): Promise<Map<string, string | null> | null> {
+  try {
+    const raw = JSON.parse(await readFile(path.join(runDir(companyId, runId, deps), TURN_BEFORE), "utf-8"))
+    return Array.isArray(raw) ? new Map(raw as [string, string | null][]) : null
+  } catch {
+    return null
+  }
+}
+export async function clearTurnBefore(companyId: string, runId: string, deps: StoreDeps = {}): Promise<void> {
+  await rm(path.join(runDir(companyId, runId, deps), TURN_BEFORE), { force: true })
 }
 
 export async function loadRun(companyId: string, runId: string, deps: StoreDeps = {}): Promise<TeamRun | null> {

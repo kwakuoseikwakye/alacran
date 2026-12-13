@@ -14,17 +14,19 @@ import type { Agent } from "@/lib/adapters/types"
 import { appendTurn, chatLockFile, MAX_MESSAGE_LENGTH, readRecentTurns, READ_ALL } from "@/lib/chat/conversation"
 import type { AnswerStatus, AssistantTurn, ChatCard, ChatTurn, UserTurn } from "@/lib/chat/thread"
 import { gateApprovalMessage } from "@/lib/chat-engine/gate"
+import { FENCE_CLOSE_PREFIX, FENCE_OPEN_PREFIX } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { CLAUDE_CHOICE } from "@/lib/chat/test-chat-harness"
 import type { RoleTurnInput, RoleTurnResult } from "./role-turn"
 import {
   _drainForTests, _resetForTests, addRounds, approveRun, cancelRun, createRun, readRun, runDiff, settleRunGate, startRun, stopRun, undoRun, type RunnerDeps,
 } from "./runner"
-import { loadRun, releaseCompanyLock, runDir, takeCompanyLock, writeRun } from "./store"
-import { hashOf, saveBaseline, treeState } from "./tree-state"
+import { loadRun, releaseCompanyLock, runDir, takeCompanyLock, writeRun, writeTurnBefore } from "./store"
+import { changedBetween, hashOf, saveBaseline, treeState } from "./tree-state"
 import { CHECKLIST_ITEM_MAX_CHARS, CHECKLIST_MAX_ITEMS, type TeamRole, type TeamRun } from "./types"
 
-type Reply = { text?: string; status?: AnswerStatus; outside?: boolean; ranCommand?: boolean; timedOut?: boolean; cards?: ChatCard[]; failure?: string }
+/** `edited`: the paths the role's own file tools changed. Absent: every path the handler changed (as the edit tool would). */
+type Reply = { text?: string; status?: AnswerStatus; outside?: boolean; ranCommand?: boolean; timedOut?: boolean; cards?: ChatCard[]; failure?: string; edited?: string[] }
 type Handler = (i: RoleTurnInput) => Reply | void | Promise<Reply | void>
 
 let base: string
@@ -56,16 +58,18 @@ const gate = (title: string): Extract<ChatCard, { kind: "gate" }> => ({ kind: "g
 async function fakeRoleTurn(i: RoleTurnInput): Promise<RoleTurnResult> {
   calls.push(i)
   const chatId = randomUUID()
+  const before = await treeState(repo)
   i.onChat?.(chatId)
   const h = script[i.role].shift()
   if (!h) throw new Error(`unscripted ${i.role}`)
   const reply = (await h(i)) ?? {}
+  const edited = reply.edited ?? changedBetween(before, await treeState(repo))
   const answer: AssistantTurn = {
     v: 1, id: randomUUID(), role: "assistant", replyTo: "x", status: reply.status ?? (reply.failure ? "failed" : "finished"), text: reply.text ?? "",
     sources: [], cards: reply.cards ?? [], executorId: "claude-code", at: "t",
     ...(reply.failure ? { failure: { kind: "other" as const, message: reply.failure } } : {}),
   }
-  return { chatId, answer, outside: !!reply.outside, ranCommand: !!reply.ranCommand, timedOut: !!reply.timedOut }
+  return { chatId, answer, outside: !!reply.outside, ranCommand: !!reply.ranCommand, timedOut: !!reply.timedOut, changedPaths: edited }
 }
 
 const deps = (over: RunnerDeps = {}): RunnerDeps => ({
@@ -76,6 +80,8 @@ const deps = (over: RunnerDeps = {}): RunnerDeps => ({
   engine: { catalogs: async () => [{ ...CLAUDE_CHOICE, levels }], readClaudeDefaultLevel: async () => null },
   ...over,
 })
+const insideFence = (m: string) => m.slice(m.lastIndexOf(FENCE_OPEN_PREFIX), m.lastIndexOf(FENCE_CLOSE_PREFIX))
+const outsideFence = (m: string) => m.slice(0, m.lastIndexOf(FENCE_OPEN_PREFIX)) + m.slice(m.lastIndexOf(FENCE_CLOSE_PREFIX))
 const roleCalls = (role: TeamRole) => calls.filter((c) => c.role === role)
 const load = async (runId: string) => (await loadRun("acme", runId, store()))!
 const chatTurns = () => readRecentTurns(ref, READ_ALL, chats())
@@ -365,7 +371,16 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
     script.check = [check(true, true)]
     expect(await settleRunGate("acme", runId, true, deps())).toMatchObject({ ok: true })
     await _drainForTests()
-    expect(roleCalls("build")[1].message).toContain(gateApprovalMessage(card))
+    // The resumed builder is a new session that never saw the draft: the approved card comes with it, fenced as data.
+    const resumed = roleCalls("build")[1].message
+    expect(resumed).not.toContain(gateApprovalMessage(card))
+    for (const s of ["Pay the designer", "the draft", "pay it"]) {
+      expect(insideFence(resumed)).toContain(s)
+      expect(outsideFence(resumed)).not.toContain(s)
+    }
+    expect(outsideFence(resumed)).toContain("will take that step themselves")
+    expect(outsideFence(resumed)).toContain("Do not take it")
+    expect(outsideFence(resumed)).toContain("Carry on with the rest of the checklist")
     expect(await load(runId)).toMatchObject({ status: "done" })
     expect((await load(runId)).pendingGate).toBeUndefined()
     expect(await settleRunGate("acme", runId, true, deps())).toMatchObject({ ok: false, status: 409 })
@@ -629,5 +644,152 @@ describe("review fixes", () => {
     const { runId } = await started()
     expect(await load(runId)).toMatchObject({ status: "done", heldBecause: "A command ran during the run, so it waits for your OK." })
     expect((await load(runId)).resolution).toBeUndefined()
+  })
+})
+
+describe("final review fixes", () => {
+  it("at Auto, a file the builder's own tools didn't change holds the self-save (2b)", async () => {
+    script.build = [() => (w("a.md", "changed, but by no edit step of the builder's"), { text: "ok", edited: [] })]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    expect(await load(runId)).toMatchObject({ status: "done", heldBecause: "Some files changed that the team's builder didn't change itself, so it waits for your OK." })
+    expect((await load(runId)).resolution).toBeUndefined()
+    expect(git("status", "--porcelain")).toBe(" M a.md\n")
+  })
+
+  it("Approve refuses, changing nothing, when a file changed after the team finished; at Auto the self-save holds instead (3)", async () => {
+    levels = ["ask"]
+    script.build = [build(() => w("a.md", "the team's"))]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    w("a.md", "the person's, after the team finished")
+    const head = git("rev-parse", "HEAD")
+    expect(await approveRun("acme", runId, deps())).toEqual({ ok: false, status: 409, message: "A file changed after the team finished. Look at the changes again." })
+    expect(git("rev-parse", "HEAD")).toBe(head)
+    expect((await load(runId)).resolution).toBeUndefined()
+
+    levels = ["ask", "auto-edits"]
+    let changeNext = false
+    script = { plan: [plan()], build: [build(() => w("b.md", "the team's b"))], check: [() => ((changeNext = true), { text: VERDICT(true, true) })] }
+    git("checkout", "-q", "--", ".")
+    const d = deps({
+      agents: async () => {
+        if (changeNext) {
+          changeNext = false
+          w("b.md", "someone else's, before the self-save")
+        }
+        return agents
+      },
+    })
+    const second = await started(["one", "two"], d)
+    expect(await load(second.runId)).toMatchObject({ status: "done", heldBecause: "A file changed after the team finished, so it waits for your OK." })
+    expect((await load(second.runId)).resolution).toBeUndefined()
+    expect(git("rev-parse", "HEAD")).toBe(head)
+  })
+
+  it("a builder turn's before-state is kept on disk during the turn and cleared after it (4)", async () => {
+    let seen = false
+    script.build = [(i) => {
+      seen = existsSync(path.join(runDir("acme", i.runId, store()), "turn-before.json"))
+      w("a.md", "x")
+      return { text: "Built." }
+    }]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    expect(seen).toBe(true)
+    expect(existsSync(path.join(runDir("acme", runId, store()), "turn-before.json"))).toBe(false)
+  })
+
+  it("a quit mid builder turn, before touched recorded anything: recovery lists what the turn changed, and Undo restores it (4)", async () => {
+    const id = randomUUID()
+    const dir = runDir("acme", id, store())
+    const state = await treeState(repo)
+    await saveBaseline(repo, path.join(dir, "baseline"), state)
+    await writeTurnBefore("acme", id, state, store())
+    w("a.md", "half-written by the builder")
+    w("new.md", "made by the builder")
+    const run: TeamRun = {
+      v: 1, id, companyId: "acme", chatId: CHAT, turnId: randomUUID(), request: "Fix it", selection: { agentId: "claude-code", model: "", level: "ask" },
+      status: "building", checklist: [{ id: 1, text: "one" }], verdicts: [], round: 1, maxRounds: 3, turns: [], touched: {},
+      ranCommand: false, outsideText: false, dirtyAtStart: [], createdAt: "t", updatedAt: "t",
+    }
+    await writeRun(run, store())
+    const read = await readRun("acme", id, deps())
+    expect(read).toMatchObject({ status: "stopped", touched: { "a.md": await hashOf(repo, "a.md"), "new.md": await hashOf(repo, "new.md") } })
+    expect(existsSync(path.join(dir, "turn-before.json"))).toBe(false)
+    expect(await undoRun("acme", id, deps())).toEqual({ ok: true, leftAlone: [] })
+    expect(r("a.md")).toBe("a0")
+    expect(has("new.md")).toBe(false)
+  })
+
+  it("a planner that changes files fails the run, naming them, and nothing is put back (5)", async () => {
+    script.plan = [() => (w("notes/plan.md", "the planner wrote this"), { text: CHECKLIST("one") })]
+    const made = await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, deps())
+    if (!made.ok) throw new Error(made.message)
+    await _drainForTests()
+    expect(await load(made.run.id)).toMatchObject({ status: "failed", reason: "The planner changed files, so the team stopped: notes/plan.md", touched: {} })
+    expect(r("notes/plan.md")).toBe("the planner wrote this")
+  })
+
+  it("key files (secrets/ and .env) are never in touched, the baseline copy or the checker's diff (7)", async () => {
+    w(".env", "TOKEN=at-start")
+    w("secrets/key.txt", "k-at-start")
+    script.build = [build(() => {
+      w(".env", "TOKEN=changed")
+      w("secrets/key.txt", "k-changed")
+      w("a.md", "visible")
+    })]
+    script.check = [check(true, true)]
+    levels = ["ask"]
+    const { runId } = await started()
+    const run = await load(runId)
+    expect(Object.keys(run.touched)).toEqual(["a.md"])
+    expect(run.dirtyAtStart).toEqual([])
+    const files = path.join(runDir("acme", runId, store()), "baseline", "files")
+    expect(existsSync(path.join(files, ".env"))).toBe(false)
+    expect(existsSync(path.join(files, "secrets"))).toBe(false)
+    const msg = roleCalls("check")[0].message
+    for (const s of ["TOKEN", ".env", "secrets/", "k-changed"]) expect(msg).not.toContain(s)
+  })
+
+  it("createRun refuses, saving nothing, when the chat's agent can't answer in chat (8)", async () => {
+    const d = deps({ engine: { catalogs: async () => [{ ...CLAUDE_CHOICE, agentId: "kiro", label: "Kiro", levels }], readClaudeDefaultLevel: async () => null } })
+    expect(await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, d)).toEqual({ ok: false, status: 400, message: "Kiro can't answer in the chat yet. Your message is still here." })
+    expect(calls).toHaveLength(0)
+    expect(await chatTurns()).toEqual([] as ChatTurn[])
+    expect(await takeCompanyLock("acme", store())).toBe(true)
+  })
+
+  it("the held-lock refusal suits a run waiting for Start too (9)", async () => {
+    const first = await createRun({ companyId: "acme", chatId: CHAT, request: "One" }, deps())
+    if (!first.ok) throw new Error(first.message)
+    await _drainForTests()
+    expect(await createRun({ companyId: "acme", chatId: CHAT, request: "Two" }, deps())).toEqual({ ok: false, status: 409, message: "A team is already working on something in this company. Find its card to Stop or Cancel it." })
+    expect(await cancelRun("acme", first.run.id, deps())).toEqual({ ok: true })
+  })
+
+  it("Undo leaves alone, and names, a touched path that is a folder now (11)", async () => {
+    levels = ["ask"]
+    script.build = [build(() => { rmSync(path.join(repo, "b.md")); w("a.md", "team") })]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    w("b.md/inside.md", "someone made a folder here")
+    expect(await undoRun("acme", runId, deps())).toEqual({ ok: true, leftAlone: ["b.md"] })
+    expect(r("a.md")).toBe("a0")
+    expect(r("b.md/inside.md")).toBe("someone made a folder here")
+  })
+
+  it("dirtyAtStart is taken when the plan is ready, and taken again at Start (13)", async () => {
+    w("c.md", "unsaved before the plan")
+    const made = await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, deps())
+    if (!made.ok) throw new Error(made.message)
+    await _drainForTests()
+    expect(await load(made.run.id)).toMatchObject({ status: "awaiting-start", dirtyAtStart: ["c.md"] })
+    w("b.md", "unsaved while reading the plan")
+    script.build = [build()]
+    script.check = [check(true, true)]
+    expect(await startRun("acme", made.run.id, ["one"], deps())).toEqual({ ok: true })
+    await _drainForTests()
+    expect((await load(made.run.id)).dirtyAtStart).toEqual(["b.md", "c.md"])
   })
 })

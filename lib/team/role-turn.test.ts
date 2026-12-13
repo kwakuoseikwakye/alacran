@@ -145,6 +145,20 @@ describe("runRoleTurn", () => {
     expect(driver.stops).toBe(0)
   })
 
+  it("names the paths its own file tools changed: finished edit, write, delete and move steps only (2b)", async () => {
+    const p = runRoleTurn(input(), deps())
+    await until(() => Boolean(driver?.started))
+    driver.emit({ type: "step", step: step("s1", "edit", "running", { target: "early.md" }) })
+    driver.emit({ type: "step", step: step("s1", "edit", "done", { target: "a.md" }) })
+    driver.emit({ type: "step", step: step("s2", "create", "done", { target: "notes/new.md" }) })
+    driver.emit({ type: "step", step: step("s3", "edit", "failed", { target: "b.md" }) })
+    driver.emit({ type: "step", step: step("s4", "read", "done", { target: "c.md" }) })
+    driver.emit({ type: "step", step: step("s5", "command", "done", { target: "sed -i x d.md" }) })
+    await new Promise((r) => setTimeout(r, 20))
+    finish()
+    expect((await p).changedPaths.sort()).toEqual(["a.md", "notes/new.md"])
+  })
+
   it("the time limit stops the answer", async () => {
     const p = runRoleTurn(input(), deps())
     await until(() => timers.length > 0 && Boolean(driver?.started))

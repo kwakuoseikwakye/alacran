@@ -30,18 +30,21 @@ export function buildRoleMessage(input: {
   role: TeamRole; instructions: string; nonce: string; request: string
   checklist?: ChecklistItem[]; unmet?: LineVerdict[]; gateNote?: string
   changed?: { paths: string[]; diff: string }
+  /** The card the person approved, exactly as shown: the agent's words, so fenced with the rest. */
+  approved?: { title: string; draft: string; next: string }
 }): string {
   const { role, nonce } = input
   const data: string[] = []
   if (role !== "check") data.push(`Request:\n${input.request}`)
   if (input.checklist?.length) data.push(`Checklist:\n${input.checklist.map((c) => `${c.id}. ${c.text}`).join("\n")}`)
   if (input.unmet?.length) data.push(`Not met last round:\n${input.unmet.map((u) => `${u.id}. ${u.evidence}`).join("\n")}`)
+  if (input.approved) data.push(`Approved card:\nTitle: ${input.approved.title}\nDraft:\n${input.approved.draft}\nWhat happens next: ${input.approved.next}`)
   if (input.changed) data.push(`Changed files:\n${input.changed.paths.join("\n")}\n\nDiff:\n${input.changed.diff}`)
   return [
     input.instructions,
     role === "build" ? "" : OUTPUT_FORMAT[role],
     input.gateNote ?? "",
-    fenceNotice(nonce, "the request, checklist and changed files, written by people or earlier agents."),
+    fenceNotice(nonce, "the request, checklist, changed files and any approved card, written by people or earlier agents."),
     fenceUntrusted(data.join("\n\n"), nonce),
   ].filter(Boolean).join("\n\n")
 }

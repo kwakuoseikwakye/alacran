@@ -19,6 +19,8 @@ export type TeamRun = {
   pendingGate?: { role: TeamRole; card: Extract<ChatCard, { kind: "gate" }> }
   /** rel path → content hash the run last left it at (null: the run deleted it). */
   touched: Record<string, string | null>
+  /** What the builder's own file tools changed (their steps' paths). Absent on a run saved before it existed: can't tell. */
+  builderPaths?: string[]
   ranCommand: boolean; outsideText: boolean; dirtyAtStart: string[]
   resolution?: "approved" | "auto-approved" | "undone"; leftAlone?: string[]
   /** Finished at Auto but not saved by itself: why it waits for the person, in one plain sentence. */

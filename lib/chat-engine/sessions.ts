@@ -53,6 +53,7 @@ import { CARD_ID, takeReactedSince } from "@/lib/chat/meta"
 import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
+import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
 
 /**
  * One live agent session per chat (spec §6.3). The session, not the page, owns
@@ -581,7 +582,11 @@ export async function sendMessage(
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
     session.tainted = setup.seed.tainted
     session.contextIds = new Set(setup.contextIds ?? [])
-    if (session.closed) return { ok: true, done }
+    // Closed while it was starting (stopped, evicted, or the app moved on): nothing ran, and its tools go too.
+    if (session.closed) {
+      await setup.close().catch(() => {})
+      return { ok: true, done }
+    }
     await driver.start({ system: setup.seed.system, selection: opts.selection, cwd: setup.cwd, keyPaths: setup.keyPaths, ...(opts.unattended ? { unattended: true } : {}), ...(opts.team === "plan" || opts.team === "check" ? { readOnly: true as const } : {}), ...(setup.mcp ? { mcp: setup.mcp } : {}), supportsEffort: Boolean(opts.selection.effort) })
     if (live.stopping) {
       // Stop pressed while the session was starting: nothing is sent.
@@ -774,6 +779,9 @@ export async function startChat(
     return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
   }
   if (text.includes("\0")) return refuse(400, "That message has a character that can't be sent, so it's still in the box.")
+  // A team holds this company: a person's turn could change files the run then calls its own. A routine is
+  // unattended (it changes nothing) and a team role turn goes straight to sendMessage, so neither stops here.
+  if (!input.unattended && teamWorkingIn(agent.id)) return refuse(409, TEAM_WORKING)
   const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
   if (!hasRoom(ref)) return refuse(429, FULL_MESSAGE)
   const convo = { dataDir: d.dataDir }

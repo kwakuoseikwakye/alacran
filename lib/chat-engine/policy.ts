@@ -54,6 +54,9 @@ const defaultExists: Exists = (p) => lstat(p).then(() => true, () => false)
 /** A `.env` file, or one of its variants: the company's own secrets (the Notion token among them). */
 const isEnvFile = (p: string) => path.basename(p).startsWith(".env")
 
+/** The company's own key files, by path relative to the company: anything under `secrets/`, and any `.env*`. */
+export const isCompanyKeyFile = (rel: string): boolean => rel.split(/[\\/]/)[0] === "secrets" || isEnvFile(rel)
+
 /** The real path, or for a path that doesn't exist yet the real path of its nearest existing parent plus the rest. */
 async function realOrParent(abs: string, realpath: Realpath, exists: Exists): Promise<string | null> {
   let dir = abs
@@ -113,7 +116,7 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   // 1. Nobody is here.
   if (input.unattended) return "deny"
   // 2. Key files: never, at any level. A `.env` anywhere counts.
-  if (any((p) => within(p, path.join(root, "secrets")) || isEnvFile(p) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
+  if (any((p) => isCompanyKeyFile(path.relative(root, p)) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
   // 3. Text people outside the company wrote, and other companies' shared knowledge (already in the seed, fenced): never read by a file tool.
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
   // 3b. Subagents, skills and planning change nothing themselves; what they then do is asked about on its own.
