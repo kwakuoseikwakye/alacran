@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { _resetForTests, sendMessage, type EngineDeps, type SessionSetup } from "@/lib/chat-engine/sessions"
@@ -18,13 +18,15 @@ class FakeDriver implements Driver {
   started: DriverStart | null = null
   sent: string[] = []
   stops = 0
+  closes = 0
   private listener: (e: EngineEvent) => void = () => {}
   onEvent(l: (e: EngineEvent) => void) { this.listener = l }
   async start(input: DriverStart) { this.started = input }
   send(t: string) { this.sent.push(t) }
-  answer() {}
+  answers: Array<{ requestId: string; allow: boolean }> = []
+  answer(requestId: string, allow: boolean) { this.answers.push({ requestId, allow }) }
   stop() { this.stops++ }
-  close() {}
+  close() { this.closes++ }
   emit(e: EngineEvent) { this.listener(e) }
 }
 
@@ -36,7 +38,6 @@ let dir: string
 let driver: FakeDriver
 let timers: Array<{ ms: number; fire: () => void; cancelled: boolean }>
 let ids: number
-let seen: { turns: ChatTurn[]; shared: string | undefined }
 let cardsCalled: number
 let spawned = 0
 
@@ -47,6 +48,7 @@ const engine = (): EngineDeps => ({
     return { seed: { system: "R", firstMessage: `SEED:${message}`, tainted: false }, cwd: "/c", keyPaths: [], agent: { id: "acme", rootPath: "/c", canSave: true }, grants: [], close: async () => {} }
   },
   startTimer: () => () => {},
+  dataDir: path.join(dir, "chats"),
   readClaudeDefaultLevel: async () => null,
 })
 const deps = (over: Partial<Parameters<typeof runRoleTurn>[1]> = {}) => ({
@@ -77,7 +79,6 @@ beforeEach(async () => {
   spawned = 0
   timers = []
   ids = 0
-  seen = { turns: [], shared: undefined }
   cardsCalled = 0
 })
 afterEach(async () => {
@@ -99,6 +100,7 @@ describe("runRoleTurn", () => {
     const saved = await lines(r.chatId)
     expect(saved.map((t) => t.role)).toEqual(["user", "assistant"])
     expect(saved[0].text).toBe("do it")
+    expect(await readdir(path.join(dir, "chats")).catch(() => [])).toEqual([])
     expect(r.answer.status).toBe("finished")
   })
 
@@ -145,7 +147,7 @@ describe("runRoleTurn", () => {
 
   it("the time limit stops the answer", async () => {
     const p = runRoleTurn(input(), deps())
-    await until(() => timers.length > 0)
+    await until(() => timers.length > 0 && Boolean(driver?.started))
     expect(timers[0].ms).toBe(ROLE_TURN_MS)
     timers[0].fire()
     await until(() => driver.stops > 0)
@@ -173,8 +175,36 @@ describe("runRoleTurn", () => {
     expect(cardsCalled).toBe(0)
     expect(r.answer.cards.map((c) => c.kind)).toEqual(["gate"])
     // session is gone: a second send in the same chat id would start a new driver
-    const { hasRoom } = await import("@/lib/chat-engine/sessions")
-    expect(hasRoom({ companyId: "acme", chatId: r.chatId })).toBe(true)
+    expect(driver.closes).toBe(1)
+  })
+
+  it("the session is closed exactly once after a stop by outside text and after a timeout", async () => {
+    let p = runRoleTurn(input(), deps())
+    await until(() => Boolean(driver?.started))
+    driver.emit({ type: "step", step: step("s1", "fetch") })
+    await until(() => driver.stops > 0)
+    driver.emit({ type: "done", stop: "stopped" })
+    await p
+    expect(driver.closes).toBe(1)
+    p = runRoleTurn(input(), deps())
+    await until(() => timers.length > 1 && Boolean(driver?.started))
+    timers[1].fire()
+    await until(() => driver.stops > 0)
+    driver.emit({ type: "done", stop: "stopped" })
+    await p
+    expect(driver.closes).toBe(1)
+  })
+
+  it("after outside text a late permission request is denied", async () => {
+    const p = runRoleTurn(input(), deps())
+    await until(() => Boolean(driver?.started))
+    driver.emit({ type: "step", step: step("s1", "fetch") })
+    await until(() => driver.stops > 0)
+    driver.emit({ type: "permission", request: { requestId: "r1", stepId: "s2", kind: "edit", toolName: "Edit", verb: "edit", target: "/c/a.md", paths: ["/c/a.md"] } })
+    await until(() => (driver as FakeDriver & { answers?: unknown[] }).answers?.length === 1)
+    expect((driver as unknown as { answers: Array<{ allow: boolean }> }).answers[0].allow).toBe(false)
+    driver.emit({ type: "done", stop: "stopped" })
+    await p
   })
 })
 
@@ -183,6 +213,9 @@ describe("bringsOutsideText", () => {
     [step("a", "fetch"), true],
     [step("a", "fetch", "running"), false],
     [step("a", "tool"), true],
+    [step("a", "tool", "failed"), true],
+    [step("a", "fetch", "failed"), true],
+    [step("a", "fetch", "denied"), false],
     [step("a", "command"), false],
     [step("a", "read", "done", { outside: true }), true],
     [step("a", "read"), false],

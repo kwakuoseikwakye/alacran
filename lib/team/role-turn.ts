@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { chatFailure } from "@/lib/assistant/clean-stderr"
 import type { ChatRef } from "@/lib/chat/conversation"
 import type { AssistantTurn, ChatTurn, UserTurn } from "@/lib/chat/thread"
+import { decide } from "@/lib/chat-engine/policy"
 import { endSession, sendMessage, stopAnswer, subscribe, type EngineDeps } from "@/lib/chat-engine/sessions"
 import type { Selection, Step } from "@/lib/chat-engine/types"
 import { appendRoleTurn, type StoreDeps } from "./store"
@@ -12,7 +13,7 @@ export type RoleTurnResult = { chatId: string; answer: AssistantTurn; outside: b
 export type RoleTurnDeps = { engine?: EngineDeps; store?: StoreDeps; newId?: () => string; startTimer?: (ms: number, fire: () => void) => () => void; now?: () => Date }
 
 /** A step that brought real outside text in: a web fetch or search, a connected tool, or a read/search flagged `outside`. */
-export const bringsOutsideText = (step: Step) => (step.status === "done" && (step.kind === "fetch" || step.kind === "tool")) || step.outside === true
+export const bringsOutsideText = (step: Step) => ((step.status === "done" || step.status === "failed") && (step.kind === "fetch" || step.kind === "tool")) || step.outside === true
 
 const realTimer = (ms: number, fire: () => void) => {
   const t = setTimeout(fire, ms)
@@ -26,6 +27,7 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
   const now = deps.now ?? (() => new Date())
   const chatId = newId()
   const ref: ChatRef = { companyId, chatId }
+  let outside = false
   const engine: EngineDeps = {
     ...deps.engine,
     ...(deps.now ? { now } : {}),
@@ -35,14 +37,14 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
     sharedKnowledge: role === "plan" ? deps.engine?.sharedKnowledge : async () => "",
     cards: async ({ text }) => ({ text, sources: [], cards: [], empty: !text.trim() }),
     answerLocally: async () => null,
+    // Between the step event and the stop taking effect, nothing more is allowed.
+    policy: async (i) => (outside ? "deny" : (deps.engine?.policy ?? decide)(i)),
   }
-  if (!engine.sharedKnowledge) delete engine.sharedKnowledge
 
   const turn: UserTurn = { v: 1, id: newId(), role: "user", text: input.message, at: now().toISOString() }
   await appendRoleTurn(companyId, runId, chatId, turn, deps.store)
   input.onChat?.(chatId)
 
-  let outside = false
   let ranCommand = false
   let timedOut = false
   const off = subscribe(ref, (e) => {
@@ -53,7 +55,10 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
       stopAnswer(ref)
     }
   })
-  let cancel = () => {}
+  const cancel = (deps.startTimer ?? realTimer)(ROLE_TURN_MS, () => {
+    timedOut = true
+    stopAnswer(ref)
+  })
   try {
     const sent = await sendMessage(ref, turn, { selection, unattended: false, team: role }, engine)
     if (!sent.ok) {
@@ -64,10 +69,6 @@ export async function runRoleTurn(input: RoleTurnInput, deps: RoleTurnDeps = {})
       await appendRoleTurn(companyId, runId, chatId, answer, deps.store).catch(() => {})
       return { chatId, answer, outside, ranCommand, timedOut }
     }
-    cancel = (deps.startTimer ?? realTimer)(ROLE_TURN_MS, () => {
-      timedOut = true
-      stopAnswer(ref)
-    })
     const answer = await sent.done
     return { chatId, answer, outside, ranCommand, timedOut }
   } finally {
