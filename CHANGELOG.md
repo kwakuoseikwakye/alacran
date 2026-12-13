@@ -16885,7 +16885,7 @@ Ask a team to build something and have it checked before anything is saved.
 
 - In a company's chat, turn on Build with a team and describe what you want. A planner writes a checklist you can edit, then you start it.
 - A builder makes the changes and a checker looks at each line of the checklist, for up to three rounds. You can give it two more rounds.
-- When it finishes you see what changed. Approve saves it, Undo puts everything back.
+- When it finishes you see what changed. Approve saves it, Undo puts back what the team changed, leaving alone any file you have changed since and telling you which.
 - It stops and asks you before the things the chat always asks about, and if it brings in text from outside your company.
 - If Alacrán quits in the middle, the card says it stopped, and Undo still works.
 
@@ -16896,7 +16896,9 @@ and `team-toggle.tsx`, and a `team: "plan" | "build" | "check"` input to
 an agent. The checker always runs in a new hidden chat. `MAX_ROUNDS = 3`,
 `MORE_ROUNDS = 2`, `ROLE_TURN_MS = 20 * 60_000`. Planner and checker are denied
 every change; the builder is allowed changes inside the company except
-`PROTECTED_CONFIG` and `definitions/` (cards) and anything outside it. Claude
+`PROTECTED_CONFIG` and anything outside it (cards); `definitions/` is a card at
+Ask or after outside text, and at Auto before outside text it is written with no
+card, with only the auto-commit refusal making the run wait for Approve. Claude
 Code only; command-set companies whose root is a git work tree.
 
 **Five deliberate departures from the spec.** (1) The composer has no + menu, so

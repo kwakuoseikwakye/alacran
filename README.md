@@ -680,9 +680,10 @@ whose folder is its own git repository.
 When it finishes, a card shows what changed. **Approve** saves it as one
 commit; **Undo** puts the files back, and leaves alone any you changed
 yourself since. Nothing is saved without your Approve, except a clean run at
-**Auto**. The run pauses for your OK at the same points as the chat (money,
-promises, deleting, publishing, access, your AI's config and the company
-memory). It stops if the builder brings in text from outside the company, such
+**Auto**. The app asks before the team changes your AI's settings or anything
+outside the company (and the company memory at Ask), and the team is told to
+stop at the same five kinds of step the chat does (money, promises, deleting,
+publishing, access); when it does, it pauses the run with a card. It stops if the builder brings in text from outside the company, such
 as a web page or a connected tool's answer. A run that ran a command, changed
 company facts or records, or touched a file you had unsaved changes in always
 waits for you. The planner and checker can't change files. If Alacrán quits

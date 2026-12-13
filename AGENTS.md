@@ -340,9 +340,12 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   The planner and the checker change no file at any level (a change is denied,
   and a checker turn that changed anything is voided and its own changes put
   back). The builder may change files inside the company without a card at each
-  one; `PROTECTED_CONFIG`, the company memory (`definitions/`) and anything
-  outside the company stay cards, and the key-file and outside-text floors
-  still hold. The checker always runs in a new hidden chat.
+  one; `PROTECTED_CONFIG` and anything outside the company stay cards, and the
+  key-file and outside-text floors still hold. The company memory
+  (`definitions/`) is a card at Ask or after outside text; at Auto before
+  outside text the builder writes it with no card, and only the run's
+  auto-commit refusal (`definitions/` or `records/` touched) makes it wait for
+  Approve. The checker always runs in a new hidden chat.
 - **A team run stops on real outside text**: a web fetch or search, a connected
   (MCP) tool (even one that errored) or a step flagged `outside`. Command output
   is not outside text. After it every later permission request in that turn is
@@ -355,7 +358,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   commit. Undo never overwrites a file changed since the last builder turn.
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
-  add a second commit path: its refusals (strays or can't tell, fields people
+  add another commit path (the one recorded exception is a team run's
+  `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people
   own, company facts, proposed facts, `untrustedInput`, and at Auto
   `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
   carries its sentence into the tray. The sweep's commit runs git with
