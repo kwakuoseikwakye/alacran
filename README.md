@@ -680,14 +680,23 @@ whose folder is its own git repository.
 When it finishes, a card shows what changed. **Approve** saves it as one
 commit; **Undo** puts the files back, and leaves alone any you changed
 yourself since. Nothing is saved without your Approve, except a clean run at
-**Auto**. The app asks before the team changes your AI's settings or anything
-outside the company (and the company memory at Ask), and the team is told to
-stop at the same five kinds of step the chat does (money, promises, deleting,
-publishing, access); when it does, it pauses the run with a card. It stops if the builder brings in text from outside the company, such
-as a web page or a connected tool's answer. A run that ran a command, changed
-company facts or records, or touched a file you had unsaved changes in always
-waits for you. The planner and checker can't change files. If Alacrán quits
-mid-run, the card says it stopped and Undo still works.
+**Auto**, and a run where the team ran a command (for example the checker
+running your checks) is not a clean run, so most runs end at Approve. A run
+that changed company facts or records, touched a file you had unsaved changes
+in, or changed a file the builder didn't change itself also waits for you, and
+if a file changes after the team finishes, Approve asks you to look again.
+
+The planner and checker can't change files. The builder changes files inside
+the company without asking, except your AI's settings, anything outside the
+company, and the company memory at Ask, which each ask first. Commands the
+team runs at **Auto** follow Claude Code's own judgement, as they do in the
+chat. The team is told to stop at the same five kinds of step the chat does
+(money, promises, deleting, publishing, access); when it does, it pauses the
+run with a card, and if you approve, the step itself is left for you to take.
+It stops if the builder brings in text from outside the company, such as a web
+page or a connected tool's answer. While a team works in a company, that
+company's chats wait for it. If Alacrán quits mid-run, the card says it
+stopped and Undo still works.
 
 ## Status and honest caveats
 

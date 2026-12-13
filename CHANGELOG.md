@@ -16886,7 +16886,9 @@ Ask a team to build something and have it checked before anything is saved.
 - In a company's chat, turn on Build with a team and describe what you want. A planner writes a checklist you can edit, then you start it.
 - A builder makes the changes and a checker looks at each line of the checklist, for up to three rounds. You can give it two more rounds.
 - When it finishes you see what changed. Approve saves it, Undo puts back what the team changed, leaving alone any file you have changed since and telling you which.
-- It stops and asks you before the things the chat always asks about, and if it brings in text from outside your company.
+- At Auto a clean run saves itself, but a run where the team ran a command (for example the checker running your checks) waits for your OK, so most runs end with you pressing Approve.
+- It stops and asks you before the things the chat always asks about, and if it brings in text from outside your company. When you approve one of those steps, the team leaves that step for you to take yourself.
+- While the team works, the company's chats wait for it, and you can stop the team from the message box.
 - If Alacrán quits in the middle, the card says it stopped, and Undo still works.
 
 **What shipped.** `lib/team/` (types, runner, role-turn, tree-state, roles,
@@ -16915,8 +16917,8 @@ files a command wrote. (5) The auto-commit refusal covers anything under
 **Decisions made in the build.** The company folder must be the top level of its
 own git repository, else refused. A run finishing at Auto does not save itself
 if it touched a file the person had unsaved changes in at Start; the reason is
-stored as `heldBecause` and shown on the card, though the awaiting-start card
-cannot show the list before Start. Approve commits only touched files that
+stored as `heldBecause` and shown on the card; the list is taken when the plan
+is ready (so the card warns before Start) and again at Start, whose list counts. Approve commits only touched files that
 differ from the last commit. A checker turn that changes files is voided and
 only the run's own files are put back; files someone else changed meanwhile are
 kept and named (`keptChanges`). Recovering a run cut short by a quit never
@@ -16929,8 +16931,37 @@ checker ran the tests waits for Approve. Undo leaves alone, and lists, a file
 changed since the last builder turn, a link, or a file in a folder leading
 outside the company; an unreadable saved copy refuses Undo and changes nothing.
 
-**Left open.** Suggest-a-team, app-managed role skills, and the unsaved-files
-warning before Start.
+**Final review fixes.** (1) Approving a gate card resumes the role in a new
+session that never saw the card, so the approved title, draft and next step go
+to it inside the untrusted fence, and the app's own words outside it say the
+person will take that outward step themselves and the role must not. (2) While
+a company has a live team run (a controller in this process, from the plan to
+the end), `startChat` refuses a person's message before saving or spawning
+("The team is working in this company. Wait for it, or press Stop on its
+card."); routines (unattended) and role turns (straight to `sendMessage`) are
+not refused there, and the message box shows the same with a Stop. The shared
+registry moved to `lib/team/live.ts` so the chat and the runner don't import
+each other. At Auto a run also waits when a touched path has no finished
+edit/create/delete/move step of the builder's naming it (`builderPaths`; a run
+saved before the field reads as "can't tell" and waits). (3) Approve compares
+each path it would commit with the hash the run last left it at, as Undo does:
+a manual Approve refuses with a sentence and the card re-reads the diff; a
+self-save holds. (4) Each builder turn's before-state is written to
+`turn-before.json` in the run folder and removed once its changes are in
+run.json, so a quit mid-turn is recovered into `touched`. (5) The planner's
+turn is measured too; a planner that changed files fails the run, naming them,
+and nothing is put back (there is no baseline, and whose changes they are can't
+be known). (6) Copy only: a run in which any role ran a command still never
+saves itself. (7) `secrets/` and `.env*` are never measured, so never in a
+baseline, a checker's diff, a restore or a commit (`isCompanyKeyFile`, the same
+rule `decide()` uses). (8) `createRun` refuses an agent that can't chat, with
+the chat's own sentence. (9) The held-lock sentence now fits a run waiting for
+Start. (10) A session closed while its setup was still resolving closes that
+setup. (11) Undo leaves alone, and lists, a touched path that is a folder now.
+(13) See above. (14) The card stops polling one read after the run finishes,
+and every button restarts it.
+
+**Left open.** Suggest-a-team and app-managed role skills.
 
 **Live checks for the owner, not yet run** (each runs real agent turns, so none
 was run in the automated pass): (1) a writing request runs plan, okay, build,

@@ -353,9 +353,13 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **A run that ran a command never commits itself.** A team run commits through
   `commitFile` in `lib/team/runner.ts`, its own path, not `commitFinishedRun`,
   with its own refusals (a command ran, outside text, `definitions/` or
-  `records/` touched, or a file the person had unsaved changes in) so it waits
-  for Approve. It commits only the run's own files that differ from the last
-  commit. Undo never overwrites a file changed since the last builder turn.
+  `records/` touched, a file the person had unsaved changes in, a file no
+  builder edit step changed, or a file changed after the run finished) so it
+  waits for Approve. It commits only the run's own files that differ from the
+  last commit, and only at the hash the run left them (else Approve refuses).
+  Undo never overwrites a file changed since the last builder turn. While a
+  company has a live team run, a person's chat message there is refused before
+  anything is saved (`lib/team/live.ts`).
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
   add another commit path (the one recorded exception is a team run's
