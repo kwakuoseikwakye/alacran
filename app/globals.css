@@ -3024,9 +3024,13 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-stopped, .chat-suggested, .chat-note { color: var(--text-2); font-size: 13px; }
 .chat-by { color: var(--text-3); font-size: 12px; }
 /* Copy and the byline under an answer: there on hover or focus (always on touch), with the room kept so nothing moves. */
-.chat-answer-actions { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: -4px; opacity: 0; transition: opacity .15s var(--ease); }
-.chat-answer:hover > .chat-answer-actions, .chat-answer:focus-within > .chat-answer-actions { opacity: 1; }
-@media (hover: none) { .chat-answer-actions { opacity: 1; } }
+.chat-answer-actions { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: -4px; }
+/* The time always shows; Copy and the byline wait for hover or focus. */
+.chat-answer-actions > :not(.chat-time) { opacity: 0; transition: opacity .15s var(--ease); }
+.chat-answer:hover > .chat-answer-actions > *, .chat-answer:focus-within > .chat-answer-actions > * { opacity: 1; }
+@media (hover: none) { .chat-answer-actions > * { opacity: 1; } }
+.chat-time { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat-time-user { justify-self: end; margin-top: -6px; }
 .chat-answer-actions button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 6px; color: var(--text-2); font-size: 12px; }
 .chat-answer-actions button:hover { background: var(--surface-2); color: var(--text); }
 .chat-answer-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -3167,7 +3171,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .working-badge, .working-words[data-shimmer], .working-chevron,
-  .chat-writing .thinking i, .chat-chip, .chat-answer-actions, .chat-card-row, .chat-card, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
+  .chat-writing .thinking i, .chat-chip, .chat-answer-actions > *, .chat-card-row, .chat-card, .save-card button, .chat-failure-actions > button, .chat-failure-actions > a,
   .home-chat-name { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {
