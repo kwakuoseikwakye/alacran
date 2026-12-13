@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { COMPANY_ID } from "@/lib/chat/conversation"
@@ -24,7 +25,8 @@ export const isTerminal = (s: TeamStatus) => TERMINAL.includes(s)
 export async function writeRun(run: TeamRun, deps: StoreDeps = {}): Promise<void> {
   const dir = runDir(run.companyId, run.id, deps)
   await mkdir(dir, { recursive: true })
-  const tmp = path.join(dir, `run.json.${process.pid}.tmp`)
+  // Unique per write: the run's loop and a route action can write the same run at once.
+  const tmp = path.join(dir, `run.json.${randomUUID()}.tmp`)
   await writeFile(tmp, JSON.stringify(run), { mode: 0o600 })
   await rename(tmp, path.join(dir, "run.json"))
 }

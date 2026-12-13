@@ -26,6 +26,8 @@ export type UserTurn = {
   request?: "skill" | "compact"
   /** The card (`<answer id>#<index>`) this message replies to. Not an AssistantTurn's `replyTo`, which is a message id. */
   replyTo?: string
+  /** The team run (lib/team/runner.ts) this message started: its id. */
+  team?: string
 }
 
 /** What the "Make a skill from this chat" button sends, as the person's message. */
@@ -146,6 +148,8 @@ export function isChatTurn(o: unknown): o is ChatTurn {
     if (t.request !== undefined && t.request !== "skill" && t.request !== "compact") delete t.request
     // A reply names a card or nothing; anything else is dropped and the turn kept.
     if (t.replyTo !== undefined && !(typeof t.replyTo === "string" && CARD_ID.test(t.replyTo))) delete t.replyTo
+    // A team tag names a run id or nothing: it becomes a path segment when the card loads the run.
+    if (t.team !== undefined && !(typeof t.team === "string" && TURN_ID.test(t.team))) delete t.team
     return true
   }
   const ok =

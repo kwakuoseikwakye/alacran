@@ -46,6 +46,11 @@ describe("team store", () => {
     expect(lines).toHaveLength(2)
     expect(JSON.parse(lines[0])).toEqual(t)
   })
+  it("survives many writers of one run at once (unique temp names)", async () => {
+    const all = (["planning", "building", "checking", "waiting", "done"] as const).map((s) => writeRun(run(s), { dataDir }))
+    await expect(Promise.all(all)).resolves.toBeDefined()
+    expect((await loadRun("acme", RUN, { dataDir }))?.status).toMatch(/planning|building|checking|waiting|done/)
+  })
   it("returns a building run as building (recovery is not the store's job)", async () => {
     await writeRun(run("building"), { dataDir })
     expect((await loadRun("acme", RUN, { dataDir }))?.status).toBe("building")

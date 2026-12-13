@@ -171,6 +171,20 @@ describe("isChatTurn: the routine tag (F4 fix 2)", () => {
   })
 })
 
+describe("isChatTurn: the team tag", () => {
+  const base = { v: 1, id: "u", role: "user", text: "hi", at: "2026-11-09T07:00:00Z" }
+  it("keeps a run id", () => {
+    const t = { ...base, team: "11111111-1111-4111-8111-111111111111" }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t.team).toBe("11111111-1111-4111-8111-111111111111")
+  })
+  it.each([[true], ["../x"], [null], [{}]])("drops a malformed tag %j but keeps the message", (team) => {
+    const t: Record<string, unknown> = { ...base, team }
+    expect(isChatTurn(t)).toBe(true)
+    expect(t).not.toHaveProperty("team")
+  })
+})
+
 // AC15: an empty chat's suggestions come only from data the page has, at most three.
 describe("chatStarters", () => {
   it("puts the waiting question first when something waits, and keeps three", () => {
