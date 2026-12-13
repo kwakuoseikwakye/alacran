@@ -16876,3 +16876,67 @@ seeded chat, Rename end to end, `/system/settings#voice` landing on Help &
 about, no console errors). The approval and the Auto command paths were not run
 against a real agent, per the standing rule; both have tests that fail without
 the fix.
+
+## v280 (2026-12-13): team runs
+
+### What's new for you (feature)
+
+Ask a team to build something and have it checked before anything is saved.
+
+- In a company's chat, turn on Build with a team and describe what you want. A planner writes a checklist you can edit, then you start it.
+- A builder makes the changes and a checker looks at each line of the checklist, for up to three rounds. You can give it two more rounds.
+- When it finishes you see what changed. Approve saves it, Undo puts everything back.
+- It stops and asks you before the things the chat always asks about, and if it brings in text from outside your company.
+- If Alacrán quits in the middle, the card says it stopped, and Undo still works.
+
+**What shipped.** `lib/team/` (types, runner, role-turn, tree-state, roles,
+store, blocks, routes), `app/api/team/`, `components/os/chat/team-run-card.tsx`
+and `team-toggle.tsx`, and a `team: "plan" | "build" | "check"` input to
+`decide()`. Role turns go through `sendMessage`; there is no second way to spawn
+an agent. The checker always runs in a new hidden chat. `MAX_ROUNDS = 3`,
+`MORE_ROUNDS = 2`, `ROLE_TURN_MS = 20 * 60_000`. Planner and checker are denied
+every change; the builder is allowed changes inside the company except
+`PROTECTED_CONFIG` and `definitions/` (cards) and anything outside it. Claude
+Code only; command-set companies whose root is a git work tree.
+
+**Five deliberate departures from the spec.** (1) The composer has no + menu, so
+team mode is a "Build with a team" toggle beside Skills. (2) Role instructions
+default in code (`lib/team/roles.ts`); a company overrides one with its own
+skill named `team-planner`, `team-builder` or `team-checker`; shipping them as
+app-managed read-only skills needs the vendored-pack update path and is
+deferred. (3) "Suggest a team" from an ordinary answer is deferred (needs a new
+card kind). (4) What the run changed is measured from `git status` before and
+after each builder turn, not captured per write request, which also catches
+files a command wrote. (5) The auto-commit refusal covers anything under
+`records/`, not only person-owned fields.
+
+**Decisions made in the build.** The company folder must be the top level of its
+own git repository, else refused. A run finishing at Auto does not save itself
+if it touched a file the person had unsaved changes in at Start; the reason is
+stored as `heldBecause` and shown on the card, though the awaiting-start card
+cannot show the list before Start. Approve commits only touched files that
+differ from the last commit. A checker turn that changes files is voided and
+only the run's own files are put back; files someone else changed meanwhile are
+kept and named (`keptChanges`). Recovering a run cut short by a quit never
+releases the company lock (only the process that took it does). Outside text is
+a fetch or web search, a connected tool (even one that errored) or a step
+flagged `outside`; after it every request in that turn is denied and the run
+stops, so the role may be cut off half-done. Each role turn is capped at 20
+minutes including start-up. A command counts for every role, so a run whose
+checker ran the tests waits for Approve. Undo leaves alone, and lists, a file
+changed since the last builder turn, a link, or a file in a folder leading
+outside the company; an unreadable saved copy refuses Undo and changes nothing.
+
+**Left open.** Suggest-a-team, app-managed role skills, and the unsaved-files
+warning before Start.
+
+**Live checks for the owner, not yet run** (each runs real agent turns, so none
+was run in the automated pass): (1) a writing request runs plan, okay, build,
+check to Approve and the commit holds only the run's files; (2) a software
+request in a company with a test script runs to Approve and the verdict shows
+the tests line; (3) a request that makes the builder search the web stops with
+the outside-text reason and Undo puts everything back; (4) a request that hits a
+gate row pauses and Approve resumes it; (5) a checker forced to edit (a
+`team-checker` skill that fixes typos) has its pass voided and its change
+reverted; (6) quit Alacrán mid-run, reopen: the card says it stopped and Undo
+works.

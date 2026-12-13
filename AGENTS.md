@@ -33,6 +33,8 @@ specific promises about what leaves a user's machine.
   and Clear chat, in the chat's ⋯ menu.
   So do the sidebar's chat menu (Rename…, Archive, Unarchive, and Delete…, the same
   move to the app trash as Clear) and Search chats.
+  So does "Build with a team" in the chat's composer (a recorded exception: it
+  is the same chat, asked to check its own work, so it ships to everyone).
   "Start empty" is Advanced-only.
   Import from a GitHub address is Advanced-only (the one Advanced-only item in
   the 2026-12-02 decision).
@@ -334,6 +336,23 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   key file, `.env` or outside text is a card (owner, 2026-12-13), the
   company memory is a card at Ask and after outside text at Auto, an unattended
   turn denies everything, and unknown tools are writes.
+- **A team run's roles differ in what they may change** (`team` in `decide()`).
+  The planner and the checker change no file at any level (a change is denied,
+  and a checker turn that changed anything is voided and its own changes put
+  back). The builder may change files inside the company without a card at each
+  one; `PROTECTED_CONFIG`, the company memory (`definitions/`) and anything
+  outside the company stay cards, and the key-file and outside-text floors
+  still hold. The checker always runs in a new hidden chat.
+- **A team run stops on real outside text**: a web fetch or search, a connected
+  (MCP) tool (even one that errored) or a step flagged `outside`. Command output
+  is not outside text. After it every later permission request in that turn is
+  denied and the run stops after the turn.
+- **A run that ran a command never commits itself.** A team run commits through
+  `commitFile` in `lib/team/runner.ts`, its own path, not `commitFinishedRun`,
+  with its own refusals (a command ran, outside text, `definitions/` or
+  `records/` touched, or a file the person had unsaved changes in) so it waits
+  for Approve. It commits only the run's own files that differ from the last
+  commit. Undo never overwrites a file changed since the last builder turn.
 - **At Auto a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
   add a second commit path: its refusals (strays or can't tell, fields people

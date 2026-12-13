@@ -668,6 +668,26 @@ list of what actually leaves your machine:
 That's the whole list. The source is right here, so verify it yourself
 rather than taking our word for it.
 
+## Building with a team
+
+In a company's chat, **Build with a team** (beside Skills in the message box)
+turns a request into a checklist. You edit the checklist and press start. Then
+a builder makes the changes and a checker looks at them against each line,
+taking turns for up to three rounds until every line is met; **Two more
+rounds** adds two. It works in Claude Code only today, and only for a company
+whose folder is its own git repository.
+
+When it finishes, a card shows what changed. **Approve** saves it as one
+commit; **Undo** puts the files back, and leaves alone any you changed
+yourself since. Nothing is saved without your Approve, except a clean run at
+**Auto**. The run pauses for your OK at the same points as the chat (money,
+promises, deleting, publishing, access, your AI's config and the company
+memory). It stops if the builder brings in text from outside the company, such
+as a web page or a connected tool's answer. A run that ran a command, changed
+company facts or records, or touched a file you had unsaved changes in always
+waits for you. The planner and checker can't change files. If Alacrán quits
+mid-run, the card says it stopped and Undo still works.
+
 ## Status and honest caveats
 
 Alacrán is genuinely used every day by its author, but it's still a young
