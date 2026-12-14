@@ -2413,6 +2413,33 @@ select option {
   }
 }
 
+/* Windows and panels open with weight and close quickly. The primitives animate through tw-animate, which reads
+   --tw-duration, --tw-ease and the --tw-enter/exit-* values, so the motion is tuned here and components/ui stays
+   untouched. Unlayered, so it beats the primitives' own duration utilities. Centred windows spring; side panels
+   don't, because a spring's overshoot would pull a panel off its edge and show a gap. */
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"][class*="zoom-in"])[data-state="open"] {
+  --tw-duration: .38s; --tw-ease: var(--spring); --tw-enter-scale: .9; --tw-enter-translate-y: 14px;
+}
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])[data-state="closed"] {
+  --tw-duration: .18s; --tw-ease: cubic-bezier(.4, 0, 1, 1); --tw-exit-scale: .95;
+}
+[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="open"] { --tw-duration: .46s; --tw-ease: cubic-bezier(.32, .72, 0, 1); }
+[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="closed"] { --tw-duration: .24s; --tw-exit-scale: 1; }
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .3s; }
+/* The skills list beside the chat slides in when it opens (it mounts with the page, so this runs once per open). */
+.skills-panel { animation: panel-in .42s cubic-bezier(.32, .72, 0, 1) both; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
+
+/* The chat: what you send rises out of the box and settles, and the answer comes in after it. Only the newest turn
+   moves: turns are keyed, so an older one never re-mounts and never replays, and opening a chat moves one turn only. */
+.home-chat-turns > li:last-child > .chat-user { transform-origin: 100% 100%; animation: sent-in .5s var(--spring) both; }
+.home-chat-turns > li:last-child > .chat-time-user { animation: fade-in .3s var(--ease) .15s both; }
+.home-chat-turns > li:last-child > :is(.chat-answer, .working-line, .chat-writing),
+.home-chat-turns > li:last-child .chat-card-wrap { animation: reply-in .42s var(--ease) both; }
+@keyframes sent-in { from { opacity: 0; transform: translateY(28px) scale(.9); } }
+@keyframes reply-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
 /* The page blends; the sidebar stays live so its highlight can glide. */
 .app-sidebar { view-transition-name: app-sidebar; }
 ::view-transition-old(app-sidebar) { display: none; }
@@ -2435,6 +2462,7 @@ select option {
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar, .app-sidebar-highlight, .app-drawer-backdrop, .app-toolbar-title, .composer, .composer button,
   [data-radix-popper-content-wrapper] > [data-state] { transition: none !important; animation: none !important; }
+  [data-slot$="-content"], [data-slot$="-overlay"], .skills-panel, .home-chat-turns * { animation: none !important; }
   .thinking i { animation: none !important; }
   .thinking i:nth-child(1) { transform: translateX(-11px); }
   .thinking i:nth-child(3) { transform: translateX(11px); }
