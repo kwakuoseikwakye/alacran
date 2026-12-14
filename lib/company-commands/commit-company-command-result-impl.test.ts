@@ -419,3 +419,43 @@ describe("owned files (alsoWrites)", { timeout: 20_000 }, () => {
     }
   })
 })
+
+/**
+ * Owner, 2026-12-14: "I click approve and it still cannot go unless I go to the terminal." A review whose document
+ * was already committed by hand (measured: jinsoku's session note was in git) had nothing left to commit, so git
+ * refused, Approve reported the failure and the review never cleared. Nothing left to save is saved.
+ */
+describe("a document already committed", () => {
+  const git = (args: string[]) => run("git", args, { cwd: root })
+  async function repoWithCommittedNote(ignored = false) {
+    vi.doMock("../config", () => ({ AGENTS: [{ id: "ai-company-starter-main", name: "Test", rootPath: root, kind: "command-set" }] }))
+    await git(["init", "-q", "."])
+    await mkdir(path.join(root, "notes/company/digests"), { recursive: true })
+    if (ignored) await writeFile(path.join(root, ".gitignore"), "notes/\nrun-data/\n")
+    else await writeFile(path.join(root, ".gitignore"), "run-data/\n")
+    await writeFile(path.join(root, "notes/company/digests/a.md"), "First")
+    await git(["add", "-A"])
+    await git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "by hand"])
+    const data = path.join(root, "run-data")
+    await mkdir(data)
+    await writeFile(path.join(data, "digest.run.json"), JSON.stringify({ commandId: "digest", outputKind: "new-file-in-dir", outputPath: "notes/company/digests", before: [], beforeDirty: [] }))
+    return data
+  }
+
+  it("clears the review and says it is saved", async () => {
+    const data = await repoWithCommittedNote()
+    const { commitCompanyCommandResultImpl } = await import("./commit-company-command-result-impl")
+    const result = await commitCompanyCommandResultImpl("digest", "notes/company/digests/a.md", "ai-company-starter-main", realExecNoCwd, data)
+    expect(result).toEqual({ committed: true, message: "Already saved" })
+    expect(await readFile(path.join(data, "digest.run.json"), "utf-8").catch(() => null)).toBeNull()
+  })
+
+  it("still reports the failure for a document git ignores, which was never saved", async () => {
+    const data = await repoWithCommittedNote(true)
+    await writeFile(path.join(root, "notes/company/digests/b.md"), "Ignored")
+    const { commitCompanyCommandResultImpl } = await import("./commit-company-command-result-impl")
+    const result = await commitCompanyCommandResultImpl("digest", "notes/company/digests/b.md", "ai-company-starter-main", realExecNoCwd, data)
+    expect(result.committed).toBe(false)
+    expect(await readFile(path.join(data, "digest.run.json"), "utf-8")).toContain("digest")
+  })
+})

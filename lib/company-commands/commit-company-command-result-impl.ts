@@ -142,7 +142,16 @@ export async function commitCompanyCommandResultImpl(
     // the run itself created in its own folder (not there in `before`, a safe name, not a link) are swept in.
     const others = command.outputKind === "new-file-in-dir" ? await otherNewFiles(expectedOutputAbs, path.basename(relativeToRoot), record) : []
     const message = `Run /${command.id} via AI-Native control panel` + (record?.trailer ? `\n\n${record.trailer}` : "")
-    await commitFile(guard.agentRootPath, [relativeToRoot, ...others.map((name) => path.relative(guard.agentRootPath, path.join(expectedOutputAbs, name))), ...owned], message, execFn)
+    const paths = [relativeToRoot, ...others.map((name) => path.relative(guard.agentRootPath, path.join(expectedOutputAbs, name))), ...owned]
+    try {
+      await commitFile(guard.agentRootPath, paths, message, execFn)
+    } catch (err) {
+      // Already committed by hand (in the Terminal, say): nothing left to save is saved, so the review clears instead
+      // of failing on every click (owner, 2026-12-14). Asked only after a failure, so a working commit costs nothing.
+      if (!(await alreadyCommitted(guard.agentRootPath, relativeToRoot, paths, execFn ?? defaultExecFile))) throw err
+      await unlink(recordPath).catch(() => {})
+      return { committed: true, message: "Already saved" }
+    }
     try {
       await afterCommit?.(dataDir, { commandId: command.id, outputKind: command.outputKind })
     } catch {
@@ -175,4 +184,18 @@ async function otherNewFiles(dir: string, reviewed: string, record: { before?: u
     if (info?.isFile()) out.push(name)
   }
   return out
+}
+
+/**
+ * True only when git tracks the reviewed document and reports none of `paths` as changed: the review's work is
+ * already in a commit. An ignored file is not tracked (so false), and git failing is "can't tell" (so false).
+ */
+async function alreadyCommitted(root: string, reviewed: string, paths: string[], execFn: ExecFileFn): Promise<boolean> {
+  try {
+    await execFn("git", ["-C", root, "ls-files", "--error-unmatch", "--", reviewed])
+    const { stdout } = await execFn("git", ["-C", root, "--no-optional-locks", "status", "--porcelain", "--", ...paths])
+    return stdout.trim() === ""
+  } catch {
+    return false
+  }
 }
