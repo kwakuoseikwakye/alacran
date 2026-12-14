@@ -462,40 +462,25 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .native-recent > a:hover span { color:var(--accent); }
 .native-recent > p { padding:16px 2px; color:var(--text-2); font-size:14px; }
 
-.company-info-native { display:grid; grid-template-columns:280px minmax(0,780px); min-height:calc(100dvh - 60px); justify-content:center; }
-.company-info-index { padding:38px 24px; border-right:1px solid var(--border); }
-.company-info-index header { margin-bottom:24px; }
-.company-info-index h1 { font-size:24px; font-weight:650; letter-spacing:-.025em; }
-.company-info-index p { margin-top:5px; color:var(--text-2); font-size:13px; }
-.company-info-section-tabs ul { display:grid; }
-.company-info-section-tabs a { display:flex; align-items:center; gap:11px; min-height:44px; margin:2px 0; padding:0 12px; border-radius:8px; color:var(--text-2); font-size:14px; }
-.company-info-section-tabs a svg { width:17px; }
-.company-info-section-tabs a:hover,.company-info-section-tabs a.active { background:var(--surface-2); color:var(--text); }
-.company-info-section-tabs a.active { box-shadow:inset 2px 0 var(--accent); }
-.company-info-editor { padding:58px 62px 80px; }
-.company-info-editor > header { margin-bottom:42px; }
-.company-info-editor > header > p { color:var(--text-3); font-size:12px; }
-.company-info-editor > header h2 { margin-top:8px; font-size:30px; font-weight:650; letter-spacing:-.035em; }
+.company-info-native { display:grid; grid-template-columns:minmax(0,760px); min-height:calc(100dvh - 60px); justify-content:center; }
+.company-info-editor { padding:48px 32px 80px; }
+.company-info-editor > header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:28px; }
+.company-info-editor > header h2 { font-size:28px; font-weight:650; letter-spacing:-.035em; }
 .company-info-editor > header span { display:block; margin-top:8px; color:var(--text-2); font-size:14px; }
 /* Each answer is its own soft panel; space, not a rule, separates them. */
-.company-info-editor > section, .company-info-business > section { margin-top:12px; padding:18px 20px 16px; border-radius:var(--r-panel); background:var(--surface); }
+.company-info-editor > section { margin-top:12px; padding:18px 20px 16px; border-radius:var(--r-panel); background:var(--surface); }
 .company-info-editor > section.company-info-ai { background:color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .company-info-editor h3 { margin-bottom:8px; font-size:13px; font-weight:600; }
-/* Read-only text, so it must not look like an input: no box, no border. */
-.company-info-value { padding:4px 0; font-size:15px; line-height:1.5; }
-.company-info-actions { display:flex; align-items:center; gap:18px; margin-top:18px; }
-.company-info-edit { width:220px; }
-.company-info-guide-link { color:var(--text-2); font-size:13px; text-decoration:underline; text-underline-offset:3px; }
-.company-info-guide-link:hover { color:var(--accent); }
+.company-info-edit { flex:none; width:200px; }
+.company-info-business dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 24px; margin-top:4px; }
+.company-info-business dt { color:var(--text-3); font-size:12px; }
+.company-info-business dd { margin-top:2px; font-size:15px; line-height:1.5; overflow-wrap:anywhere; }
+.company-info-business dd.company-info-empty { color:var(--text-3); }
 .company-info-ai > div { max-width:none; margin-top:8px; }
 .company-info-editor section > p { margin-top:7px; color:var(--text-3); font-size:12px; }
 /* Tools and Routines: helper text a person must read to act on, so the readable tier at body size (AA in both themes). */
 .company-info-editor > section.company-info-assistant > p { color:var(--text-2); font-size:14px; }
 .company-info-assistant > div { margin-top:12px; }
-.company-info-editor > section.company-info-privacy { display:flex; gap:12px; background:var(--surface-2); }
-.company-info-privacy > svg { width:18px; color:var(--text-2); }
-.company-info-privacy strong { font-size:13px; }
-.company-info-privacy p { color:var(--text-2); font-size:12px; }
 .company-info-advanced { margin-top:12px; padding:6px 20px; border-radius:var(--r-panel); background:var(--surface); }
 .company-info-advanced > summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; color:var(--text-2); font-size:13px; }
 .company-info-advanced > summary:hover { color:var(--text); }
@@ -577,11 +562,10 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   .preferences-toolbar li { display:flex; align-items:center; }
   .preferences-toolbar a { min-width:max-content; }
   .section-tabs-group { margin:0 4px 0 10px; white-space:nowrap; }
-  .company-info-index { display:flex; overflow-x:auto; padding:16px; border-right:0; }
-  .company-info-index header { min-width:180px; margin:0 18px 0 0; }
-  .company-info-section-tabs ul { display:flex; }
-  .company-info-section-tabs a { min-width:max-content; }
-  .company-info-editor { padding:34px 24px 70px; }
+  .company-info-editor { padding:28px 18px 70px; }
+  .company-info-editor > header { flex-direction:column; align-items:stretch; }
+  .company-info-edit { width:auto; }
+  .company-info-business dl { grid-template-columns:1fr; }
   .native-approvals-list > p { display:none; }
 }
 
@@ -2430,11 +2414,13 @@ select option {
 .composer-suggestions button:active { transform: scale(.97); }
 
 /* ---- motion: menus open from their trigger, pages blend, work "thinks" ---- */
-@keyframes glass-in { from { opacity: 0; transform: scale(.96); filter: blur(2px); } }
+/* Opacity and transform only, so the compositor runs it: a `filter` here re-drew the menu AND its backdrop blur on
+   every frame of the open, which is what made menus stutter (2026-12-14). */
+@keyframes glass-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes glass-out { to { opacity: 0; transform: scale(.98); } }
 [data-radix-popper-content-wrapper] > [data-state="open"] {
   transform-origin: var(--radix-popper-transform-origin);
-  animation: glass-in .26s var(--spring) both;
+  animation: glass-in .2s var(--spring) both;
 }
 [data-radix-popper-content-wrapper] > [data-state="closed"] { animation: glass-out .14s var(--ease) both; }
 
@@ -2502,7 +2488,7 @@ select option {
 /* ---- choosing an AI: one tile each, one click to switch ---------------------
    Used on Company profile ("Your AI") and in Home's "Running on ..." menu. The
    chosen tile is marked by a check and an accent ring, never colour alone. */
-.ai-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+.ai-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
 .ai-tile {
   position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:3px;
   min-height:60px; padding:11px 34px 11px 14px; border-radius:var(--r-control);

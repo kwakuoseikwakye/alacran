@@ -132,6 +132,17 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   as `auto-edits`, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask
   counts only if the person chose it (`askChosen`), so pre-1.2 chats move to the default.
   Taking an agent out of chat is a one-line removal from the set.
+- **The chat's rules are its own, in `lib/chat-engine/seed.ts` (`chatRules`).**
+  The read-only voice assistant's rules (v141: "you cannot change anything",
+  "only what you were given above", the command-proposal catalogue) were deleted
+  on 2026-12-14, because the chat acts like the Terminal and obeyed them over its
+  own tools. `lib/assistant/persona.ts` now holds only who the assistant is
+  (`personaIdentity`) and the department proposals, which stay cards because the
+  app, not a file edit, changes a department. Never re-add a "can't change" or
+  "answer only from the prompt" rule to the chat. The chat may read
+  `state/shared-knowledge.md` (kept current by `sharedKnowledgeForTerminal`) and
+  the company's own other chats (`otherChatsSection`; reading one taints the
+  session in `sessions.ts`), never another company's chats.
 - **A security guard outlives the configuration that makes it unreachable.**
   `enforcesToolScope`, `CompanyCommand.untrustedInput`, the refusal in
   `runCompanyCommandImpl` and `bashPatterns` may look dead today. Do not delete

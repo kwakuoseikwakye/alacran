@@ -1,7 +1,6 @@
 import { lstat, realpath as fsRealpath } from "node:fs/promises"
 import path from "node:path"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
-import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
 
 /**
@@ -30,6 +29,8 @@ export type PolicyInput = {
   root: string
   /** chatKeyPaths() prefixes: never readable, never writable. */
   keyPaths: string[]
+  /** This company's chats (assistantChatsDir): readable, so one chat can look at what was said in another. */
+  chatsDir?: string
   /** Claude Code's own memory folder for this company (claudeMemoryDir). */
   memoryDir?: string
   /** A command's full text, when the request is one. */
@@ -94,7 +95,7 @@ const CHANGES: StepKind[] = ["edit", "create", "delete", "move"]
  * is caught, which is the safe direction.
  */
 function namesGuarded(command: string, keyPaths: string[]): boolean {
-  const names = [...PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")), "secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))]
+  const names = [...PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")), "secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), ...keyPaths.map((p) => path.basename(p))]
   return names.some((n) => n !== "" && command.includes(n))
 }
 
@@ -117,8 +118,14 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   if (input.unattended) return "deny"
   // 2. Key files: never, at any level. A `.env` anywhere counts.
   if (any((p) => isCompanyKeyFile(path.relative(root, p)) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
-  // 3. Text people outside the company wrote, and other companies' shared knowledge (already in the seed, fenced): never read by a file tool.
-  if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))) || p === path.join(root, SHARED_FILE))) return "deny"
+  // 3. Text people outside the company wrote: never read by a file tool (it reaches the chat fenced, by the app).
+  // What linked companies share (SHARED_FILE) is readable, so a long chat can re-read it as the Terminal does.
+  if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))))) return "deny"
+  // 3a. The company's other chats: readable (sessions.ts taints the session when one is read).
+  if (read && input.chatsDir && resolved.length > 0) {
+    const chats = await realOrParent(path.resolve(input.chatsDir), realpath, exists)
+    if (chats && resolved.every((r) => r.real !== null && within(r.real, chats))) return "allow"
+  }
   // 3b. Subagents, skills and planning change nothing themselves; what they then do is asked about on its own.
   if (input.kind === "agent" || input.kind === "skill" || input.kind === "plan") return "allow"
   if ((input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind)) return "deny"

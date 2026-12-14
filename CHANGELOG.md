@@ -17066,3 +17066,70 @@ Code's usage reading is no longer shown on another agent's chat.
 app before release. Codex at Ask. Codex's adapter has no install button yet
 (`npm install -g @agentclientprotocol/codex-acp`). The Approve-refusing-after-a-
 person-edits and quit-recovery bugs from 2026-12-13 are separate and untouched.
+
+## v282 (2026-12-14): the chat works like a bot for the company
+
+*Ships in v1.7.1.*
+
+### What's new for you (feature, v1.7.1)
+
+The chat now looks things up and knows what your other chats and linked companies know, and Company profile is one short page.
+
+- **It looks before it answers.** Ask where you left off, what a note says or what changed, and it reads the files and answers, the way your Terminal does. If the answer isn't there, it says so and where it looked.
+- **It knows your other chats.** Each chat sees the titles of the company's other chats and can open one when you mention an earlier conversation.
+- **It can re-read what linked companies share** during a long chat, instead of only what was shared when the chat started.
+- **It does company work itself.** Asked for a digest, a retro or a record, it does it from the company's skills, instead of drafting a card for you to approve. Adding, changing or removing a department still shows a card, because the app makes that change.
+- **Company profile, rearranged.** Your business first, with Edit beside it, then Your AI, Tools and Routines, in one column. The section list, the "N of 4" counter, the guide link and the privacy note are gone; the guide is still under More settings, behind its own "?".
+- **Smoother.** A model you pick shows at once, instead of after the save. Menus open without a stutter. A long chat no longer gets slower as an answer streams in.
+
+**Root cause of "no knowledge of the workspace".** The live chat's opening
+prompt still carried the read-only voice assistant's rules (v141): "Only what you
+were given above … If it isn't there, say what you'd need and where it would
+live", a 14-command proposal catalogue introduced with "While you cannot directly
+edit files", and "Never describe your own tools". An agent with the Terminal's
+tools obeyed them over its tools. v281 removed one line of that block and missed
+the rest. The whole voice rule set is now deleted (`buildPersonaBlock`,
+`buildWrittenPersonaBlock`, and the dead read-only `buildChatPrompt` with its
+helpers and snapshot files). The chat's rules are `chatRules` in
+`lib/chat-engine/seed.ts`; `persona.ts` keeps only `personaIdentity` and
+`departmentProposalRules`. The seed test refuses every voice-era sentence and
+fails on the old prompt.
+
+**Sharing.** `sessions.ts` now starts each chat with `sharedKnowledgeForTerminal`
+(the snapshot plus `state/shared-knowledge.md` kept current), and `decide()` no
+longer refuses a file read of that file; it and `bashFloorDenies` dropped it from
+their deny lists. The seed names up to 10 of the company's other chats
+(`otherChatsSection`, by title and file). `decide()` allows reads inside that
+company's chats folder (`chatsDir`), and only reads: a change there is still a
+card, and another company's chats are outside the folder. A finished read or
+search that reached the folder taints the session, because an earlier answer can
+quote outside text. Titles are the person's own first messages, collapsed to one
+line.
+
+**Smoothness, measured.** `ChatAnswerText` is memoized on its text: every
+streamed chunk re-rendered the whole thread, and one long answer's markdown costs
+about 0.17 ms to render on the server (more in the browser), so a 60-answer chat
+re-parsed about 10 ms of markdown per chunk. The menu open animation faded
+`filter: blur(2px)` on an element with a 24 px `backdrop-filter`, which redraws
+both every frame; it is now opacity and transform only, at 0.2 s. The AI picker
+applies a choice before saving and undoes it if the save is refused.
+
+**Rejected again: a `loading.tsx` skeleton.** It was tried for "moving between
+pages" and pulled: `motion.test.ts` pins its absence, because React 19 holds a
+Suspense fallback for at least 300 ms once shown, so every click into a fast page
+got slower (2026-12-11). Page moves keep the instant sidebar highlight, the
+hover prefetch and the 300 ms blend.
+
+**Checked: companies still in `~/Alacran/`.** The 1.0 move leaves a company
+where it is on any doubt, so some old installs keep `~/Alacran/<slug>`. Nothing
+in the chat assumes `~/.alacran/companies`. `sessions.ts` realpaths the
+registered root before the policy uses it, so on a case-insensitive disk
+`~/Alacran/x` and `~/alacran/x` get the same answers and the same Claude memory
+folder. A session-start hook (no model call) confirmed Claude Code picks the
+Terminal's project folder for either spelling.
+
+**Left open.** The live before/after (one small real chat turn each way in a
+`/tmp` company) was refused by the automated pass's safety check under the
+standing rule against running real agent turns, so it is the owner's hand-test.
+Page-load time on a large real company was not measured: doing so would run the
+app's background jobs against real company folders.

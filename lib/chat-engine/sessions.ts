@@ -7,7 +7,7 @@ import { dataPath } from "@/lib/data-dir"
 import { ADMITTED_CHAT_AGENTS, AI_EXECUTORS, type AiExecutor, type AiExecutorId } from "@/lib/ai-executors"
 import { readCompanySkills, type EnabledSkill } from "@/lib/assistant/skills"
 import { readAssistantSettings, type AssistantSettings } from "@/lib/assistant/settings"
-import { sharedKnowledgeFor } from "@/lib/sharing/shared-for-company"
+import { sharedKnowledgeForTerminal } from "@/lib/sharing/shared-for-company"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import type { AssistantPersona } from "@/lib/assistant/persona"
@@ -40,7 +40,7 @@ import { chatHadOutsideText } from "@/lib/chat/skill-draft"
 import { buildCompactPrompt, skillDraftSection, SUMMARY_MAX_CHARS } from "@/lib/chat/prompt"
 import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
-import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
+import { assistantChatsDir, chatFile, listChats, MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
 import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { chatCatalogs, createAcpDriver, isAcpAgent } from "./acp-driver"
@@ -171,7 +171,9 @@ function resolve(deps: EngineDeps) {
       deps.answerLocally ?? ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
     newNonce: deps.newNonce ?? newFenceNonce,
     readSettings: deps.readSettings ?? readAssistantSettings,
-    sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeFor,
+    // The Terminal's version: the snapshot plus state/shared-knowledge.md kept current, so the chat can re-read what a
+    // linked company shares during a long conversation (owner, 2026-12-14).
+    sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeForTerminal,
     readSkills: deps.readSkills ?? readCompanySkills,
     listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
     runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
@@ -197,20 +199,35 @@ function withFixes(agentId: string, failure: ClassifiedFailure): ChatFailure {
   }
 }
 
+/** How many of the company's other chats the seed names. */
+const OTHER_CHATS_MAX = 10
+
+/** Where this company's chats are kept: readable from a chat (policy.ts), and reading one taints the session. */
+const chatsDirOf = (s: Session): string => assistantChatsDir(s.ref.companyId, { dataDir: s.d.dataDir })
+
+/** A read or search that reached the company's chats folder: an earlier chat can quote outside text. */
+const readsOtherChat = (step: Step, chatsDir: string): boolean =>
+  (step.kind === "read" || step.kind === "search") && step.status === "done" && (step.target ?? "").includes(chatsDir)
+
 /** The real session setup: everything the seed needs, read once when a session starts, and the session's tools. */
-type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "issueRelayToken" | "runTmpDir" | "newNonce">
+type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "issueRelayToken" | "runTmpDir" | "newNonce" | "dataDir">
 async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection): Promise<SessionSetup> {
   const agent = (await d.agents()).find((a) => a.id === ref.companyId)
   if (!agent) throw new Error("I can't find that company.")
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [history, memory, persona, shared, skills, settings] = await Promise.all([
+  const [history, memory, persona, shared, skills, settings, chats] = await Promise.all([
     d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
     readMemory(agent.id, memDeps),
     d.readPersona(agent.rootPath).catch(() => null),
     d.sharedKnowledge(agent.id).catch(() => ""),
     d.readSkills(agent.rootPath).catch(() => []),
     d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
+    listChats(agent.id, { dataDir: d.dataDir }, OTHER_CHATS_MAX + 1),
   ])
+  const otherChats = chats
+    .filter((c) => c.chatId !== ref.chatId)
+    .slice(0, OTHER_CHATS_MAX)
+    .map((c) => ({ title: c.title, updatedAt: c.updatedAt, path: chatFile({ companyId: agent.id, chatId: c.chatId }, { dataDir: d.dataDir }) }))
   const canSave = agent.kind === "command-set"
   // Tools in chat: only an agent that enforces a tool scope AND can allowlist MCP tools by name.
   const executor = executorOf(selection.agentId)
@@ -240,6 +257,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     canSave,
     nonce: d.newNonce(),
     skills,
+    otherChats,
     ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
     history,
     message,
@@ -455,7 +473,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   if (e.type === "step") {
     upsertStep(live, e.step)
-    if (taints(e.step)) s.tainted = true
+    if (taints(e.step) || readsOtherChat(e.step, chatsDirOf(s))) s.tainted = true
     emit(s.key, { type: "step", step: e.step })
     // A finished step does not by itself change what the agent is doing.
     if (e.step.status === "running" && live.activity !== "waiting") setActivity(s, live, "step")
@@ -478,7 +496,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {

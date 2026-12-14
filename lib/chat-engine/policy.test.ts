@@ -99,8 +99,16 @@ describe("decide: the security review's cases", () => {
       for (const kind of ["read", "edit"] as const) expect(await run({ kind, paths: [p], level: "full-access" })).toBe("deny")
     }
   })
-  it("other companies' shared knowledge is never read by a file tool", async () => {
-    expect(await run({ kind: "read", paths: ["/c/state/shared-knowledge.md"], level: "full-access" })).toBe("deny")
+  it("what linked companies share is readable, as in the Terminal (owner, 2026-12-14)", async () => {
+    expect(await run({ kind: "read", paths: ["/c/state/shared-knowledge.md"], level: "ask" })).toBe("allow")
+  })
+  it("the company's other chats are readable, and only reading: a change there is a card", async () => {
+    const chats = "/data/chats/acme/assistant"
+    expect(await run({ kind: "read", paths: [`${chats}/a.jsonl`], level: "ask", chatsDir: chats })).toBe("allow")
+    expect(await run({ kind: "search", paths: [chats], level: "ask", chatsDir: chats })).toBe("allow")
+    expect(await run({ kind: "edit", paths: [`${chats}/a.jsonl`], level: "auto-edits", chatsDir: chats })).toBe("card")
+    // Another company's chats are not this one's.
+    expect(await run({ kind: "read", paths: ["/data/chats/other/assistant/a.jsonl"], level: "ask", chatsDir: chats })).toBe("card")
   })
   it("the instruction files an agent loads by itself are a card at full access", async () => {
     for (const p of ["/c/CLAUDE.local.md", "/c/GEMINI.md", "/c/AGENTS.override.md"]) expect(await run({ level: "full-access", paths: [p] })).toBe("card")
@@ -225,12 +233,12 @@ describe("decide at Auto (2026-12-12)", () => {
   it("AC3: edit, create, delete and move inside the company go ahead, before and after outside text", async () => {
     for (const tainted of [false, true]) for (const kind of ["edit", "create", "delete", "move"] as const) expect(await auto({ kind, tainted }), `${kind} ${tainted}`).toBe("allow")
   })
-  it("AC5: the floor holds whatever the taint: key files, .env, secrets/, outside text and the shared file", async () => {
+  it("AC5: the floor holds whatever the taint: key files, .env, secrets/, and outside text", async () => {
     for (const tainted of [false, true]) {
       for (const p of ["/c/secrets/k.txt", "/c/.env", "/c/app/.env.local", "/data/run-tmp/x.json", "/data/composio.json"]) {
         for (const kind of ["read", "edit"] as const) expect(await auto({ kind, paths: [p], tainted }), p).toBe("deny")
       }
-      for (const p of ["/c/notes/company/messages/x.md", "/c/notes/company/email-checks/y.md", "/c/state/shared-knowledge.md"]) expect(await auto({ kind: "read", paths: [p], tainted }), p).toBe("deny")
+      for (const p of ["/c/notes/company/messages/x.md", "/c/notes/company/email-checks/y.md"]) expect(await auto({ kind: "read", paths: [p], tainted }), p).toBe("deny")
     }
   })
   it("AC6: protected config is a card, tainted or not", async () => {

@@ -78,11 +78,18 @@ describe("choosing in the picker", () => {
     expect(act.saveChatSelection).toHaveBeenCalledWith({ companyId: "acme", chatId: CHAT }, null, "default")
   })
 
-  it("a refusal shows its sentence and changes nothing", async () => {
-    act.saveChatSelection.mockResolvedValue({ ok: false, message: "That AI or model isn't available, so nothing changed." })
+  it("a pick shows at once; a refusal shows its sentence and undoes it", async () => {
+    let resolve: (v: { ok: false; message: string }) => void = () => {}
+    act.saveChatSelection.mockReturnValue(new Promise((r) => (resolve = r)))
+    const undo = vi.fn()
+    onChange.mockReturnValue(undo)
     content(render()).onPick({ selection: SONNET, how: "chat" })
+    // Before the save answers, the choice is already shown.
+    expect(onChange).toHaveBeenCalledWith(SONNET, "chat")
+    expect(undo).not.toHaveBeenCalled()
+    resolve({ ok: false, message: "That AI or model isn't available, so nothing changed." })
     await vi.waitFor(() => expect(h.setters[4]).toHaveBeenCalledWith("That AI or model isn't available, so nothing changed."))
-    expect(onChange).not.toHaveBeenCalled()
+    expect(undo).toHaveBeenCalledOnce()
   })
 
   it("in a new chat, the choice is saved under the id the chat will use for its first send", async () => {
