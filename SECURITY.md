@@ -167,16 +167,20 @@ the mode that asks, and every edit, deletion, move and command waits for Allow
 on a card that shows it; Deny tells the agent not to try another way.
 
 Whatever you answer, at every level: the agent's file tools never read
-`secrets/`, a `.env` file, the key files, the outside-message folders or the
-shared-knowledge file. A command whose text names one of them is refused by
+`secrets/`, a `.env` file, the key files or the outside-message folders. They
+may read `state/shared-knowledge.md` (what linked companies share with this one,
+kept current by Alacrán) and this company's other chats in Alacrán's own data, so
+a chat can use what another chat or a linked company knows; both can quote text
+from outside the company, so reading either counts as outside text below, and a
+chat never reads another company's chats. A command whose text names one of the forbidden ones is refused by
 Claude Code itself, but that is a text match, not a guarantee: a command that
 reaches one indirectly (after a `cd`, or through a wildcard) isn't caught, and
 at Auto it is the classifier's call. For a change the agent's file tools make, a
 file that configures an agent is a card, and so is a path that leaves the folder
 or can't be resolved. A change to the company memory (`definitions/`) is a card
 at Ask, and at Auto once the session has read text from outside the company (a
-command's or tool's output, a fetch, or a search whose results come from the
-outside-message folders); at Ask every change after that is a card. Routines
+command's or tool's output, a fetch, a search whose results come from the
+outside-message folders, or another chat); at Ask every change after that is a card. Routines
 and send-later turns run with nobody there, so every request is refused and
 they never run at Auto.
 

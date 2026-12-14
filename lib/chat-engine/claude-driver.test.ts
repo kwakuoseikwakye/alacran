@@ -95,10 +95,10 @@ describe("claudeEngineArgs", () => {
   })
 
   // AC5: at Auto a command no longer comes to a card, so a command naming a floor path is refused by Claude Code.
-  it.each(LEVELS)("AC5: a command naming a key file, a .env, outside text or the shared file is denied, in both shapes, at %s", (level) => {
+  it.each(LEVELS)("AC5: a command naming a key file, a .env or outside text is denied, in both shapes, at %s", (level) => {
     for (const unattended of [false, true]) {
       const denied = after(args({ selection: { ...SELECTION, level }, unattended }), "--disallowedTools").split(",")
-      for (const rule of ["Bash(*secrets*)", "Bash(*.env*)", "Bash(*state/shared-knowledge.md*)", "Bash(*run-tmp*)", "Bash(*composio.json*)"]) expect(denied).toContain(rule)
+      for (const rule of ["Bash(*secrets*)", "Bash(*.env*)", "Bash(*run-tmp*)", "Bash(*composio.json*)"]) expect(denied).toContain(rule)
       for (const dir of OUTSIDE_TEXT_DIRS) expect(denied).toContain(`Bash(*${dir.replace(/\/$/, "")}*)`)
     }
   })
@@ -119,7 +119,7 @@ describe("claudeEngineArgs", () => {
 
   it.each(LEVELS)("key files, .env files and outside-text folders are denied, and secrets/ is never written, at %s", (level) => {
     const denied = after(args({ selection: { ...SELECTION, level } }), "--disallowedTools").split(",")
-    for (const rule of ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", "Read(./state/shared-knowledge.md)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) {
+    for (const rule of ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) {
       expect(denied).toContain(rule)
     }
   })

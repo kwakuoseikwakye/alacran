@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { memo, useState } from "react"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { copyText } from "@/lib/copy-text"
 import { readAloud, type ReadOptions } from "@/lib/voice/reader"
@@ -10,9 +10,12 @@ import { CardMenu } from "./card-menu"
 import { ReactionPicker } from "./reaction-picker"
 
 /** The answer's own words: markdown structure as React text nodes, never HTML. */
-export function ChatAnswerText({ text }: { text: string }) {
+// Memoized on its text: the chat re-renders on every streamed chunk, and without this every earlier answer in the
+// thread re-parsed its markdown each time, so a long chat got slower as it went (owner, 2026-12-14: "let the ui
+// reactions go smoothly").
+export const ChatAnswerText = memo(function ChatAnswerText({ text }: { text: string }) {
   return <PureMarkdown src={text} variant="reading" />
-}
+})
 
 export type ChatCardProps = {
   /** `<answer id>#<index>` */

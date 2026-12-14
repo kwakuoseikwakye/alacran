@@ -1,3 +1,4 @@
+import type { PolicyInput } from "./policy"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
@@ -555,6 +556,21 @@ describe("sessions", () => {
     const answer = await done
     expect(cards).toHaveBeenCalledWith(expect.objectContaining({ outside: true }), expect.anything())
     expect(answer.tainted).toBe(true)
+  })
+
+  it("reading one of the company's other chats taints the session; reading a company file doesn't", async () => {
+    const policy = vi.fn(async (_input: PolicyInput) => "allow" as const)
+    const { driver, done } = await send({ d: deps({ dataDir: "/data/chats", policy }) })
+    driver.emit({ type: "step", step: { ...step("s-1", "read", "done"), target: "/c/notes/plan.md" } })
+    driver.emit(ask("r1", "read", ["/c/notes/x.md"]))
+    await until(() => policy.mock.calls.length === 1)
+    expect(policy.mock.calls[0][0]).toMatchObject({ tainted: false, chatsDir: "/data/chats/acme/assistant" })
+    driver.emit({ type: "step", step: { ...step("s-2", "read", "done"), target: "/data/chats/acme/assistant/b.jsonl" } })
+    driver.emit(ask("r2", "read", ["/c/notes/y.md"]))
+    await until(() => policy.mock.calls.length === 2)
+    expect(policy.mock.calls[1][0]).toMatchObject({ tainted: true })
+    finished(driver)
+    expect((await done).tainted).toBe(true)
   })
 
   it("a tainted seed taints the session from its first message", async () => {

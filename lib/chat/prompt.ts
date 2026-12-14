@@ -1,11 +1,9 @@
-import { buildAppMapBlock } from "@/lib/assistant/app-map"
-import { buildWrittenPersonaBlock, type AssistantPersona } from "@/lib/assistant/persona"
+import type { AssistantPersona } from "@/lib/assistant/persona"
 import { fenceNotice, fenceUntrusted } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { OTHER_FACTS_KEY } from "@/lib/memory-core/company-file"
 import { isUnfilled } from "@/lib/memory-core/unfilled"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { ASSISTANT_SKILLS_MAX, assistantDisplayName, oneLine } from "@/lib/assistant/basics"
-import { ASSISTANT_RULES } from "@/lib/assistant/gate"
 import { sinceLastSummary, type ChatTurn } from "./thread"
 import { MAX_DRAFT_FILES } from "./skill-draft"
 
@@ -17,7 +15,6 @@ export const HISTORY_MAX_TURNS = 12
 export const HISTORY_MAX_CHARS = 6_000
 export const HISTORY_MAX_PER_TURN = 1_500
 const FACTS_MAX_CHARS = 8_000
-export const PROMPT_MAX_BYTES = 120_000
 
 export { OUTSIDE_TEXT_DIRS }
 
@@ -54,18 +51,6 @@ export function newestFitting(lines: string[], maxLines: number, maxChars: numbe
 
 export const SUMMARY_HEADING = "Summary of the earlier conversation, which you wrote when asked:"
 
-/**
- * The newest turns, oldest first, bounded by count and characters (AC19). After a summary ("Summarize
- * earlier messages"), only the turns after it, with the summary in front: the summary is at most
- * SUMMARY_MAX_CHARS, so the whole stays bounded. The caller fences it.
- */
-export function recentTurnsForPrompt(turns: ChatTurn[], them = "The person"): string {
-  const { summary, after } = sinceLastSummary(turns)
-  const kept = newestFitting(conversationLines(after, them, HISTORY_MAX_PER_TURN), HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
-  const head = summary ? [`${SUMMARY_HEADING}\n${cap(summary.text.trim(), SUMMARY_MAX_CHARS)}`] : []
-  return [...head, ...kept].join("\n\n")
-}
-
 /** A summary is kept to this; the AI is asked for 300 words. */
 export const SUMMARY_MAX_CHARS = 4_000
 /** What a compaction reads: every turn since the last summary, newest kept. */
@@ -95,21 +80,6 @@ export function buildCompactPrompt(input: { companyName: string; persona: Assist
   ]
     .filter(Boolean)
     .join("\n\n")
-}
-
-/**
- * From the first section the app read out of an outside-text folder to the end of the context is fenced.
- * A heading-looking line inside a message is message text, so nothing inside the fence may end it.
- * ponytail: the company's own sections that follow are fenced too (safe direction); gatherer-tagged boundaries if that ever costs answers.
- */
-export function fenceOutsideSections(context: string, nonce: string): string {
-  const lines = context.split("\n")
-  const start = lines.findIndex((line) => {
-    const head = /^#{2,3} (\S+)/.exec(line)
-    return head !== null && OUTSIDE_TEXT_DIRS.some((dir) => head[1].startsWith(dir))
-  })
-  if (start < 0) return context
-  return [...lines.slice(0, start), fenceUntrusted(lines.slice(start).join("\n"), nonce)].join("\n")
 }
 
 export function factsSection(memory: ChatPromptInput["memory"]): string {
@@ -226,45 +196,4 @@ export function sourcesSection(companyName: string): string {
 <sources>
 <the path of one file you used, as shown above; one per line>
 </sources>`
-}
-
-export function buildChatPrompt(input: ChatPromptInput): string {
-  const them = input.persona?.userName || "the person"
-  const history = recentTurnsForPrompt(input.history, input.persona?.userName || "The person")
-  const name = assistantDisplayName(input.persona)
-  const persona = input.persona ? { ...input.persona, assistantName: "" } : null
-  const sections = (context: string, shared: string) =>
-    [
-      introLine(name, input.companyName),
-      skillsSection(input.skills, input.readFrom),
-      toolsSection(input.tools),
-      // After everything a skill author or a tool can say, before the persona and every fenced block: the app's own rules.
-      ASSISTANT_RULES,
-      buildWrittenPersonaBlock(persona).trim(),
-      `What ${input.companyName}'s company file says right now (definitions/ontology/company.yaml, read just now — this beats anything older below):\n${factsSection(input.memory)}`,
-      input.readFrom
-        ? `You may read more of this company's files with your read tools, under ${input.readFrom}. You cannot change any of them.`
-        : "You have no file access in this run: everything the app read for you is below, so answer from it and never offer to open or check a file.",
-      `${fenceNotice(input.nonce, "what other companies share with this one, text written by people outside this company (messages and emails), and the earlier turns of this conversation, which can quote them.")}`,
-      shared.trim() ? `What other companies on this computer share with ${input.companyName}:\n${fenceUntrusted(shared.trim(), input.nonce)}` : "",
-      `What the app read from ${input.companyName}'s files for this message:\n${fenceOutsideSections(context, input.nonce)}`,
-      history ? `The conversation so far, oldest first:\n${fenceUntrusted(history, input.nonce)}` : "",
-      input.canSave ? factFormatSection(them) : "",
-      input.canSave && input.draftSkill ? skillDraftSection(them) : "",
-      sourcesSection(input.companyName),
-      buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),
-      `New message from ${them}:\n${input.message}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n")
-
-  // Over budget: the gathered context gives way first, then what other companies share; everything else is bounded.
-  const overBy = (p: string) => new TextEncoder().encode(p).length - PROMPT_MAX_BYTES
-  const shrink = (s: string, over: number) => cap(s, Math.max(0, s.length - over - 1_000))
-  let context = input.context
-  let shared = input.shared
-  let prompt = sections(context, shared)
-  if (overBy(prompt) > 0) prompt = sections((context = shrink(context, overBy(prompt))), shared)
-  if (overBy(prompt) > 0) prompt = sections(context, (shared = shrink(shared, overBy(prompt))))
-  return prompt
 }

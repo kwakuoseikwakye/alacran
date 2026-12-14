@@ -131,7 +131,8 @@ export type AgentPickerProps = {
   followsDefault: boolean
   agents: PickerAgent[]
   busy: boolean
-  onChange: (s: Selection, how: Scope | "default") => void
+  /** Applied the moment the person picks; may return an undo, called if the save then fails. */
+  onChange: (s: Selection, how: Scope | "default") => void | (() => void)
   fallbackLabel: string
   ready?: Readiness
   limits?: LimitWindow[]
@@ -167,13 +168,17 @@ export function AgentPicker(p: AgentPickerProps) {
 
   const choose = async ({ selection, how }: PickerChoice) => {
     const chatId = p.chat.chatId === "new" ? (shared?.newChatId() ?? crypto.randomUUID()) : p.chat.chatId
+    // Shown at once, saved behind it, undone if the save fails: the chip used to wait a round trip (2026-12-14).
+    const next = how === "default" ? p.companyDefault : selection
+    const undo = next ? p.onChange(next, how) : undefined
     setPending(true)
     const result = await saveChatSelection({ companyId: p.chat.companyId, chatId }, selection, how).catch(() => ({ ok: false as const, message: "Couldn't save that choice, so nothing changed. Try again." }))
     setPending(false)
-    if (!result.ok) return setMessage(result.message)
+    if (!result.ok) {
+      undo?.()
+      return setMessage(result.message)
+    }
     setMessage(null)
-    const next = how === "default" ? p.companyDefault : selection
-    if (next) p.onChange(next, how)
   }
 
   const agentId = p.selection?.agentId ?? p.agents[0]?.agentId ?? "claude-code"
@@ -390,9 +395,11 @@ export function ChatAgentMenu(props: { companyId: string; chatId: string; fallba
       ready={props.ready}
       limits={props.limits}
       left={props.left}
-      onChange={(selection, how) =>
+      onChange={(selection, how) => {
+        const before = data
         menu?.setLoaded?.((d) => ({ ...d, selection, source: how === "default" ? "company" : "chat", companyDefault: how === "chat+company" ? selection : d.companyDefault }))
-      }
+        return () => menu?.setLoaded?.(() => before)
+      }}
     />
   )
 }

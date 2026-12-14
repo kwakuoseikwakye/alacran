@@ -477,11 +477,9 @@ export function AgentCard({
     <div className="company-panel-body a-rise">
       {/* The masthead that stood here repeated Home's latest activity and
           carried Get Started, both removed at the owner's request
-          (2026-09-25). Only the guide stays, opened from Company profile's
-          "What else can I do here?", so it explains only buttons below. */}
+          (2026-09-25). Only the guide stays, behind its own "?", so it explains only buttons below. */}
       {showCompanyGuide && (
         <CompanyGuide
-          showTrigger={false}
           companyName={agent.name}
           showOpenTerminalButton={showOpenTerminalButton}
           showGetStartedButton={false}

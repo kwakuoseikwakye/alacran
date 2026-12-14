@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "
 import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
-import { recentTurnsForPrompt } from "./prompt"
 import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
 import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, hasArchivedChats, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
@@ -144,8 +143,8 @@ describe("AC7: Clear chat", () => {
     expect((await listChats("acme", { dataDir: chatDir })).map((c) => c.chatId)).toEqual([OTHER])
     for (const [name, text] of Object.entries(others)) expect(await readFile(path.join(chatDir, name), "utf-8")).toBe(text)
     // The new chat that follows has no earlier conversation for the AI.
-    expect(recentTurnsForPrompt(await readRecentTurns({ companyId: "acme", chatId: "eeeeeeee-2222-4333-8444-555555555555" }, {}, { dataDir: chatDir }))).toBe("")
-    expect(recentTurnsForPrompt(await readRecentTurns(REF, {}, { dataDir: chatDir }))).toBe("")
+    expect(await readRecentTurns({ companyId: "acme", chatId: "eeeeeeee-2222-4333-8444-555555555555" }, {}, { dataDir: chatDir })).toEqual([])
+    expect(await readRecentTurns(REF, {}, { dataDir: chatDir })).toEqual([])
   })
 
   it("a chat already gone counts as cleared; a bad id or an unknown company is refused", async () => {

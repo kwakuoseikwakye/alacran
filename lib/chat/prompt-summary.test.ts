@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest"
-import { buildCompactPrompt, COMPACT_MAX_CHARS, recentTurnsForPrompt, SUMMARY_HEADING } from "./prompt"
+import { buildCompactPrompt, COMPACT_MAX_CHARS, SUMMARY_HEADING } from "./prompt"
+import { transcriptForSeed } from "@/lib/chat-engine/seed"
+
+const recentTurnsForPrompt = (turns: ChatTurn[]) => transcriptForSeed(turns, "The person")
 import { sinceLastSummary, type AssistantTurn, type ChatTurn, type UserTurn } from "./thread"
 
 const NONCE = "0123456789abcdef"
@@ -21,9 +24,9 @@ describe("AC9: the summary takes the place of the turns before it", () => {
     u("5", "NEW question"), a("6", "5", "NEW answer"),
   ]
 
-  it("recentTurnsForPrompt: summary first, then only what came after, never the compact request itself", () => {
+  it("the seed transcript: summary first, then only what came after, never the compact request itself", () => {
     const text = recentTurnsForPrompt(compacted)
-    expect(text).toBe(`${SUMMARY_HEADING}\nTHE SUMMARY\n\nThe person: NEW question\n\nYou: NEW answer`)
+    expect(text.replace(/You \(at [^)]*\)/g, "You")).toBe(`${SUMMARY_HEADING}\nTHE SUMMARY\n\nThe person: NEW question\n\nYou: NEW answer`)
   })
 
   it("a failed or stopped summary is not one", () => {
@@ -37,7 +40,7 @@ describe("AC9: the summary takes the place of the turns before it", () => {
 
   it("with no summary nothing changes (AC5)", () => {
     const plain = [u("1", "q"), a("2", "1", "r")]
-    expect(recentTurnsForPrompt(plain)).toBe("The person: q\n\nYou: r")
+    expect(recentTurnsForPrompt(plain).replace(/You \(at [^)]*\)/g, "You")).toBe("The person: q\n\nYou: r")
   })
 })
 

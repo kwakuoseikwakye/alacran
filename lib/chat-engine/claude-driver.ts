@@ -40,7 +40,7 @@ export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMod
  * Claude's own refusals, held whatever the level: no write to the key folder, no read of a `.env`, and no read of
  * other companies' shared knowledge (it is in the seed already, fenced).
  */
-const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", `Read(./${SHARED_FILE})`]
+const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)"]
 /** Auto runs in Claude Code's own auto mode, attended only: nobody can answer anything in an unattended run. */
 export const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
 // Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
@@ -67,7 +67,7 @@ export const bashProtectedAsks = (): string[] => bashRules(PROTECTED_CONFIG.map(
  * sandbox `denyRead`, which the OS enforces.
  */
 export function bashFloorDenies(keyPaths: string[]): string[] {
-  return bashRules(["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), SHARED_FILE, ...keyPaths.map((p) => path.basename(p))])
+  return bashRules(["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), ...keyPaths.map((p) => path.basename(p))])
 }
 
 /** The sentence a chat shows when Auto was asked for and Claude Code would not run in its auto mode. */
