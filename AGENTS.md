@@ -373,7 +373,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   `records/` touched, a file the person had unsaved changes in, a file no
   builder edit step changed, or a file changed after the run finished) so it
   waits for Approve. It commits only the run's own files that differ from the
-  last commit, and only at the hash the run left them (else Approve refuses).
+  last commit, and only at the hash the run left them; if one changed since, Approve refuses once, pins what it found (`reviewed`), and the next Approve saves that. Quit recovery claims only files written before the run's last heartbeat.
   Undo never overwrites a file changed since the last builder turn. While a
   company has a live team run, a person's chat message there is refused before
   anything is saved (`lib/team/live.ts`).

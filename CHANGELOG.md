@@ -17133,3 +17133,50 @@ Terminal's project folder for either spelling.
 standing rule against running real agent turns, so it is the owner's hand-test.
 Page-load time on a large real company was not measured: doing so would run the
 app's background jobs against real company folders.
+
+## v283 (2026-12-14): team runs — Approve after an edit, and Undo after a quit
+
+### What's new for you (fix)
+
+Two fixes for building with a team.
+
+- **Approve works after you edit a file the team changed.** Before, Approve said a file had changed and asked you to look again, and then refused every time after that. Now the second press saves the files as the card shows them, your edit included.
+- **Undo after Alacrán was closed mid-run no longer touches your later edits.** Files you changed after the app closed are left out of the run and named on the card, so Undo can't overwrite them and Approve doesn't save them.
+
+Both bugs shipped in 1.6.0 (v280) and were parked by its final re-review.
+Fixed directly, without the dev team, on `fix/team-runs-approve-recovery` off
+`origin/main` at `2e5670e` (v1.7.1).
+
+**Bug 1: Approve refused forever.** `approve()` compared each touched file's
+hash now with `run.touched` (what the run left), and nothing ever moved that
+pin, so once a person edited a touched file every Approve refused. The card
+already re-reads the diff after a refused action. A refused Approve (manual, or
+the self-save that holds with `heldBecause`) now saves `run.reviewed`, each
+committed path's hash as the refusal found it, and Approve compares with
+`{ ...touched, ...reviewed }`. The next press commits exactly what the card
+re-read. A file that changes again refuses again and re-pins. **`touched`
+itself is not re-pinned**, which was the handoff's one-line plan. Undo compares
+with `touched`, so re-pinning it would make Undo overwrite the person's edit:
+the data loss bug 2 is about, reached from the other side. A test pins that
+Undo after a refusal still leaves the edit alone.
+
+**Bug 2: quit recovery claimed post-quit edits.** `readRun`'s recovery merged
+`changedBetween(turn-before, now)` into `touched` when the card was first
+opened, so whatever the person wrote between the quit and that moment became
+the run's, at its current hash, and Undo would restore it to the baseline. A
+builder turn now touches `turn-before.json` every `HEARTBEAT_MS` (5 s, timer
+`unref`'d, cleared in a `finally`) with the runner's `now`. Recovery reads that
+mtime as the app's last sign of life and claims only files last written before
+it plus two beats. Later files are left out and named in the stopped reason.
+Deletions have no mtime and are still claimed: Undo putting a deleted file back
+destroys nothing.
+
+**Left open.**
+- A copy that keeps an old mtime (`cp -p`, an archive) dated before the quit is
+  still claimed (marked `ponytail:` in the source).
+- A run cut short by a quit on 1.6.0–1.7.1 has a `turn-before.json` dated at
+  turn start with no heartbeat. Recovering it after this update leaves out
+  anything written more than 10 s into that turn: the safe direction (kept and
+  named, never overwritten).
+- No live pass: each team run starts real AI turns, which the automated pass
+  must not run. The six live checks from v280 are still the owner's.

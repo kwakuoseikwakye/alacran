@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { COMPANY_ID } from "@/lib/chat/conversation"
 import { TURN_ID, type ChatTurn } from "@/lib/chat/thread"
@@ -51,6 +51,14 @@ export async function readTurnBefore(companyId: string, runId: string, deps: Sto
   } catch {
     return null
   }
+}
+/** While the turn runs its file is touched every few seconds, so a recovery knows when the app was last alive. */
+export async function touchTurnBefore(companyId: string, runId: string, at: Date, deps: StoreDeps = {}): Promise<void> {
+  await utimes(path.join(runDir(companyId, runId, deps), TURN_BEFORE), at, at)
+}
+/** When the app last touched the turn's file (its last sign of life mid-turn). Null when there is none. */
+export async function turnBeforeAliveAt(companyId: string, runId: string, deps: StoreDeps = {}): Promise<Date | null> {
+  return stat(path.join(runDir(companyId, runId, deps), TURN_BEFORE)).then((s) => s.mtime, () => null)
 }
 export async function clearTurnBefore(companyId: string, runId: string, deps: StoreDeps = {}): Promise<void> {
   await rm(path.join(runDir(companyId, runId, deps), TURN_BEFORE), { force: true })
