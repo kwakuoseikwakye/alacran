@@ -262,8 +262,10 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
             {p.agents.map((a) => {
               const mark = markOf(a.agentId)
               return (
-                <DropdownMenu.Item key={a.agentId} className="agent-picker-rail-item" data-current={a.agentId === agent.agentId} aria-label={a.label} onSelect={(e) => (keepOpen(e), p.onView(a.agentId))}>
-                  {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : a.label.slice(0, 1)}
+                // Named, not a bare mark: an agent with no permitted logo (Codex) showed as a lone letter (owner, 2026-12-14).
+                <DropdownMenu.Item key={a.agentId} className="agent-picker-rail-item" data-current={a.agentId === agent.agentId} onSelect={(e) => (keepOpen(e), p.onView(a.agentId))}>
+                  {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
+                  <span className="agent-picker-rail-name">{a.label}</span>
                 </DropdownMenu.Item>
               )
             })}

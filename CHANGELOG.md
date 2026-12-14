@@ -17133,3 +17133,54 @@ Terminal's project folder for either spelling.
 standing rule against running real agent turns, so it is the owner's hand-test.
 Page-load time on a large real company was not measured: doing so would run the
 app's background jobs against real company folders.
+
+## v284 (2026-12-14): a quieter Auto, a readable agent picker, and less to wade through
+
+*Numbered v284 because v283 is the unmerged team-runs fix (PR #46).*
+
+### What's new for you (fix)
+
+On Auto the chat stops asking before harmless commands, the agent picker no longer squeezes or runs off the screen, and two pages lost what they repeated.
+
+- **Auto asks less.** A command that only reads your AI's instruction file (looking at it, or comparing versions) now just runs. Commands that would change that file, or reach your AI's settings folders, still ask first.
+- **The agent picker reads properly.** Each agent shows its name under its icon, so Codex no longer appears as a lone "C". "Use the company's default" shows its model on its own line, and a long model list scrolls inside the window.
+- **"What Alacrán knows" is gone.** Old links open the chat instead.
+- **Company profile's More settings is shorter.** Back up to GitHub (in Preferences), Connect tools (in Connected tools), Open in Terminal (in the sidebar) and the guide that explained them are no longer repeated there.
+
+**Root cause of "on Auto it's always asking".** Every command that came to a
+card in the reporting chat named an instruction file or a config folder by
+text: `git diff AGENTS.md`, `sed -n 372,380p AGENTS.md`, `cat ~/.claude/…`, and
+`grep -q "/alacran.git"`, where `.git` matched inside a web address.
+`namesGuarded` was a plain substring test over every `PROTECTED_CONFIG` entry.
+That match exists to stop a write planting instructions, so `decide()` now
+splits it: floor names (key files, `.env`, outside text) unchanged; config
+folders and `.mcp.json` matched only as a whole path name, still a card (they
+can hold a token: `.git/config`, `~/.claude`); instruction files a card only
+when the command is not `readsOnly`. `readsOnly` is an allow-list (cat, head,
+tail, wc, ls, grep, diff, cd, echo, read-only git subcommands, `sed -n
+<lines>p`), with quoted text blanked first and any redirect, `$(…)`, backtick,
+process substitution, `--output` or `--ext-diff` counted as a write. Claude
+Code's own `bashProtectedAsks` still asks on the substring, so those commands
+make a round trip to `decide()`, which now answers them without a card.
+Rejected: dropping the instruction files from the guard (an `echo >> AGENTS.md`
+would run unseen) and parsing shell properly (a second shell parser in a
+security path).
+
+**Agent picker.** `.glass-menu-item > span` (`flex:1`, one line, ellipsis)
+outranked `.agent-picker-sub`, so the default row's second line sat beside its
+label, truncated; now `.ai-menu-item > .agent-picker-sub`. The rail shows each
+agent's name (Codex has no permitted mark, per the real-marks rule). The menu
+takes Radix's available height and scrolls.
+
+**Removed with "What Alacrán knows":** the page (now a redirect to the chat),
+its nav entry, the memory map, list, brain dump and memory-health card, the
+`/api/brain/dump` route and the libraries only they used (`dump`,
+`ingest-docs`, `memory-graph-read`, `context-budget`, memory-health
+`load`/`describe`/`score`/`git`), and their CSS. Kept: `/api/brain/note`,
+`readable-path` and `memory-items`, which the chat's source chips use, and
+memory-health `checks`, which `company-file` uses. The legacy `/brain` URL
+goes to the chat.
+
+**Company profile.** The page passes `showCompanyGuide`, `showBackupButton`
+and `showMcpButton` false, and `showOpenTerminalButton` only for an `external`
+folder, whose one action it is. `AgentCard` and the flags are unchanged.
