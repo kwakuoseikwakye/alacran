@@ -17138,7 +17138,7 @@ app's background jobs against real company folders.
 
 *Numbered v284 because v283 is the unmerged team-runs fix (PR #46).*
 
-### What's new for you (fix)
+### What's new for you (fix, v1.8.0)
 
 On Auto the chat stops asking before harmless commands, the agent picker no longer squeezes or runs off the screen, and two pages lost what they repeated.
 
@@ -17184,3 +17184,50 @@ goes to the chat.
 **Company profile.** The page passes `showCompanyGuide`, `showBackupButton`
 and `showMcpButton` false, and `showOpenTerminalButton` only for an `external`
 folder, whose one action it is. `AgentCard` and the flags are unchanged.
+
+## v285 (2026-12-14): the app moves when you use it
+
+### What's new for you (improvement, v1.8.0)
+
+Alacrán now answers what you do with motion, so clicks, windows and the chat feel alive instead of jumping.
+
+- **Everything you press gives a little** and springs back when you let go: buttons, tabs, menu items, links and rows.
+- **Windows spring open and close quickly.** Side panels slide in and out, and so does the skills list beside the chat.
+- **Moving between pages blends** instead of cutting, including links inside a page.
+- **What you send rises out of the message box,** and the answer comes in under it, word by word instead of in bursts.
+- If your computer is set to reduce motion, all of this stays still.
+
+**Press feedback.** One base-layer rule gives `button`, `summary`, tabs, menu
+items, options (`scale: .96`) and links (`.985`) a press, through `scale` rather
+than `transform` so it composes with whatever already positions an element, and
+in `@layer base` so any component's own rule wins. The primary button and the
+composer keep their own.
+
+**Page blends.** A capture-phase click handler in the sidebar hands same-app
+page moves to `blendTo`; `blendablePath` (tested) leaves alone another site, a
+new tab, a download, `/api/` and a change of only the query or hash on the page
+on screen.
+
+**Windows and panels.** The primitives already animated through tw-animate, at
+200ms and barely visible. tw-animate reads `--tw-duration`, `--tw-ease` and the
+`--tw-enter/exit-*` values, so the motion is retuned in `globals.css` by
+`data-slot` and `data-state`, unlayered, with `components/ui/*` untouched.
+Centred windows spring from 90%; side sheets settle on a long ease with no
+overshoot, because a spring would pull the panel off its edge and show a gap.
+
+**The skills list** slides in on mount and, on close, `SkillsPanel` catches a
+plain click on any link to its `closeHref` (its own Close and the composer's
+Skills button) in the capture phase, marks itself `data-closing`, and navigates
+after the 220ms slide.
+
+**The chat.** Only the newest turn animates: turns are keyed, so an older one
+never re-mounts, and opening a chat moves one turn. A live answer goes through
+`useSmoothText`, which reveals a whole word per 30ms step and more per step the
+further behind it is (`nextReveal`, tested); text already present on mount shows
+at once, so reattaching mid-answer doesn't replay. Left as is: at the end of a
+fast answer up to about half a second of text can appear at once when the live
+view hands over to the saved answer.
+
+**Found on the way:** a second `.skills-panel` rule placed above the main one
+broke the test that reads the first match for `scrollbar-gutter`; the animation
+now lives in the main rule.
