@@ -157,7 +157,25 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
         <AdvancedOnly>
           <details id="advanced" className="company-info-advanced">
             <summary><span><Settings2 />More settings</span><ChevronRight /></summary>
-            {result && flags ? <AgentCard agent={agent} latestActivity={latest} error={result.error} avatarUrl={avatar} availableGoogleAccounts={availableGoogleAccounts} terminalStatus={getCompanyTerminalStatus(agent.id)} layout="panel" {...flags} /> : null}
+            {/* Not the four that live elsewhere (owner, 2026-12-14: "redundant"): Backup is in Preferences, Connect tools
+                is Connected tools, the Terminal is in the sidebar, and the guide only explained those. An external
+                folder keeps Open in Terminal: it is that company's one action. */}
+            {result && flags ? (
+              <AgentCard
+                agent={agent}
+                latestActivity={latest}
+                error={result.error}
+                avatarUrl={avatar}
+                availableGoogleAccounts={availableGoogleAccounts}
+                terminalStatus={getCompanyTerminalStatus(agent.id)}
+                layout="panel"
+                {...flags}
+                showCompanyGuide={false}
+                showBackupButton={false}
+                showMcpButton={false}
+                showOpenTerminalButton={flags.showOpenTerminalButton && agent.kind === "external"}
+              />
+            ) : null}
           </details>
         </AdvancedOnly>
       </div>

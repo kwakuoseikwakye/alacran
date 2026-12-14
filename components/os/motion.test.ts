@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { flyToApprovals, prefersReducedMotion, shouldBlend } from "./motion"
+import { blendablePath, flyToApprovals, prefersReducedMotion, shouldBlend } from "./motion"
 
 // The flight plays after an approval has already been saved. Whatever the
 // page looks like, it has to finish quickly and quietly — never throw, never
@@ -72,5 +72,33 @@ describe("a click lands as soon as the page does", () => {
   it("the blend never freezes the window for long", async () => {
     const { BLEND_WAIT_MS } = await import("./motion")
     expect(BLEND_WAIT_MS).toBeLessThanOrEqual(300)
+  })
+})
+
+// Links inside pages blend like the sidebar's rows, but only when they move to another page of the app.
+describe("blendablePath", () => {
+  const here = { origin: "http://127.0.0.1:3000", pathname: "/c/acme/chat" }
+  const link = (href: string, extra: Partial<{ target: string; download: boolean }> = {}) => ({ href, target: "", download: false, ...extra })
+
+  it("blends a move to another page of the app, keeping its query and hash", () => {
+    expect(blendablePath(link("http://127.0.0.1:3000/c/acme/files?x=1#top"), here)).toBe("/c/acme/files?x=1#top")
+    expect(blendablePath(link("/settings"), here)).toBe("/settings")
+  })
+
+  it("leaves another site, a new tab, a download and an API route to the browser", () => {
+    expect(blendablePath(link("https://example.com/"), here)).toBeNull()
+    expect(blendablePath(link("/settings", { target: "_blank" }), here)).toBeNull()
+    expect(blendablePath(link("/c/acme/export", { download: true }), here)).toBeNull()
+    expect(blendablePath(link("/api/files/x"), here)).toBeNull()
+  })
+
+  // A panel opening or "earlier messages" changes only the query, keeps its scroll, and must not blend the page.
+  it("never blends a link that stays on the page on screen", () => {
+    expect(blendablePath(link("/c/acme/chat?skills=1"), here)).toBeNull()
+    expect(blendablePath(link("/c/acme/chat#end"), here)).toBeNull()
+  })
+
+  it("keeps an explicit same-tab target", () => {
+    expect(blendablePath(link("/settings", { target: "_self" }), here)).toBe("/settings")
   })
 })

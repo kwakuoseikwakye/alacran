@@ -5,7 +5,7 @@ import { DropdownMenu } from "radix-ui"
 import { companyPageLinks } from "@/lib/os/nav"
 
 /**
- * The company's own pages (What Alacrán knows, Records, Company profile and
+ * The company's own pages (Records, Company profile and
  * Skills, in both modes) as menu items. The same list sits in the company
  * switcher and in the chat's name menu, so each page is two clicks from the
  * chat at every width.

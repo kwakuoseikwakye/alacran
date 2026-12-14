@@ -43,7 +43,6 @@ DOWNLOAD_LABEL = "Download Alacrán"
 SAMPLE = "Example company · Sample data"
 SHOTS = {
     "content": ("Content and social screen with approved post drafts for an example company", SAMPLE, (.22, .11, .71, .96)),
-    "memory": ("Company memory map linking definitions, decisions, records and agents", SAMPLE, (.2, .27, .98, .93)),
     "finances": ("Finances screen showing cash on hand, monthly burn and estimated runway for an example company", SAMPLE, (.2, .27, .97, .9)),
     "office-dark": ("Home screen in the dark theme: one item needing attention, the 3D agent office with an agent waiting for approval, and a weekly summary ready to review", SAMPLE, (.17, .28, .7, .93)),
     "office-light": ("Home screen in the light theme: the agent office, one agent waiting for approval, and a weekly summary ready to review", SAMPLE, (.32, .3, .82, .93)),
@@ -65,11 +64,10 @@ TOUR_SHOTS = ["tour-briefing", "tour-followup", "tour-review", "tour-memory"]
 # honestly matches, with captions written for that screenshot. Customer
 # follow-up has none (the old one was an empty assistant screen), so it is left
 # out rather than shown under a label it does not prove.
-TOUR_INTERIM_INTRO = "Screens from the app: what needs you today, a change waiting for review, and the company memory your agents read."
+TOUR_INTERIM_INTRO = "Screens from the app: what needs you today, and a change waiting for review."
 TOUR_INTERIM = {
     "Morning briefing": ("office-dark", "See what needs your attention and which agents are working."),
     "Review": ("approvals", "Check a proposed change, see what it touched, and choose what to keep."),
-    "Company memory": ("memory", "See the facts, decisions and records your agents read, mapped in one place."),
 }
 # Screenshots placed under a section: (route, section heading) -> shot.
 SECTION_SHOTS = {

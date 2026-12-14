@@ -17133,3 +17133,101 @@ Terminal's project folder for either spelling.
 standing rule against running real agent turns, so it is the owner's hand-test.
 Page-load time on a large real company was not measured: doing so would run the
 app's background jobs against real company folders.
+
+## v284 (2026-12-14): a quieter Auto, a readable agent picker, and less to wade through
+
+*Numbered v284 because v283 is the unmerged team-runs fix (PR #46).*
+
+### What's new for you (fix, v1.8.0)
+
+On Auto the chat stops asking before harmless commands, the agent picker no longer squeezes or runs off the screen, and two pages lost what they repeated.
+
+- **Auto asks less.** A command that only reads your AI's instruction file (looking at it, or comparing versions) now just runs. Commands that would change that file, or reach your AI's settings folders, still ask first.
+- **The agent picker reads properly.** Each agent shows its name under its icon, so Codex no longer appears as a lone "C". "Use the company's default" shows its model on its own line, and a long model list scrolls inside the window.
+- **"What Alacrán knows" is gone.** Old links open the chat instead.
+- **Company profile's More settings is shorter.** Back up to GitHub (in Preferences), Connect tools (in Connected tools), Open in Terminal (in the sidebar) and the guide that explained them are no longer repeated there.
+
+**Root cause of "on Auto it's always asking".** Every command that came to a
+card in the reporting chat named an instruction file or a config folder by
+text: `git diff AGENTS.md`, `sed -n 372,380p AGENTS.md`, `cat ~/.claude/…`, and
+`grep -q "/alacran.git"`, where `.git` matched inside a web address.
+`namesGuarded` was a plain substring test over every `PROTECTED_CONFIG` entry.
+That match exists to stop a write planting instructions, so `decide()` now
+splits it: floor names (key files, `.env`, outside text) unchanged; config
+folders and `.mcp.json` matched only as a whole path name, still a card (they
+can hold a token: `.git/config`, `~/.claude`); instruction files a card only
+when the command is not `readsOnly`. `readsOnly` is an allow-list (cat, head,
+tail, wc, ls, grep, diff, cd, echo, read-only git subcommands, `sed -n
+<lines>p`), with quoted text blanked first and any redirect, `$(…)`, backtick,
+process substitution, `--output` or `--ext-diff` counted as a write. Claude
+Code's own `bashProtectedAsks` still asks on the substring, so those commands
+make a round trip to `decide()`, which now answers them without a card.
+Rejected: dropping the instruction files from the guard (an `echo >> AGENTS.md`
+would run unseen) and parsing shell properly (a second shell parser in a
+security path).
+
+**Agent picker.** `.glass-menu-item > span` (`flex:1`, one line, ellipsis)
+outranked `.agent-picker-sub`, so the default row's second line sat beside its
+label, truncated; now `.ai-menu-item > .agent-picker-sub`. The rail shows each
+agent's name (Codex has no permitted mark, per the real-marks rule). The menu
+takes Radix's available height and scrolls.
+
+**Removed with "What Alacrán knows":** the page (now a redirect to the chat),
+its nav entry, the memory map, list, brain dump and memory-health card, the
+`/api/brain/dump` route and the libraries only they used (`dump`,
+`ingest-docs`, `memory-graph-read`, `context-budget`, memory-health
+`load`/`describe`/`score`/`git`), and their CSS. Kept: `/api/brain/note`,
+`readable-path` and `memory-items`, which the chat's source chips use, and
+memory-health `checks`, which `company-file` uses. The legacy `/brain` URL
+goes to the chat.
+
+**Company profile.** The page passes `showCompanyGuide`, `showBackupButton`
+and `showMcpButton` false, and `showOpenTerminalButton` only for an `external`
+folder, whose one action it is. `AgentCard` and the flags are unchanged.
+
+## v285 (2026-12-14): the app moves when you use it
+
+### What's new for you (improvement, v1.8.0)
+
+Alacrán now answers what you do with motion, so clicks, windows and the chat feel alive instead of jumping.
+
+- **Everything you press gives a little** and springs back when you let go: buttons, tabs, menu items, links and rows.
+- **Windows spring open and close quickly.** Side panels slide in and out, and so does the skills list beside the chat.
+- **Moving between pages blends** instead of cutting, including links inside a page.
+- **What you send rises out of the message box,** and the answer comes in under it, word by word instead of in bursts.
+- If your computer is set to reduce motion, all of this stays still.
+
+**Press feedback.** One base-layer rule gives `button`, `summary`, tabs, menu
+items, options (`scale: .96`) and links (`.985`) a press, through `scale` rather
+than `transform` so it composes with whatever already positions an element, and
+in `@layer base` so any component's own rule wins. The primary button and the
+composer keep their own.
+
+**Page blends.** A capture-phase click handler in the sidebar hands same-app
+page moves to `blendTo`; `blendablePath` (tested) leaves alone another site, a
+new tab, a download, `/api/` and a change of only the query or hash on the page
+on screen.
+
+**Windows and panels.** The primitives already animated through tw-animate, at
+200ms and barely visible. tw-animate reads `--tw-duration`, `--tw-ease` and the
+`--tw-enter/exit-*` values, so the motion is retuned in `globals.css` by
+`data-slot` and `data-state`, unlayered, with `components/ui/*` untouched.
+Centred windows spring from 90%; side sheets settle on a long ease with no
+overshoot, because a spring would pull the panel off its edge and show a gap.
+
+**The skills list** slides in on mount and, on close, `SkillsPanel` catches a
+plain click on any link to its `closeHref` (its own Close and the composer's
+Skills button) in the capture phase, marks itself `data-closing`, and navigates
+after the 220ms slide.
+
+**The chat.** Only the newest turn animates: turns are keyed, so an older one
+never re-mounts, and opening a chat moves one turn. A live answer goes through
+`useSmoothText`, which reveals a whole word per 30ms step and more per step the
+further behind it is (`nextReveal`, tested); text already present on mount shows
+at once, so reattaching mid-answer doesn't replay. Left as is: at the end of a
+fast answer up to about half a second of text can appear at once when the live
+view hands over to the saved answer.
+
+**Found on the way:** a second `.skills-panel` rule placed above the main one
+broke the test that reads the first match for `scrollbar-gutter`; the animation
+now lives in the main rule.

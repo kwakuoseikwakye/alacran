@@ -94,9 +94,47 @@ const CHANGES: StepKind[] = ["edit", "create", "delete", "move"]
  * `bashProtectedAsks`/`bashFloorDenies`, with their ceiling: `cd .cl* && …` gets past it, a harmless `cat AGENTS.md`
  * is caught, which is the safe direction.
  */
-function namesGuarded(command: string, keyPaths: string[]): boolean {
-  const names = [...PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")), "secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), ...keyPaths.map((p) => path.basename(p))]
+function namesFloor(command: string, keyPaths: string[]): boolean {
+  const names = ["secrets", ".env", ...OUTSIDE_TEXT_DIRS.map((d) => d.replace(/\/$/, "")), ...keyPaths.map((p) => path.basename(p))]
   return names.some((n) => n !== "" && command.includes(n))
+}
+
+/** The instruction files an agent loads by itself: reading one is harmless, only a write plants anything. */
+const INSTRUCTION_FILES = PROTECTED_CONFIG.filter((e) => e.endsWith(".md"))
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+/** The name as a whole path name, so `alacran.git`, `.gitignore` and `.github` don't count as `.git` (owner, 2026-12-14). */
+const namesEntry = (command: string, name: string) => new RegExp(`(^|[^\\w])${escapeRe(name)}($|[^\\w])`).test(command)
+
+const READERS = new Set(["cat", "head", "tail", "wc", "ls", "grep", "egrep", "diff", "cd", "pwd", "echo", "stat", "file"])
+const GIT_READ = /^git(\s+-C\s+\S+|\s+--no-pager)*\s+(diff|log|show|status|blame|ls-files)(\s|$)/
+// Unquoted only: quoted text is blanked before this test, so `sed -n 'w AGENTS.md'` can't pass as a print.
+const SED_PRINT = /^sed\s+-n\s+[\d,$]+p(\s|$)/
+/**
+ * Every part of the command only reads: each piece starts with a known reader, nothing is redirected into a file and
+ * nothing runs a nested command. Anything it doesn't recognise counts as a write, the safe direction.
+ *
+ * ponytail: an allow-list of readers by text; only `sed -n <lines>p` passes for sed. Widen the list when a real read
+ * keeps coming to a card.
+ */
+export function readsOnly(command: string): boolean {
+  if (/`|\$\(|<\(|>\(|--output|--ext-diff/.test(command)) return false
+  const unquoted = command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "Q").replace(/\d?>&\d|&?\d?>\s*\/dev\/null/g, "")
+  if (/[<>]/.test(unquoted)) return false
+  return unquoted.split(/&&|\|\||[;|\n]/).every((part) => {
+    const s = part.trim()
+    if (s === "") return true
+    return READERS.has(path.basename(s.split(/\s+/)[0])) || GIT_READ.test(s) || SED_PRINT.test(s)
+  })
+}
+
+/**
+ * At Auto, whether a command still comes to a card: it names a key file, `.env` or outside text, or a config folder
+ * or `.mcp.json` (these can hold a token: `.git/config`, `~/.claude`), or it changes an instruction file.
+ */
+function commandNeedsCard(command: string, keyPaths: string[]): boolean {
+  if (namesFloor(command, keyPaths)) return true
+  if (PROTECTED_CONFIG.filter((e) => !INSTRUCTION_FILES.includes(e)).some((e) => namesEntry(command, e.replace(/\/$/, "")))) return true
+  return INSTRUCTION_FILES.some((e) => namesEntry(command, e)) && !readsOnly(command)
 }
 
 export async function decide(input: PolicyInput, deps: { realpath?: Realpath; exists?: Exists } = {}): Promise<Verdict> {
@@ -136,9 +174,10 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   }
   const auto = input.level === "auto-edits"
   // 4. A command can reach anything. At Ask: a card. At Auto it runs, like the person's Terminal (owner, 2026-12-13:
-  // "it doesn't need to be asking me for bash approvals"), unless its text names agent config, a key file, `.env` or
-  // outside text: a write there plants instructions or reads what a file tool never may, so it stays a card.
-  if (input.kind === "command") return auto && input.command !== undefined && !namesGuarded(input.command, input.keyPaths) ? "allow" : "card"
+  // "it doesn't need to be asking me for bash approvals"), unless its text names a config folder, a key file, `.env` or
+  // outside text, or it changes an instruction file: a write there plants instructions or reads what a file tool never
+  // may, so it stays a card. Reading `AGENTS.md` (`git diff AGENTS.md`) runs (owner, 2026-12-14: "it's always asking").
+  if (input.kind === "command") return auto && input.command !== undefined && !commandNeedsCard(input.command, input.keyPaths) ? "allow" : "card"
   // 5. Anything outside the company (or that can't be resolved), and a change that names no path to check.
   if (resolved.some((r) => r.real === null || !within(r.real, root))) return "card"
   if (CHANGES.includes(input.kind) && resolved.length === 0) return "card"

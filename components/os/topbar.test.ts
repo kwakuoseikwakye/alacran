@@ -52,9 +52,8 @@ describe("Topbar Breadcrumbs", () => {
     expect(label("/c/c1/skills")).toBe("Skills")
   })
 
-  it("resolves brain and agents breadcrumb labels", () => {
+  it("resolves the agents breadcrumb label", () => {
     const companies = [{ id: "c1", name: "Acme Corp" }]
-    expect(resolveTopbarBreadcrumbs("/c/c1/brain", "c1", companies).sectionLabel).toBe("What Alacrán knows")
     expect(resolveTopbarBreadcrumbs("/c/c1/agents", "c1", companies).sectionLabel).toBe("Company profile")
   })
 

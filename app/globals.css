@@ -71,9 +71,6 @@
   --glow: none;
   --grid: transparent;
   --hairline: #28282c;
-  --brain-1: #f4f4f5;
-  --brain-2: #a1a1aa;
-  --brain-3: #71717a;
   --kg-tool: #ff2e43;
 
   /* Glass, in four places only: the sidebar, the toolbar once content
@@ -124,16 +121,6 @@
   --tone-lime: #9fd356;
   --tone-violet: #a78bfa;
   --tone-rose: #fb7185;
-  /* Memory map node types (components/os/brain/memory-map.tsx). Map-scoped
-     rather than reusing --tone-* directly: those are dark-only, and lime/cyan
-     at the map's 55% "look up" opacity vanish on the light canvas. */
-  --mm-fact: var(--tone-blue);
-  --mm-decision: var(--warning);
-  --mm-note: var(--tone-lime);
-  --mm-session: var(--tone-cyan);
-  --mm-skill: var(--tone-violet);
-  --mm-hub: var(--text-3);
-  --mm-lookup-opacity: 0.55;
 
   /* semantics: destructive is a flatter, less pink red than the brand accent
      so an error never reads as a call to action */
@@ -1981,14 +1968,6 @@ select option {
 }
 .asst-setup-hint a:hover { text-decoration: underline; }
 
-/* ---------------------------------------------------------------- Brain
-   The workbench pane can be much narrower than the browser viewport, so
-   every rule in here keys off the CONTAINER these elements sit in (`container-type: inline-size` below), never a `@media` breakpoint —
-   the same pattern `.company-actions` already uses. */
-.brain-page {
-  container-type: inline-size;
-}
-
 .brain-empty {
   color: var(--muted-foreground);
   font-size: 0.8125rem;
@@ -2395,12 +2374,6 @@ select option {
 /* In the composer: its own full-width line under the text and buttons. */
 .composer .dictation-message { order: 99; flex: 0 0 100%; }
 .composer .dictation-message:not(:empty) { margin-top: 8px; }
-/* Over a text box's corner (the brain dump). The wrapper generates no box, so
-   the button positions against the text box's own relative wrapper and the
-   message flows under the text box, above Upload and Save — never over them. */
-.dictation-corner { display: contents; }
-.dictation-corner .dictation-button { position: absolute; top: var(--corner-inset, 0px); right: var(--corner-inset, 0px); }
-.dictation-corner .dictation-message:not(:empty) { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .dictation-dot { animation: none !important; }
 }
@@ -2424,6 +2397,51 @@ select option {
 }
 [data-radix-popper-content-wrapper] > [data-state="closed"] { animation: glass-out .14s var(--ease) both; }
 
+/* Everything you press gives under the finger, not only the primary button and the composer (which have their
+   own). `scale`, not `transform`, so it composes with whatever already positions an element; in the base layer, so
+   any component's own rule or utility wins. Links and rows give less than buttons: a whole row shrinking reads heavy. */
+@layer base {
+  :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a[href]) {
+    transition: scale .26s var(--spring);
+  }
+  :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]):where(:active:not(:disabled, [aria-disabled="true"], [data-variant="default"], .composer button, .composer-suggestions button)) {
+    scale: .96;
+  }
+  :where(a[href]):where(:active:not([data-variant="default"])) { scale: .985; }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a[href]) { scale: none !important; }
+  }
+}
+
+/* Windows and panels open with weight and close quickly. The primitives animate through tw-animate, which reads
+   --tw-duration, --tw-ease and the --tw-enter/exit-* values, so the motion is tuned here and components/ui stays
+   untouched. Unlayered, so it beats the primitives' own duration utilities. Centred windows spring; side panels
+   don't, because a spring's overshoot would pull a panel off its edge and show a gap. */
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"][class*="zoom-in"])[data-state="open"] {
+  --tw-duration: .38s; --tw-ease: var(--spring); --tw-enter-scale: .9; --tw-enter-translate-y: 14px;
+}
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])[data-state="closed"] {
+  --tw-duration: .18s; --tw-ease: cubic-bezier(.4, 0, 1, 1); --tw-exit-scale: .95;
+}
+[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="open"] { --tw-duration: .46s; --tw-ease: cubic-bezier(.32, .72, 0, 1); }
+[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="closed"] { --tw-duration: .24s; --tw-exit-scale: 1; }
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .3s; }
+/* The skills list beside the chat slides in when it opens (it mounts with the page, so this runs once per open). */
+@keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
+/* …and slides out before the page drops it (SkillsPanel waits for this, PANEL_CLOSE_MS). */
+.skills-panel[data-closing] { pointer-events: none; animation: panel-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes panel-out { to { opacity: 0; transform: translateX(24px); } }
+
+/* The chat: what you send rises out of the box and settles, and the answer comes in after it. Only the newest turn
+   moves: turns are keyed, so an older one never re-mounts and never replays, and opening a chat moves one turn only. */
+.home-chat-turns > li:last-child > .chat-user { transform-origin: 100% 100%; animation: sent-in .5s var(--spring) both; }
+.home-chat-turns > li:last-child > .chat-time-user { animation: fade-in .3s var(--ease) .15s both; }
+.home-chat-turns > li:last-child > :is(.chat-answer, .working-line, .chat-writing),
+.home-chat-turns > li:last-child .chat-card-wrap { animation: reply-in .42s var(--ease) both; }
+@keyframes sent-in { from { opacity: 0; transform: translateY(28px) scale(.9); } }
+@keyframes reply-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
 /* The page blends; the sidebar stays live so its highlight can glide. */
 .app-sidebar { view-transition-name: app-sidebar; }
 ::view-transition-old(app-sidebar) { display: none; }
@@ -2446,6 +2464,7 @@ select option {
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar, .app-sidebar-highlight, .app-drawer-backdrop, .app-toolbar-title, .composer, .composer button,
   [data-radix-popper-content-wrapper] > [data-state] { transition: none !important; animation: none !important; }
+  [data-slot$="-content"], [data-slot$="-overlay"], .skills-panel, .home-chat-turns * { animation: none !important; }
   .thinking i { animation: none !important; }
   .thinking i:nth-child(1) { transform: translateX(-11px); }
   .thinking i:nth-child(3) { transform: translateX(11px); }
@@ -2528,6 +2547,8 @@ select option {
 /* The chat's agent picker (components/os/chat/agent-picker.tsx): two-line rows, fits a 390px window. */
 .ai-chip-left { color:var(--text-3); font-size:12px; white-space:nowrap; }
 .ai-menu { width:min(300px, calc(100vw - 16px)); max-width:none; }
+/* Scrolls inside the window: Codex lists ten models and ran off the bottom of a short window. */
+.agent-picker { max-height:var(--radix-dropdown-menu-content-available-height); overflow-y:auto; }
 .ai-menu-label { padding:6px 10px 2px; color:var(--text-3); font-size:12px; }
 .ai-menu-item { flex-wrap:wrap; gap:2px 9px; min-height:40px; padding:6px 10px; }
 .ai-menu-item[data-disabled] { opacity:.55; cursor:default; }
@@ -2552,11 +2573,13 @@ select option {
 .agent-picker-trigger[aria-disabled="true"]:hover { background:var(--surface); color:var(--text-2); }
 /* A narrow header keeps the mark: the trigger's aria-label still says agent, model and effort. */
 @media (max-width: 560px) { .agent-picker-label, .agent-picker-trigger .ai-chip-left { display:none; } }
-.agent-picker-rail { display:flex; gap:4px; padding:4px 6px 6px; }
-.agent-picker-rail-item { display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
+.agent-picker-rail { display:flex; gap:4px; padding:4px 4px 6px; }
+.agent-picker-rail-item { display:flex; flex:1 1 0; min-width:0; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:52px; padding:6px 4px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
+.agent-picker-rail-name { max-width:100%; font-size:12px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
 .agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
 .agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
-.agent-picker-sub { flex-basis:100%; color:var(--text-2); font-size:12px; }
+/* Beats .glass-menu-item > span (flex:1, one line), which squeezed this line beside the label. */
+.ai-menu-item > .agent-picker-sub { flex:0 0 100%; white-space:normal; overflow:visible; color:var(--text-2); font-size:12px; }
 .agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
 .agent-picker-hint { padding-top:0; color:var(--text-3); }
 .agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
@@ -2752,43 +2775,6 @@ select option {
 .fact-panel-note { font-size: 13px; color: var(--muted-foreground); }
 .fact-row summary { cursor: pointer; font-size: 12px; color: var(--muted-foreground); }
 
-/* v235: Memory health card on What Alacrán knows (components/os/memory-health-card.tsx) */
-.mh-card { margin: 0 0 24px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--muted); }
-.mh-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 16px; }
-.mh-strip p { margin: 0; }
-.mh-strip small { color: var(--muted-foreground); font-size: 12px; }
-.mh-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
-.mh-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
-.mh-score { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
-.mh-score small { font-size: 13px; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; }
-.mh-pill { font-size: 12px; padding: 2px 9px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--muted-foreground); }
-.mh-bar { height: 6px; margin-top: 10px; border-radius: 6px; background: var(--border); overflow: hidden; }
-.mh-bar i { display: block; height: 100%; background: var(--foreground); }
-.mh-group { margin: 14px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
-.mh-rows { list-style: none; margin: 0; padding: 0; }
-.mh-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
-.mh-row:first-child { border-top: 0; }
-.mh-row p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted-foreground); }
-.mh-fix { display: grid; justify-items: end; gap: 4px; }
-.mh-fix small { max-width: 220px; text-align: right; font-size: 12px; color: var(--muted-foreground); }
-.mh-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-control); background: transparent; color: var(--foreground); font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none; }
-.mh-btn:disabled { opacity: 0.6; cursor: default; }
-@media (max-width: 560px) { .mh-row { grid-template-columns: 1fr; } .mh-fix { justify-items: start; } .mh-fix small { text-align: left; } }
-
-/* Memory map, alive (components/os/brain/memory-map-motion.ts): "always knows"
-   halos breathe, unsure facts flicker, sparks cross links and the dot they
-   reach flares. Reduced motion keeps the map still. */
-.mm-spark { fill: var(--spark); filter: drop-shadow(0 0 3px var(--spark)); }
-.mm-flare { fill: var(--spark); opacity: 0; transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: no-preference) {
-  .mm-breathe { transform-box: fill-box; transform-origin: center; animation: mm-breathe 4s ease-in-out infinite; }
-  .mm-flicker { animation: mm-flicker 3s ease-in-out infinite; }
-  .mm-flare { animation: mm-flare 0.9s ease-out forwards; }
-}
-@keyframes mm-breathe { 0%, 100% { transform: scale(0.85); opacity: 0.1; } 50% { transform: scale(1.25); opacity: 0.26; } }
-@keyframes mm-flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-@keyframes mm-flare { 0% { transform: scale(0.4); opacity: 0.55; } 100% { transform: scale(1.6); opacity: 0; } }
-
 /* v252: Home chat. Home is the company's chat: a small header, what waits for
    the owner's OK, the conversation, and the box with its tools line. Tokens only.
    The box keeps the composer's glass (one of the four allowed places); bubbles
@@ -2888,6 +2874,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-split > main { flex: 0 1 auto; min-width: 0; }
 .chat-split:has(> .skills-panel) > main { flex-grow: 1; margin-inline: 24px; }
 .skills-panel {
+  animation: panel-in .42s cubic-bezier(.32, .72, 0, 1) both; /* slides in when it opens: see panel-in */
   flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto; scrollbar-gutter: stable;
   display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
   border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
