@@ -17066,3 +17066,39 @@ Code's usage reading is no longer shown on another agent's chat.
 app before release. Codex at Ask. Codex's adapter has no install button yet
 (`npm install -g @agentclientprotocol/codex-acp`). The Approve-refusing-after-a-
 person-edits and quit-recovery bugs from 2026-12-13 are separate and untouched.
+
+## v282 (2026-12-14): the chat looks things up, like the terminal
+
+*Ships in v1.7.1.*
+
+### What's new for you (fix, v1.7.1)
+
+The chat now looks through your company's files before it answers, the way your Terminal does.
+
+- Ask where you left off, what a note says or what changed, and it reads the files and answers, instead of telling you where the answer would be.
+- If it looked and the answer isn't there, it says so and where it looked.
+
+**Root cause.** The live chat's opening prompt still carried the read-only
+voice assistant's certainty rule (v141): "Only what you were given above … If it
+isn't there, say what you'd need and where it would live. 'I don't know that
+yet' is a complete answer." That assistant had no file access, so the rule was
+right there. In the chat, which has the Terminal's tools, it told the agent not
+to look, so anything the app hadn't pre-loaded (a handoff, a note, git history,
+the code) got "it would live in X". v281 removed the same block's "you cannot
+change anything" and missed this line. `certainty()` now takes `canAct`, which
+the chat engine already passes; the read-only `lib/chat/prompt.ts` and the
+spoken assistant keep the old rule. The seed test that pins "never says the chat
+is read-only" now also refuses "Only what you were given above" and requires the
+look-first line, and it fails without the fix.
+
+**Ruled out.** Companies registered under `~/Alacran/` (capital A) while the
+folder on disk is `~/alacran/`: measured with a session-start hook (no model
+call), Claude Code reports the on-disk folder and uses the same project and
+memory folder as the Terminal for either spelling. The app's `claudeMemoryDir`
+builds the capital-A name, but `decide()` realpaths it and the case-insensitive
+disk resolves it to the same folder, so memory writes are judged correctly. No
+change.
+
+**Left open.** The live before/after (one small real chat turn each way in a
+`/tmp` company) was refused by the automated pass's safety check under the
+standing rule against running real agent turns; it is the owner's hand-test.

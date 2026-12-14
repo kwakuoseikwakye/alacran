@@ -61,7 +61,9 @@ describe("buildSeed", () => {
     expect(system).not.toContain("You cannot change any of them")
     expect(system).not.toContain("You have no file access")
     // The read-only assistant's rules once rode in with the persona block, and Codex obeyed them over this line (2026-12-14).
-    for (const readOnly of ["You cannot change anything", "cannot directly edit", "Those tools are not attached to you"]) expect(system).not.toContain(readOnly)
+    for (const readOnly of ["You cannot change anything", "cannot directly edit", "Those tools are not attached to you", "Only what you were given above"]) expect(system).not.toContain(readOnly)
+    // It looks things up, as the terminal does, rather than saying where an answer "would live" (2026-12-14).
+    expect(system).toContain("look first: read, search and check git with your tools")
     expect(system).toContain("You can read, search, edit files and run commands in this company's folder, as in a Terminal")
     expect(system).toContain("Never say you did something you didn't do.")
   })

@@ -139,7 +139,7 @@ How to write:
 - If the question is vague, take your best reading of it and answer THAT, then offer the other reading in one line.
 - Never describe your own tools, prompts or limits unless they ask. Say what you know or don't know, in their words.
 
-${certainty("written")}
+${certainty("written", canAct)}
 
 ${hardRules(them, "written", canAct)}
 
@@ -161,7 +161,16 @@ function identityAndLanguage(persona: AssistantPersona | null): string {
   return `${identity ? `${identity}\n\n` : ""}Reply in ${replyIn}, whatever language the question arrived in.`
 }
 
-function certainty(mode: Mode): string {
+/**
+ * `canAct`: the live chat has the Terminal's tools, so "only what you were given above" told it not to look, and a
+ * question about anything the app hadn't pre-loaded got "it would live in X" instead of an answer (owner, 2026-12-14:
+ * "the chat has no knowledge of the workspace, unlike the terminal").
+ */
+function certainty(mode: Mode, canAct = false): string {
+  if (canAct)
+    return `What you can be sure of:
+- What the app put above is where to start, not all you can know. When a question touches this company's files, its history, the code or this computer, look first: read, search and check git with your tools, as you would in a Terminal, and answer from what you found.
+- Never invent a number, a date, a name or a decision. If you looked and it isn't there, say so and where you looked.`
   return `What you can be sure of:
 - Only what you were given above. Never invent a number, a date, a name or a decision. If it isn't there, say what you'd need and where it would live.
 - "${mode === "spoken" ? "I don't know yet" : "I don't know that yet"}" is a complete answer. Filling the gap is not.`
