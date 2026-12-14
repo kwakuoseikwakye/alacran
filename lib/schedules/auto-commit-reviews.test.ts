@@ -78,14 +78,21 @@ describe("autoCommitReviews", () => {
     expect(t.listed).toEqual([])
   })
 
-  it("AC10: a refusal writes its sentence onto the review, and a review that already waited is not retried", async () => {
+  it("AC10: a refusal writes its sentence onto the review, and the same refusal again writes nothing", async () => {
     const t = deps({ reviews: [{ agentId: "acme", commandId: "check-messages" }], commit: async () => ({ committed: false, message: "Waiting for you — outside text." }) })
     await autoCommitReviews(t.d)
     // Design r0: the tray already says "Waited for you", so the stored sentence drops the prefix.
     expect(t.waiting).toEqual([["acme", "check-messages", "Outside text."]])
-    const again = deps({ reviews: [{ agentId: "acme", commandId: "check-messages", waiting: "Outside text." }] })
+    const again = deps({ reviews: [{ agentId: "acme", commandId: "check-messages", waiting: "Outside text." }], commit: async () => ({ committed: false, message: "Waiting for you — outside text." }) })
     await autoCommitReviews(again.d)
-    expect(again.commits).toEqual([])
+    expect(again.waiting).toEqual([])
+  })
+
+  // Owner, 2026-12-14: a review that waited sat in the tray for good, because the sweep never looked at it again.
+  it("a review that waited is tried again, and saves once its reason has gone", async () => {
+    const t = deps({ reviews: [{ agentId: "acme", commandId: "session-note", waiting: "This run also changed 97 file(s) outside its own folder" }] })
+    expect(await autoCommitReviews(t.d)).toBe(1)
+    expect(t.commits).toHaveLength(1)
   })
 
   // Code review r0: a lock someone else holds, or git's index.lock, is "not now", not a reason to wait for a person.
