@@ -73,7 +73,29 @@ export function shouldBlend(click: ClickLike, isCurrentPage: boolean): boolean {
   return click.button === 0 && !click.metaKey && !click.ctrlKey && !click.shiftKey && !click.altKey
 }
 
-type DocumentWithTransitions = Document & { startViewTransition?: (update: () => Promise<void>) => unknown }
+type AnchorLike = { href: string; target: string; download: boolean }
+type Here = { origin: string; pathname: string }
+
+/**
+ * Where a link inside a page goes, when that click should blend like a sidebar
+ * click; null to leave it to the browser and Next. Only a move to another
+ * page: not another site, a new tab, a download, an API route, or a link that
+ * changes only the query or hash (a panel opening, earlier messages) on the
+ * page already on screen — those keep their place and must not blend.
+ */
+export function blendablePath(a: AnchorLike, here: Here): string | null {
+  if ((a.target && a.target !== "_self") || a.download) return null
+  let url: URL
+  try {
+    url = new URL(a.href, here.origin)
+  } catch {
+    return null
+  }
+  if (url.origin !== here.origin || url.pathname.startsWith("/api/") || url.pathname === here.pathname) return null
+  return url.pathname + url.search + url.hash
+}
+
+type DocumentWithTransitions =Document & { startViewTransition?: (update: () => Promise<void>) => unknown }
 
 let finishBlend: (() => void) | null = null
 /** Most pages arrive in well under this; 1.5s here once read as the app hanging on a click (2026-12-11). */

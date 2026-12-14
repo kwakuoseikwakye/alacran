@@ -2397,6 +2397,22 @@ select option {
 }
 [data-radix-popper-content-wrapper] > [data-state="closed"] { animation: glass-out .14s var(--ease) both; }
 
+/* Everything you press gives under the finger, not only the primary button and the composer (which have their
+   own). `scale`, not `transform`, so it composes with whatever already positions an element; in the base layer, so
+   any component's own rule or utility wins. Links and rows give less than buttons: a whole row shrinking reads heavy. */
+@layer base {
+  :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a[href]) {
+    transition: scale .26s var(--spring);
+  }
+  :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]):where(:active:not(:disabled, [aria-disabled="true"], [data-variant="default"], .composer button, .composer-suggestions button)) {
+    scale: .96;
+  }
+  :where(a[href]):where(:active:not([data-variant="default"])) { scale: .985; }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a[href]) { scale: none !important; }
+  }
+}
+
 /* The page blends; the sidebar stays live so its highlight can glide. */
 .app-sidebar { view-transition-name: app-sidebar; }
 ::view-transition-old(app-sidebar) { display: none; }
