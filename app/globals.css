@@ -2427,8 +2427,10 @@ select option {
 [data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="closed"] { --tw-duration: .24s; --tw-exit-scale: 1; }
 :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .3s; }
 /* The skills list beside the chat slides in when it opens (it mounts with the page, so this runs once per open). */
-.skills-panel { animation: panel-in .42s cubic-bezier(.32, .72, 0, 1) both; }
 @keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
+/* …and slides out before the page drops it (SkillsPanel waits for this, PANEL_CLOSE_MS). */
+.skills-panel[data-closing] { pointer-events: none; animation: panel-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes panel-out { to { opacity: 0; transform: translateX(24px); } }
 
 /* The chat: what you send rises out of the box and settles, and the answer comes in after it. Only the newest turn
    moves: turns are keyed, so an older one never re-mounts and never replays, and opening a chat moves one turn only. */
@@ -2872,6 +2874,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-split > main { flex: 0 1 auto; min-width: 0; }
 .chat-split:has(> .skills-panel) > main { flex-grow: 1; margin-inline: 24px; }
 .skills-panel {
+  animation: panel-in .42s cubic-bezier(.32, .72, 0, 1) both; /* slides in when it opens: see panel-in */
   flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto; scrollbar-gutter: stable;
   display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
   border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;

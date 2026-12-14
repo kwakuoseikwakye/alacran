@@ -12,6 +12,7 @@ import { ImportButton } from "@/components/os/import/import-button"
 import { SkillFileView, type OpenSkillItem } from "@/components/os/skills/skill-file-view"
 import { GithubImport } from "@/components/os/skills/github-import"
 import { useAdvancedMode } from "@/components/advanced-only"
+import { prefersReducedMotion, shouldBlend } from "@/components/os/motion"
 import { addLibrarySkill, addPackSkill, copySkill, createSkill } from "@/lib/assistant/actions"
 import { DEPARTMENT_ORDER } from "@/lib/company-starter-packs"
 import { groupSkills, loadOverrides, nextOverrides, saveOverrides, type DepartmentOverrides } from "@/lib/skills/department-overrides"
@@ -19,6 +20,8 @@ import type { PanelSkill, PanelSources, SkillFileNode } from "@/lib/os/skills/ty
 
 /** "When it gets used": one short sentence. The server enforces the same limit. */
 const DESCRIPTION_MAX = 160
+/** The slide out; the same .22s as .skills-panel[data-closing] in globals.css. */
+const PANEL_CLOSE_MS = 220
 
 type Props = PanelSources & {
   companyId: string
@@ -51,6 +54,25 @@ export function SkillsPanel(props: Props) {
     setOpen(item)
   }
 
+  // Closing slides the panel out before the page drops it. Any plain click on a link to the chat without the
+  // panel (its own Close and the composer's Skills button) waits for the slide (CSS: .skills-panel[data-closing]),
+  // then goes. Capture phase, so it runs before Next's Link handler, which then sees the click handled.
+  const panelRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const panel = panelRef.current
+      if (!panel || event.defaultPrevented || !shouldBlend(event, false) || prefersReducedMotion()) return
+      const a = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
+      if (!a || a.href !== new URL(closeHref, window.location.href).href) return
+      event.preventDefault()
+      if (panel.hasAttribute("data-closing")) return
+      panel.setAttribute("data-closing", "")
+      setTimeout(() => router.push(closeHref, { scroll: false }), PANEL_CLOSE_MS)
+    }
+    window.addEventListener("click", onClick, true)
+    return () => window.removeEventListener("click", onClick, true)
+  }, [closeHref, router])
+
   // Once, on mount: the panel is where focus goes when it opens. Never again, so typing elsewhere isn't stolen.
   useEffect(() => headingRef.current?.focus(), [])
   // The answer to what was just done can be far above the button pressed (the library is at the bottom).
@@ -76,7 +98,7 @@ export function SkillsPanel(props: Props) {
 
   const owned = new Set(skills.map((s) => s.name))
   return (
-    <aside className="skills-panel" aria-labelledby="skills-panel-title">
+    <aside ref={panelRef} className="skills-panel" aria-labelledby="skills-panel-title">
       <header className="skills-panel-top">
         <h2 id="skills-panel-title" ref={headingRef} tabIndex={-1}>
           Skills
