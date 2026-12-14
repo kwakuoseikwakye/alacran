@@ -60,7 +60,10 @@ describe("buildSeed", () => {
     const { system } = buildSeed(input())
     expect(system).not.toContain("You cannot change any of them")
     expect(system).not.toContain("You have no file access")
-    expect(system).toContain("You can read, search, edit files and run commands in this company's folder.")
+    // The read-only assistant's rules once rode in with the persona block, and Codex obeyed them over this line (2026-12-14).
+    for (const readOnly of ["You cannot change anything", "cannot directly edit", "Those tools are not attached to you"]) expect(system).not.toContain(readOnly)
+    expect(system).toContain("You can read, search, edit files and run commands in this company's folder, as in a Terminal")
+    expect(system).toContain("Never say you did something you didn't do.")
   })
 
   it("transcript lists steps and card outcomes", () => {

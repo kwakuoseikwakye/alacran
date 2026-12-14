@@ -125,7 +125,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Codex and Google Antigravity, 2026-12-14); an agent joins with a chat-engine
   driver and its own live check. Codex (`codex-acp`) and Antigravity
   (`agy acp`) share `lib/chat-engine/acp-driver.ts` (Agent Client Protocol);
-  Ask is each agent's mode that asks, Auto its own auto mode. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
+  Ask is each agent's mode that asks, Auto its own auto mode. Codex offers
+  Auto only: in its read-only mode it declined edits instead of asking. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
   `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto, stored
   as `auto-edits`, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask

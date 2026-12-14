@@ -16984,7 +16984,8 @@ works.
 
 The chat now answers on Codex and Google Antigravity as well as Claude Code, and the "Waiting for your OK" list no longer gets in the way.
 
-- Pick Codex or Antigravity in the chat's header, with any of their models. At Ask each one checks with you before it edits or runs anything; at Auto it works like it does in your Terminal.
+- Pick Codex or Antigravity in the chat's header, with any of their models. At Auto each works like it does in your Terminal. Antigravity also has Ask, where it checks with you before it edits or runs anything. Codex has Auto only for now.
+- The chat no longer gets mixed messages about what it may do. Its instructions used to say both "you can edit files" and "you cannot change anything", and an AI that believed the second one refused to make changes. Now it gets on with the work, like in your Terminal.
 - Codex shows up once it is signed in on this computer and its chat adapter is installed. Antigravity shows up once it is installed.
 - The open "Waiting for your OK" list folds away when you click anywhere else or press Escape, so you can keep chatting.
 - Approve now clears an item you had already saved yourself, instead of failing every time.
@@ -17027,12 +17028,41 @@ models come from `session/new` in an empty temp folder, no prompt sent, cached
 an hour (never on failure). Tests replay the recorded traffic; the fixtures had
 the probe paths and the local username removed.
 
+**The chat told its agent it couldn't act (all three agents).** The live
+chat's seed carried `buildWrittenPersonaBlock`'s hard rules from the read-only
+assistant (v141): "You cannot change anything in this run… say … they can
+approve it in Alacrán, then stop", right beside `CAN_ACT_LINE`'s "You can …
+edit files and run commands". Found by a real in-app Codex turn, which obeyed
+the first and refused; Claude Code mostly followed the second. That fits the
+owner's "chat still doesn't have the terminal's privileges". `buildWrittenPersonaBlock`
+takes `{ canAct }`, and the chat engine passes it, keeping the never-claim-what-
+you-didn't-do rule; the read-only `lib/chat/prompt.ts` is unchanged. The seed
+test that was meant to pin "never says read-only" now also refuses those
+sentences, and it fails without the fix. `CAN_ACT_LINE` no longer tells an agent
+to avoid commands outright (Codex has no file tools, so it couldn't even list
+the folder) and says a gate block is never for an ordinary edit.
+
+**Codex: Auto only.** At Ask (Codex's `read-only`, "requires approval to edit
+files") Codex, given the app's prompt, drafted a gate block for a one-line file,
+then after Approve said "this session is read-only" and changed nothing; a
+second wording made no difference. It never sent the permission request a bare
+prompt gets. `VERIFIED_LEVELS.codex = ["auto-edits"]`; a stored Ask resolves to
+Auto. Read-only stays its mode for unattended and read-only turns.
+
+**Live pass** (throwaway dev server, `ALACRAN_DATA_DIR` in the scratchpad, a
+`/tmp` company, small real turns the owner allowed): the picker listed Claude
+Code (13 models), Codex (10) and Antigravity (20) with no process left behind.
+Antigravity at Auto made a file and listed the folder with no card; at Ask it
+raised an Allow card, which allowed through the app's permission route made
+the edit. Codex at Auto made a file and listed the folder with no card, after
+the prompt fix.
+
 **Decided.** Neither agent gets connected tools in chat (`toolsCapable` already
 requires `enforcesToolScope`). `decide()` answers only what they ask; their own
 sandbox decides the rest, reads included, which SECURITY.md now says. Claude
 Code's usage reading is no longer shown on another agent's chat.
 
-**Left open.** Owner hand-test of a real chat on each agent inside the app, at
-Ask and at Auto, before release. Codex's adapter has no install button yet
+**Left open.** Owner hand-test of a real chat on each agent inside the packaged
+app before release. Codex at Ask. Codex's adapter has no install button yet
 (`npm install -g @agentclientprotocol/codex-acp`). The Approve-refusing-after-a-
 person-edits and quit-recovery bugs from 2026-12-13 are separate and untouched.

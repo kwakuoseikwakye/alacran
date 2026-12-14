@@ -45,8 +45,13 @@ export type SeedInput = {
 }
 
 export const CAN_ACT_LINE =
-  "You can read, search, edit files and run commands in this company's folder. Changes may need the person's approval first; when one is refused, accept it. " +
-  "Look at files with Read, Grep and Glob, never a command such as cat, ls, head or grep: every command waits for the person's OK, and a file read doesn't."
+  "You can read, search, edit files and run commands in this company's folder, as in a Terminal: when asked to make or change something, do it. Changes may need the person's approval first; when one is refused, accept it. " +
+  // Codex at Ask (its read-only mode) took the approval step to mean it couldn't write, and drafted a gate block for a
+  // one-line file instead of trying it (measured 2026-12-14).
+  "If your setup says a change needs approval, still make the attempt: the app shows the person an Allow card and carries on once they answer. A gate block is only for the five kinds of step above, never for an ordinary edit or command. " +
+  // "If you have them": Codex has no file tools and does everything, reads included, with commands; told to avoid
+  // commands it refused to list or create anything (measured 2026-12-14).
+  "If you have your own file-reading tools, look at files with them rather than a command such as cat, ls, head or grep: at Ask every command waits for the person's OK, and a file read doesn't. If commands are all you have, use them."
 
 /** A turn's steps beyond this read as one "and N more" line, so one busy answer can't push the rest of the conversation out. */
 const STEPS_PER_TURN = 20
@@ -63,7 +68,7 @@ export function buildStandingRules(input: SeedInput): string {
     `What ${input.companyName}'s company file says (definitions/ontology/company.yaml, read when this conversation started):\n${factsSection(input.memory)}`,
     skillsSection(input.skills, "this company's folder"),
     toolsSection(input.tools),
-    buildWrittenPersonaBlock(persona).trim(),
+    buildWrittenPersonaBlock(persona, { canAct: true }).trim(),
     input.canSave ? factFormatSection(them) : "",
     sourcesSection(input.companyName),
     buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),

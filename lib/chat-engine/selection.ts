@@ -27,7 +27,9 @@ export type AgentChoice = AgentCatalog & { levels: Level[] }
  * every change its file tools make still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
  * me and Full access still wait on their live checks.
  */
-export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"], codex: ["ask", "auto-edits"], "google-antigravity": ["ask", "auto-edits"] }
+// Codex has Auto only: in its read-only mode (the one that asks) it declined every edit, even after the person
+// approved, instead of asking (measured 2026-12-14). Its read-only mode still serves unattended and read-only turns.
+export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"], codex: ["auto-edits"], "google-antigravity": ["ask", "auto-edits"] }
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"

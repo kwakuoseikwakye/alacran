@@ -134,8 +134,9 @@ to revoke the app's credentials.
 
 The chat runs on Claude Code, Codex or Google Antigravity, picked in the chat's
 header. On Codex and Antigravity, Alacrán answers only the permission requests
-the agent itself sends; at Ask each runs in its own mode that asks before edits
-and commands, at Auto in its own auto mode, as in its Terminal. Their own
+the agent itself sends. Antigravity at Ask runs in its mode that asks before
+edits and commands; at Auto each runs in its own auto mode, as in its Terminal.
+Codex offers Auto only. Their own
 sandbox decides everything else, including what they read: either can read any
 file you can read on this Mac, including Alacrán's saved keys, and neither gets
 connected tools in chat.
