@@ -35,11 +35,26 @@ export function TrayFit() {
       else tray.style.removeProperty("--tray-room")
     }
     fit()
+    // Open, the tray lies over the conversation; a click anywhere else or Escape folds it, so it never stands
+    // between the person and the chat (owner, 2026-12-14). A click inside it (a card's buttons) leaves it open.
+    const foldOnOutside = (e: PointerEvent) => {
+      // A card's confirm dialog renders outside the tray (a portal): a click there is still inside the tray's work.
+      if (!tray.open || !(e.target instanceof Element) || tray.contains(e.target) || e.target.closest("[role=alertdialog], [role=dialog]")) return
+      tray.open = false
+    }
+    const foldOnEscape = (e: KeyboardEvent) => {
+      // An open dialog (a card's confirm) handles its own Escape.
+      if (e.key === "Escape" && tray.open && !document.querySelector("[role=alertdialog], [role=dialog]")) tray.open = false
+    }
     tray.addEventListener("toggle", fit)
     window.addEventListener("resize", fit)
+    document.addEventListener("pointerdown", foldOnOutside)
+    document.addEventListener("keydown", foldOnEscape)
     return () => {
       tray.removeEventListener("toggle", fit)
       window.removeEventListener("resize", fit)
+      document.removeEventListener("pointerdown", foldOnOutside)
+      document.removeEventListener("keydown", foldOnEscape)
     }
   }, [])
   return <span ref={ref} hidden />

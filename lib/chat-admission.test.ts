@@ -10,10 +10,11 @@ afterEach(() => {
 const ids = (list: Array<{ id: string }>) => list.map((e) => e.id).sort()
 
 describe("ADMITTED_CHAT_AGENTS (decided 2026-12-03)", () => {
-  it("only claude-code can chat", () => {
-    expect([...ADMITTED_CHAT_AGENTS]).toEqual(["claude-code"])
-    expect(ids(Object.values(AI_EXECUTORS).filter(canChat))).toEqual(["claude-code"])
-    for (const id of ["kiro", "codex", "kimi", "google-antigravity"] as const) {
+  // Owner, 2026-12-14: Codex and Antigravity join, each with an ACP driver and a recorded real run (acp-driver.ts).
+  it("Claude Code, Codex and Antigravity can chat; Kiro and Kimi can't yet", () => {
+    expect([...ADMITTED_CHAT_AGENTS]).toEqual(["claude-code", "codex", "google-antigravity"])
+    expect(ids(Object.values(AI_EXECUTORS).filter(canChat))).toEqual(["claude-code", "codex", "google-antigravity"])
+    for (const id of ["kiro", "kimi"] as const) {
       expect(canChat(AI_EXECUTORS[id]), id).toBe(false)
       expect(cannotNote(AI_EXECUTORS[id], "chat"), id).toBe(`${AI_EXECUTORS[id].label} can't answer in chat yet.`)
     }

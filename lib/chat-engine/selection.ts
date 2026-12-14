@@ -1,7 +1,7 @@
 import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
-import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
+import { ADMITTED_CHAT_AGENTS, AI_EXECUTORS } from "@/lib/ai-executors"
 import { writeJsonAtomic } from "@/lib/assistant/routines"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { withFileLock } from "@/lib/os/records/write"
@@ -27,7 +27,9 @@ export type AgentChoice = AgentCatalog & { levels: Level[] }
  * every change its file tools make still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
  * me and Full access still wait on their live checks.
  */
-export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"] }
+// Codex has Auto only: in its read-only mode (the one that asks) it declined every edit, even after the person
+// approved, instead of asking (measured 2026-12-14). Its read-only mode still serves unattended and read-only turns.
+export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"], codex: ["auto-edits"], "google-antigravity": ["ask", "auto-edits"] }
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"
@@ -117,7 +119,7 @@ export async function companyLevel(
   deps: { dataDir?: string; readClaudeDefaultLevel?: typeof defaultReadClaudeLevel } = {}
 ): Promise<Level> {
   try {
-    const catalogs: AgentChoice[] = [{ agentId: "claude-code", label: "Claude Code", version: null, models: [], levels: VERIFIED_LEVELS["claude-code"] }]
+    const catalogs: AgentChoice[] = (["claude-code", "codex", "google-antigravity"] as const).map((agentId) => ({ agentId, label: AI_EXECUTORS[agentId].label, version: null, models: [], levels: VERIFIED_LEVELS[agentId] }))
     const company = await readCompanyDefault(companyId, catalogs, deps)
     return (company ?? (await fallbackSelection(catalogs, { rootPath, readClaudeDefaultLevel: deps.readClaudeDefaultLevel })))?.level ?? "ask"
   } catch {

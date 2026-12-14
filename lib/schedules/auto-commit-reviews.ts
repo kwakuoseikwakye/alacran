@@ -55,8 +55,8 @@ export function _resetAutoCommitForTests(): void {
 
 /**
  * At Auto (owner, 2026-12-12: "the divs are the git changes"), a finished run's diff saves itself through
- * `commitFinishedRun`, the one commit path that runs with nobody looking, so every refusal it has (strays or "can't
- * tell", fields people own, outside text, company facts) still holds. A refused review stays pending with the
+ * `commitFinishedRun`, the one commit path that runs with nobody looking, so every refusal it keeps at Auto (fields
+ * people own, outside text, company facts) still holds; strays and "can't tell" don't stop it at Auto (2026-12-14). A refused review stays pending with the
  * sentence written on its record, and is then what the tray and the badge show. At Ask nothing here runs.
  *
  * Runs in the instrumentation tick BEFORE schedules fire (v84: a new run would retake the before-snapshot and bury
@@ -84,12 +84,15 @@ async function sweep(deps: AutoCommitDeps): Promise<number> {
   const reviews = await (deps.listReviews ?? listPendingReviews)(auto).catch(() => [] as PendingReview[])
   let committed = 0
   for (const review of reviews) {
-    if (review.waiting) continue
+    // A review that waited is looked at again every tick (owner, 2026-12-14): its reason can go away (the person
+    // committed by hand, or the refusal no longer applies), and skipping it left it in the tray for good.
     const key = `${review.agentId}:${review.commandId}`
     const live = getCompanyCommand(review.commandId)?.requiresLiveSession === true
     const ready: CommitFinishedRunOptions["ready"] = live
       ? (result) => {
-          const print = JSON.stringify([result.outputPath, result.newText, (result.ownedFiles ?? []).map((f) => [f.path, f.newText]), result.strays])
+          // Strays are left out: at Auto they don't stop a save, and the person's own edits elsewhere would reset this
+          // every minute, so a note would never read as finished.
+          const print = JSON.stringify([result.outputPath, result.newText, (result.ownedFiles ?? []).map((f) => [f.path, f.newText])])
           const same = lastSeen.get(key) === print
           lastSeen.set(key, print)
           return same
@@ -108,7 +111,7 @@ async function sweep(deps: AutoCommitDeps): Promise<number> {
       lastSeen.delete(key)
       transientTicks.delete(key)
       if (outcome.committed) committed++
-      else await markWaiting(review.agentId, review.commandId, waitingReason(outcome.message))
+      else if (waitingReason(outcome.message) !== review.waiting) await markWaiting(review.agentId, review.commandId, waitingReason(outcome.message))
     } catch (err) {
       if (retry()) continue
       lastSeen.delete(key)

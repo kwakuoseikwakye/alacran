@@ -31,12 +31,12 @@ const agents = async () => [{ id: "acme" }]
 // v99: a guard outlives the configuration that makes it unreachable. This one array is what keeps the floors the
 // higher levels still lack out of reach, so widening it fails here first.
 describe("VERIFIED_LEVELS", () => {
-  it("offers Ask and Auto, on Claude Code only", () => {
+  it("offers Ask and Auto on Claude Code and Antigravity, and Auto only on Codex", () => {
     expect(
       VERIFIED_LEVELS,
       "Auto (`auto-edits`) is Claude Code's own auto mode, like the owner's Terminal (2026-12-12): the floors, protected config and " +
         "memory-after-outside-text still hold in decide(). Before Approve for me or Full access is added, the owner's live check must pass for that level."
-    ).toEqual({ "claude-code": ["ask", "auto-edits"] })
+    ).toEqual({ "claude-code": ["ask", "auto-edits"], codex: ["auto-edits"], "google-antigravity": ["ask", "auto-edits"] })
   })
 })
 

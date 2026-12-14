@@ -132,9 +132,14 @@ to revoke the app's credentials.
   approve, under the company's lock, and the card warns when the chat held
   text from outside the company.
 
-The chat runs on Claude Code only. A company still assigned to Codex from
-before keeps it for its jobs, and Codex can read any file you can read on this
-Mac, including Alacrán's saved keys.
+The chat runs on Claude Code, Codex or Google Antigravity, picked in the chat's
+header. On Codex and Antigravity, Alacrán answers only the permission requests
+the agent itself sends. Antigravity at Ask runs in its mode that asks before
+edits and commands; at Auto each runs in its own auto mode, as in its Terminal.
+Codex offers Auto only. Their own
+sandbox decides everything else, including what they read: either can read any
+file you can read on this Mac, including Alacrán's saved keys, and neither gets
+connected tools in chat.
 
 ## The chat acts behind cards
 

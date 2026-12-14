@@ -287,10 +287,15 @@ export async function commitFinishedRun(
   //
   // Note this refuses on `null` too: "could not tell" is not "nothing
   // strayed", and unattended commit is exactly where that distinction pays.
-  if (result.strays === null) {
+  //
+  // At Auto those two refusals are dropped (owner, 2026-12-14: chat and the Terminal work the same way). The commit
+  // is pathspec-scoped to the run's own documents, so other changed files never ride along: they are the person's own
+  // work in progress far more often than the run's, and they stay uncommitted and visible either way. Left in, a
+  // company with any uncommitted work kept every session note waiting forever (measured: 97 and 7,386 files).
+  if (!opts.atAuto && result.strays === null) {
     return { committed: false, message: "Waiting for you — couldn't verify what else this run touched." }
   }
-  if (result.strays.length > 0) {
+  if (!opts.atAuto && result.strays && result.strays.length > 0) {
     return {
       committed: false,
       message: `Waiting for you — this run also changed ${result.strays.length} file(s) outside its own folder: ${result.strays

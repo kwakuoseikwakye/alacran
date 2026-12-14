@@ -178,7 +178,8 @@ export function AgentPicker(p: AgentPickerProps) {
 
   const agentId = p.selection?.agentId ?? p.agents[0]?.agentId ?? "claude-code"
   const label = p.selection ? selectionLabel(p.agents, p.selection) : p.fallbackLabel
-  const left = p.left ?? null
+  // The reading is Claude Code's (the only agent that reports one): never shown on another agent's chat.
+  const left = getAiExecutor(agentId).chatUsageSource ? (p.left ?? null) : null
   const mark = markOf(agentId)
   const summary = [agentLabel(p.agents, agentId), p.selection ? label : null, left !== null ? `${left}% left` : null].filter(Boolean).join(", ")
   const ready = readiness[agentId] ?? p.ready
@@ -320,7 +321,7 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
           ) : null}
         </>
       ) : (
-        <p className="ai-menu-note">Claude Code isn&apos;t ready to answer here yet.</p>
+        <p className="ai-menu-note">No AI agent is ready to answer here yet.</p>
       )}
       {p.ready && p.ready !== "ready" ? (
         <div className="ai-menu-note">

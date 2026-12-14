@@ -121,9 +121,12 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   fails `tsc` until someone answers for it. Name the agents in the UI, never
   hardcoded config filenames.
 - **Which agents may answer the assistant's chat is `canChat` in
-  `lib/ai-executors.ts`**: membership of `ADMITTED_CHAT_AGENTS` (Claude Code
-  only, 2026-12-03); an agent joins with a chat-engine driver and its own live
-  check. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
+  `lib/ai-executors.ts`**: membership of `ADMITTED_CHAT_AGENTS` (Claude Code,
+  Codex and Google Antigravity, 2026-12-14); an agent joins with a chat-engine
+  driver and its own live check. Codex (`codex-acp`) and Antigravity
+  (`agy acp`) share `lib/chat-engine/acp-driver.ts` (Agent Client Protocol);
+  Ask is each agent's mode that asks, Auto its own auto mode. Codex offers
+  Auto only: in its read-only mode it declined edits instead of asking. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
   `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto, stored
   as `auto-edits`, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask
@@ -321,7 +324,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   and redirects), web fetches and the person's own MCP tools are the
   classifier's call; a command Claude Code asks about is allowed by `decide()`
   at Auto, except one naming a `PROTECTED_CONFIG` entry (`bashProtectedAsks`),
-  a key file, `.env` or outside text (a card). Never write a doc that promises more than that. Outside the chat, never
+  a key file, `.env` or outside text (a card). Never write a doc that promises more than that.
+  On Codex and Antigravity `decide()` answers only what the agent itself asks
+  about (its own sandbox decides the rest, reads included, as in its Terminal),
+  so the key-file and outside-text floors hold only for what it asks. Outside the chat, never
   grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
   path-matched by Claude Code.
 - **Every chat session has the app as the only permission host, and the floors
@@ -365,8 +371,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   add another commit path (the one recorded exception is a team run's
   `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people
   own, company facts, proposed facts, `untrustedInput`, and at Auto
-  `readsOutsideNotes`) are what make "nobody looked" safe, and a refused review
-  carries its sentence into the tray. The sweep's commit runs git with
+  `readsOutsideNotes`) are what make "nobody looked" safe (strays and can't tell
+  refuse at Ask only: the commit is pathspec-scoped, owner 2026-12-14), and a
+  refused review carries its sentence into the tray and is looked at again on
+  every sweep. Approve on a document already committed by hand clears it. The sweep's commit runs git with
   `withoutRepoHooks` (hooks off for that commit's own git calls only; other
   `.git/config` settings still apply, which is why a `.git/` change is a card);
   a transient failure is retried,

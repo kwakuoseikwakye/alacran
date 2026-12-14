@@ -173,4 +173,15 @@ describe("commitFinishedRun: the Auto sweep's options and refusals", () => {
     await mod.commitFinishedRun("acme", "digest")
     expect(mod.commitSpy).toHaveBeenCalledWith("digest", "notes/company/digests/d.md", "acme")
   })
+
+  // Owner, 2026-12-14: at Auto the chat and the Terminal work the same way. The commit is pathspec-scoped to the run's
+  // own documents, so other changed files (usually the person's own work) never ride along and never stop the save.
+  it("at Auto, commits despite other changed files or not being able to tell", async () => {
+    const strays = await loadWith({ changed: true, outputPath: "notes/company/sessions/n.md", oldText: "", newText: "a note", extraFiles: [], strays: ["src/app.ts"] })
+    expect((await strays.commitFinishedRun("acme", "session-note", { atAuto: true }))?.committed).toBe(true)
+    expect(strays.commitSpy).toHaveBeenCalledOnce()
+    vi.resetModules()
+    const unknown = await loadWith({ changed: true, outputPath: "notes/company/sessions/n.md", oldText: "", newText: "a note", extraFiles: [], strays: null })
+    expect((await unknown.commitFinishedRun("acme", "session-note", { atAuto: true }))?.committed).toBe(true)
+  })
 })

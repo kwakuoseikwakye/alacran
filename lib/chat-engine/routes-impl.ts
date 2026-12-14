@@ -4,7 +4,7 @@ import { COMPANY_ID, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import type { AssistantTurn, ChatEvent } from "@/lib/chat/thread"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import type { readClaudeDefaultLevel } from "./claude-default-mode"
-import { claudeCatalog } from "./catalog"
+import { chatCatalogs } from "./acp-driver"
 import { fallbackSelection, readCompanyDefault, readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import { answerPermission, settleGate, stopAnswer, subscribe, type EngineDeps } from "./sessions"
 
@@ -150,7 +150,7 @@ export async function handleStop(request: Request, ref: ChatRef, deps: { stop?: 
 export async function chatAgents(deps: { catalogs?: () => Promise<AgentChoice[]> } = {}): Promise<AgentChoice[]> {
   const all = deps.catalogs
     ? await deps.catalogs()
-    : await claudeCatalog().then((c) => (c ? [{ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }] : []))
+    : (await chatCatalogs()).map((c) => ({ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }))
   return all.filter((c) => (ADMITTED_CHAT_AGENTS as ReadonlySet<string>).has(c.agentId)).map((c) => ({ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }))
 }
 
