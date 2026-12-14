@@ -43,7 +43,7 @@ import { windowsFromEvents } from "@/lib/chat/ai-limits"
 import { MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
 import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
-import { claudeCatalog } from "./catalog"
+import { chatCatalogs, createAcpDriver, isAcpAgent } from "./acp-driver"
 import { createClaudeDriver, runsAuto } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
@@ -138,12 +138,17 @@ function resolve(deps: EngineDeps) {
       deps.driverFor ??
       ((agentId: string): Driver | null =>
         // Membership of ADMITTED_CHAT_AGENTS is the one chat-eligibility question; a driver is what makes it answerable.
-        agentId === "claude-code" && (ADMITTED_CHAT_AGENTS as ReadonlySet<string>).has(agentId) ? createClaudeDriver({ spawn: deps.spawn, now: () => now().toISOString() }) : null),
+        !(ADMITTED_CHAT_AGENTS as ReadonlySet<string>).has(agentId)
+          ? null
+          : agentId === "claude-code"
+            ? createClaudeDriver({ spawn: deps.spawn, now: () => now().toISOString() })
+            : isAcpAgent(agentId)
+              ? createAcpDriver(agentId, { now: () => now().toISOString() })
+              : null),
     catalogs:
       deps.catalogs ??
       (async (): Promise<AgentChoice[]> => {
-        const c = await claudeCatalog()
-        return c ? [{ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }] : []
+        return (await chatCatalogs()).map((c) => ({ ...c, levels: VERIFIED_LEVELS[c.agentId] ?? ["ask"] }))
       }),
     cards: deps.cards ?? cardsFromAnswer,
     policy: deps.policy ?? decide,

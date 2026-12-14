@@ -600,7 +600,7 @@ export const MCP_READER_LABELS: string[] = Object.values(AI_EXECUTORS)
  * change here. One not listed is not offered in the chat's picker or the company's AI picker, `setAiExecutorImpl`
  * refuses it, and its chat refuses with "can't answer in chat".
  */
-export const ADMITTED_CHAT_AGENTS: ReadonlySet<AiExecutorId> = new Set<AiExecutorId>(["claude-code"])
+export const ADMITTED_CHAT_AGENTS: ReadonlySet<AiExecutorId> = new Set<AiExecutorId>(["claude-code", "codex", "google-antigravity"])
 
 /** The one chat-eligibility question: membership of ADMITTED_CHAT_AGENTS. */
 export const canChat = (e: AiExecutor): boolean => ADMITTED_CHAT_AGENTS.has(e.id)

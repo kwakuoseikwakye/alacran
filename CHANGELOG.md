@@ -16975,3 +16975,64 @@ gate row pauses and Approve resumes it; (5) a checker forced to edit (a
 `team-checker` skill that fixes typos) has its pass voided and its change
 reverted; (6) quit Alacrán mid-run, reopen: the card says it stopped and Undo
 works.
+
+## v281 (2026-12-14): Codex and Antigravity in the chat, and a waiting tray that stops blocking it
+
+*Ships in v1.7.0.*
+
+### What's new for you (feature, v1.7.0)
+
+The chat now answers on Codex and Google Antigravity as well as Claude Code, and the "Waiting for your OK" list no longer gets in the way.
+
+- Pick Codex or Antigravity in the chat's header, with any of their models. At Ask each one checks with you before it edits or runs anything; at Auto it works like it does in your Terminal.
+- Codex shows up once it is signed in on this computer and its chat adapter is installed. Antigravity shows up once it is installed.
+- The open "Waiting for your OK" list folds away when you click anywhere else or press Escape, so you can keep chatting.
+- Approve now clears an item you had already saved yourself, instead of failing every time.
+- At Auto, items that were held back because other files in the company had changed are looked at again and save themselves. Your other changes stay out of that save.
+
+**Root causes (the tray).** Read off the owner's real `~/.alacran/company-runs`,
+read-only. (1) A `new-file-in-dir` review lists every file not in its `before`
+snapshot, whatever git says, so a session note the person had already committed
+by hand stayed "changed"; Approve then asked git to commit a clean file, git
+refused, and the item could never clear. `commitCompanyCommandResultImpl` now,
+only after a failed commit, asks git whether the reviewed file is tracked and
+every path is clean, and if so deletes the record and returns "Already saved".
+The happy path is byte-identical (a read-path fix broke v70's spawn-count pin
+and was reverted). A file git ignores was never saved and still fails. (2)
+`commitFinishedRun` refused at Auto when other files had changed ("strays",
+measured at 97, 7,386 and 1) or it couldn't tell. The commit is pathspec-scoped,
+so those files were never at risk; the refusal only kept the item waiting. Both
+now refuse at Ask only. (3) `autoCommitReviews` skipped every review that had
+ever waited, so a fixed reason never cleared; it now looks again each sweep and
+rewrites the sentence only when it changed. (4) The open tray's body sits over
+the conversation; a click outside it (not inside a dialog) or Escape folds it.
+AC10's "not retried" assertion was reversed on the owner's direction.
+
+**Codex and Antigravity.** One driver, `lib/chat-engine/acp-driver.ts`, over the
+Agent Client Protocol (JSON-RPC on stdio): `agy acp` (Antigravity 1.5.28) and
+`codex-acp` (`@agentclientprotocol/codex-acp` 2.14.1 on codex-cli 0.177.4; the
+`@zed-industries` package is deprecated). Every wire shape was recorded from
+real turns in throwaway `/tmp` folders: initialize, session/new, set_mode,
+set_model, prompt, request_permission, cancel. Levels map to the agents' own
+modes: Antigravity Ask `default`, Auto `auto`; Codex Ask `read-only`, Auto
+`agent` (its "Auto review", its own default). Unattended and read-only turns
+always take the mode that asks. A session that won't take its mode fails closed
+before any prompt. codex-acp asks for `authenticate` even when `codex` is signed
+in; the driver calls it only after `codex login status` exits 0, so nothing in
+the app ever starts a sign-in. The system prompt opens the first message (ACP
+has no portable system-prompt field). Permission requests go to `decide()` with
+paths from `locations`/`rawInput` and the command from `CommandLine`/`command`;
+answers pick the agent's own `allow_once`/`reject_once` option. The picker's
+models come from `session/new` in an empty temp folder, no prompt sent, cached
+an hour (never on failure). Tests replay the recorded traffic; the fixtures had
+the probe paths and the local username removed.
+
+**Decided.** Neither agent gets connected tools in chat (`toolsCapable` already
+requires `enforcesToolScope`). `decide()` answers only what they ask; their own
+sandbox decides the rest, reads included, which SECURITY.md now says. Claude
+Code's usage reading is no longer shown on another agent's chat.
+
+**Left open.** Owner hand-test of a real chat on each agent inside the app, at
+Ask and at Auto, before release. Codex's adapter has no install button yet
+(`npm install -g @agentclientprotocol/codex-acp`). The Approve-refusing-after-a-
+person-edits and quit-recovery bugs from 2026-12-13 are separate and untouched.

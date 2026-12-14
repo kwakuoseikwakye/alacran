@@ -93,8 +93,8 @@ describe("Preferences page", () => {
     const ai = section(html(), "ai")
     expect(ai).toContain("Claude Code")
     expect(ai).toMatch(/Claude Code<\/p><p[^>]*>Ready</)
-    // Only Claude Code is admitted to the chat (2026-12-03): every other agent says so beside its state.
-    expect(ai).toMatch(/Codex<\/p><p[^>]*>Needs you to sign in · Can(&#x27;|')t answer in chat in Alacrán yet</)
+    // Claude Code, Codex and Antigravity answer in chat (2026-12-14): the others say so beside their state.
+    expect(ai).toMatch(/Codex<\/p><p[^>]*>Needs you to sign in</)
     expect(ai).toMatch(/Kimi Code<\/p><p[^>]*>Ready · Can(&#x27;|')t answer in chat in Alacrán yet</)
     // Simple mode (the default before the browser says otherwise): a missing, non-default agent is hidden.
     expect(ai).not.toContain("Antigravity")

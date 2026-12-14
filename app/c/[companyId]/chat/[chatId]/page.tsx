@@ -123,8 +123,8 @@ export default async function ChatPage({
     justSaved = savedRecently(firstRun.firstSavedAt)
   }
   const migration = await readMigrationNotice()
-  // The usage Claude Code last printed, for the picker: one app-data file, no subprocess. The chat answers on Claude
-  // Code whatever the company's AI for jobs is, so its reading is the one that matters here.
+  // The usage Claude Code last printed, for the picker: one app-data file, no subprocess. Claude Code is the only chat
+  // agent that reports one; the picker shows it only while Claude Code is the chat's agent.
   const chatAgent = AI_EXECUTORS["claude-code"]
   const limits: LimitWindow[] = guided && chatAgent.chatUsageSource ? await readAiLimits(chatAgent.id) : []
 

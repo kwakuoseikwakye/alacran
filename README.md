@@ -103,7 +103,8 @@ no address bar.
   it was drafted, and anything else waiting for your OK sits in a tray at the
   top of the chat. What Alacrán knows, Records and Company profile open from
   the company switcher, or from the menu on the assistant's name above the
-  chat. The chat runs on Claude Code: you see the words as they happen and one
+  chat. The chat runs on Claude Code, Codex or Google Antigravity (pick in
+  the chat's header): you see the words as they happen and one
   line saying what it's doing, which opens to every step. By default it works
   like your Terminal (**Auto**): it gets on with the job, and each step is
   listed under the answer. When it edits a file itself, it still stops for
@@ -245,8 +246,9 @@ no address bar.
 - **Bring your own AI.** Claude Code, Kiro, Kimi Code, Codex CLI and Google
   Antigravity are registered, each on your own account and your own billing.
   Onboarding sets up Claude Code, which is the default. The chat runs on
-  Claude Code, so it is the one a company can be set to (one already using
-  Kiro or Codex keeps it for its jobs); the others work in the Terminal.
+  Claude Code, Codex or Google Antigravity (Codex needs its ACP adapter:
+  `npm install -g @agentclientprotocol/codex-acp`); Kiro and Kimi Code work
+  in the Terminal.
   Whichever one runs a job, what it proposes comes back to you as a diff
   before anything is saved, or saves itself on **Auto** unless it needs a look.
 - **Routines.** On the company's **Company profile › Routines**, give the

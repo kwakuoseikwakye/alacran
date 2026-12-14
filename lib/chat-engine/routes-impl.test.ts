@@ -145,7 +145,7 @@ describe("the chat engine's routes", () => {
   })
 
   it("agents lists only admitted agents and their verified levels", async () => {
-    const stranger: AgentChoice = { ...CLAUDE_CHOICE, agentId: "google-antigravity", label: "Antigravity", levels: ["ask", "full-access"] }
+    const stranger: AgentChoice = { ...CLAUDE_CHOICE, agentId: "kimi", label: "Kimi Code", levels: ["ask", "full-access"] }
     const loose: AgentChoice = { ...CLAUDE_CHOICE, levels: ["ask", "approve-for-me", "full-access"] }
     const agents = await chatAgents({ catalogs: async () => [loose, stranger] })
     expect(agents.map((a) => [a.agentId, a.levels])).toEqual([["claude-code", ["ask", "auto-edits"]]])

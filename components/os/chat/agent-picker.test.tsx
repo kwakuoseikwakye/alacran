@@ -95,6 +95,13 @@ describe("the trigger", () => {
     expect(html).toContain('aria-label="Claude Code, Opus 5.5 · High, 76% left"')
   })
 
+  it("never shows Claude Code's % left on a Codex chat", () => {
+    const CODEX: PickerAgent = { agentId: "codex", label: "Codex CLI", version: null, levels: ["ask"], models: [{ id: "gpt-6-luna[low]", label: "6 Luna (low)", efforts: [], suggested: true, supportsAuto: true }] }
+    const html = trigger({ agents: [CLAUDE, CODEX], selection: { agentId: "codex", model: "gpt-6-luna[low]", level: "ask" }, left: 76 })
+    expect(html).toContain("6 Luna (low)")
+    expect(html).not.toContain("% left")
+  })
+
   it("before the agents load, reads the fallback label", () => {
     expect(trigger({ selection: null, agents: [] })).toMatch(/agent-picker-label">Claude Code</)
   })
@@ -247,7 +254,7 @@ describe("the usage section and setup line, carried over from the AI menu", () =
 
   it("with no agent installed, the menu still has the setup line and the footer", () => {
     const html = menu({ agents: [], selection: null, companyDefault: null, ready: "not-installed" })
-    expect(html).toContain("Claude Code isn&#x27;t ready to answer here yet.")
+    expect(html).toContain("No AI agent is ready to answer here yet.")
     expect(html).toContain("Finish setup in Connected tools")
     expect(html).toContain("AI agents and sign-in")
   })
