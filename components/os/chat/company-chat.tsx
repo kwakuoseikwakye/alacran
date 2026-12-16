@@ -64,6 +64,7 @@ import { goToCard, PinnedStrip, pinnedCards } from "./pinned-strip"
 import { getChatMeta, pinCard, reactToCard } from "@/lib/chat/meta-actions"
 import { forkChat } from "@/lib/chat/chat-actions"
 import type { ChatMeta } from "@/lib/chat/meta"
+import { useSmoothText } from "./smooth-text"
 
 export { ChatAnswerText }
 
@@ -902,13 +903,15 @@ const engineCardKey = (c: PermissionCardData | GateCardData) => (c.kind === "per
 function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   // Fallback clock for a live answer that arrived without a start time.
   const mountedAt = useRef(new Date().toISOString())
+  const isLive = Boolean(v.live && v.live.turnId === entry.user.id)
+  const liveText = useSmoothText(isLive ? v.live!.text : "")
   // A team's work: its card is the whole reply (the chat's one-line outcome is for the assistant's own history).
   if (entry.user.team) return <TeamRunCard companyId={v.companyId} runId={entry.user.team} onWorking={v.on.teamState} />
-  if (v.live && v.live.turnId === entry.user.id) {
+  if (v.live && isLive) {
     return (
       <div className="chat-answer" data-writing="">
         {/* Cards appear as they form; they take reactions and the menu once the answer is saved. */}
-        {splitLive(v.live.text).map((text, i) => (
+        {splitLive(liveText).map((text, i) => (
           <div key={i} className="chat-card">
             <ChatAnswerText text={text} />
           </div>

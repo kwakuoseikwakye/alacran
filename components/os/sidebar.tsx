@@ -10,7 +10,7 @@ import { NAV_ICONS } from "@/components/os/icons"
 import { useAdvancedMode } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
-import { blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
+import { blendablePath, blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
 
 export const DEFAULT_SIDEBAR_W = 232
@@ -217,6 +217,22 @@ export function Sidebar({
     setChatNote(null)
     blendArrived()
   }, [pathname, search])
+
+  // Links inside pages blend too, not only the rows here (which blend themselves). Capture phase, so it runs
+  // before Next's Link handler, which then sees the click handled and stands down.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || !shouldBlend(event, false)) return
+      const a = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
+      if (!a || a.closest(".app-sidebar")) return
+      const path = blendablePath({ href: a.href, target: a.target, download: a.hasAttribute("download") }, window.location)
+      if (!path) return
+      event.preventDefault()
+      blendTo(path, (href) => router.push(href))
+    }
+    window.addEventListener("click", onClick, true)
+    return () => window.removeEventListener("click", onClick, true)
+  }, [router])
 
   // The pre-paint script in app/layout.tsx already stamped the saved geometry;
   // this brings React's state in line with it.

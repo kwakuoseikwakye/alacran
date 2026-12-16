@@ -53,7 +53,7 @@ const COMPANY_SCOPED: Record<string, string> = {
   "/funnel": "chat",
   "/org": "chat",
   "/tasks": "chat?waiting=1",
-  "/brain": "brain",
+  "/brain": "chat",
   "/terminal": "terminal",
 }
 

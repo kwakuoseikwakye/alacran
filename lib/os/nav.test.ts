@@ -15,7 +15,7 @@ describe("NAV_GROUPS", () => {
     expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
     expect(NAV_GROUPS[0].label).toBe("Company")
     // Company profile is a company page: off the sidebar (2026-12-11), in the switcher and the chat's name menu.
-    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["brain", "records", "skills", "agents"])
+    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["records", "skills", "agents"])
     expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "settings"])
   })
 
@@ -28,7 +28,8 @@ describe("NAV_GROUPS", () => {
   it("keeps Terminal for advanced mode only, and Skills in both", () => {
     expect(find("terminal").advancedOnly).toBe(true)
     expect(find("skills").advancedOnly).toBeUndefined()
-    expect(find("brain").advancedOnly).toBeUndefined()
+    // What Alacrán knows was removed (owner, 2026-12-14).
+    expect(NAV_GROUPS.flatMap((g) => g.items).some((i) => i.slug === "brain")).toBe(false)
   })
 
   // Home is the assistant's chat, reached from the Chats section.
@@ -65,7 +66,6 @@ describe("hrefFor", () => {
 describe("activeItem", () => {
   it("matches company, advanced, and system routes", () => {
     expect(activeItem("/c/acme/agents")?.slug).toBe("agents")
-    expect(activeItem("/c/acme/brain")?.slug).toBe("brain")
     expect(activeItem("/c/acme/skills")?.slug).toBe("skills")
     expect(activeItem("/system/settings")?.slug).toBe("settings")
   })
@@ -94,9 +94,8 @@ describe("mobileNavItems", () => {
 // AC18: the company's pages open from the switcher and the chat's name menu. Company profile left
 // them for the sidebar's foot, out of the chat area.
 describe("companyPageLinks", () => {
-  it("is What Alacrán knows, Records, Skills and Company profile in simple mode", () => {
+  it("is Records, Skills and Company profile in simple mode", () => {
     expect(companyPageLinks("acme", false)).toEqual([
-      { label: "What Alacrán knows", href: "/c/acme/brain" },
       { label: "Records", href: "/c/acme/records" },
       { label: "Skills", href: "/c/acme/skills" },
       { label: "Company profile", href: "/c/acme/agents" },
@@ -104,16 +103,16 @@ describe("companyPageLinks", () => {
   })
 
   it("lists the same in advanced mode", () => {
-    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["What Alacrán knows", "Records", "Skills", "Company profile"])
+    expect(companyPageLinks("acme", true).map((l) => l.label)).toEqual(["Records", "Skills", "Company profile"])
   })
 })
 
 describe("visibleGroups", () => {
   it("keeps simple mode to plain-language destinations, never a technical page", () => {
-    expect(slugs(false)).toEqual(["brain", "records", "skills", "agents", "connectors", "settings"])
+    expect(slugs(false)).toEqual(["records", "skills", "agents", "connectors", "settings"])
   })
 
   it("advanced mode adds Terminal to the foot", () => {
-    expect(slugs(true)).toEqual(["brain", "records", "skills", "agents", "connectors", "terminal", "settings"])
+    expect(slugs(true)).toEqual(["records", "skills", "agents", "connectors", "terminal", "settings"])
   })
 })

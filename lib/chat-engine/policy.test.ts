@@ -138,6 +138,30 @@ describe("decide: the named cases", () => {
       expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("card")
     }
   })
+  // Owner, 2026-12-14 ("it's always asking"): these came to cards in a real chat only for naming AGENTS.md or `.git`.
+  it("auto-edits runs a command that only reads an instruction file, or names .git only inside another word", async () => {
+    for (const command of [
+      "git diff AGENTS.md lib/team/types.ts; git diff CHANGELOG.md | head -60",
+      "sed -n 690,706p README.md; sed -n 372,380p AGENTS.md; /usr/bin/grep -n \"^## v28\\|^### What's new\" CHANGELOG.md | head -3",
+      "cd /tmp/x && git log --oneline -3 && cat CLAUDE.md 2>/dev/null",
+      "git remote get-url origin | grep -q \"/alacran.git\" && echo app",
+      "cat .gitignore; ls .github",
+    ]) expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("allow")
+  })
+  it("auto-edits still cards a command that changes an instruction file or reaches a config folder", async () => {
+    for (const command of [
+      "git add AGENTS.md && git commit -m x",
+      "cat AGENTS.md | tee CLAUDE.md",
+      "sed -i '' s/a/b/ AGENTS.md",
+      "sed -n 'w AGENTS.md' x",
+      "cat $(echo > AGENTS.md)",
+      "echo x >AGENTS.md",
+      "git -c core.pager=sh log AGENTS.md",
+      "cat ~/.claude/settings.json",
+      "ls repo/.git",
+      "cat .mcp.json",
+    ]) expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("card")
+  })
   it("auto-edits cards a command whose text it was not given", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
   it("ask cards a command", async () => expect(await run({ level: "ask", kind: "command", paths: [], command: "ls" })).toBe("card"))
   it("auto-edits allows an in-company edit after outside text, like the Terminal", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("allow"))

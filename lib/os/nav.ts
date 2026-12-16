@@ -30,7 +30,6 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "company",
     label: "Company",
     items: [
-      { slug: "brain", label: "What Alacrán knows", icon: "Brain", scope: "company" },
       { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "skills", label: "Skills", icon: "Sparkles", scope: "company" },
       // Off the sidebar on the owner's word (2026-12-11): it opens from the switcher and the chat's name menu, and

@@ -334,8 +334,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   which is why a chat session may carry Write. Commands (including `rm`, `mv`
   and redirects), web fetches and the person's own MCP tools are the
   classifier's call; a command Claude Code asks about is allowed by `decide()`
-  at Auto, except one naming a `PROTECTED_CONFIG` entry (`bashProtectedAsks`),
-  a key file, `.env` or outside text (a card). Never write a doc that promises more than that.
+  at Auto, except one naming a `PROTECTED_CONFIG` folder or `.mcp.json` as a
+  whole path name, one that changes an instruction file (`AGENTS.md`, `CLAUDE.md`,
+  `GEMINI.md`; a command `readsOnly` recognises as only reading one runs), a key
+  file, `.env` or outside text (a card). Never write a doc that promises more than that.
   On Codex and Antigravity `decide()` answers only what the agent itself asks
   about (its own sandbox decides the rest, reads included, as in its Terminal),
   so the key-file and outside-text floors hold only for what it asks. Outside the chat, never

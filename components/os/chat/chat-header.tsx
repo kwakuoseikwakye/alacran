@@ -9,7 +9,7 @@ import { CHAT_MENU_SLOT } from "./chat-controls"
 
 /**
  * The chat's only header: the assistant's name, which opens a menu of the
- * company's pages (so What Alacrán knows and Records are two clicks from the
+ * company's pages (so Records and Skills are two clicks from the
  * chat at every width), and a right-hand slot for the AI chip and the chat's
  * ⋯ menu.
  */
