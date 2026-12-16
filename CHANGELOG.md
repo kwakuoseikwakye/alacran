@@ -17134,68 +17134,9 @@ standing rule against running real agent turns, so it is the owner's hand-test.
 Page-load time on a large real company was not measured: doing so would run the
 app's background jobs against real company folders.
 
-## v283 (2026-12-14): team runs — Approve after an edit, and Undo after a quit
-
-### What's new for you (fix)
-
-Two fixes for building with a team.
-
-- **Approve works after you edit a file the team changed.** Before, Approve said a file had changed and asked you to look again, and then refused every time after that. Now the second press saves the files as the card shows them, your edit included.
-- **Undo after Alacrán was closed mid-run no longer touches your later edits.** Anything that changed around or after that moment, including files you copied or moved in, is left out of the run and named on the card, so Undo can't overwrite or delete it and Approve doesn't save it.
-
-Both bugs shipped in 1.6.0 (v280) and were parked by its final re-review.
-Fixed directly, without the dev team, on `fix/team-runs-approve-recovery` off
-`origin/main` at `2e5670e` (v1.7.1).
-
-**Bug 1: Approve refused forever.** `approve()` compared each touched file's
-hash now with `run.touched` (what the run left), and nothing ever moved that
-pin, so once a person edited a touched file every Approve refused. The card
-already re-reads the diff after a refused action. A refused Approve (manual, or
-the self-save that holds with `heldBecause`) now saves `run.reviewed`, each
-committed path's hash as the refusal found it, and Approve compares with
-`{ ...touched, ...reviewed }`. The next press commits exactly what the card
-re-read. A file that changes again refuses again and re-pins. **`touched`
-itself is not re-pinned**, which was the handoff's one-line plan. Undo compares
-with `touched`, so re-pinning it would make Undo overwrite the person's edit:
-the data loss bug 2 is about, reached from the other side. A test pins that
-Undo after a refusal still leaves the edit alone.
-
-**Bug 2: quit recovery claimed post-quit edits.** `readRun`'s recovery merged
-`changedBetween(turn-before, now)` into `touched` when the card was first
-opened, so whatever the person wrote between the quit and that moment became
-the run's, at its current hash, and Undo would restore it to the baseline. A
-builder turn now touches `turn-before.json` every `HEARTBEAT_MS` (5 s, timer
-`unref`'d, cleared in a `finally`) with the runner's `now`. Recovery reads that
-mtime as the app's last sign of life and claims only what landed before it
-(`landedAfter`). The rest is left out and named in the stopped reason.
-Deletions can't be dated and are still claimed: Undo putting a deleted file
-back destroys nothing.
-
-**Tightened on 2026-12-16, before merge.** The first version of this fix still
-lost work in three ways, each now pinned by a test that failed first:
-- It allowed two heartbeats (10 s) of grace, so a file saved just after the
-  quit was claimed. There is no grace now. The cost is that the builder's own
-  last few seconds are left out too, kept and named: the safe direction.
-- It dated files by mtime, which `cp -p`, `mv` and Finder keep. Files are now
-  dated by ctime as well, which can't be set by hand.
-- A folder moved in changes only the folder's own ctime, not its files', and
-  Undo *deletes* a file the repo never had. So a file git doesn't know is dated
-  by its parent folders too. A file git does know isn't, or one new file in
-  `notes/` would leave out every change the builder made there.
-
-**Left open.**
-- A folder moved over one the repo already tracks: its files keep their old
-  times and are still claimed.
-- Anything that rewrites a file's attributes after the quit (a sync client, a
-  backup tool) makes it look later, so Undo leaves that file alone.
-- A run cut short on 1.6.0 to 1.8.0 has no heartbeat, so everything written in
-  that turn is left out and named.
-- No live pass: each team run starts real AI turns, which the automated pass
-  must not run. The six live checks from v280 are still the owner's.
-
 ## v284 (2026-12-14): a quieter Auto, a readable agent picker, and less to wade through
 
-*Numbered v284 because v283 is the unmerged team-runs fix (PR #46).*
+*Numbered v284 because v283 was held for the team-runs fix (PR #46), which shipped later as v286.*
 
 ### What's new for you (fix, v1.8.0)
 
@@ -17290,3 +17231,62 @@ view hands over to the saved answer.
 **Found on the way:** a second `.skills-panel` rule placed above the main one
 broke the test that reads the first match for `scrollbar-gutter`; the animation
 now lives in the main rule.
+
+## v286 (2026-12-16): team runs — Approve after an edit, and Undo after a quit
+
+### What's new for you (fix, v1.8.1)
+
+Two fixes for building with a team.
+
+- **Approve works after you edit a file the team changed.** Before, Approve said a file had changed and asked you to look again, and then refused every time after that. Now the second press saves the files as the card shows them, your edit included.
+- **Undo after Alacrán was closed mid-run no longer touches your later edits.** Anything that changed around or after that moment, including files you copied or moved in, is left out of the run and named on the card, so Undo can't overwrite or delete it and Approve doesn't save it.
+
+Both bugs shipped in 1.6.0 (v280) and were parked by its final re-review.
+Fixed directly, without the dev team, on `fix/team-runs-approve-recovery` off
+`origin/main` at `2e5670e` (v1.7.1).
+
+**Bug 1: Approve refused forever.** `approve()` compared each touched file's
+hash now with `run.touched` (what the run left), and nothing ever moved that
+pin, so once a person edited a touched file every Approve refused. The card
+already re-reads the diff after a refused action. A refused Approve (manual, or
+the self-save that holds with `heldBecause`) now saves `run.reviewed`, each
+committed path's hash as the refusal found it, and Approve compares with
+`{ ...touched, ...reviewed }`. The next press commits exactly what the card
+re-read. A file that changes again refuses again and re-pins. **`touched`
+itself is not re-pinned**, which was the handoff's one-line plan. Undo compares
+with `touched`, so re-pinning it would make Undo overwrite the person's edit:
+the data loss bug 2 is about, reached from the other side. A test pins that
+Undo after a refusal still leaves the edit alone.
+
+**Bug 2: quit recovery claimed post-quit edits.** `readRun`'s recovery merged
+`changedBetween(turn-before, now)` into `touched` when the card was first
+opened, so whatever the person wrote between the quit and that moment became
+the run's, at its current hash, and Undo would restore it to the baseline. A
+builder turn now touches `turn-before.json` every `HEARTBEAT_MS` (5 s, timer
+`unref`'d, cleared in a `finally`) with the runner's `now`. Recovery reads that
+mtime as the app's last sign of life and claims only what landed before it
+(`landedAfter`). The rest is left out and named in the stopped reason.
+Deletions can't be dated and are still claimed: Undo putting a deleted file
+back destroys nothing.
+
+**Tightened on 2026-12-16, before merge.** The first version of this fix still
+lost work in three ways, each now pinned by a test that failed first:
+- It allowed two heartbeats (10 s) of grace, so a file saved just after the
+  quit was claimed. There is no grace now. The cost is that the builder's own
+  last few seconds are left out too, kept and named: the safe direction.
+- It dated files by mtime, which `cp -p`, `mv` and Finder keep. Files are now
+  dated by ctime as well, which can't be set by hand.
+- A folder moved in changes only the folder's own ctime, not its files', and
+  Undo *deletes* a file the repo never had. So a file git doesn't know is dated
+  by its parent folders too. A file git does know isn't, or one new file in
+  `notes/` would leave out every change the builder made there.
+
+**Left open.**
+- A folder moved over one the repo already tracks: its files keep their old
+  times and are still claimed.
+- Anything that rewrites a file's attributes after the quit (a sync client, a
+  backup tool) makes it look later, so Undo leaves that file alone.
+- A run cut short on 1.6.0 to 1.8.0 has no heartbeat, so everything written in
+  that turn is left out and named.
+- No live pass: each team run starts real AI turns, which the automated pass
+  must not run. The six live checks from v280 are still the owner's.
