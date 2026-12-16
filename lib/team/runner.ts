@@ -372,20 +372,23 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
       const cur = await loadRun(companyId, runId, r.store)
       if (!cur || isTerminal(cur.status) || registry().controllers.has(runId)) return { run: cur, quit: false }
       // A builder turn cut short never measured itself: what changed since it began is the run's, for Undo.
-      // A file written after the app's last sign of life is someone else's (the person's editor, say): never
-      // claimed, so Undo can't overwrite it and Approve doesn't commit it. Deletions can't be dated and are claimed:
-      // Undo putting a deleted file back destroys nothing.
-      // ponytail: a copy that keeps an old mtime (cp -p, an archive) dated before the quit is still claimed.
+      // A file that landed after the app's last sign of life may be the person's: never claimed, so Undo can't
+      // overwrite or delete it. The turn's own last few seconds are left out with it, and the card names them all.
+      // Deletions can't be dated and are claimed: Undo putting a deleted file back destroys nothing.
       const touched = { ...cur.touched }
-      const later: string[] = []
+      let later: string[] = []
       const before = await readTurnBefore(companyId, runId, r.store)
-      const alive = before && (await turnBeforeAliveAt(companyId, runId, r.store))
-      const until = alive ? alive.getTime() + 2 * HEARTBEAT_MS : Infinity
+      const aliveAt = before && (await turnBeforeAliveAt(companyId, runId, r.store))
       const agent = before && (await companyAgent(r, companyId))
       if (before && agent) {
-        await treeState(agent.rootPath, r.exec).then((now) => addChanges(agent.rootPath, before, now, touched, { until, later })).catch(() => {})
+        const turn: Record<string, string | null> = {}
+        await treeState(agent.rootPath, r.exec).then(async (now) => {
+          await addChanges(agent.rootPath, before, now, turn)
+          later = await landedAfter(agent.rootPath, Object.keys(turn).sort(), aliveAt?.getTime() ?? 0, r.exec)
+          for (const [rel, hash] of Object.entries(turn)) if (!later.includes(rel)) touched[rel] = hash
+        }).catch(() => {})
       }
-      const reason = later.length ? `${QUIT} Files changed after that are yours and were left out: ${later.sort().join(", ")}` : QUIT
+      const reason = later.length ? `${QUIT} These changed around or after that, so they were left as they are: ${later.join(", ")}` : QUIT
       const next: TeamRun = { ...cur, touched, status: "stopped", reason, activeChatId: undefined, pendingGate: undefined }
       await save(r, next)
       if (before) await clearTurnBefore(companyId, runId, r.store).catch(() => {})
@@ -400,19 +403,29 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
   return { ...run, live }
 }
 
+/** Adds each path that changed between two states to `into`, at the hash it has now (null: gone). */
+async function addChanges(root: string, before: TreeState, after: TreeState, into: Record<string, string | null>): Promise<void> {
+  for (const p of changedBetween(before, after)) into[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
+}
+
 /**
- * Adds each path that changed between two states to `into`, at the hash it has now (null: gone). With `until`, a file
- * last written after that time (ms) is not added but listed in `later`.
+ * The paths that reached this folder after `at` (ms). Dated by ctime as well as mtime: a file copied or moved in keeps
+ * its old mtime, and its ctime can't be set. A folder moved in keeps both on the files inside it and only the folder's
+ * own ctime moves, so a file git doesn't know (the kind Undo deletes) is dated by its parent folders too.
  */
-async function addChanges(root: string, before: TreeState, after: TreeState, into: Record<string, string | null>, dated?: { until: number; later: string[] }): Promise<void> {
-  for (const p of changedBetween(before, after)) {
-    const mtime = dated && (await lstat(path.join(root, p)).then((s) => s.mtimeMs, () => null))
-    if (dated && mtime != null && mtime > dated.until) {
-      dated.later.push(p)
-      continue
-    }
-    into[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
+async function landedAfter(root: string, rels: string[], at: number, exec: ExecFileFn): Promise<string[]> {
+  if (!rels.length) return []
+  const known = new Set((await exec("git", ["--literal-pathspecs", "-C", root, "ls-files", "-z", "--", ...rels])).stdout.split("\0"))
+  const changedAt = (rel: string) => lstat(path.join(root, rel)).then((s) => Math.max(s.mtimeMs, s.ctimeMs), () => null)
+  const out: string[] = []
+  for (const rel of rels) {
+    const own = await changedAt(rel)
+    if (own === null) continue // gone: nothing to date
+    const times = [own]
+    if (!known.has(rel)) for (let dir = path.dirname(rel); dir !== "."; dir = path.dirname(dir)) times.push((await changedAt(dir)) ?? 0)
+    if (Math.max(...times) > at) out.push(rel)
   }
+  return out
 }
 
 /** Reads a file inside the company, never through a link: null when missing, a link, or not a file. */
