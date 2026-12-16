@@ -17,7 +17,7 @@ import { allMet, parseChecklist, parseVerdict } from "./blocks"
 import { runRoleTurn } from "./role-turn"
 import { buildRoleMessage, readRoleInstructions } from "./roles"
 import { teamRegistry as registry, type Controller } from "./live"
-import { clearTurnBefore, isTerminal, loadRun, readTurnBefore, releaseCompanyLock, runDir, takeCompanyLock, writeRun, writeTurnBefore, type StoreDeps } from "./store"
+import { clearTurnBefore, isTerminal, loadRun, readTurnBefore, releaseCompanyLock, runDir, takeCompanyLock, touchTurnBefore, turnBeforeAliveAt, writeRun, writeTurnBefore, type StoreDeps } from "./store"
 import { baselineContent, changedBetween, hashOf, restoreFromBaseline, saveBaseline, treeState, UNREADABLE, type TreeState } from "./tree-state"
 import { CHECKLIST_ITEM_MAX_CHARS, CHECKLIST_MAX_ITEMS, MAX_ROUNDS, MORE_ROUNDS, type LineVerdict, type TeamRole, type TeamRun, type TeamStatus } from "./types"
 
@@ -48,6 +48,8 @@ type GateCard = Extract<ChatCard, { kind: "gate" }>
 const refuse = (status: Refusal["status"], message: string): Refusal => ({ ok: false, status, message })
 const NOT_FOUND = "That team run isn't here any more."
 const QUIT = "Alacrán was closed while the team was working."
+/** How often a builder turn shows it is alive (touches turn-before.json), so a recovery can date the quit. */
+export const HEARTBEAT_MS = 5_000
 const GENERIC = chatFailure("other", "The AI").message
 const ROLE_NAME: Record<TeamRole, string> = { plan: "planner", build: "builder", check: "checker" }
 const STATUS_OF: Record<TeamRole, TeamStatus> = { plan: "planning", build: "building", check: "checking" }
@@ -307,10 +309,17 @@ async function approve(r: R, companyId: string, runId: string, auto: boolean): P
     // Only paths that differ from HEAD now: one created and deleted inside the run is not a path git knows.
     const now = await treeState(agent.rootPath, r.exec)
     const paths = Object.keys(run.touched).filter((p) => now.has(p)).sort()
-    // As Undo does: a file changed since the run last left it is not what the person looked at. Nothing is saved.
-    if (paths.some((p) => now.get(p) !== run.touched[p])) {
-      if (!auto) return refuse(409, "A file changed after the team finished. Look at the changes again.")
-      await save(r, { ...run, heldBecause: "A file changed after the team finished, so it waits for your OK." })
+    // As Undo does: a file changed since the run last left it (or since the last refusal) is not what the person
+    // looked at. Nothing is saved, and what it is now is pinned: the card re-reads the diff, and the next Approve
+    // accepts exactly that. Undo keeps comparing with `touched`, so it still never overwrites the person's edit.
+    const pinned = { ...run.touched, ...run.reviewed }
+    if (paths.some((p) => now.get(p) !== pinned[p])) {
+      const reviewed = Object.fromEntries(paths.map((p) => [p, now.get(p) ?? null]))
+      if (!auto) {
+        await save(r, { ...run, reviewed })
+        return refuse(409, "A file changed after the team finished. Look at the changes again.")
+      }
+      await save(r, { ...run, reviewed, heldBecause: "A file changed after the team finished, so it waits for your OK." })
       return refuse(409, "held")
     }
     try {
@@ -363,11 +372,24 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
       const cur = await loadRun(companyId, runId, r.store)
       if (!cur || isTerminal(cur.status) || registry().controllers.has(runId)) return { run: cur, quit: false }
       // A builder turn cut short never measured itself: what changed since it began is the run's, for Undo.
+      // A file that landed after the app's last sign of life may be the person's: never claimed, so Undo can't
+      // overwrite or delete it. The turn's own last few seconds are left out with it, and the card names them all.
+      // Deletions can't be dated and are claimed: Undo putting a deleted file back destroys nothing.
       const touched = { ...cur.touched }
+      let later: string[] = []
       const before = await readTurnBefore(companyId, runId, r.store)
+      const aliveAt = before && (await turnBeforeAliveAt(companyId, runId, r.store))
       const agent = before && (await companyAgent(r, companyId))
-      if (before && agent) await treeState(agent.rootPath, r.exec).then((now) => addChanges(agent.rootPath, before, now, touched)).catch(() => {})
-      const next: TeamRun = { ...cur, touched, status: "stopped", reason: QUIT, activeChatId: undefined, pendingGate: undefined }
+      if (before && agent) {
+        const turn: Record<string, string | null> = {}
+        await treeState(agent.rootPath, r.exec).then(async (now) => {
+          await addChanges(agent.rootPath, before, now, turn)
+          later = await landedAfter(agent.rootPath, Object.keys(turn).sort(), aliveAt?.getTime() ?? 0, r.exec)
+          for (const [rel, hash] of Object.entries(turn)) if (!later.includes(rel)) touched[rel] = hash
+        }).catch(() => {})
+      }
+      const reason = later.length ? `${QUIT} These changed around or after that, so they were left as they are: ${later.join(", ")}` : QUIT
+      const next: TeamRun = { ...cur, touched, status: "stopped", reason, activeChatId: undefined, pendingGate: undefined }
       await save(r, next)
       if (before) await clearTurnBefore(companyId, runId, r.store).catch(() => {})
       return { run: next, quit: true }
@@ -384,6 +406,26 @@ export async function readRun(companyId: string, runId: string, deps: RunnerDeps
 /** Adds each path that changed between two states to `into`, at the hash it has now (null: gone). */
 async function addChanges(root: string, before: TreeState, after: TreeState, into: Record<string, string | null>): Promise<void> {
   for (const p of changedBetween(before, after)) into[p] = after.has(p) ? (after.get(p) ?? null) : await hashOf(root, p)
+}
+
+/**
+ * The paths that reached this folder after `at` (ms). Dated by ctime as well as mtime: a file copied or moved in keeps
+ * its old mtime, and its ctime can't be set. A folder moved in keeps both on the files inside it and only the folder's
+ * own ctime moves, so a file git doesn't know (the kind Undo deletes) is dated by its parent folders too.
+ */
+async function landedAfter(root: string, rels: string[], at: number, exec: ExecFileFn): Promise<string[]> {
+  if (!rels.length) return []
+  const known = new Set((await exec("git", ["--literal-pathspecs", "-C", root, "ls-files", "-z", "--", ...rels])).stdout.split("\0"))
+  const changedAt = (rel: string) => lstat(path.join(root, rel)).then((s) => Math.max(s.mtimeMs, s.ctimeMs), () => null)
+  const out: string[] = []
+  for (const rel of rels) {
+    const own = await changedAt(rel)
+    if (own === null) continue // gone: nothing to date
+    const times = [own]
+    if (!known.has(rel)) for (let dir = path.dirname(rel); dir !== "."; dir = path.dirname(dir)) times.push((await changedAt(dir)) ?? 0)
+    if (Math.max(...times) > at) out.push(rel)
+  }
+  return out
 }
 
 /** Reads a file inside the company, never through a link: null when missing, a link, or not a file. */
@@ -590,6 +632,8 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
 
   ctl.activeChatId = undefined
   let result: Awaited<ReturnType<R["roleTurn"]>>
+  const beat = role === "build" ? setInterval(() => void touchTurnBefore(companyId, runId, r.now(), r.store).catch(() => {}), HEARTBEAT_MS) : undefined
+  beat?.unref?.()
   try {
     result = await r.roleTurn(
     {
@@ -617,6 +661,8 @@ async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Co
     // Kept only while what the turn changed isn't in run.json yet.
     if (role === "build" && measured && kept) await clearTurnBefore(companyId, runId, r.store).catch(() => {})
     throw err
+  } finally {
+    clearInterval(beat)
   }
   await measure()
 

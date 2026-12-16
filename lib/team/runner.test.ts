@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -19,9 +19,9 @@ import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { CLAUDE_CHOICE } from "@/lib/chat/test-chat-harness"
 import type { RoleTurnInput, RoleTurnResult } from "./role-turn"
 import {
-  _drainForTests, _resetForTests, addRounds, approveRun, cancelRun, createRun, readRun, runDiff, settleRunGate, startRun, stopRun, undoRun, type RunnerDeps,
+  _drainForTests, _resetForTests, addRounds, HEARTBEAT_MS, approveRun, cancelRun, createRun, readRun, runDiff, settleRunGate, startRun, stopRun, undoRun, type RunnerDeps,
 } from "./runner"
-import { loadRun, releaseCompanyLock, runDir, takeCompanyLock, writeRun, writeTurnBefore } from "./store"
+import { loadRun, releaseCompanyLock, runDir, takeCompanyLock, touchTurnBefore, writeRun, writeTurnBefore } from "./store"
 import { changedBetween, hashOf, saveBaseline, treeState } from "./tree-state"
 import { CHECKLIST_ITEM_MAX_CHARS, CHECKLIST_MAX_ITEMS, type TeamRole, type TeamRun } from "./types"
 
@@ -687,6 +687,149 @@ describe("final review fixes", () => {
     expect(git("rev-parse", "HEAD")).toBe(head)
   })
 
+  it("after a refused Approve, the next Approve saves the files as the card re-read them; Undo still leaves the person's edit alone (1.6.0 bug 1)", async () => {
+    levels = ["ask"]
+    script.build = [build(() => { w("a.md", "the team's a"); w("b.md", "the team's b") })]
+    script.check = [check(true, true)]
+    const { runId } = await started()
+    w("a.md", "the person's, after the team finished")
+    expect(await approveRun("acme", runId, deps())).toMatchObject({ ok: false, status: 409 })
+    // Undo after the refusal still never overwrites what the person wrote.
+    expect(await runDiff("acme", runId, deps())).toContainEqual({ path: "a.md", before: "a0", after: "the person's, after the team finished" })
+    expect(await approveRun("acme", runId, deps())).toEqual({ ok: true })
+    expect(git("show", "HEAD:a.md")).toBe("the person's, after the team finished")
+    expect(git("show", "HEAD:b.md")).toBe("the team's b")
+    expect(git("status", "--porcelain")).toBe("")
+
+    // Changed again after the refusal: refused again, then accepted at the newest version.
+    script = { plan: [plan()], build: [build(() => w("c.md", "the team's c"))], check: [check(true, true)] }
+    const second = await started()
+    w("c.md", "edit 1")
+    expect(await approveRun("acme", second.runId, deps())).toMatchObject({ ok: false, status: 409 })
+    w("c.md", "edit 2")
+    expect(await approveRun("acme", second.runId, deps())).toMatchObject({ ok: false, status: 409 })
+    expect(await approveRun("acme", second.runId, deps())).toEqual({ ok: true })
+    expect(git("show", "HEAD:c.md")).toBe("edit 2")
+
+    // Undo after a refusal restores only what the run left as it was.
+    script = { plan: [plan()], build: [build(() => { w("a.md", "team again"); w("b.md", "team b again") })], check: [check(true, true)] }
+    const third = await started()
+    w("a.md", "mine")
+    expect(await approveRun("acme", third.runId, deps())).toMatchObject({ ok: false, status: 409 })
+    expect(await undoRun("acme", third.runId, deps())).toEqual({ ok: true, leftAlone: ["a.md"] })
+    expect(r("a.md")).toBe("mine")
+    expect(r("b.md")).toBe("the team's b")
+  })
+
+  it("a run held at Auto because a file changed after it finished saves on the person's first Approve (1.6.0 bug 1)", async () => {
+    let changeNext = false
+    script = { plan: [plan()], build: [build(() => w("b.md", "the team's b"))], check: [() => ((changeNext = true), { text: VERDICT(true, true) })] }
+    const d = deps({
+      agents: async () => {
+        if (changeNext) {
+          changeNext = false
+          w("b.md", "someone else's, before the self-save")
+        }
+        return agents
+      },
+    })
+    const { runId } = await started(["one", "two"], d)
+    expect(await load(runId)).toMatchObject({ status: "done", heldBecause: "A file changed after the team finished, so it waits for your OK." })
+    expect(await approveRun("acme", runId, deps())).toEqual({ ok: true })
+    expect(git("show", "HEAD:b.md")).toBe("someone else's, before the self-save")
+  })
+
+  /** The app's last sign of life, between what was written before this call and what is written after it. */
+  const lastBeat = async (dir: string) => {
+    await new Promise((res) => setTimeout(res, 20))
+    await touchTurnBefore("acme", path.basename(dir), new Date(), store())
+    await new Promise((res) => setTimeout(res, 20))
+  }
+
+  it("quit recovery never claims a file written after the app's last sign of life, so Undo leaves it alone (1.6.0 bug 2)", async () => {
+    const id = randomUUID()
+    const dir = runDir("acme", id, store())
+    const state = await treeState(repo)
+    await saveBaseline(repo, path.join(dir, "baseline"), state)
+    await writeTurnBefore("acme", id, state, store())
+    w("a.md", "half-written by the builder")
+    await lastBeat(dir)
+    w("b.md", "the person's, a moment after the quit")
+    w("new.md", "the person's new file, after the quit")
+    // Copied in with Finder or cp -p: it keeps the time it was last edited, long before the quit.
+    w("copied.md", "the person's older file")
+    utimesSync(path.join(repo, "copied.md"), new Date("2026-01-01"), new Date("2026-01-01"))
+    rmSync(path.join(repo, "c.md")) // a deletion can't be dated: claimed, and Undo putting it back destroys nothing
+    const run: TeamRun = {
+      v: 1, id, companyId: "acme", chatId: CHAT, turnId: randomUUID(), request: "Fix it", selection: { agentId: "claude-code", model: "", level: "ask" },
+      status: "building", checklist: [{ id: 1, text: "one" }], verdicts: [], round: 1, maxRounds: 3, turns: [], touched: {},
+      ranCommand: false, outsideText: false, dirtyAtStart: [], createdAt: "t", updatedAt: "t",
+    }
+    await writeRun(run, store())
+    const read = await readRun("acme", id, deps())
+    expect(Object.keys(read!.touched).sort()).toEqual(["a.md", "c.md"])
+    expect(read!.reason).toBe("Alacrán was closed while the team was working. These changed around or after that, so they were left as they are: b.md, copied.md, new.md")
+    expect(await undoRun("acme", id, deps())).toEqual({ ok: true, leftAlone: [] })
+    expect(r("a.md")).toBe("a0")
+    expect(r("c.md")).toBe("c0")
+    expect(r("b.md")).toBe("the person's, a moment after the quit")
+    expect(r("copied.md")).toBe("the person's older file")
+    expect(r("new.md")).toBe("the person's new file, after the quit")
+  })
+
+  it("quit recovery never claims a folder moved in after the quit, whose files keep their old times, so Undo can't delete it (1.6.0 bug 2)", async () => {
+    w("notes/kept.md", "kept0")
+    git("add", "-A")
+    git("commit", "-qm", "notes")
+    const id = randomUUID()
+    const dir = runDir("acme", id, store())
+    const state = await treeState(repo)
+    await saveBaseline(repo, path.join(dir, "baseline"), state)
+    await writeTurnBefore("acme", id, state, store())
+    const elsewhere = path.join(dir, "elsewhere")
+    mkdirSync(elsewhere)
+    writeFileSync(path.join(elsewhere, "plan.md"), "the person's, written long ago")
+    w("notes/kept.md", "the builder's")
+    w("made/new.md", "the builder's new file")
+    await lastBeat(dir)
+    renameSync(elsewhere, path.join(repo, "notes", "moved-in"))
+    await writeRun({
+      v: 1, id, companyId: "acme", chatId: CHAT, turnId: randomUUID(), request: "Fix it", selection: { agentId: "claude-code", model: "", level: "ask" },
+      status: "building", checklist: [{ id: 1, text: "one" }], verdicts: [], round: 1, maxRounds: 3, turns: [], touched: {},
+      ranCommand: false, outsideText: false, dirtyAtStart: [], createdAt: "t", updatedAt: "t",
+    }, store())
+    // A file the repo already had is still the builder's, though the folder around it changed later.
+    expect(Object.keys((await readRun("acme", id, deps()))!.touched).sort()).toEqual(["made/new.md", "notes/kept.md"])
+    expect(await undoRun("acme", id, deps())).toEqual({ ok: true, leftAlone: [] })
+    expect(r("notes/moved-in/plan.md")).toBe("the person's, written long ago")
+    expect(r("notes/kept.md")).toBe("kept0")
+    expect(has("made/new.md")).toBe(false)
+  })
+
+  it("a builder turn touches its before-state every few seconds while it runs, and stops when it ends (1.6.0 bug 2)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const now = new Date("2026-12-14T10:00:00Z")
+      let mtime: number | null = null
+      let id = ""
+      script.build = [async (i) => {
+        id = i.runId
+        w("a.md", "x")
+        vi.advanceTimersByTime(HEARTBEAT_MS)
+        await new Promise((res) => setTimeout(res, 50))
+        mtime = statSync(path.join(runDir("acme", i.runId, store()), "turn-before.json")).mtimeMs
+        return { text: "Built." }
+      }]
+      script.check = [check(true, true)]
+      await started(["one", "two"], deps({ now: () => now }))
+      expect(mtime).toBe(now.getTime())
+      expect(vi.getTimerCount()).toBe(0)
+      expect(id).not.toBe("")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("a builder turn's before-state is kept on disk during the turn and cleared after it (4)", async () => {
     let seen = false
     script.build = [(i) => {
@@ -708,6 +851,7 @@ describe("final review fixes", () => {
     await writeTurnBefore("acme", id, state, store())
     w("a.md", "half-written by the builder")
     w("new.md", "made by the builder")
+    await lastBeat(dir)
     const run: TeamRun = {
       v: 1, id, companyId: "acme", chatId: CHAT, turnId: randomUUID(), request: "Fix it", selection: { agentId: "claude-code", model: "", level: "ask" },
       status: "building", checklist: [{ id: 1, text: "one" }], verdicts: [], round: 1, maxRounds: 3, turns: [], touched: {},

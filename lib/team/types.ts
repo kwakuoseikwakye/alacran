@@ -25,6 +25,8 @@ export type TeamRun = {
   resolution?: "approved" | "auto-approved" | "undone"; leftAlone?: string[]
   /** Finished at Auto but not saved by itself: why it waits for the person, in one plain sentence. */
   heldBecause?: string
+  /** A refused Approve's pin: each file's hash as the refusal found it, so the next Approve accepts what the card re-read. Undo never reads it. */
+  reviewed?: Record<string, string | null>
   createdAt: string; updatedAt: string
 }
 export const MAX_ROUNDS = 3, MORE_ROUNDS = 2, ROLE_TURN_MS = 20 * 60_000
