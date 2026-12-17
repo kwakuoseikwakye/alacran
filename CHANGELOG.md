@@ -17293,7 +17293,7 @@ lost work in three ways, each now pinned by a test that failed first:
 
 ## v287 (2026-12-17): chats that feel like bots
 
-### What's new for you (feature)
+### What's new for you (feature, v1.9.0)
 
 You can now set up a chat for one job, so it feels like a helper of its own.
 
