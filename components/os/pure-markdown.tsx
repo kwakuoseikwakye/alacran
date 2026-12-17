@@ -4,10 +4,10 @@ import React from "react"
  * Markdown as React text nodes — never HTML strings, so text an AI or a file
  * wrote can never run as markup. `compact` is the skill viewer's dense style
  * (byte-identical to what it always rendered); `reading` is the chat's, with
- * real paragraphs and lists, numbered ones included.
+ * real paragraphs, tables and lists, numbered ones included.
  *
- * ponytail: line-based, not a parser. Nested lists, tables and links render as
- * their plain text; reach for a real parser only if answers start needing them.
+ * ponytail: line-based, not a parser. Nested lists and links render as their
+ * plain text; reach for a real parser only if answers start needing them.
  */
 export type MarkdownVariant = "compact" | "reading"
 
@@ -31,6 +31,39 @@ function inline(text: string, variant: MarkdownVariant = "compact"): React.React
 
 const BULLET = /^\s*[-*]\s/
 const NUMBERED = /^\s*(\d{1,3})[.)]\s/
+
+/** The dashes under a table's headings, with the colons that say how each column lines up. */
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+
+/** A row's cells. A pipe that is escaped, or inside `code`, is text. */
+function cells(row: string): string[] {
+  const held = row.trim().replace(/`[^`]*`|\\\|/g, (m) => m.replace(/\\?\|/g, "\u0000"))
+  return held
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim().replaceAll("\u0000", "|"))
+}
+
+function table(head: string[], rule: string[], rows: string[][], key: number): React.ReactElement {
+  const align = rule.map((r) => (/^:.*:$/.test(r) ? "center" : r.endsWith(":") ? "right" : undefined))
+  const style = (i: number) => (align[i] ? ({ textAlign: align[i] } as const) : undefined)
+  return (
+    // Focusable, so a table wider than the answer can be scrolled from the keyboard.
+    <div key={key} className="chat-table" tabIndex={0} role="group" aria-label="Table">
+      <table>
+        <thead>
+          <tr>{head.map((c, i) => <th key={i} scope="col" style={style(i)}>{inline(c, "reading")}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, n) => (
+            <tr key={n}>{head.map((_, i) => <td key={i} style={style(i)}>{inline(r[i] ?? "", "reading")}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 function readingMarkdown(src: string): React.ReactElement {
   const blocks: React.ReactNode[] = []
@@ -58,7 +91,9 @@ function readingMarkdown(src: string): React.ReactElement {
     list = null
   }
 
-  for (const line of src.replace(/\r\n/g, "\n").split("\n")) {
+  const lines = src.replace(/\r\n/g, "\n").split("\n")
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]
     if (line.trim().startsWith("```")) {
       if (fence) {
         blocks.push(<pre key={key++}><code>{fence.join("\n")}</code></pre>)
@@ -72,6 +107,17 @@ function readingMarkdown(src: string): React.ReactElement {
     }
     if (fence) {
       fence.push(line)
+      continue
+    }
+    const under = lines[at + 1] ?? ""
+    if (line.includes("|") && under.includes("|") && TABLE_RULE.test(under) && cells(line).length === cells(under).length) {
+      flushPara()
+      flushList()
+      const rows: string[][] = []
+      let next = at + 2
+      while (lines[next]?.includes("|")) rows.push(cells(lines[next++]))
+      blocks.push(table(cells(line), cells(under), rows, key++))
+      at = next - 1
       continue
     }
     const heading = /^(#{1,3})\s+(.*)$/.exec(line)

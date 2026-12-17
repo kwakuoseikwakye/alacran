@@ -8,7 +8,7 @@ import type { CompanyTerminalStatus } from "@/lib/terminal/sessions"
 export type AgentTerminalStatusProps = {
   agentId: string
   initialStatus?: CompanyTerminalStatus
-  layout: "badge" | "callout" | "panel" | "spinner"
+  layout: "callout" | "panel" | "spinner"
 }
 
 const DEFAULT_STATUS: CompanyTerminalStatus = {
@@ -75,26 +75,10 @@ export function AgentTerminalStatus({
     return <span className="terminal-live-spinner" role="status" aria-label={labelText} title={labelText} />
   }
 
-  if (layout === "badge") {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.2)] animate-pulse"
-        title={`${labelText}${status.count > 1 ? ` (${status.count} sessions)` : ""}`}
-      >
-        <span className="relative flex size-2 shrink-0">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-        </span>
-        <Terminal className="size-3 shrink-0" />
-        <span>{status.hasAiAgent ? "Agent running" : "Terminal open"}</span>
-      </span>
-    )
-  }
-
   if (layout === "callout") {
     return (
       <div
-        className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.1)]"
+        className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-300"
         role="status"
         aria-label={labelText}
       >

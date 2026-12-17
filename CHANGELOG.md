@@ -17338,3 +17338,46 @@ the company's one assistant, so the message box keeps that name.
 **Left open.** No real AI turn was run: what reaches the agent is pinned by a
 test on the real session setup, and how well each agent follows it is for a
 person to judge. Search results don't show icons.
+
+## v288 (2026-12-17): easier to read, and one look on every page
+
+### What's new for you (improvement)
+
+Alacrán is easier to read, and its pages now look like they belong together.
+
+- **Tables show as tables** in an answer, instead of rows of lines and dashes.
+- **Small grey text is brighter**: chat names, times, labels and hints.
+- **Answers keep to a comfortable width**, so long ones are easier to follow.
+- **Every page title has the same size and style**, and Preferences and Connected tools line up with their titles.
+- **On a narrow window, the message box gives your words their own line**, with the buttons underneath.
+- **Alacrán follows your Mac's Reduce transparency and Increase contrast settings.**
+- **Connected tools now says which AI agents you can pick in a chat.** It still said Codex and Antigravity couldn't be used there.
+
+**How it was found.** The owner asked for the `apple-design` skill to be used on
+"our design problem" without naming one, so the real app was measured page by
+page at desktop and phone width, with a throwaway company, and what measured
+wrong was fixed.
+
+**Contrast.** `--text-3` was 3.2 to 3.7:1 on the surfaces it sits on, and nearly
+every chat name uses it. It is now at least 4.5:1 up to `--surface-2`, and
+`--text-2` moved up with it so the two still differ. A test computes every tone
+against every surface.
+
+**Tables.** `pure-markdown.tsx`'s reading variant gained a table block: a line
+with pipes followed by a rule with the same number of columns. Still React
+elements, never HTML strings. A wide table scrolls inside the answer and can be
+reached from the keyboard.
+
+**One title style** lives in one rule shared by the four kinds of page heading.
+Section labels lost their spaced-out code capitals. The "Your AI" and first-run
+cards lost a tint that made them the brightest thing on the page, and the Skills
+panel's title no longer draws a focus ring: it takes focus for screen readers
+but is not a control.
+
+**Removed.** `lib/glyph-hue.ts`: its last user drew a white letter on a
+near-white tile (1.9:1). The company tile's "Agent running" badge, which said
+the same thing as the line under it.
+
+**Left open.** The Companies page in Advanced mode still shows engineering words
+("command-set", "none configured yet"). Links and nested lists in an answer
+still show as plain text.

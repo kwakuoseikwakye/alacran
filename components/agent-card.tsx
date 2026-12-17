@@ -421,7 +421,6 @@ export function AgentCard({
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            <AgentTerminalStatus agentId={agent.id} initialStatus={terminalStatus} layout="badge" />
             <AdvancedOnly>
               <Badge variant="outline" className={KIND_BADGE_CLASS[agent.kind]}>
                 {agent.kind}

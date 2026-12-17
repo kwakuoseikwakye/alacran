@@ -19,7 +19,7 @@ export function PageHeader({
   return (
     <header className="flex flex-col gap-2 pb-5">
       <div className="flex items-start justify-between gap-4">
-        <h1 className="min-w-0 text-[26px] font-semibold leading-[1.15] text-os-text">{title}</h1>
+        <h1 className="page-title min-w-0 text-os-text">{title}</h1>
         {right ? (
           <div className={rightWide ? "flex min-w-0 max-w-xl flex-1 items-start justify-end" : "shrink-0"}>{right}</div>
         ) : null}

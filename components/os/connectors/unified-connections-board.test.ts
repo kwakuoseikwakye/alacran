@@ -218,6 +218,7 @@ describe("UnifiedConnectionsBoard", () => {
     expect(canva).toContain("Your assistant may not use it yet")
     expect(canva).toContain('href="/c/acme/agents#tools"')
     expect(section(html, ">Claude Code<", ">Google Antigravity<")).toContain("Your assistant runs on it")
+    expect(section(html, ">Codex CLI<", ">Kimi<")).toContain("You can pick it in a chat")
     // The catalog's Figma is not repeated beside the company's own.
     expect(html.match(/>Figma</g)).toHaveLength(1)
   })

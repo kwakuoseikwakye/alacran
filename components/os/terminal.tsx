@@ -86,9 +86,9 @@ export function Label({
   rule?: boolean
 }) {
   return (
-    <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-os-dim">
+    <div className="flex items-center gap-2 text-[13px] font-semibold text-os-text">
       <span className="whitespace-nowrap">{children}</span>
-      {count != null && <span className="text-os-muted">{count}</span>}
+      {count != null && <span className="font-normal text-os-dim">{count}</span>}
       {rule && <span className="h-px flex-1 bg-os-border" />}
     </div>
   )

@@ -19,8 +19,8 @@ const DARK: Record<string, string> = {
   "--border": "#2e2e33",
   "--border-strong": "#3d3d44",
   "--text": "#f4f4f5",
-  "--text-2": "#a1a1aa",
-  "--text-3": "#71717a",
+  "--text-2": "#b4b4bd",
+  "--text-3": "#92929c",
   "--accent": "#f4f4f5",
   "--accent-2": "#d4d4d8",
   "--accent-ink": "#18181b",
@@ -151,6 +151,31 @@ function utility(cls: string): RGBA {
 const over = (fill: RGBA, base: number[]) => fill.slice(0, 3).map((c, i) => c * fill[3] + base[i] * (1 - fill[3]))
 const BASES = ["--bg", "--surface", "--surface-2"]
 const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf-8")
+
+describe("quiet text and the system's own settings (apple-design pass)", () => {
+  it("every text tone is readable on every surface text sits on", () => {
+    for (const tone of ["--text", "--text-2", "--text-3"])
+      for (const base of ["--sidebar-solid", "--bg", "--surface", "--surface-2"])
+        expect(ratio(resolve(`var(${tone})`).slice(0, 3), resolve(`var(${base})`).slice(0, 3)), `${tone} on ${base}`).toBeGreaterThanOrEqual(4.5)
+  })
+  const media = (query: string) => {
+    const at = css.indexOf(`@media (${query}) {`)
+    return at < 0 ? "" : css.slice(at, css.indexOf("\n}", at))
+  }
+  it("Reduce transparency makes the glass solid", () => {
+    expect(media("prefers-reduced-transparency: reduce")).toMatch(/--glass: var\(--[\w-]+\);/)
+    expect(media("prefers-reduced-transparency: reduce")).toContain("backdrop-filter: none !important")
+  })
+  it("Increase contrast brightens quiet text and draws firmer edges", () => {
+    const block = media("prefers-contrast: more")
+    for (const t of ["--text-2", "--text-3", "--border"]) expect(block).toContain(`${t}:`)
+  })
+  it("one page-title style, shared by every page that has a title", () => {
+    const at = css.indexOf(".dash-topbar h1, .company-info-editor > header h2, .company-picker-intro h1, .page-title {")
+    expect(at).toBeGreaterThan(-1)
+    expect(read("components/os/dashboard/page-header.tsx")).toContain("page-title")
+  })
+})
 
 describe("hover and focus text contrast (AC13)", () => {
   const button = read("components/ui/button.tsx")

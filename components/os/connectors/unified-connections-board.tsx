@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/os/dashboard/page-header"
 import { SectionHead } from "@/components/os/terminal"
 import { ConnectHelp } from "@/components/connect-help"
+import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
 import { ConnectionCard, EXECUTOR_SLUGS, ToolRow, type RowUse } from "./connection-card"
 import { MachineSetupModal } from "./machine-setup-modal"
 import { CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
@@ -15,6 +16,9 @@ import { recheckAllConnectionsState } from "@/lib/connect/connect-actions"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
 import type { ConnectedTool } from "@/lib/tools/connected"
 import type { AiExecutorId } from "@/lib/ai-executors"
+
+/** The agents a chat can be answered by, as this list names them. */
+const CHAT_SLUGS = [...ADMITTED_CHAT_AGENTS].map((id) => EXECUTOR_SLUGS[id])
 
 /** Shown instead of each row's "may your assistant use it" line when no company could be resolved. */
 export const NO_COMPANY_USE_LINE =
@@ -99,7 +103,7 @@ export function UnifiedConnectionsBoard({
   const activeMachineTool = activeMachineSlug ? byId.get(activeMachineSlug) : undefined
   const executorSlug = company ? EXECUTOR_SLUGS[company.executorId] ?? null : null
   const rowUse = (id: string): RowUse | undefined =>
-    company ? { kind: assistantUse(id, company.granted, executorSlug), switchOnHref: `/c/${company.id}/agents#tools` } : undefined
+    company ? { kind: assistantUse(id, company.granted, executorSlug, CHAT_SLUGS), switchOnHref: `/c/${company.id}/agents#tools` } : undefined
 
   const labelOf = (name: string) =>
     company?.tools.find((t) => t.kind === "mcp" && t.name === name)?.label ?? offers.find((o) => o.name === name)?.label ?? name
@@ -126,7 +130,7 @@ export function UnifiedConnectionsBoard({
   )
 
   return (
-    <div className="dash-content space-y-6 pb-12">
+    <div className="dash-content connected-tools space-y-6 pb-12">
       <PageHeader
         title="Connected tools"
         subtext={CONNECTED_TOOLS_SENTENCE}
