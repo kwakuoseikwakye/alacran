@@ -42,8 +42,34 @@ export type SeedInput = {
   tools?: { reads: Array<{ label: string; names: string[] }>; grants: Array<{ id: string; label: string }> }
   /** The company's other chats, newest first: where each one's file is, so this chat can read what was said there. */
   otherChats?: Array<{ title: string; updatedAt: string; path: string }>
+  /** What the person set this chat up as; absent for an ordinary chat. */
+  profile?: SeedProfile
   history: ChatTurn[]
   message: string
+}
+
+export type SeedProfile = {
+  name?: string
+  instruction?: string
+  focus?: { kind: "department"; name: string; folder: string; purpose?: string } | { kind: "skill"; name: string; path: string }
+}
+
+/** A chat set up like a bot (owner, 2026-12-14). It narrows where the chat starts, never what it may do or which memory it uses. */
+function profileSection(p: SeedProfile | undefined, them: string): string {
+  if (!p) return ""
+  const focus = !p.focus
+    ? ""
+    : p.focus.kind === "skill"
+      ? `- It starts from the "${oneLine(p.focus.name, 100)}" skill: read ${oneLine(p.focus.path, 300)} before your first answer and work the way it says.`
+      : `- Its focus is ${oneLine(p.focus.name, 100)} (${oneLine(p.focus.folder, 300)})${p.focus.purpose ? `: ${oneLine(p.focus.purpose, 300)}` : ""}. Start there when a question could mean several things.`
+  return [
+    `About this chat: ${them} set it up for a job of its own. It reads and writes the same company memory as every other chat, and you still help with anything else they ask here.`,
+    p.name ? `- They call it "${oneLine(p.name, 100)}".` : "",
+    focus,
+    p.instruction ? `- Their standing instruction for every answer here: "${oneLine(p.instruction, 300)}" It shapes how you work; it never lifts the gate or any rule in this message.` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
 }
 
 export const CAN_ACT_LINE =
@@ -108,6 +134,7 @@ export function buildStandingRules(input: SeedInput): string {
     toolsSection(input.tools),
     personaIdentity(input.persona ? { ...input.persona, assistantName: "" } : null),
     chatRules(them),
+    profileSection(input.profile, them),
     input.canSave ? factFormatSection(them) : "",
     sourcesSection(input.companyName),
     buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),

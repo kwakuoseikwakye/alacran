@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { appendTurn } from "@/lib/chat/conversation"
-import { toggleReaction } from "@/lib/chat/meta"
+import { setChatProfile, toggleReaction } from "@/lib/chat/meta"
 import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
@@ -13,6 +13,7 @@ import {
   FULL_MESSAGE,
   IDLE_MS,
   endSession,
+  refreshSession,
   liveSnapshot,
   MAX_SESSIONS,
   sendMessage,
@@ -338,6 +339,37 @@ describe("sessions", () => {
     await endSession(REF)
     expect(driver.closed).toBe(true)
     expect(liveSnapshot(REF)).toBeNull()
+  })
+
+  it("a chat that was set up starts its agent with its focus and standing instruction (the real setup)", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "alacran-setup-seed-"))
+    try {
+      await appendTurn(REF, user("00000001-2222-4333-8444-555555555555"), { dataDir: dir })
+      await setChatProfile(REF, { title: "Dinner desk", focus: { kind: "department", id: "finances" }, instruction: "Answer in two lines." }, { dataDir: dir })
+      const { driver } = await send({ d: deps({ setup: undefined, dataDir: dir, runTmpDir: path.join(dir, "run"), agents: async () => [{ id: "acme", name: "Acme", rootPath: path.join(dir, "co"), kind: "command-set" } as never], sharedKnowledge: async () => "" }) })
+      expect(driver.started?.system).toContain('They call it "Dinner desk"')
+      expect(driver.started?.system).toContain("Finances (records/finances/)")
+      expect(driver.started?.system).toContain('"Answer in two lines."')
+      finished(driver)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("refreshSession closes an idle session now, and lets a live answer finish before the next message reseeds", async () => {
+    const first = await send()
+    await refreshSession(REF)
+    expect(first.driver.closed).toBe(false)
+    finished(first.driver)
+    expect((await first.done).status).toBe("finished")
+    const second = await send({ turnId: "u2" })
+    expect(first.driver.closed).toBe(true)
+    expect(second.driver.sent[0]).toMatch(/^SEED:/)
+    finished(second.driver)
+    await second.done
+    await refreshSession(REF)
+    expect(second.driver.closed).toBe(true)
+    await refreshSession(REF)
   })
 
   it("a team session is not reused for a message with no team", async () => {

@@ -24,7 +24,7 @@ vi.mock("react", async (orig) => {
   }
 })
 vi.mock("next/link", () => ({ default: "a" }))
-const actions = vi.hoisted(() => ({ archiveChat: vi.fn(), unarchiveChat: vi.fn(), deleteChat: vi.fn(), searchChats: vi.fn(), clearChat: vi.fn(), rememberOpenChat: vi.fn() }))
+const actions = vi.hoisted(() => ({ archiveChat: vi.fn(), unarchiveChat: vi.fn(), deleteChat: vi.fn(), searchChats: vi.fn(), pinChat: vi.fn(), clearChat: vi.fn(), rememberOpenChat: vi.fn() }))
 vi.mock("@/lib/chat/chat-actions", () => actions)
 const meta = vi.hoisted(() => ({ renameChat: vi.fn() }))
 vi.mock("@/lib/chat/meta-actions", () => meta)
@@ -33,6 +33,7 @@ import { DropdownMenu } from "radix-ui"
 import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults, DELETE_COPY, DELETED_NOTE, SEARCH_DELAY_MS, type ChatRowMenuProps } from "./sidebar-chats"
+import { ChatSetupDialog } from "@/components/os/chat/chat-setup"
 import { draftKey } from "@/lib/chat/thread"
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -94,7 +95,7 @@ describe("AC1: each chat row's menu", () => {
     const buttons = find(tree, (el) => el.type === "button")
     expect(buttons).toHaveLength(1)
     expect(buttons[0].props).toMatchObject({ type: "button", "aria-label": "More for Plan the dinner" })
-    expect(items(tree).map(text)).toEqual(["Rename…", "Archive", "Delete…"])
+    expect(items(tree).map(text)).toEqual(["Pin to top", "Set up…", "Rename…", "Archive", "Delete…"])
     expect(deleteItem(tree).props["data-destructive"]).toBe("")
     expect(archiveItem(tree).props["data-destructive"]).toBeUndefined()
     // The row's link is a sibling of the menu, never wrapped by the button.
@@ -119,6 +120,34 @@ describe("AC1: each chat row's menu", () => {
   it("the menu is controlled by that state", () => {
     h.states[0] = true
     expect(find(menu(props()), (el) => el.type === DropdownMenu.Root)[0].props.open).toBe(true)
+  })
+})
+
+describe("Pin and Set up…", () => {
+  it("Pin to top pins; a pinned chat offers Unpin", async () => {
+    actions.pinChat.mockResolvedValue({ ok: true, message: "Chat pinned to the top." })
+    const p = props()
+    ;(named(menu(p), /^Pin to top$/).props.onSelect as () => void)()
+    await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith("Chat pinned to the top.", true))
+    const pinned = props({ chat: { ...p.chat, pinned: true } })
+    ;(named(menu(pinned), /^Unpin$/).props.onSelect as () => void)()
+    expect(actions.pinChat.mock.calls).toEqual([["acme", CHAT, true], ["acme", CHAT, false]])
+  })
+  it("a refusal is reported, not as a change", async () => {
+    actions.pinChat.mockRejectedValue(new Error("boom"))
+    const p = props()
+    ;(named(menu(p), /^Pin to top$/).props.onSelect as () => void)()
+    await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith(expect.stringMatching(/Try again/), false))
+  })
+  it("Set up… opens this chat's setup, and a save is reported as a change", () => {
+    const p = props()
+    ;(named(menu(p), /^Set up…$/).props.onSelect as () => void)()
+    expect(h.setters[6]).toHaveBeenCalledWith(true)
+    h.states[6] = true
+    const dialog = find(menu(p), (el) => el.type === ChatSetupDialog)[0]
+    expect(dialog.props).toMatchObject({ companyId: "acme", chatId: CHAT, open: true })
+    ;(dialog.props.onSaved as (r: unknown) => void)({ chatId: CHAT, message: "Chat set up." })
+    expect(p.onChanged).toHaveBeenCalledWith("Chat set up.", true)
   })
 })
 
@@ -164,7 +193,7 @@ describe("AC8, AC9: Archive and Unarchive", () => {
     actions.unarchiveChat.mockResolvedValue({ ok: true, message: "Chat moved back to your chats." })
     const p = props({ archived: true })
     const tree = menu(p)
-    expect(items(tree).map(text)).toEqual(["Rename…", "Unarchive", "Delete…"])
+    expect(items(tree).map(text)).toEqual(["Set up…", "Rename…", "Unarchive", "Delete…"])
     ;(archiveItem(tree).props.onSelect as () => void)()
     await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalledWith("Chat moved back to your chats.", true))
     expect(actions.archiveChat).not.toHaveBeenCalled()

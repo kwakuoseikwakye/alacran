@@ -51,6 +51,7 @@ import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import type { Level } from "@/lib/chat-engine/types"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
+import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
 import { WorkingLine } from "./working-line"
@@ -192,6 +193,8 @@ export type ChatViewProps = {
   skillsOpen?: boolean
   /** The approval level pill, in the message box. */
   level?: ReactNode
+  /** What the person set the chat up as: an empty chat shows its name and icon. */
+  setup?: Pick<ChatMeta, "title" | "icon">
   /** The chat's reactions and pins, once loaded. */
   meta?: ChatMeta | null
   /** The card the next message replies to, with its "Replying to:" line. */
@@ -680,6 +683,8 @@ export function CompanyChat(props: CompanyChatProps) {
     skillsHref: props.skillsHref,
     skillsOpen: props.skillsOpen,
     level,
+    // The page's fresh read, not `meta`: a set-up saved while the chat is open shows at once.
+    setup: props.initialMeta,
     meta,
     replyTo,
     readOptions,
@@ -753,9 +758,9 @@ export function ChatView(v: ChatViewProps) {
         {empty ? (
           <div className="home-chat-empty">
             <span className="home-chat-glyph" style={{ borderColor: ASSISTANT_COLOR, color: ASSISTANT_COLOR }} aria-hidden>
-              {glyph}
+              {v.setup?.icon ? <ChatIcon id={v.setup.icon} /> : glyph}
             </span>
-            <h2>{v.assistantName}</h2>
+            <h2>{v.setup?.title ?? v.assistantName}</h2>
             {v.openingLine ? (
               <p>{v.openingLine}</p>
             ) : (

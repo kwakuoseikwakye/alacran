@@ -2107,6 +2107,7 @@ select option {
 .app-sidebar-link.app-sidebar-chat:hover, .app-sidebar-link.app-sidebar-chat[aria-current="page"] { color: var(--text); }
 .app-sidebar-link.app-sidebar-chat > svg { width: 13px; height: 13px; }
 .app-sidebar-link.app-sidebar-chat:disabled { cursor: progress; }
+.app-sidebar-link.app-sidebar-chat > .app-sidebar-pin { width: 11px; height: 11px; margin-left: auto; }
 .app-sidebar-unread { width: 7px; height: 7px; flex: none; margin-left: auto; border-radius: 50%; background: var(--brand); }
 /* In the icon rail the dot sits on the icon's corner instead of the row's far edge. */
 [data-sidebar="collapsed"] .app-sidebar-link:has(.app-sidebar-unread) { position: relative; }
@@ -2847,6 +2848,19 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-menu-trigger:hover, .chat-menu-trigger[data-state="open"] { color: var(--text); background: var(--surface-2); }
 .chat-menu-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-menu-trigger svg { width: 16px; height: 16px; }
+/* "Set up this chat" (chat-setup.tsx). */
+.chat-setup-fields, .chat-setup-field { display: grid; gap: 6px; min-width: 0; }
+.chat-setup-fields { gap: 16px; padding: 2px; }
+.chat-setup-field > label, .chat-setup-field > legend { color: var(--text-2); font-size: 13px; font-weight: 500; }
+.chat-setup-field > legend { margin-bottom: 6px; }
+.chat-setup-icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-setup-icon { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--r-control); color: var(--text-2); cursor: pointer; }
+.chat-setup-icon:hover { color: var(--text); background: var(--surface-2); }
+.chat-setup-icon:has(:checked) { color: var(--text); border-color: var(--text-2); background: var(--surface-2); }
+.chat-setup-icon:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-setup-icon input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.chat-setup-icon svg { width: 18px; height: 18px; }
+.home-chat-glyph svg { width: 26px; height: 26px; }
 /* Under the message bar: the tools the assistant may use, and how it uses them. */
 .chat-tools-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 0 6px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
 /* A small chip; the sentence opens on its own line under the row only when tapped. */

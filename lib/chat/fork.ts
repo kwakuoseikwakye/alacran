@@ -4,6 +4,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { chatSelectionFile } from "@/lib/chat-engine/selection"
 import { appendTurn, chatFile, chatLockFile, chatMarksFile, chatTitle, ensureChatDir, isChatRef, readRecentTurns, READ_ALL, type ChatRef } from "./conversation"
+import { profileFrom } from "./profile"
 import { readMeta, writeMeta, type MetaDeps } from "./meta"
 import { CARD_ID, cardsOf, type AssistantTurn, type ChatCard, type ChatTurn } from "./thread"
 
@@ -97,6 +98,7 @@ export async function forkChatImpl(
           forkRef,
           {
             v: 1,
+            ...profileFrom(meta),
             title: `${await chatTitle(ref, deps)} (fork)`,
             reactions: Object.fromEntries(Object.entries(meta.reactions).filter(([id]) => ids.has(id))),
             pins: meta.pins.filter((id) => ids.has(id)),

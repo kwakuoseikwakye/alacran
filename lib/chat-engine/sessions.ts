@@ -49,7 +49,8 @@ import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
 import { buildSeed, seededAnswerIds } from "./seed"
 import { referenceLines } from "@/lib/chat/references"
-import { CARD_ID, takeReactedSince } from "@/lib/chat/meta"
+import { CARD_ID, readMeta, takeReactedSince } from "@/lib/chat/meta"
+import { profileForSeed } from "@/lib/chat/seed-profile"
 import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
@@ -215,7 +216,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
   const agent = (await d.agents()).find((a) => a.id === ref.companyId)
   if (!agent) throw new Error("I can't find that company.")
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [history, memory, persona, shared, skills, settings, chats] = await Promise.all([
+  const [history, memory, persona, shared, skills, settings, chats, meta] = await Promise.all([
     d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
     readMemory(agent.id, memDeps),
     d.readPersona(agent.rootPath).catch(() => null),
@@ -223,6 +224,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     d.readSkills(agent.rootPath).catch(() => []),
     d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
     listChats(agent.id, { dataDir: d.dataDir }, OTHER_CHATS_MAX + 1),
+    readMeta(ref, { dataDir: d.dataDir }),
   ])
   const otherChats = chats
     .filter((c) => c.chatId !== ref.chatId)
@@ -258,6 +260,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     nonce: d.newNonce(),
     skills,
     otherChats,
+    profile: profileForSeed(meta, agent.rootPath, skills),
     ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
     history,
     message,
@@ -320,6 +323,8 @@ type Session = {
   carded: Set<string>
   cancelIdle: () => void
   closed: boolean
+  /** The chat's setup changed under a live answer: it finishes, and the next message reseeds. */
+  stale?: true
   d: Deps
 }
 type Listener = (e: ChatEvent) => void
@@ -330,7 +335,7 @@ function registry(): Registry {
   return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
-const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
+const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => !s.stale && s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
 const sameSelection = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && (a.effort ?? "") === (b.effort ?? "") && a.level === b.level
 
 function emit(key: string, event: ChatEvent): void {
@@ -767,6 +772,13 @@ export const selectionFor = (ref: ChatRef, deps: EngineDeps = {}): Promise<Selec
 export async function endSession(ref: ChatRef): Promise<void> {
   const s = registry().sessions.get(keyOf(ref))
   if (s) await closeSession(s)
+}
+
+/** The chat's setup changed: its session starts again from the new one at the next message. A live answer is never stopped. */
+export async function refreshSession(ref: ChatRef): Promise<void> {
+  const s = registry().sessions.get(keyOf(ref))
+  if (s?.live) s.stale = true
+  else if (s) await closeSession(s)
 }
 
 /** What the chat is saying right now, or null. */

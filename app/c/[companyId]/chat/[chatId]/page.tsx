@@ -29,6 +29,7 @@ import { listConnectedToolsCached } from "@/lib/tools/connected"
 import { readAssistantSettings } from "@/lib/assistant/settings"
 import { actionViews, trayFor } from "@/lib/os/waiting"
 import { ChatHeader } from "@/components/os/chat/chat-header"
+import { ChatSetupButton } from "@/components/os/chat/chat-setup"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
@@ -157,7 +158,8 @@ export default async function ChatPage({
       <main className="native-home home-chat-page" aria-labelledby="home-title">
         {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
         <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
-          <ChatHeader name={name} companyId={agent.id}>
+          <ChatHeader name={marks?.title ?? name} icon={marks?.icon} companyId={agent.id}>
+            <ChatSetupButton companyId={agent.id} chatId={chatId} />
             {aiHref ? (
               <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
             ) : (

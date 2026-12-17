@@ -231,6 +231,19 @@ describe("visibleChats", () => {
   })
 })
 
+describe("pinned chats", () => {
+  const c = (n: number, over = {}) => ({ chatId: uuid(n), title: `Chat ${n}`, updatedAt: "x", ...over })
+  it("never push the newest eight out", () => {
+    const fresh = [c(20, { pinned: true }), c(21, { pinned: true }), ...Array.from({ length: 9 }, (_, i) => c(i))]
+    expect(visibleChats(fresh, null).map((x) => x.chatId)).toEqual([20, 21, 0, 1, 2, 3, 4, 5, 6, 7].map(uuid))
+  })
+  it("a row says it is pinned in words, and shows the chat's icon", () => {
+    const html = render({ assistant: { name: "Ama", chats: [c(1, { pinned: true, icon: "megaphone" }), c(2)], more: false } })
+    expect(html.match(/\(pinned\)/g)).toHaveLength(1)
+    expect(html).toContain("lucide-megaphone")
+  })
+})
+
 describe("chatRowKey", () => {
   const chats = [{ chatId: uuid(1), title: "t", updatedAt: "x" }]
   it("keys /new, an unlisted chat, a listed chat and the rail's single Chat row", () => {

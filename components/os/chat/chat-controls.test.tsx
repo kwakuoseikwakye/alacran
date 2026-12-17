@@ -33,7 +33,7 @@ const actions = vi.hoisted(() => ({ clearChat: vi.fn(), rememberOpenChat: vi.fn(
 vi.mock("@/lib/chat/chat-actions", () => actions)
 
 import { DropdownMenu } from "radix-ui"
-import { ChatControls, CLEAR_TITLE, CLEARED_NOTE, CLEARED_NOTE_KEY, InTopBar, MAKE_SKILL_TITLE, clearCopy, type ChatControlsProps } from "./chat-controls"
+import { ChatControls, CLEAR_TITLE, CLEARED_KEPT_NOTE, CLEARED_NOTE, CLEARED_NOTE_KEY, InTopBar, MAKE_SKILL_TITLE, clearCopy, type ChatControlsProps } from "./chat-controls"
 import { ChatView, type ChatViewProps } from "./company-chat"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { buildThread, draftKey, type ChatTurn } from "@/lib/chat/thread"
@@ -113,6 +113,15 @@ describe("AC7: Clear chat asks first, says what goes and what stays, and goes to
     expect(actions.clearChat).toHaveBeenCalledWith("acme", CHAT)
     expect(local.has(draftKey({ companyId: "acme", chatId: CHAT }))).toBe(false)
     expect(session.get(CLEARED_NOTE_KEY)).toBe(CLEARED_NOTE)
+  })
+})
+
+describe("Clear on a chat that was set up or pinned", () => {
+  it("stays on that chat, and says its setup is kept", async () => {
+    actions.clearChat.mockResolvedValue({ ok: true, message: "Chat cleared.", kept: true })
+    ;(find(render(props()), (el) => el.type === AlertDialogAction)[0].props.onClick as () => void)()
+    await vi.waitFor(() => expect(replaced).toEqual([`/c/acme/chat/${CHAT}`]))
+    expect(session.get(CLEARED_NOTE_KEY)).toBe(CLEARED_KEPT_NOTE)
   })
 })
 

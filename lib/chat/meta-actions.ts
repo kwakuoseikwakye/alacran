@@ -2,6 +2,7 @@
 
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { isChatRef } from "./conversation"
+import { chatSetupImpl, saveChatSetupImpl, type ChatSetupInput, type ChatSetupView } from "./setup"
 import { readMeta, renameChat as renameChatImpl, togglePin, toggleReaction, type ChatMeta } from "./meta"
 
 const FAILED = "That didn't go through. Try again in a moment."
@@ -45,6 +46,24 @@ export async function renameChat(companyId: string, chatId: string, title: strin
   try {
     const bad = await known(companyId, chatId)
     return bad ? { ok: false, message: bad } : await renameChatImpl({ companyId, chatId }, title)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** What "Set up" shows: what is saved (nothing yet for "new"), and the departments and skills to pick from. */
+export async function getChatSetup(companyId: string, chatId: string): Promise<ChatSetupView> {
+  try {
+    return await chatSetupImpl(companyId, chatId)
+  } catch {
+    return { ok: false, message: FAILED }
+  }
+}
+
+/** Saves a chat's name, icon, focus and standing instruction. `create`: a chat with no messages yet. */
+export async function saveChatSetup(companyId: string, chatId: string, input: ChatSetupInput, create: boolean): Promise<{ ok: true; chatId: string; message: string } | { ok: false; message: string }> {
+  try {
+    return await saveChatSetupImpl(companyId, chatId, input, create)
   } catch {
     return { ok: false, message: FAILED }
   }

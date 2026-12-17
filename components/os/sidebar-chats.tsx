@@ -18,14 +18,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
+import { ChatSetupDialog } from "@/components/os/chat/chat-setup"
 import { renameChat } from "@/lib/chat/meta-actions"
-import { archiveChat, deleteChat, searchChats, unarchiveChat } from "@/lib/chat/chat-actions"
+import { archiveChat, deleteChat, pinChat, searchChats, unarchiveChat } from "@/lib/chat/chat-actions"
 import type { ChatSearchResult } from "@/lib/chat/chat-files"
 import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
 
 /**
- * The sidebar's chat actions: each chat row's menu (Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
+ * The sidebar's chat actions: each chat row's menu (Pin to top, Set up…, Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
  * modes, under the assistant's chat exception in AGENTS.md. App data only: nothing here touches a company folder.
  */
 
@@ -34,7 +35,7 @@ export const DELETE_COPY = "It moves to Alacrán's trash. Your company's files a
 export const DELETED_NOTE = "Chat deleted. This is a new chat."
 const FAILED = "That didn't go through. Try again in a moment."
 
-type Chat = { chatId: string; title: string }
+type Chat = { chatId: string; title: string; pinned?: boolean }
 
 export type ChatRowMenuProps = {
   companyId: string
@@ -64,14 +65,21 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
   // Rename's dialog likewise; `name` is the field's text while it is open.
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(chat.title)
+  const [settingUp, setSettingUp] = useState(false)
   // After a delete the row is about to vanish: focus is not handed back to it.
   const deleted = useRef(false)
   // Archive or Unarchive was picked: the menu's close hands focus on instead of back to this row's ⋯, which the
   // change unmounts (Radix restores focus after any rAF of ours, so it has to be done here).
   const leaving = useRef(false)
+  const more = useRef<HTMLButtonElement>(null)
 
   async function toggleArchive() {
     const res = await (archived ? unarchiveChat : archiveChat)(companyId, chat.chatId).catch(() => ({ ok: false, message: FAILED }))
+    onChanged(res.message, res.ok)
+  }
+
+  async function togglePinned() {
+    const res = await pinChat(companyId, chat.chatId, !chat.pinned).catch(() => ({ ok: false, message: FAILED }))
     onChanged(res.message, res.ok)
   }
 
@@ -131,7 +139,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
       {children}
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
-          <button type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`} title="More actions for this chat">
+          <button ref={more} type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`} title="More actions for this chat">
             <Ellipsis aria-hidden strokeWidth={1.8} />
           </button>
         </DropdownMenu.Trigger>
@@ -147,6 +155,14 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
               focusElsewhere()
             }}
           >
+            {archived ? null : (
+              <DropdownMenu.Item className="glass-menu-item" onSelect={() => void togglePinned()}>
+                {chat.pinned ? "Unpin" : "Pin to top"}
+              </DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item className="glass-menu-item" onSelect={() => setSettingUp(true)}>
+              Set up…
+            </DropdownMenu.Item>
             <DropdownMenu.Item
               className="glass-menu-item"
               onSelect={() => {
@@ -209,6 +225,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
           </form>
         </DialogContent>
       </Dialog>
+      <ChatSetupDialog companyId={companyId} chatId={chat.chatId} open={settingUp} onOpenChange={setSettingUp} opener={more} onSaved={(saved) => onChanged(saved.message, true)} />
       <AlertDialog
         open={confirming}
         onOpenChange={(next) => {

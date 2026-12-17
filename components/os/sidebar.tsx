@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { MessageCircle, PanelLeft, Plus, X } from "lucide-react"
-import { visibleGroups, hrefFor, activeItem, SIDEBAR_CHATS, type NavItem, type SidebarAssistant } from "@/lib/os/nav"
+import { MessageCircle, PanelLeft, Pin, Plus, X } from "lucide-react"
+import { visibleGroups, hrefFor, activeItem, sidebarHead, type NavItem, type SidebarAssistant } from "@/lib/os/nav"
 import { listAssistantChats } from "@/lib/assistant/actions"
 import { NAV_ICONS } from "@/components/os/icons"
 import { useAdvancedMode } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendablePath, blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
+import { ChatIcon } from "@/components/os/chat/chat-icon"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
 
 export const DEFAULT_SIDEBAR_W = 232
@@ -118,12 +119,12 @@ export function openChatFrom(pathname: string): { chat: string | undefined } | n
 type Chat = SidebarAssistant["chats"][number]
 
 /**
- * The assistant's chats: the layout's fresh newest eight, then — once "All
+ * The assistant's chats: the layout's fresh list (pinned, then the newest eight), then — once "All
  * chats" is expanded — the fetched list's others. Fresh first, so a chat made
  * after expanding still shows (and can take the highlight).
  */
 export function visibleChats(fresh: Chat[], expanded: Chat[] | null): Chat[] {
-  const head = fresh.slice(0, SIDEBAR_CHATS)
+  const { head } = sidebarHead(fresh)
   if (!expanded) return head
   const seen = new Set(head.map((chat) => chat.chatId))
   return [...head, ...expanded.filter((chat) => !seen.has(chat.chatId))]
@@ -451,10 +452,16 @@ export function Sidebar({
         href={chatHref(`/${chat.chatId}`)}
         slug={`chat:${chat.chatId}`}
         label={chat.title}
-        icon={null}
+        icon={chat.icon ? <ChatIcon id={chat.icon} /> : null}
         className="app-sidebar-link app-sidebar-chat"
         unread={chat.unread}
       >
+        {chat.pinned ? (
+          <>
+            <Pin className="app-sidebar-pin" aria-hidden />
+            <span className="sr-only"> (pinned)</span>
+          </>
+        ) : null}
         {chat.unread ? <UnreadDot /> : null}
       </SidebarRow>
     </ChatRowMenu>

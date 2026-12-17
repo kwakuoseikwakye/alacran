@@ -31,8 +31,9 @@ specific promises about what leaves a user's machine.
   the approvals pill, and the usage Claude Code reports. Full access, once
   verified, is the one Advanced-only level. So do Summarize earlier messages
   and Clear chat, in the chat's ⋯ menu.
-  So do the sidebar's chat menu (Rename…, Archive, Unarchive, and Delete…, the same
-  move to the app trash as Clear) and Search chats.
+  So do the sidebar's chat menu (Pin to top, Set up…, Rename…, Archive, Unarchive,
+  and Delete…, the same move to the app trash as Clear) and Search chats, and "Set up
+  this chat" in the chat's header.
   So does "Build with a team" in the chat's composer (a recorded exception: it
   is the same chat, asked to check its own work, so it ships to everyone).
   "Start empty" is Advanced-only.
@@ -62,6 +63,14 @@ specific promises about what leaves a user's machine.
   finished answer to a `request: "compact"` turn, fenced like the rest of the
   history and carrying the taint of what it summarized. **Clear moves the chat file to the app
   trash and never deletes it.**
+- **A chat can be set up like a bot, and is still only a chat** (owner,
+  2026-12-14). Its icon, focus (a department or a skill) and one-line standing
+  instruction sit in its marks file (`lib/chat/profile.ts`) and reach the agent
+  through `profileSection` in `seed.ts`; saving them reseeds the session
+  (`refreshSession`). Never give a chat its own memory, tools or permissions:
+  every chat shares the company's one memory. Clear keeps a chat that was set up
+  or pinned, empty. `meta.pins` are pinned *cards*; a pinned *chat* is the
+  `.pinned` marker. `listChats` is newest first unless `pinnedFirst` is asked for.
 - **Routine definitions live in that settings file and travel with the
   company; their ON state never does** (`routines-on.json` in app data, keyed
   `<company>:<routine>`, absent = paused, on every computer). The runner stamps

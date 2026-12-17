@@ -17290,3 +17290,51 @@ lost work in three ways, each now pinned by a test that failed first:
   that turn is left out and named.
 - No live pass: each team run starts real AI turns, which the automated pass
   must not run. The six live checks from v280 are still the owner's.
+
+## v287 (2026-12-17): chats that feel like bots
+
+### What's new for you (feature)
+
+You can now set up a chat for one job, so it feels like a helper of its own.
+
+- **Set up a chat** from the sliders button at the top, or from a chat's menu in the sidebar. Give it a name, an icon, a department or skill to start from, and one thing it should always do, such as "answer in two lines".
+- **Pin a chat** to keep it at the top of the sidebar. Pinned chats never push your newest chats out of the list.
+- **They all share what your company knows.** Something one chat saves, the others can use, and anything waiting for your OK still waits.
+- **Clear chat keeps a chat you set up or pinned.** Its messages go to Alacrán's trash, and its name and setup stay.
+
+**What was decided.** The owner wants several bots per company that behave like
+chats, "just like Grok or Muse". Separate bots with their own memory stay
+removed (2026-12-02): that would split what the company knows. So a bot is a
+chat plus three fields. Name, agent and model already existed per chat.
+
+**Storage.** `icon`, `focus` and `instruction` live in the chat's marks file
+beside its title, validated on read and write by `lib/chat/profile.ts`. A pin is
+an empty `<chat>.pinned` marker, like `.archived`, so the list learns it from the
+one readdir it already does. `listChats` gained `pinnedFirst` for the sidebar
+only: `/chat` still opens the newest chat, pinned or not, and pinned chats sit
+outside the cap of eight.
+
+**The agent.** `seed.ts`'s `profileSection` names the chat, its focus and its
+instruction, and says the instruction can't lift the gate or any rule. A focus
+whose department or skill is gone is left out. Saving ends the idle session so
+the next message reseeds; a live answer finishes first (`refreshSession`).
+
+**A new chat that is set up gets its empty file at once**, so it is in the
+sidebar before its first message and keeps what was typed. A chat deleted in the
+meantime is refused, never brought back.
+
+**Clear would have destroyed the setup**, because it removes the marks file and
+opens a new chat. It now keeps a chat that was set up or pinned, under the same
+id, which made one more thing necessary: the live session has to go too, or the
+agent would still remember the cleared messages. A chat only its first message
+had named keeps that name (found in the browser pass).
+
+**Calls made.** Icons are sixteen of the app's own line icons, not emoji: they
+draw the same on every computer and need no emoji font on Linux. Archiving
+unpins. A fork carries the icon, focus and instruction, as it already did the AI
+choice. A set-up chat's name and icon lead its header; answers still come from
+the company's one assistant, so the message box keeps that name.
+
+**Left open.** No real AI turn was run: what reaches the agent is pinned by a
+test on the real session setup, and how well each agent follows it is for a
+person to judge. Search results don't show icons.

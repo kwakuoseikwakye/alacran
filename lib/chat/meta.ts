@@ -4,14 +4,15 @@ import { randomBytes } from "node:crypto"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { chatFile, chatMarksFile, chatMarksLockFile, isChatRef, readRecentTurns, READ_ALL, TITLE_MAX_CHARS, type ChatRef, type ConversationDeps } from "./conversation"
 import { hidesText } from "@/lib/hidden-text"
+import { profileFrom, type ChatProfile } from "./profile"
 import { CARD_ID, cardsOf, REACTIONS, type Reaction } from "./thread"
 
 /**
  * A chat's marks, beside its record file (`<chat>.marks.json`): reactions and pins per card, the reactions the AI has not yet
- * been told about, and a stored title. Its own lock, never the chat's, so a toggle succeeds while an
+ * been told about, a stored title, and what "Set up" gave the chat (profile.ts). Its own lock, never the chat's, so a toggle succeeds while an
  * answer is being written. Lock order: chat lock (if the caller holds it), then this one.
  */
-export type ChatMeta = { v: 1; title?: string; reactions: Record<string, Reaction[]>; pins: string[]; reactedSince: Array<{ cardId: string; emoji: Reaction; at: string }> }
+export type ChatMeta = ChatProfile & { v: 1; title?: string; reactions: Record<string, Reaction[]>; pins: string[]; reactedSince: Array<{ cardId: string; emoji: Reaction; at: string }> }
 export { CARD_ID, REACTIONS }
 export type { Reaction }
 
@@ -20,6 +21,8 @@ type Result = { ok: boolean; message?: string; meta?: ChatMeta }
 
 const BUSY = "That's busy for a moment. Try again."
 const NOT_A_CARD = "That isn't a card in this chat."
+const GONE = "That chat isn't there any more."
+const cleanTitle = (title: string) => title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_CHARS)
 const empty = (): ChatMeta => ({ v: 1, reactions: {}, pins: [], reactedSince: [] })
 const isReaction = (e: unknown): e is Reaction => (REACTIONS as readonly string[]).includes(e as string)
 
@@ -35,6 +38,7 @@ export async function readMeta(ref: ChatRef, deps: MetaDeps = {}): Promise<ChatM
     return {
       v: 1,
       ...(typeof p.title === "string" ? { title: p.title } : {}),
+      ...profileFrom(p),
       reactions,
       pins: Array.isArray(p.pins) ? p.pins.filter((x: unknown) => typeof x === "string" && CARD_ID.test(x)) : [],
       reactedSince: Array.isArray(p.reactedSince)
@@ -136,9 +140,9 @@ export function togglePin(ref: ChatRef, cardId: string, deps: MetaDeps = {}): Pr
 export async function renameChat(ref: ChatRef, title: string, deps: MetaDeps = {}): Promise<Result> {
   try {
     if (!isChatRef(ref) || typeof title !== "string") return { ok: false, message: "That isn't a chat Alacrán keeps." }
-    const clean = title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_CHARS)
+    const clean = cleanTitle(title)
     if (hidesText(clean)) return { ok: false, message: "That name has hidden characters in it. Type it again." }
-    if (!(await stat(chatFile(ref, deps)).then(() => true, () => false))) return { ok: false, message: "That chat isn't there any more." }
+    if (!(await stat(chatFile(ref, deps)).then(() => true, () => false))) return { ok: false, message: GONE }
     const out = await withMetaLock(ref, deps, async (): Promise<Result> => {
       const meta = await readMeta(ref, deps)
       if (clean) meta.title = clean
@@ -150,6 +154,19 @@ export async function renameChat(ref: ChatRef, title: string, deps: MetaDeps = {
   } catch {
     return { ok: false, message: "Couldn't rename this chat. Try again." }
   }
+}
+
+/** "Set up": the name (cleaned as Rename does) and the whole setup at once; a field left out is removed. setup.ts validates it. */
+export async function setChatProfile(ref: ChatRef, profile: ChatProfile & { title: string }, deps: MetaDeps = {}): Promise<Result> {
+  if (!(await stat(chatFile(ref, deps)).then(() => true, () => false))) return { ok: false, message: GONE }
+  const title = cleanTitle(profile.title)
+  const out = await withMetaLock(ref, deps, async (): Promise<Result> => {
+    const { reactions, pins, reactedSince } = await readMeta(ref, deps)
+    const meta: ChatMeta = { v: 1, ...(title ? { title } : {}), ...profileFrom(profile), reactions, pins, reactedSince }
+    await writeMeta(ref, meta, deps)
+    return { ok: true, meta }
+  })
+  return out ?? { ok: false, message: BUSY }
 }
 
 /** The reactions still on that the AI has not been told about; the list is cleared. */
