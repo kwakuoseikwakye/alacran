@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, stat, unlink } from "node:fs/promises"
+import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -11,6 +11,7 @@ import {
   chatFile,
   chatTitle,
   clearChatArchived,
+  clearChatPinned,
   chatLockFile,
   chatMarksFile,
   chatsRoot,
@@ -18,12 +19,17 @@ import {
   COMPANY_ID,
   isChatRef,
   markChatArchived,
+  markChatPinned,
+  chatPinnedFile,
   READ_ALL,
+  UNTITLED,
   READ_MAX_BYTES,
   READ_MAX_RECORDS,
   readRecentTurns,
   type ChatRef,
 } from "./conversation"
+import { readMeta, writeMeta } from "./meta"
+import { isSetUp, profileFrom } from "./profile"
 import { TURN_ID } from "./thread"
 
 /**
@@ -85,8 +91,9 @@ const DELETE_WORDS: TrashWords = { done: "Chat deleted. It's in Alacrán's trash
  * Summarize alike), so nothing is removed mid-answer. A file already gone counts as removed. Its marks
  * (reactions, pins, a fork's title) go too, since their cards are gone. Nothing else is touched: the chat's AI
  * choice, the chat model, the usage readings, the send-later queue and the open-chat pointer stay as they are.
+ * `keep` (Clear only): a chat the person set up or pinned stays, empty, with its name, setup and pin.
  */
-async function trashChat(companyId: string, chatId: string, words: TrashWords, deps: ChatFilesDeps): Promise<{ ok: boolean; message: string }> {
+async function trashChat(companyId: string, chatId: string, words: TrashWords, deps: ChatFilesDeps, keep = false): Promise<{ ok: boolean; message: string; kept?: true }> {
   try {
     const refused = await refusal(companyId, chatId, deps)
     if (refused) return { ok: false, message: refused }
@@ -95,6 +102,10 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
     const lock = chatLockFile(ref, convo)
     if (!(await acquireLock(lock))) return { ok: false, message: words.busy }
     try {
+      const meta = await readMeta(ref, convo)
+      const kept = keep && (isSetUp(meta) || (await stat(chatPinnedFile(ref, convo)).then(() => true, () => false)))
+      // Read before the messages go: an unnamed chat is called by its first one, and it keeps that name.
+      const title = kept ? await chatTitle(ref, convo) : ""
       const trash = deps.trashRoot ?? trashDir()
       await mkdir(trash, { recursive: true, mode: 0o700 })
       const stamp = (deps.stamp ?? (() => new Date().toISOString().replace(/[:.]/g, "-")))()
@@ -103,6 +114,12 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
       })
       await clearChatUnread(ref, convo)
       await clearChatArchived(ref, convo)
+      if (kept) {
+        await writeFile(chatFile(ref, convo), "", { flag: "a", mode: 0o600 })
+        await writeMeta(ref, { v: 1, ...(title && title !== UNTITLED ? { title } : {}), ...profileFrom(meta), reactions: {}, pins: [], reactedSince: [] }, convo)
+        return { ok: true, message: words.done, kept: true }
+      }
+      await clearChatPinned(ref, convo)
       await unlink(chatMarksFile(ref, convo)).catch(() => {})
       return { ok: true, message: words.done }
     } finally {
@@ -114,8 +131,8 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
 }
 
 /** Clear chat, from the open chat's ⋯ menu. */
-export function clearChatImpl(companyId: string, chatId: string, deps: ChatFilesDeps = {}): Promise<{ ok: boolean; message: string }> {
-  return trashChat(companyId, chatId, CLEAR_WORDS, deps)
+export function clearChatImpl(companyId: string, chatId: string, deps: ChatFilesDeps = {}): Promise<{ ok: boolean; message: string; kept?: true }> {
+  return trashChat(companyId, chatId, CLEAR_WORDS, deps, true)
 }
 
 /** Delete…, from the sidebar's chat menu: the same move to the trash as Clear, in its own words. */
@@ -135,6 +152,7 @@ export async function archiveChatImpl(companyId: string, chatId: string, deps: C
     const convo = { dataDir: deps.dataDir }
     if (!(await stat(chatFile(ref, convo)).then(() => true, () => false))) return { ok: false, message: "That chat isn't there any more." }
     await markChatArchived(ref, convo)
+    await clearChatPinned(ref, convo)
     return { ok: true, message: "Chat archived. Find it under Archived." }
   } catch {
     return { ok: false, message: "Couldn't archive this chat. Try again." }
@@ -150,6 +168,25 @@ export async function unarchiveChatImpl(companyId: string, chatId: string, deps:
     return { ok: true, message: "Chat moved back to your chats." }
   } catch {
     return { ok: false, message: "Couldn't move this chat back. Try again." }
+  }
+}
+
+/** Pin and Unpin: the chat leads the sidebar, outside its cap. Only an empty marker is written, so an answer carries on. */
+export async function pinChatImpl(companyId: string, chatId: string, pinned: boolean, deps: ChatFilesDeps = {}): Promise<{ ok: boolean; message: string }> {
+  try {
+    const refused = await refusal(companyId, chatId, deps)
+    if (refused) return { ok: false, message: refused }
+    const ref: ChatRef = { companyId, chatId }
+    const convo = { dataDir: deps.dataDir }
+    if (pinned !== true) {
+      await clearChatPinned(ref, convo)
+      return { ok: true, message: "Chat unpinned." }
+    }
+    if (!(await stat(chatFile(ref, convo)).then(() => true, () => false))) return { ok: false, message: "That chat isn't there any more." }
+    await markChatPinned(ref, convo)
+    return { ok: true, message: "Chat pinned to the top." }
+  } catch {
+    return { ok: false, message: "Couldn't change that. Try again." }
   }
 }
 

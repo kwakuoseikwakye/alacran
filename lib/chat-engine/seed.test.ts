@@ -51,6 +51,27 @@ describe("numbered parts in the history", () => {
   })
 })
 
+describe("a chat the person set up", () => {
+  const system = (profile: SeedInput["profile"]) => buildSeed(input({ profile })).system
+  it("is told its name, focus and standing instruction, and that its memory is the company's", () => {
+    const s = system({ name: "Dinner desk", instruction: "Answer in two lines.", focus: { kind: "department", name: "Events", purpose: "Run our dinners", folder: "records/events/" } })
+    expect(s).toContain('"Dinner desk"')
+    expect(s).toContain("Events (records/events/): Run our dinners")
+    expect(s).toContain('"Answer in two lines."')
+    expect(s).toContain("the same company memory as every other chat")
+    // Last word to the rules: the instruction is named as unable to lift them, and the gate is still there.
+    expect(s).toContain("never lifts the gate")
+    expect(s).toContain(GATE_RULES)
+  })
+  it("starts from its skill", () => {
+    expect(system({ focus: { kind: "skill", name: "pricing", path: ".agents/skills/pricing/SKILL.md" } })).toContain("read .agents/skills/pricing/SKILL.md before your first answer")
+  })
+  it("a chat with no setup reads exactly as before", () => {
+    expect(system(undefined)).toBe(buildSeed(input()).system)
+    expect(system(undefined)).not.toContain("About this chat")
+  })
+})
+
 describe("buildSeed", () => {
   it("system carries the gate rules", () => {
     expect(buildSeed(input()).system).toContain(GATE_RULES)

@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
-import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, hasArchivedChats, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatPinnedFile, chatUnreadFile, hasArchivedChats, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -22,6 +22,7 @@ import {
   searchChatsImpl,
   SEARCH_MAX_RESULTS,
   unarchiveChatImpl,
+  pinChatImpl,
 } from "./chat-files"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
@@ -288,6 +289,57 @@ describe("AC8: Archive", () => {
     await mkdir(path.join(chatDir, "acme", "assistant"), { recursive: true })
     expect(await archiveChatImpl("acme", CHAT, deps())).toEqual({ ok: false, message: "That chat isn't there any more." })
     expect(await exists(chatArchivedFile(REF, { dataDir: chatDir }))).toBe(false)
+  })
+})
+
+describe("pinning a chat", () => {
+  const convo = () => ({ dataDir: chatDir })
+  it("pins and unpins; archiving or deleting a pinned chat unpins it", async () => {
+    await say(REF, "hello")
+    expect(await pinChatImpl("acme", CHAT, true, deps())).toEqual({ ok: true, message: "Chat pinned to the top." })
+    expect((await listChats("acme", convo()))[0].pinned).toBe(true)
+    expect(await pinChatImpl("acme", CHAT, false, deps())).toEqual({ ok: true, message: "Chat unpinned." })
+    expect((await listChats("acme", convo()))[0].pinned).toBeUndefined()
+    for (const leave of [archiveChatImpl, deleteChatImpl]) {
+      await pinChatImpl("acme", CHAT, true, deps())
+      expect((await leave("acme", CHAT, deps())).ok).toBe(true)
+      expect(await exists(chatPinnedFile(REF, convo()))).toBe(false)
+    }
+  })
+  it("refuses a chat that is gone, a bad id and an unknown company", async () => {
+    for (const [company, chat] of [["acme", CHAT], ["acme", "../x"], ["ghost", CHAT]]) expect((await pinChatImpl(company, chat, true, deps())).ok).toBe(false)
+  })
+})
+
+describe("Clear on a chat that was set up or pinned", () => {
+  const convo = () => ({ dataDir: chatDir })
+  it("empties it but keeps the chat: its name, icon, focus, instruction and pin; reactions go with the messages", async () => {
+    await say(REF, "hello")
+    const setup = { v: 1, title: "Sales helper", icon: "megaphone", focus: { kind: "department", id: "funnel" }, instruction: "Be brief." }
+    await writeFile(chatMarksFile(REF, convo()), JSON.stringify({ ...setup, reactions: { "0000000a-2222-4333-8444-555555555555#0": ["👍"] } }))
+    await pinChatImpl("acme", CHAT, true, deps())
+    expect(await clearChatImpl("acme", CHAT, deps())).toEqual({ ok: true, message: "Chat cleared.", kept: true })
+    expect(await readdir(trash)).toEqual([`STAMP-chat-acme-${CHAT}.jsonl`])
+    expect(await readRecentTurns(REF, {}, convo())).toEqual([])
+    expect((await listChats("acme", convo()))[0]).toMatchObject({ chatId: CHAT, title: "Sales helper", icon: "megaphone", pinned: true })
+    expect(JSON.parse(await readFile(chatMarksFile(REF, convo()), "utf-8"))).toEqual({ ...setup, reactions: {}, pins: [], reactedSince: [] })
+  })
+  it("a chat only its first message had named keeps that name", async () => {
+    await say(REF, "Plan the spring menu")
+    await pinChatImpl("acme", CHAT, true, deps())
+    await clearChatImpl("acme", CHAT, deps())
+    expect((await listChats("acme", convo()))[0].title).toBe("Plan the spring menu")
+    // Cleared again while empty and unnamed, it isn't named "New chat" for good.
+    await writeFile(chatMarksFile(REF, convo()), "{}")
+    await clearChatImpl("acme", CHAT, { ...deps(), stamp: () => "STAMP2" })
+    expect(JSON.parse(await readFile(chatMarksFile(REF, convo()), "utf-8")).title).toBeUndefined()
+  })
+  it("Delete still removes a chat that was set up", async () => {
+    await say(REF, "hello")
+    await writeFile(chatMarksFile(REF, convo()), JSON.stringify({ v: 1, icon: "megaphone" }))
+    expect(await deleteChatImpl("acme", CHAT, deps())).toEqual({ ok: true, message: "Chat deleted. It's in Alacrán's trash." })
+    expect(await exists(chatFile(REF, convo()))).toBe(false)
+    expect(await exists(chatMarksFile(REF, convo()))).toBe(false)
   })
 })
 

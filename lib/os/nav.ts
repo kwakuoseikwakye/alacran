@@ -1,3 +1,5 @@
+import type { ChatIconId } from "@/lib/chat/profile"
+
 export type NavItem = {
   slug: string
   label: string
@@ -55,12 +57,17 @@ export const CHAT_ITEM: NavItem = { slug: "chat", label: "Chat", icon: "MessageC
 /** The assistant as the sidebar shows it: at most eight of its newest chats, and whether it has more. */
 export type SidebarAssistant = {
   name: string
-  chats: Array<{ chatId: string; title: string; updatedAt: string; unread?: boolean }>
+  chats: Array<{ chatId: string; title: string; updatedAt: string; unread?: boolean; pinned?: boolean; icon?: ChatIconId }>
   more: boolean
   /** At least one chat is archived, so the sidebar offers "Archived". */
   hasArchived?: boolean
 }
 export const SIDEBAR_CHATS = 8
+/** The chats the sidebar shows before "All chats": every pinned one, then the newest eight others. */
+export function sidebarHead<C extends { pinned?: boolean }>(chats: C[]): { head: C[]; more: boolean } {
+  const rest = chats.filter((c) => !c.pinned)
+  return { head: [...chats.filter((c) => c.pinned), ...rest.slice(0, SIDEBAR_CHATS)], more: rest.length > SIDEBAR_CHATS }
+}
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items)
 

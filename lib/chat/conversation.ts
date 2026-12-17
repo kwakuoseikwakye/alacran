@@ -1,7 +1,8 @@
 import { closeSync, constants as fsConstants, fstatSync, openSync, readSync, writeSync } from "node:fs"
-import { appendFile, mkdir, open, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, open, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
+import { isChatIcon, type ChatIconId } from "./profile"
 import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
 
 /**
@@ -124,6 +125,19 @@ export async function clearChatArchived(ref: ChatRef, deps: ConversationDeps = {
   )
 }
 
+/** Empty marker beside the chat: the person pinned the CHAT to the top of the sidebar (a pinned card is in the marks file). */
+export const chatPinnedFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.pinned`)
+
+/** Idempotent. Never makes a folder: only a chat that is there can be pinned. */
+export async function markChatPinned(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
+  await writeFile(chatPinnedFile(ref, deps), "", { mode: 0o600 })
+}
+
+/** Idempotent: no marker is already unpinned. */
+export async function clearChatPinned(ref: ChatRef, deps: ConversationDeps = {}): Promise<void> {
+  await rm(chatPinnedFile(ref, deps), { force: true })
+}
+
 /** Whether any chat that still has a file is archived: one readdir, no file opened. Never throws. */
 export async function hasArchivedChats(companyId: string, deps: ConversationDeps = {}): Promise<boolean> {
   try {
@@ -241,9 +255,11 @@ export async function readRecentTurns(
   }
 }
 
-export type ChatSummary = { chatId: string; title: string; updatedAt: string; unread: boolean }
+export type ChatSummary = { chatId: string; title: string; updatedAt: string; unread: boolean; pinned?: true; icon?: ChatIconId }
 export const LIST_MAX_CHATS = 50
 export const TITLE_MAX_CHARS = 60
+/** A chat with no message and no name yet. */
+export const UNTITLED = "New chat"
 /** A user message is at most 4,000 characters, so its JSON line fits well inside this. */
 const FIRST_LINE_BYTES = 32 * 1024
 
@@ -255,13 +271,16 @@ const FIRST_LINE_BYTES = 32 * 1024
  * `limit` caps how many are returned, and so how many files are opened for a title.
  * `archived`: false (the normal list) leaves archived chats out BEFORE the cap, so the list still fills;
  * true lists only the archived ones, newest first by their own last update.
+ * `pinnedFirst` is the sidebar's order: every pinned chat leads and none counts toward the cap, so pins never push
+ * the newest chats out. Every other caller gets plain newest-first (`/chat` opens the newest, pinned or not).
  */
-export async function listChats(companyId: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS, archived = false): Promise<ChatSummary[]> {
+export async function listChats(companyId: string, deps: ConversationDeps = {}, limit = LIST_MAX_CHATS, archived = false, pinnedFirst = false): Promise<ChatSummary[]> {
   try {
     const dir = assistantChatsDir(companyId, deps)
     const names = await readdir(dir)
     const unread = new Set(names.filter((n) => n.endsWith(".unread")).map((n) => n.slice(0, -7)))
     const archivedIds = new Set(names.filter((n) => n.endsWith(".archived")).map((n) => n.slice(0, -9)))
+    const pinnedIds = new Set(names.filter((n) => n.endsWith(".pinned")).map((n) => n.slice(0, -7)))
     const ids = names
       .filter((n) => n.endsWith(".jsonl") && TURN_ID.test(n.slice(0, -6)))
       .map((n) => n.slice(0, -6))
@@ -269,35 +288,49 @@ export async function listChats(companyId: string, deps: ConversationDeps = {}, 
     const dated = await Promise.all(
       ids.map(async (chatId) => ({ chatId, mtime: await stat(path.join(dir, `${chatId}.jsonl`)).then((s) => s.mtimeMs, () => -1) }))
     )
-    const newest = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime).slice(0, Math.min(limit, LIST_MAX_CHATS))
+    const sorted = dated.filter((c) => c.mtime >= 0).sort((a, b) => b.mtime - a.mtime)
+    const leads = (c: { chatId: string }) => pinnedFirst && pinnedIds.has(c.chatId)
+    const listed = [...sorted.filter(leads), ...sorted.filter((c) => !leads(c)).slice(0, Math.min(limit, LIST_MAX_CHATS))]
     return await Promise.all(
-      newest.map(async ({ chatId, mtime }) => ({ chatId, title: await chatTitle({ companyId, chatId }, deps), updatedAt: new Date(mtime).toISOString(), unread: unread.has(chatId) }))
+      listed.map(async ({ chatId, mtime }) => {
+        const { title, icon } = await titleAndIcon({ companyId, chatId }, deps)
+        return { chatId, title, updatedAt: new Date(mtime).toISOString(), unread: unread.has(chatId), ...(pinnedIds.has(chatId) ? { pinned: true as const } : {}), ...(icon ? { icon } : {}) }
+      })
     )
   } catch {
     return []
   }
 }
 
-export async function chatTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
+/** The title as the list shows it, and the icon the person gave the chat: one read of its marks file. */
+async function titleAndIcon(ref: ChatRef, deps: ConversationDeps): Promise<{ title: string; icon?: ChatIconId }> {
   // A stored title (Fork's) wins over the derived one. Read inline so meta.ts can import this file, never the reverse.
   try {
-    const stored = JSON.parse(await readFile(chatMarksFile(ref, deps), "utf-8")).title
-    if (typeof stored === "string" && stored.trim()) return stored.trim().slice(0, TITLE_MAX_CHARS)
+    const stored = JSON.parse(await readFile(chatMarksFile(ref, deps), "utf-8"))
+    const icon = isChatIcon(stored.icon) ? { icon: stored.icon } : {}
+    if (typeof stored.title === "string" && stored.title.trim()) return { title: stored.title.trim().slice(0, TITLE_MAX_CHARS), ...icon }
+    return { title: await derivedTitle(ref, deps), ...icon }
   } catch {
     // No marks file, or unreadable: derive it.
+    return { title: await derivedTitle(ref, deps) }
   }
+}
+
+export const chatTitle = async (ref: ChatRef, deps: ConversationDeps): Promise<string> => (await titleAndIcon(ref, deps)).title
+
+async function derivedTitle(ref: ChatRef, deps: ConversationDeps): Promise<string> {
   let opened: OpenedFile | null = null
   try {
     opened = await (deps.openFile ?? defaultOpenFile)(chatFile(ref, deps))
-    if (!opened) return "New chat"
+    if (!opened) return UNTITLED
     const first = (await opened.read(0, Math.min(opened.size, FIRST_LINE_BYTES))).toString("utf-8").split("\n")[0]
     const turn = JSON.parse(first)
     const user = isChatTurn(turn) && turn.role === "user" ? turn : null
     const named = typeof user?.routine?.name === "string" ? user.routine.name : ""
     const text = (named || (user?.text ?? "")).replace(/\s+/g, " ").trim()
-    return text ? text.slice(0, TITLE_MAX_CHARS) : "New chat"
+    return text ? text.slice(0, TITLE_MAX_CHARS) : UNTITLED
   } catch {
-    return "New chat"
+    return UNTITLED
   } finally {
     await opened?.close().catch(() => {})
   }

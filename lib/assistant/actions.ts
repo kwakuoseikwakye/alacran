@@ -103,13 +103,13 @@ export async function markChatRead(companyId: string, chatId: string): Promise<{
 }
 
 /**
- * The sidebar's "All chats" (archived ones left out), or with `archived` its "Archived" list: newest first, at most
+ * The sidebar's "All chats" (archived ones left out, pinned ones first), or with `archived` its "Archived" list: newest first, at most
  * 50, on demand. Plain reads; never throws.
  */
 export async function listAssistantChats(companyId: string, archived?: boolean): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; message: string }> {
   try {
     if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
-    return { ok: true, chats: await (archived === true ? listChats(companyId, {}, undefined, true) : listChats(companyId)) }
+    return { ok: true, chats: await (archived === true ? listChats(companyId, {}, undefined, true) : listChats(companyId, {}, undefined, false, true)) }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }

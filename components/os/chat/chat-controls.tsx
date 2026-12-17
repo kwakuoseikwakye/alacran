@@ -21,6 +21,8 @@ import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 /** Carried across the full navigation Clear makes, and announced once by the new chat. */
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
 export const CLEARED_NOTE = "Chat cleared. This is a new chat."
+/** A chat that was set up or pinned stays, empty. */
+export const CLEARED_KEPT_NOTE = "Chat cleared. Its name and setup are kept."
 
 /** The empty spot in the chat's top bar (ChatHeader) that the chat's ⋯ menu is drawn into. */
 export const CHAT_MENU_SLOT = "chat-menu-slot"
@@ -103,7 +105,7 @@ export function ChatControls(p: ChatControlsProps) {
 
   async function confirmClear() {
     setClearing(true)
-    const res = await clearChat(companyId, chatId).catch(() => ({ ok: false, message: "That didn't go through. Try again in a moment." }))
+    const res = await clearChat(companyId, chatId).catch((): Awaited<ReturnType<typeof clearChat>> => ({ ok: false, message: "That didn't go through. Try again in a moment." }))
     if (!res.ok) {
       setClearing(false)
       onAnnounce(res.message)
@@ -116,12 +118,12 @@ export function ChatControls(p: ChatControlsProps) {
       // Nothing stored to remove.
     }
     try {
-      sessionStorage.setItem(CLEARED_NOTE_KEY, CLEARED_NOTE)
+      sessionStorage.setItem(CLEARED_NOTE_KEY, res.kept ? CLEARED_KEPT_NOTE : CLEARED_NOTE)
     } catch {
       // The new chat just won't say so.
     }
     // A full load: it rebuilds the sidebar's chat list too, which a router refresh on this page can stall on.
-    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/new`)
+    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/${res.kept ? chatId : "new"}`)
   }
 
   const canClear = chatId !== "new" && p.count > 0

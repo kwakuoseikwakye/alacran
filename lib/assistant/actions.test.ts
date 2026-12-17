@@ -97,7 +97,7 @@ describe("previewGithubSkill", () => {
 describe("listAssistantChats", () => {
   it("lists a registered company's chats", async () => {
     expect(await listAssistantChats("acme")).toEqual({ ok: true, chats: [{ chatId: "c", title: "t", updatedAt: "u" }] })
-    expect(listChats).toHaveBeenCalledWith("acme")
+    expect(listChats).toHaveBeenCalledWith("acme", {}, undefined, false, true)
   })
   it("with archived, lists only the archived chats (the sidebar's Archived)", async () => {
     listChats.mockClear()

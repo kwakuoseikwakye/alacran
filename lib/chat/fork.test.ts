@@ -36,6 +36,13 @@ async function seed(...turns: ChatTurn[]) {
 }
 
 describe("fork", () => {
+  it("carries the chat's icon, focus and standing instruction", async () => {
+    await seed(user(1), ans(1, 1, "one"))
+    await writeMeta(REF, { v: 1, icon: "rocket", focus: { kind: "department", id: "social" }, instruction: "Be brief.", reactions: {}, pins: [], reactedSince: [] }, deps)
+    await forkChatImpl(REF.companyId, REF.chatId, `${A1}#0`, deps)
+    expect(await readMeta({ companyId: "acme", chatId: NEW }, deps)).toMatchObject({ icon: "rocket", focus: { kind: "department", id: "social" }, instruction: "Be brief." })
+  })
+
   it("keeps every turn up to the card and truncates that answer at the card", async () => {
     await seed(user(1), ans(1, 1, "one\n\ntwo\n\nthree", [5, 10]), user(2), ans(2, 2, "later"))
     const r = await forkChatImpl(REF.companyId, REF.chatId, `${A1}#1`, deps)
