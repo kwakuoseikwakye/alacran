@@ -17341,7 +17341,7 @@ person to judge. Search results don't show icons.
 
 ## v288 (2026-12-17): easier to read, and one look on every page
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.10.0)
 
 Alacrán is easier to read, and its pages now look like they belong together.
 
