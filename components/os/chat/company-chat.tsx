@@ -66,6 +66,8 @@ import { getChatMeta, pinCard, reactToCard } from "@/lib/chat/meta-actions"
 import { forkChat } from "@/lib/chat/chat-actions"
 import type { ChatMeta } from "@/lib/chat/meta"
 import { useSmoothText } from "./smooth-text"
+import { ChatCompanyContext, UserText } from "./chat-media"
+import { attachesPicture } from "@/lib/chat/media"
 
 export { ChatAnswerText }
 
@@ -747,6 +749,8 @@ export function ChatView(v: ChatViewProps) {
   const empty = v.thread.length === 0
   const glyph = (v.assistantName.trim().charAt(0) || "?").toUpperCase()
   return (
+    // Pictures in the chat are read from this company's folder.
+    <ChatCompanyContext.Provider value={v.companyId}>
     <section className="home-chat" aria-label={`Chat with ${v.assistantName}`}>
       <PinnedStrip pins={pinnedCards(v.meta?.pins ?? [], v.thread)} onGo={(id) => v.on.goToCard?.(id)} onUnpin={(id) => v.on.pin?.(id)} />
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
@@ -794,7 +798,7 @@ export function ChatView(v: ChatViewProps) {
                 <li key={entry.user.id}>
                   <div className="chat-user">
                     {part ? <span className="chat-reply-ref">{part}</span> : null}
-                    <p>{entry.user.text}</p>
+                    {attachesPicture(entry.user.text) ? <UserText text={entry.user.text} /> : <p>{entry.user.text}</p>}
                   </div>
                   <SentAt iso={entry.user.at} className="chat-time chat-time-user" />
                   <Reply entry={entry} v={v} />
@@ -880,6 +884,7 @@ export function ChatView(v: ChatViewProps) {
       {/* The chip's AI menu waits while this chat is answering. */}
       <AiMenuBusy busy={Boolean(v.live)} />
     </section>
+    </ChatCompanyContext.Provider>
   )
 }
 

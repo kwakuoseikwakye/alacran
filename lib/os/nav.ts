@@ -41,9 +41,9 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "foot",
     label: "Tools and preferences",
     items: [
-      // Back in the sidebar, on top of Connected tools (owner, 2026-12-18); still in the switcher and name menu too.
+      // Back in the sidebar, on top of Apps (owner, 2026-12-18); still in the switcher and name menu too.
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
-      { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
+      { slug: "connectors", label: "Apps", icon: "Plug", scope: "system" }, // was "Connected tools" (owner, 2026-12-18)
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
     ],

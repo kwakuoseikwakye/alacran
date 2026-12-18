@@ -132,7 +132,7 @@ export function UnifiedConnectionsBoard({
   return (
     <div className="dash-content connected-tools space-y-6 pb-12">
       <PageHeader
-        title="Connected tools"
+        title="Apps"
         subtext={CONNECTED_TOOLS_SENTENCE}
         right={
           <div className="flex items-center gap-2.5">

@@ -267,6 +267,25 @@ refuses a file name holding a separator, checks that the folder resolves
 inside the company before writing, and never replaces a file or follows a
 link. Pictures, PDFs and text files only, 5 MB each.
 
+## Pictures and videos in the chat
+
+A picture from the company's own folder (an attachment, or one an answer names
+by its path) is served by `GET /api/chat/<company>/picture?path=…`
+(`lib/chat/picture.ts`): loopback only like every route, PNG, JPEG, GIF and
+WebP only (never SVG, which can run script on this origin), no absolute path,
+no `..`, no hidden segment (`.git`, `.env`, an agent's folder), nothing under
+`secrets/`, and the real path must still be inside the company once links are
+followed. A request a browser marks as coming from another site is refused, and
+the answer carries `Cross-Origin-Resource-Policy: same-origin`, so a page you
+have open elsewhere cannot embed it.
+
+A picture or video on the web is never loaded by itself: the chat shows a
+button naming the site, and only a click loads it, in the window, not through
+the app's server. Pictures and video files load with no referrer. A YouTube
+link plays in the `youtube-nocookie.com` player in a sandboxed frame; YouTube
+refuses an embed that names no page, so that frame sends only the app's own
+loopback origin.
+
 ## Importing a skill from GitHub
 
 In Advanced mode, Add a skill can read one skill folder from a public

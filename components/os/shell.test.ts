@@ -34,14 +34,14 @@ describe("Shell's phone strip", () => {
 
   // AC18 + design review: each item carries a short visible word and a tooltip; the full label
   // is still the link's accessible name, and the visible word is hidden from it.
-  it("is Chat, Connected tools and Menu, each with a visible word and a tooltip", () => {
+  it("is Chat, Apps and Menu, each with a visible word and a tooltip", () => {
     const html = strip(render())
     const names = [...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1])
-    expect(names).toEqual(["Chat", "Connected tools", "Menu"])
+    expect(names).toEqual(["Chat", "Apps", "Menu"])
     const words = [...html.matchAll(/<span class="bottom-nav-label" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => m[1])
-    expect(words).toEqual(["Chat", "Tools", "Menu"])
+    expect(words).toEqual(["Chat", "Apps", "Menu"])
     const titles = [...html.matchAll(/title="([^"]*)"/g)].map((m) => m[1])
-    expect(titles).toEqual(["Chat", "Connected tools", "Menu"])
+    expect(titles).toEqual(["Chat", "Apps", "Menu"])
     expect(html).toContain('href="/system/connectors"')
     expect(html).not.toContain("Approvals")
     expect(html).not.toContain("Records")

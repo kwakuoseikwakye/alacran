@@ -505,8 +505,9 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 /* The side menu: grouped headings over plain anchors, sticky beside the content. */
 .preferences-toolbar { position:sticky; top:0; align-self:start; padding:10px 0; }
 .preferences-toolbar ul { display:grid; gap:2px; }
-.preferences-toolbar a { display:block; padding:9px 12px; border-radius:8px; color:var(--text-2); font-size:13px; }
+.preferences-toolbar a { display:block; padding:9px 12px; border-radius:8px; color:var(--text-2); font-size:13px; transition:background-color .18s var(--ease), color .18s var(--ease); }
 .preferences-toolbar a:hover,.preferences-toolbar a.active { background:var(--surface-2); color:var(--text); }
+@media (prefers-reduced-motion: reduce) { .preferences-toolbar a { transition:none; } }
 .section-tabs-group { display:block; margin:16px 0 4px; padding:0 12px; color:var(--text-3); font-size:12px; font-weight:600; }
 .preferences-toolbar li:first-child > .section-tabs-group { margin-top:0; }
 /* Grouped panels, not ruled lines: each section is one soft surface with its
@@ -673,7 +674,7 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .bottom-nav-item svg { display: block; }
 .bottom-nav-item.active { color: var(--primary); }
 
-/* The phone strip is Chat, Connected tools ("Tools") and Menu, each an icon
+/* The phone strip is Chat, Apps and Menu, each an icon
    over a short visible word, with the full name as the link's accessible name
    (an sr-only span) and its tooltip. The visible word is aria-hidden so the
    name is not read twice.
@@ -2095,8 +2096,8 @@ select option {
 .app-sidebar-scroll { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow-x: hidden; overflow-y: auto; }
 /* A long chat list (owner, 2026-12-18): no scrollbar, which narrowed every row and the search box the moment the
    list grew past the foot; instead the list fades out at the bottom while there is more below it, and the "Chats"
-   label and the search stay pinned at the top with a hairline once the list has scrolled under them. Both fades run
-   on the list's own scroll position, so a list that fits has neither. */
+   label and the search stay pinned above it with a hairline once the list has scrolled. Both run on the list's
+   own scroll position, so a list that fits has neither. */
 @property --sidebar-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .app-sidebar-scroll {
   scrollbar-width: none;
@@ -2105,9 +2106,15 @@ select option {
 }
 .app-sidebar-scroll::-webkit-scrollbar { display: none; }
 @keyframes sidebar-fade { from, 90% { --sidebar-fade: 40px; } to { --sidebar-fade: 0px; } }
-.app-sidebar-chats-head { position: sticky; top: 0; z-index: 3; background: var(--sidebar-solid); }
+/* The head sits above the list, outside it (it was sticky inside it, on a solid --sidebar-solid that showed as a
+   darker strip over the Mac app's see-through sidebar). It has no background, so it is the sidebar's own colour
+   everywhere; -13px keeps it 1px from the list as before, against the nav's 14px gap. The hairline reads the list's
+   scroll through a named timeline, since the head is no longer inside the scroller. */
+.app-sidebar-nav { timeline-scope: --sidebar-chats; }
+.app-sidebar-scroll { scroll-timeline: --sidebar-chats block; }
+.app-sidebar-chats-head { flex-shrink: 0; margin-bottom: -13px; }
 @supports (animation-timeline: scroll()) {
-  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: scroll(); animation-range: 0 16px; }
+  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: --sidebar-chats; animation-range: 0 16px; }
 }
 @keyframes sidebar-head { from { box-shadow: 0 1px 0 transparent; } to { box-shadow: 0 1px 0 var(--border); } }
 .app-sidebar-group { display: flex; flex-direction: column; gap: 1px; }
@@ -3318,3 +3325,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   .home-chat-glyph { width: 44px; height: 44px; font-size: 19px; }
   .chat-user { max-width: 92%; }
 }
+
+/* Pictures and videos in the chat (owner, 2026-12-18). A company picture shows itself; one from the web waits
+   behind a button naming the site. Media never grows past the answer's column. */
+.chat-picture { display: block; max-width: min(100%, 480px); max-height: 360px; height: auto; margin: 8px 0; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); }
+.chat-picture-thumb { max-width: min(100%, 240px); max-height: 180px; margin: 4px 0 4px auto; }
+.chat-video { display: block; width: min(100%, 560px); aspect-ratio: 16 / 9; height: auto; margin: 8px 0; border: 0; border-radius: var(--r-control); background: var(--bg); }
+.chat-media-ask {
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text-2); font-size: 12.5px; line-height: 1.4; cursor: pointer; white-space: normal;
+}
+.chat-media-ask:hover { border-color: var(--border-strong); color: var(--text); }
+.chat-media-failed { color: var(--text-3); font-size: 12.5px; }

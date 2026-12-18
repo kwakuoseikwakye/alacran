@@ -109,7 +109,7 @@ describe("Topbar Breadcrumbs", () => {
   it("resolves system paths and resets target company navigation to the chat", () => {
     const crumb = resolveTopbarBreadcrumbs("/system/connectors", null, [{ id: "c1", name: "Acme" }])
     expect(crumb.companyLabel).toBe("All companies")
-    expect(crumb.sectionLabel).toBe("Connected tools")
+    expect(crumb.sectionLabel).toBe("Apps")
     expect(crumb.targetPathForCompany("c1")).toBe("/c/c1/chat")
 
     const crumb2 = resolveTopbarBreadcrumbs("/system/settings", "c1", [{ id: "c1", name: "Acme" }])

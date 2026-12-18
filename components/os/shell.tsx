@@ -13,7 +13,6 @@ import { activeCompanyId, rememberCompany, rememberedCompany } from "@/component
 import type { PaletteCommand } from "@/lib/os/palette-sources"
 
 /** The strip's visible words; the full name stays the accessible name and the tooltip. */
-const SHORT_LABEL: Record<string, string> = { connectors: "Tools" }
 
 /** The drawer belongs to the phone layout; it closes when the window leaves it. */
 const PHONE = "(max-width: 640px)"
@@ -24,7 +23,7 @@ const PHONE = "(max-width: 640px)"
  * `app/layout.tsx` keeps the `.app-shell-main` pane — so this is only ever the
  * navigation frame.
  *
- * On a phone the strip is Chat, Connected tools and Menu, each an icon over a
+ * On a phone the strip is Chat, Apps and Menu, each an icon over a
  * short word with the full name as its tooltip and accessible name; Menu opens the whole sidebar —
  * switcher with the company's pages, chats and the foot — as a drawer, so
  * nothing is a dead end on a phone. Chat carries the red "needs you" marker.
@@ -133,7 +132,7 @@ export function Shell({
                 <Icon className="size-[22px]" aria-hidden />
                 {waiting ? <span className="bottom-nav-marker" aria-hidden /> : null}
               </span>
-              <span className="bottom-nav-label" aria-hidden>{SHORT_LABEL[item.slug] ?? item.label}</span>
+              <span className="bottom-nav-label" aria-hidden>{item.label}</span>
               <span className="sr-only">{name}</span>
             </Link>
           )

@@ -17478,3 +17478,108 @@ foot; the scrollbar is hidden, the list fades out over its last 40px while there
 is more below (a scroll-driven animation, so a list that fits has no fade), and
 "Chats" with its search is a sticky header that gains a hairline once the list
 scrolls under it.
+
+## v290 (2026-12-18): the sidebar's search sits on the sidebar's own colour
+
+### What's new for you (fix, v1.12.0)
+
+The "Chats" label and the search box in the sidebar no longer sit on a darker strip in the Mac app.
+
+**What was wrong (owner, same day as v289).** v289 made "Chats" and its search a
+sticky header inside the scrolling chat list, and gave it `--sidebar-solid` so
+rows scrolling under it would be hidden. Everywhere but the Mac app that is the
+sidebar's own colour. In the Mac app, though, `:root[data-vibrancy] .app-sidebar`
+is that colour at 30% over the window's vibrancy, so the header was an opaque
+block over a see-through sidebar: a darker rectangle, narrower than the sidebar
+by its padding. No solid colour can match a see-through one.
+
+**The fix.** The header moved out of `.app-sidebar-scroll` and sits just above
+it in `.app-sidebar-nav`. It stays pinned because it is not in the scroller, so
+it needs no background at all and the list's rows end at the scroller's top
+edge. `margin-bottom: -13px` keeps the 1px gap to the list against the nav's
+14px gap. The hairline still appears once the list scrolls: since the header
+is no longer a descendant of the scroller, `scroll()` would find no scroller, so
+the list declares `scroll-timeline: --sidebar-chats` and the nav sets
+`timeline-scope` so its sibling can read it. Checked in a browser with
+`data-vibrancy` set over a coloured background: the strip is gone, and a
+scrolled 32-row list passes cleanly under the search with the hairline. The
+header now sits outside the "Chats" group element; the list keeps its own
+labelled group.
+
+## v291 (2026-12-18): Preferences' tabs scroll instead of jumping
+
+### What's new for you (fix, v1.12.0)
+
+Clicking a section in Preferences now glides to it instead of jumping, and the highlight stays on the section you picked.
+
+**What was wrong (owner, same day).** The tabs are plain `#hash` anchors, and
+`settings-panel.tsx` asked for a smooth `scrollIntoView` on `hashchange`. But
+the browser's own anchor jump runs before `hashchange`, so by the time the smooth
+scroll started there was nothing left to scroll: measured, a click went from
+`scrollTop` 0 to 1422 in one frame. The highlight followed the
+IntersectionObserver alone, so clicking Advanced (too short to reach the top of
+the page) highlighted Help & about, and Back did the same.
+
+**The fix, in `SectionTabs`.** A plain left click (`plainClick`; a modified or
+middle click is left to the browser) prevents the default, sets the highlight,
+`pushState`s the hash (Back still works) and calls the existing `scrollToHash`,
+so Reduce Motion still jumps. While that scroll runs the observer may not move
+the highlight; the hold ends on `scrollend`, or after 1.2s since `scrollend`
+never fires when there was nothing to scroll. Back and Forward set the highlight
+from the hash under the same hold. The tab's background and colour fade over
+.18s, off under Reduce Motion. Measured in a browser: 50-65 frames of scroll per
+click, one highlight for the whole scroll, Back and Forward landing on the right
+tab, and a manual scroll still moving the highlight.
+
+## v292 (2026-12-18): Connected tools is called Apps
+
+### What's new for you (improvement, v1.12.0)
+
+"Connected tools" is now called "Apps" in the sidebar, on the page itself and in the phone's tab bar.
+
+**What changed (owner, same day).** The nav item's label in `lib/os/nav.ts` is
+"Apps", which the sidebar, the phone strip and the top bar all read; the top
+bar's own map for `/system/connectors` and the page's `PageHeader` title follow
+it, so the link and the page it opens agree. The phone strip's short word
+("Tools") went with its one-entry `SHORT_LABEL` map, since "Apps" already fits.
+The assistant's app map names the page Apps and says some links still call it
+Connected tools. Left on purpose: prose that mentions "Connected tools" inside
+Preferences, Company profile and the page's own help. The slug and the
+`/system/connectors` address are unchanged, so old links still work.
+
+## v293 (2026-12-18): pictures and videos in the chat
+
+### What's new for you (feature, v1.12.0)
+
+The chat now shows pictures: the ones you attach, and the ones an answer points to in your company's folder. Pictures and videos from the web wait for your click.
+
+- **Pictures you attach** show inside your message instead of a line of text.
+- **A picture from your company's folder** in an answer shows right there in the answer.
+- **A picture or video from the web** shows a button naming the website first, such as "Show picture from example.com" or "Play video from youtube.com". Nothing is loaded from that site until you press it. YouTube videos play in the chat.
+
+**Why click-to-load (owner, same day; asked for options 1 and 2 of three).**
+Showing a web picture as soon as the chat opens would contact that site
+without the person asking, which the README's privacy list does not allow. A
+company picture never leaves the machine, so it shows at once. Option 3, a
+browser inside the app, was not built: it is shell work on two platforms and
+would put arbitrary sites beside the app's own bridge.
+
+**How.** `lib/chat/picture.ts` + `app/api/chat/[companyId]/picture/route.ts`
+serve a picture from inside the company (guards in SECURITY.md, each with a
+test in `picture.test.ts`; also probed against the dev server: a real picture
+200, `sec-fetch-site: cross-site` 403, `..`, an absolute path and `.git` 404, a
+foreign Host 403). `lib/chat/media.ts` decides what an address is (picture,
+video file, YouTube in its five address shapes) and is client-safe.
+`components/os/chat/chat-media.tsx` holds the company context, the company
+picture (falling back to its path when unreadable or outside a chat), the
+click-to-load view and the attachment-aware user message. `PureMarkdown`'s
+reading variant now reads `![alt](where)` and puts the button beside a link
+whose address is a picture or video. A user message with no attached picture
+renders exactly the `<p>` it did, so existing tests passed unchanged.
+
+**Found in the browser:** YouTube answers an embed with no referrer with
+"Video player configuration error"; the frame sends `strict-origin-when-
+cross-origin`, which is only `http://127.0.0.1:<port>`. Pictures and video
+files keep `no-referrer`. Not checked in the Mac or Linux app's window:
+whether the Electron shell and WebKitGTK allow the YouTube frame and inline
+video as a browser does.

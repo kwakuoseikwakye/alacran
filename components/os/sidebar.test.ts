@@ -86,15 +86,15 @@ describe("Sidebar", () => {
   // AC18: one assistant's chats, then the foot. The company's pages open from the switcher.
   it("shows only the assistant's chats above the foot, and nothing about bots", () => {
     const html = render({ assistant: ASSISTANT })
-    for (const label of ["Chats", "New chat", "Connected tools", "Preferences"]) {
+    for (const label of ["Chats", "New chat", "Apps", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
     for (const label of ["What Alacrán knows", "Records", "Approvals"]) expect(html).not.toContain(`>${label}<`)
-    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Apps<"))
     // Company profile is in the foot, on top of Connected tools (owner, 2026-12-18).
     const foot = html.slice(html.indexOf("app-sidebar-foot"))
     expect(foot.indexOf(">Company profile<")).toBeGreaterThan(-1)
-    expect(foot.indexOf(">Company profile<")).toBeLessThan(foot.indexOf(">Connected tools<"))
+    expect(foot.indexOf(">Company profile<")).toBeLessThan(foot.indexOf(">Apps<"))
     expect(html).not.toMatch(/>Bots<|New bot|\/bots\/|app-sidebar-bot|settings" aria-label/)
     expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")
@@ -106,7 +106,7 @@ describe("Sidebar", () => {
     route.advanced = true
     const html = render({ assistant: ASSISTANT })
     const foot = html.slice(html.indexOf("app-sidebar-foot"))
-    for (const label of ["Connected tools", "Terminal", "Preferences"]) expect(foot).toContain(`>${label}<`)
+    for (const label of ["Apps", "Terminal", "Preferences"]) expect(foot).toContain(`>${label}<`)
     expect(html).not.toContain(">Skills<")
     route.advanced = false
     expect(render({ assistant: ASSISTANT })).not.toContain(">Terminal<")
@@ -171,7 +171,7 @@ describe("Sidebar", () => {
     expect(html).not.toContain("Hide labels")
     expect(html).not.toContain("Resize sidebar")
     expect(html).toContain(">Preferences<")
-    expect(html).toContain(">Connected tools<")
+    expect(html).toContain(">Apps<")
   })
 
   it("marks the current foot page", () => {
@@ -213,7 +213,7 @@ describe("Sidebar", () => {
     const html = render({ companyId: null })
     expect(html).not.toContain('href="/c/')
     expect(html).not.toContain(">Chats<")
-    expect(html).toContain(">Connected tools<")
+    expect(html).toContain(">Apps<")
     expect(html).toContain(">Preferences<")
   })
 })

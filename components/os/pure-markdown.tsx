@@ -1,4 +1,6 @@
 import React from "react"
+import { CompanyPicture, WebMediaView } from "@/components/os/chat/chat-media"
+import { isCompanyPicture, webMedia } from "@/lib/chat/media"
 
 /**
  * Markdown as React text nodes — never HTML strings, so text an AI or a file
@@ -7,7 +9,10 @@ import React from "react"
  * real paragraphs, tables and lists, numbered ones included.
  *
  * In `reading`, links open outside the app and only for web and mail
- * addresses; an indented list item sits inside the item above it.
+ * addresses; an indented list item sits inside the item above it. A picture
+ * (`![alt](where)`) from inside the company shows itself; a picture or video
+ * on the web, written as a picture or as a link to one, waits behind a button
+ * naming the site (lib/chat/media.ts says why).
  *
  * ponytail: line-based, not a parser. A list item's wrapped second line and
  * nested quotes still render flat; reach for a real parser if answers need them.
@@ -17,17 +22,39 @@ export type MarkdownVariant = "compact" | "reading"
 /** A written link to a web or mail address, then a bare web address (closing punctuation left out). */
 const LINK = /^\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)$/
 const BARE_URL = /^https?:\/\/\S+$/
-const READING_SPLIT = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
+const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/
+const READING_SPLIT = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
 
-const link = (href: string, text: string, key: number) => (
-  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+const anchor = (href: string, text: string) => (
+  <a href={href} target="_blank" rel="noopener noreferrer">
     {text}
   </a>
 )
 
+/** A link, and when it points at a picture or a video, the button that shows it under the link. */
+function link(href: string, text: string, key: number) {
+  const media = webMedia(href)
+  if (!media) return <React.Fragment key={key}>{anchor(href, text)}</React.Fragment>
+  return (
+    <React.Fragment key={key}>
+      {anchor(href, text)} <WebMediaView media={media} />
+    </React.Fragment>
+  )
+}
+
+/** `![alt](where)`: a company picture, a web picture or video behind its button, or else a plain link. */
+function image(alt: string, where: string, key: number) {
+  const media = webMedia(where)
+  if (media) return <WebMediaView key={key} media={media} alt={alt} />
+  if (isCompanyPicture(where)) return <CompanyPicture key={key} path={where} alt={alt} />
+  return /^(?:https?:\/\/|mailto:)/.test(where) ? link(where, alt || where, key) : <span key={key}>{`![${alt}](${where})`}</span>
+}
+
 function inline(text: string, variant: MarkdownVariant = "compact"): React.ReactNode[] {
   return text.split(variant === "reading" ? READING_SPLIT : /(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
     if (variant === "reading") {
+      const picture = IMAGE.exec(part)
+      if (picture) return image(picture[1], picture[2], i)
       const written = LINK.exec(part)
       if (written) return link(written[2], written[1], i)
       if (BARE_URL.test(part)) return link(part, part, i)

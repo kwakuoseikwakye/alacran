@@ -87,7 +87,7 @@ describe("activeItem", () => {
 
 describe("mobileNavItems", () => {
   // The shell adds Menu, which opens the whole sidebar (Terminal included in advanced mode).
-  it("is Chat and Connected tools in both modes", () => {
+  it("is Chat and Apps in both modes", () => {
     expect(mobileNavItems().map((item) => item.slug)).toEqual(["chat", "connectors"])
   })
 })
