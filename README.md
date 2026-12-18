@@ -143,6 +143,7 @@ There is no analytics, telemetry, or crash reporting anywhere in Alacrán. What 
 4. **Your voice (all offline on macOS):** Dictation uses Apple's on-device speech recognition (never Web Speech API); **Read this aloud** uses offline system voices only. On Linux or in a browser, dictation is omitted.
 5. **Public GitHub skill imports (Advanced mode only):** Clicking **Show files** and **Install** anonymously fetches that public repo's listing and files from `api.github.com` and `raw.githubusercontent.com`.
 6. **Connected tools you enable:** Remote MCP servers or optional Composio (using your own key stored locally at mode `0600`) send requests under your own accounts. See [SECURITY.md](SECURITY.md) for the full threat model.
+7. **A web picture or video in a chat, only when you click it:** an answer that names one shows a button with the site's name (for example "Show picture from example.com"), and nothing is loaded from that site until you press it. Pictures from your own company folder show straight away and never leave your computer.
 
 ## Development
 

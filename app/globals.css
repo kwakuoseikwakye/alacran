@@ -3325,3 +3325,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   .home-chat-glyph { width: 44px; height: 44px; font-size: 19px; }
   .chat-user { max-width: 92%; }
 }
+
+/* Pictures and videos in the chat (owner, 2026-12-18). A company picture shows itself; one from the web waits
+   behind a button naming the site. Media never grows past the answer's column. */
+.chat-picture { display: block; max-width: min(100%, 480px); max-height: 360px; height: auto; margin: 8px 0; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); }
+.chat-picture-thumb { max-width: min(100%, 240px); max-height: 180px; margin: 4px 0 4px auto; }
+.chat-video { display: block; width: min(100%, 560px); aspect-ratio: 16 / 9; height: auto; margin: 8px 0; border: 0; border-radius: var(--r-control); background: var(--bg); }
+.chat-media-ask {
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text-2); font-size: 12.5px; line-height: 1.4; cursor: pointer; white-space: normal;
+}
+.chat-media-ask:hover { border-color: var(--border-strong); color: var(--text); }
+.chat-media-failed { color: var(--text-3); font-size: 12.5px; }

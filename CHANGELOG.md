@@ -17546,3 +17546,40 @@ The assistant's app map names the page Apps and says some links still call it
 Connected tools. Left on purpose: prose that mentions "Connected tools" inside
 Preferences, Company profile and the page's own help. The slug and the
 `/system/connectors` address are unchanged, so old links still work.
+
+## v293 (2026-12-18): pictures and videos in the chat
+
+### What's new for you (feature)
+
+The chat now shows pictures: the ones you attach, and the ones an answer points to in your company's folder. Pictures and videos from the web wait for your click.
+
+- **Pictures you attach** show inside your message instead of a line of text.
+- **A picture from your company's folder** in an answer shows right there in the answer.
+- **A picture or video from the web** shows a button naming the website first, such as "Show picture from example.com" or "Play video from youtube.com". Nothing is loaded from that site until you press it. YouTube videos play in the chat.
+
+**Why click-to-load (owner, same day; asked for options 1 and 2 of three).**
+Showing a web picture as soon as the chat opens would contact that site
+without the person asking, which the README's privacy list does not allow. A
+company picture never leaves the machine, so it shows at once. Option 3, a
+browser inside the app, was not built: it is shell work on two platforms and
+would put arbitrary sites beside the app's own bridge.
+
+**How.** `lib/chat/picture.ts` + `app/api/chat/[companyId]/picture/route.ts`
+serve a picture from inside the company (guards in SECURITY.md, each with a
+test in `picture.test.ts`; also probed against the dev server: a real picture
+200, `sec-fetch-site: cross-site` 403, `..`, an absolute path and `.git` 404, a
+foreign Host 403). `lib/chat/media.ts` decides what an address is (picture,
+video file, YouTube in its five address shapes) and is client-safe.
+`components/os/chat/chat-media.tsx` holds the company context, the company
+picture (falling back to its path when unreadable or outside a chat), the
+click-to-load view and the attachment-aware user message. `PureMarkdown`'s
+reading variant now reads `![alt](where)` and puts the button beside a link
+whose address is a picture or video. A user message with no attached picture
+renders exactly the `<p>` it did, so existing tests passed unchanged.
+
+**Found in the browser:** YouTube answers an embed with no referrer with
+"Video player configuration error"; the frame sends `strict-origin-when-
+cross-origin`, which is only `http://127.0.0.1:<port>`. Pictures and video
+files keep `no-referrer`. Not checked in the Mac or Linux app's window:
+whether the Electron shell and WebKitGTK allow the YouTube frame and inline
+video as a browser does.
