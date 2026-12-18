@@ -12,13 +12,14 @@ describe("chat models and usage source are answered by every executor", () => {
     }
   })
 
-  it("Claude Code lists the measured aliases and reads its rate-limit events; the other four are null", () => {
+  it("Claude Code lists the measured aliases; every chat agent reads its own usage, the rest none", () => {
     expect(AI_EXECUTORS["claude-code"].chatModels?.map((m) => m.id)).toEqual(["fable", "opus", "sonnet"])
     expect(AI_EXECUTORS["claude-code"].chatUsageSource).toBe("claude-rate-limit-event")
-    for (const id of ["kiro", "kimi", "codex", "google-antigravity"] as const) {
-      expect(AI_EXECUTORS[id].chatModels, id).toBeNull()
-      expect(AI_EXECUTORS[id].chatUsageSource, id).toBeNull()
-    }
+    // Owner, 2026-12-18: the same usage in the chat's header for Codex and Antigravity as for Claude Code.
+    expect(AI_EXECUTORS.codex.chatUsageSource).toBe("codex-session-log")
+    expect(AI_EXECUTORS["google-antigravity"].chatUsageSource).toBe("agy-usage")
+    for (const id of ["kiro", "kimi", "codex", "google-antigravity"] as const) expect(AI_EXECUTORS[id].chatModels, id).toBeNull()
+    for (const id of ["kiro", "kimi"] as const) expect(AI_EXECUTORS[id].chatUsageSource, id).toBeNull()
     expect(listAiExecutors().flatMap((e) => e.chatModels ?? []).map((m) => m.id)).not.toContain("default")
   })
 })

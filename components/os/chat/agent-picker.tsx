@@ -8,7 +8,8 @@ import { BrandIcon } from "@/components/brand-icon"
 import { TOOL_BRAND } from "@/components/connect-panel"
 import { getAiExecutor } from "@/lib/ai-executors"
 import { FINISH_SETUP, NOT_READY_TEXT, type Readiness } from "@/lib/executor-readiness"
-import { hasReset, LIMIT_LABEL, LIMIT_STATUS_TEXT, type LimitWindow } from "@/lib/chat/ai-limits"
+import { hasReset, LIMIT_LABEL, LIMIT_STATUS_TEXT, percentLeft, type LimitWindow } from "@/lib/chat/ai-limits"
+import { getAgentUsage } from "@/lib/chat/agent-usage-action"
 import { getAiReadiness } from "@/lib/ai-readiness"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
@@ -188,8 +189,24 @@ export function AgentPicker(p: AgentPickerProps) {
   const agentId = p.selection?.agentId ?? p.agents[0]?.agentId ?? "claude-code"
   const label = p.selection ? selectionLabel(p.agents, p.selection) : p.fallbackLabel
   const modelName = p.selection ? (modelOf(p.agents, p.selection)?.label ?? p.selection.model) : p.fallbackLabel
-  // The reading is Claude Code's (the only agent that reports one): never shown on another agent's chat.
-  const left = getAiExecutor(agentId).chatUsageSource ? (p.left ?? null) : null
+  // Every chat agent's own usage reading, so Codex and Antigravity get the same bars and "% left" as Claude Code
+  // (owner, 2026-12-18). The page hands over Claude Code's at render; the rest load here, again on every open.
+  const source = getAiExecutor(agentId).chatUsageSource
+  const [usage, setUsage] = useState<{ key: string; limits: LimitWindow[] } | null>(null)
+  const usageKey = `${agentId}\u0000${modelName}`
+  useEffect(() => {
+    if (!source) return
+    let live = true
+    void getAgentUsage(agentId, modelName)
+      .then((limits) => live && setUsage({ key: usageKey, limits }))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [source, agentId, modelName, usageKey, open])
+  const fromPage = agentId === "claude-code" ? (p.limits ?? []) : []
+  const limits = source ? (usage?.key === usageKey ? usage.limits : fromPage) : []
+  const left = !source ? null : usage?.key === usageKey ? percentLeft(limits, new Date(), source === "agy-usage") : agentId === "claude-code" ? (p.left ?? null) : null
   const mark = markOf(agentId)
   const summary = [agentLabel(p.agents, agentId), p.selection ? label : null, left !== null ? `${left}% left` : null].filter(Boolean).join(", ")
   const ready = readiness[agentId] ?? p.ready
@@ -220,7 +237,7 @@ export function AgentPicker(p: AgentPickerProps) {
           pending={pending}
           message={message}
           ready={ready}
-          limits={p.limits ?? []}
+          limits={limits}
           now={now}
           page={page.at}
           back={page.back}
@@ -247,7 +264,7 @@ export const EFFORT_HINT: Record<string, string> = {
   max: "As careful as it gets. Slowest, and uses the most.",
 }
 /** The two windows the AI row shows as small bars, as the reference does: what is left of each. */
-const BAR_LABEL: Partial<Record<LimitWindow["type"], string>> = { five_hour: "5h", seven_day: "Week" }
+const BAR_LABEL: Partial<Record<LimitWindow["type"], string>> = { five_hour: "5h", seven_day: "Week", thirty_day: "Month" }
 
 /** The menu has three pages: the summary, the AI list and the model list. Each list slides in from the right. */
 export type PickerPage = "main" | "ai" | "model"
@@ -357,9 +374,9 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
         {p.agents.map((a) => {
           const m = markOf(a.agentId)
           return (
-            // Named, not a bare mark: an agent with no permitted logo (Codex) showed as a lone letter (owner, 2026-12-14).
+            // Named, not a bare mark: an agent with no mark once showed as a lone letter (owner, 2026-12-14).
             <DropdownMenu.RadioItem key={a.agentId} value={a.agentId} className="glass-menu-item ai-menu-item" onSelect={(e) => (p.onView(a.agentId), go("model")(e))}>
-              {/* Always there, empty for an agent with no permitted logo (Codex), so every name lines up. */}
+              {/* Always there, empty for an agent with no mark, so every name lines up. */}
               <span aria-hidden className="agent-picker-mark">{m ? <BrandIcon id={m} /> : null}</span>
               <span className="ai-menu-name">{a.label}</span>
               {a.agentId === chosen?.agentId ? <Check aria-hidden className="agent-picker-check" /> : null}
@@ -373,7 +390,7 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
         {executor.chatUsageSource === null ? (
           <p>{executor.label} doesn&apos;t report its usage to Alacrán.</p>
         ) : p.limits.length === 0 ? (
-          <p>Usage shows here after {executor.label} answers in a chat.</p>
+          <p>{executor.chatUsageSource === "agy-usage" ? `${executor.label} hasn't reported its usage yet.` : `Usage shows here after ${executor.label} answers in a chat.`}</p>
         ) : (
           p.limits.map((w) => {
             const reset = p.now !== null && hasReset(w, p.now)

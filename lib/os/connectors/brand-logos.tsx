@@ -18,8 +18,8 @@ const BRAND_KEY_MAP: Record<string, string> = {
   "discord": "discord",
   "figma": "figma",
   "vercel": "vercel",
-  // Codex is OpenAI's: its catalog row shows OpenAI's mark.
-  "codex": "openai",
+  // Codex's own mark, traced from its app icon (2026-12-18); it showed OpenAI's before.
+  "codex": "codex",
 }
 
 // Only vendors the Simple Icons dataset does not carry. Before adding one, look it up
