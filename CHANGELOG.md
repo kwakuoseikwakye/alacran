@@ -17478,3 +17478,30 @@ foot; the scrollbar is hidden, the list fades out over its last 40px while there
 is more below (a scroll-driven animation, so a list that fits has no fade), and
 "Chats" with its search is a sticky header that gains a hairline once the list
 scrolls under it.
+
+## v290 (2026-12-18): the sidebar's search sits on the sidebar's own colour
+
+### What's new for you (fix)
+
+The "Chats" label and the search box in the sidebar no longer sit on a darker strip in the Mac app.
+
+**What was wrong (owner, same day as v289).** v289 made "Chats" and its search a
+sticky header inside the scrolling chat list, and gave it `--sidebar-solid` so
+rows scrolling under it would be hidden. Everywhere but the Mac app that is the
+sidebar's own colour. In the Mac app, though, `:root[data-vibrancy] .app-sidebar`
+is that colour at 30% over the window's vibrancy, so the header was an opaque
+block over a see-through sidebar: a darker rectangle, narrower than the sidebar
+by its padding. No solid colour can match a see-through one.
+
+**The fix.** The header moved out of `.app-sidebar-scroll` and sits just above
+it in `.app-sidebar-nav`. It stays pinned because it is not in the scroller, so
+it needs no background at all and the list's rows end at the scroller's top
+edge. `margin-bottom: -13px` keeps the 1px gap to the list against the nav's
+14px gap. The hairline still appears once the list scrolls: since the header
+is no longer a descendant of the scroller, `scroll()` would find no scroller, so
+the list declares `scroll-timeline: --sidebar-chats` and the nav sets
+`timeline-scope` so its sibling can read it. Checked in a browser with
+`data-vibrancy` set over a coloured background: the strip is gone, and a
+scrolled 32-row list passes cleanly under the search with the hairline. The
+header now sits outside the "Chats" group element; the list keeps its own
+labelled group.

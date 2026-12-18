@@ -502,6 +502,37 @@ export function Sidebar({
       </div>
 
       <nav className="app-sidebar-nav" aria-label="Main navigation">
+        {/* The label and the search sit above the scrolling list, not in it: pinned by layout, so they need no
+            background of their own (a solid one showed as a darker strip on the Mac app's see-through sidebar). */}
+        {effectiveCompanyId && !rail && assistant ? (
+          <div className="app-sidebar-chats-head">
+            <p className="app-sidebar-group-label">
+              Chats
+              {waiting > 0 ? (
+                <Link
+                  href={chatHref("?waiting=1")}
+                  prefetch={false}
+                  className="app-sidebar-badge"
+                  data-approvals-badge
+                  aria-label={waitingLabel(waiting)}
+                >
+                  {waiting}
+                </Link>
+              ) : null}
+            </p>
+            {assistant.chats.length > 0 || assistant.hasArchived ? (
+              <ChatSearchField
+                value={query}
+                onChange={(q) => {
+                  if (!openKey) return
+                  setChatQuery({ key: openKey, q })
+                  // A search replaces the list the note was about.
+                  if (q.trim()) setChatNote(null)
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
         <div ref={mainRef} className="app-sidebar-scroll">
           {highlightSpan("main")}
           {effectiveCompanyId ? (
@@ -526,34 +557,6 @@ export function Sidebar({
                 </SidebarRow>
               ) : (
                 <>
-                  {/* The label and the search stay put while a long list scrolls under them. */}
-                  <div className="app-sidebar-chats-head">
-                  <p className="app-sidebar-group-label">
-                    Chats
-                    {waiting > 0 ? (
-                      <Link
-                        href={chatHref("?waiting=1")}
-                        prefetch={false}
-                        className="app-sidebar-badge"
-                        data-approvals-badge
-                        aria-label={waitingLabel(waiting)}
-                      >
-                        {waiting}
-                      </Link>
-                    ) : null}
-                  </p>
-                  {assistant.chats.length > 0 || assistant.hasArchived ? (
-                    <ChatSearchField
-                      value={query}
-                      onChange={(q) => {
-                        if (!openKey) return
-                        setChatQuery({ key: openKey, q })
-                        // A search replaces the list the note was about.
-                        if (q.trim()) setChatNote(null)
-                      }}
-                    />
-                  ) : null}
-                  </div>
                   {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} /> : null}
                   <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`} hidden={searching}>
                     {openChats.map((chat) => chatRow(chat, false))}

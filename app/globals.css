@@ -2095,8 +2095,8 @@ select option {
 .app-sidebar-scroll { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow-x: hidden; overflow-y: auto; }
 /* A long chat list (owner, 2026-12-18): no scrollbar, which narrowed every row and the search box the moment the
    list grew past the foot; instead the list fades out at the bottom while there is more below it, and the "Chats"
-   label and the search stay pinned at the top with a hairline once the list has scrolled under them. Both fades run
-   on the list's own scroll position, so a list that fits has neither. */
+   label and the search stay pinned above it with a hairline once the list has scrolled. Both run on the list's
+   own scroll position, so a list that fits has neither. */
 @property --sidebar-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .app-sidebar-scroll {
   scrollbar-width: none;
@@ -2105,9 +2105,15 @@ select option {
 }
 .app-sidebar-scroll::-webkit-scrollbar { display: none; }
 @keyframes sidebar-fade { from, 90% { --sidebar-fade: 40px; } to { --sidebar-fade: 0px; } }
-.app-sidebar-chats-head { position: sticky; top: 0; z-index: 3; background: var(--sidebar-solid); }
+/* The head sits above the list, outside it (it was sticky inside it, on a solid --sidebar-solid that showed as a
+   darker strip over the Mac app's see-through sidebar). It has no background, so it is the sidebar's own colour
+   everywhere; -13px keeps it 1px from the list as before, against the nav's 14px gap. The hairline reads the list's
+   scroll through a named timeline, since the head is no longer inside the scroller. */
+.app-sidebar-nav { timeline-scope: --sidebar-chats; }
+.app-sidebar-scroll { scroll-timeline: --sidebar-chats block; }
+.app-sidebar-chats-head { flex-shrink: 0; margin-bottom: -13px; }
 @supports (animation-timeline: scroll()) {
-  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: scroll(); animation-range: 0 16px; }
+  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: --sidebar-chats; animation-range: 0 16px; }
 }
 @keyframes sidebar-head { from { box-shadow: 0 1px 0 transparent; } to { box-shadow: 0 1px 0 var(--border); } }
 .app-sidebar-group { display: flex; flex-direction: column; gap: 1px; }
