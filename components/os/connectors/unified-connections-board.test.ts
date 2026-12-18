@@ -165,7 +165,7 @@ describe("UnifiedConnectionsBoard", () => {
   it("is one searchable list: header, sentence and search, with no Add by address (removed 2026-12-11)", () => {
     advancedMode = false
     const html = render()
-    expect(html).toContain("Connected tools")
+    expect(html).toContain(">Apps</h1>")
     expect(html).toContain(CONNECTED_TOOLS_SENTENCE)
     expect(html).toMatch(/<input[^>]*type="search"[^>]*aria-label="Search tools"/)
     expect(html).not.toContain("Add by address")

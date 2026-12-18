@@ -674,7 +674,7 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .bottom-nav-item svg { display: block; }
 .bottom-nav-item.active { color: var(--primary); }
 
-/* The phone strip is Chat, Connected tools ("Tools") and Menu, each an icon
+/* The phone strip is Chat, Apps and Menu, each an icon
    over a short visible word, with the full name as the link's accessible name
    (an sr-only span) and its tooltip. The visible word is aria-hidden so the
    name is not read twice.

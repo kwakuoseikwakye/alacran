@@ -17530,3 +17530,19 @@ from the hash under the same hold. The tab's background and colour fade over
 .18s, off under Reduce Motion. Measured in a browser: 50-65 frames of scroll per
 click, one highlight for the whole scroll, Back and Forward landing on the right
 tab, and a manual scroll still moving the highlight.
+
+## v292 (2026-12-18): Connected tools is called Apps
+
+### What's new for you (improvement)
+
+"Connected tools" is now called "Apps" in the sidebar, on the page itself and in the phone's tab bar.
+
+**What changed (owner, same day).** The nav item's label in `lib/os/nav.ts` is
+"Apps", which the sidebar, the phone strip and the top bar all read; the top
+bar's own map for `/system/connectors` and the page's `PageHeader` title follow
+it, so the link and the page it opens agree. The phone strip's short word
+("Tools") went with its one-entry `SHORT_LABEL` map, since "Apps" already fits.
+The assistant's app map names the page Apps and says some links still call it
+Connected tools. Left on purpose: prose that mentions "Connected tools" inside
+Preferences, Company profile and the page's own help. The slug and the
+`/system/connectors` address are unchanged, so old links still work.

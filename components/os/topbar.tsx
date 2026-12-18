@@ -29,7 +29,7 @@ export function resolveTopbarBreadcrumbs(
     // These pages are machine-wide, but the company strip stays under them, so
     // the switcher keeps naming the company you came from rather than "system".
     const match = activeCompanyId ? companies.find((c) => c.id === activeCompanyId) : null
-    const sectionLabel = ({ settings: "Preferences", connectors: "Connected tools" } as Record<string, string>)[section] ?? section
+    const sectionLabel = ({ settings: "Preferences", connectors: "Apps" } as Record<string, string>)[section] ?? section
     return {
       companyLabel: match ? match.name : "All companies",
       sectionLabel,
