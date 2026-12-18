@@ -17411,7 +17411,7 @@ were fixed, and three more asks landed with them.
 
 ## v289 (2026-12-18): swipe a chat, every AI's usage, slower motion, fewer Auto questions
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.11.0)
 
 Five things you asked for, in one update.
 
