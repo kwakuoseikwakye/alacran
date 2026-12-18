@@ -23,9 +23,9 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
  * beside the chat (`/c/<c>/skills` redirects to `chat?skills=1`).
  *
  * The sidebar renders the assistant's chats from data and then only the foot;
- * there is no Home item, because Home is the chat. The company's pages,
- * Company profile among them, are not in the sidebar: they open from the company switcher and the chat's name menu
- * (`companyPageLinks`), two clicks from the chat at every width.
+ * there is no Home item, because Home is the chat. The company's pages open from the company switcher and the
+ * chat's name menu (`companyPageLinks`), two clicks from the chat at every width; Company profile is also the
+ * foot's first row.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -34,9 +34,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { slug: "records", label: "Records", icon: "FolderTree", scope: "company" },
       { slug: "skills", label: "Skills", icon: "Sparkles", scope: "company" },
-      // Off the sidebar on the owner's word (2026-12-11): it opens from the switcher and the chat's name menu, and
-      // "Tools: … Switch on" still links straight to its Tools tab.
-      { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
     ],
   },
   // Pinned to the sidebar's foot.
@@ -44,6 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "foot",
     label: "Tools and preferences",
     items: [
+      // Back in the sidebar, on top of Connected tools (owner, 2026-12-18); still in the switcher and name menu too.
+      { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
       { slug: "connectors", label: "Connected tools", icon: "Plug", scope: "system" },
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
@@ -105,7 +104,7 @@ export function mobileNavItems(): NavItem[] {
 
 /** The company's own pages, for the switcher and the chat's name menu, in both modes. */
 export function companyPageLinks(companyId: string, advanced: boolean): Array<{ label: string; href: string }> {
-  const company = visibleGroups(advanced).find((g) => g.id === "company")?.items ?? []
+  const company = [...(visibleGroups(advanced).find((g) => g.id === "company")?.items ?? []), ALL_ITEMS.find((i) => i.slug === "agents")!]
   return company.map((item) => ({ label: item.label, href: hrefFor(item, companyId) }))
 }
 

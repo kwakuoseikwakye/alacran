@@ -31,7 +31,7 @@ const ROW_BUTTON =
 
 /** The assistant-use line: an icon and words, so it never relies on colour. */
 function UseLine({ use }: { use: RowUse }) {
-  const yes = use.kind === "may-use" || use.kind === "runs-on"
+  const yes = use.kind !== "not-yet" && use.kind !== "not-in-chat"
   const Icon = yes ? Check : Minus
   return (
     <span className="flex min-w-0 items-center gap-1 text-xs text-os-muted">

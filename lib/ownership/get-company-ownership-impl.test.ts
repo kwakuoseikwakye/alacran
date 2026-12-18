@@ -50,7 +50,7 @@ describe("getCompanyOwnershipImpl", () => {
       ok: true,
       rootPath: root,
       remoteUrl: null,
-      integrationStatus: "none configured yet",
+      integrationStatus: "No tools connected yet",
       aiExecutorId: "claude-code",
       networkAccess: ["Anthropic (Claude Code) — your own account"],
     })
@@ -72,7 +72,7 @@ describe("getCompanyOwnershipImpl", () => {
       ok: true,
       rootPath: root,
       remoteUrl: "git@github.com:me/acme.git",
-      integrationStatus: "none configured yet",
+      integrationStatus: "No tools connected yet",
       aiExecutorId: "claude-code",
       networkAccess: [
         "Anthropic (Claude Code) — your own account",
@@ -120,7 +120,7 @@ describe("getCompanyOwnershipImpl", () => {
       ok: true,
       rootPath: root,
       remoteUrl: null,
-      integrationStatus: "none configured yet",
+      integrationStatus: "No tools connected yet",
       aiExecutorId: "claude-code",
       networkAccess: [
         "Anthropic (Claude Code) — your own account",

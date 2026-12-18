@@ -38,13 +38,19 @@ export const cardDomId = (cardId: string) => `card-${cardId.replace("#", "-")}`
 export function ChatCard(p: ChatCardProps) {
   const [raw, setRaw] = useState(false)
   const [copied, setCopied] = useState(false)
+  // The reaction just added pops in; the ones already there when the chat opened stay still.
+  const [fresh, setFresh] = useState<Reaction | null>(null)
+  const react = (emoji: Reaction) => {
+    setFresh(p.reactions.includes(emoji) ? null : emoji)
+    p.onReact(emoji)
+  }
   return (
     <div className="chat-card-wrap" id={cardDomId(p.cardId)}>
       <div className="chat-card">{raw ? <pre className="chat-card-raw">{p.text}</pre> : <ChatAnswerText text={p.text} />}</div>
       {p.reactions.length > 0 ? (
         <div className="chat-reactions">
           {p.reactions.map((emoji) => (
-            <button key={emoji} type="button" aria-pressed={true} aria-label={`Remove ${emoji} reaction`} title="Take your reaction off" onClick={() => p.onReact(emoji)}>
+            <button key={emoji} type="button" data-new={emoji === fresh || undefined} aria-pressed={true} aria-label={`Remove ${emoji} reaction`} title="Take your reaction off" onClick={() => react(emoji)}>
               {`${emoji} 1`}
             </button>
           ))}
@@ -56,7 +62,7 @@ export function ChatCard(p: ChatCardProps) {
             Copied
           </span>
         ) : null}
-        <ReactionPicker onPick={p.onReact} />
+        <ReactionPicker onPick={react} />
         <CardMenu
           pinned={p.pinned}
           raw={raw}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { ToolActionStatus } from "@/lib/tools/actions-store"
 import { approveToolAction, discardToolAction } from "@/lib/tools/approve"
 import { DiffView } from "@/components/diff-view"
+import { burst } from "@/components/os/motion"
 
 export type ToolActionView = {
   id: string
@@ -34,10 +35,11 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
   const pending = action.status === "pending"
   const settled = action.status === "done" || action.status === "failed" || action.status === "discarded"
 
-  async function decide(fn: typeof approveToolAction) {
+  async function decide(fn: typeof approveToolAction, button?: Element) {
     setBusy(true)
     setMessage(null)
     const result = await fn(companyId, action.id)
+    if (result.ok && fn === approveToolAction) void burst(button ?? null)
     setMessage(result.message)
     setBusy(false)
     router.refresh()
@@ -78,7 +80,7 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
         {action.result ? <p>{action.result}</p> : null}
         {pending ? (
           <div className="save-card-actions">
-            <button type="button" className="save-card-keep" disabled={busy} onClick={() => decide(approveToolAction)} title="Writes these files into your company and saves them">
+            <button type="button" className="save-card-keep" disabled={busy} onClick={(e) => decide(approveToolAction, e?.currentTarget)} title="Writes these files into your company and saves them">
               Approve
             </button>
             <button type="button" disabled={busy} onClick={() => decide(discardToolAction)} title="Throws this draft away. Nothing is written">
@@ -113,7 +115,7 @@ export function ToolActionCard({ companyId, action }: { companyId: string; actio
       {action.result ? <p>{action.result}</p> : null}
       {pending ? (
         <div className="save-card-actions">
-          <button type="button" disabled={busy} onClick={() => decide(approveToolAction)}>Approve</button>
+          <button type="button" disabled={busy} onClick={(e) => decide(approveToolAction, e?.currentTarget)}>Approve</button>
           <button type="button" disabled={busy} onClick={() => decide(discardToolAction)}>Discard</button>
         </div>
       ) : null}

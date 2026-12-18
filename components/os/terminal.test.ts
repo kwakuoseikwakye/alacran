@@ -25,7 +25,9 @@ describe("terminal primitives", () => {
 
   it("Label and SectionHead render labels and rules", () => {
     const label = Label({ children: "TEST", count: 5, rule: true })
-    expect(label.props.className).toContain("font-mono")
+    // A section heading is sentence case in the app's own type, not spaced-out code capitals.
+    expect(label.props.className).toContain("text-[13px]")
+    expect(label.props.className).not.toMatch(/font-mono|uppercase|tracking/)
 
     const sectionHead = SectionHead({ label: "Accounts", count: "3 total", link: "Docs", href: "/docs" })
     expect(sectionHead.props.className).toContain("mb-3")

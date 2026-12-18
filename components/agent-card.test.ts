@@ -94,3 +94,22 @@ describe("AgentCard credential row visibility", () => {
     expect(credentialRowVisibility(element, "NOTION_API_KEY")).toBe(false)
   })
 })
+
+describe("AgentCard plain words", () => {
+  const text = (root: unknown) => {
+    const out: string[] = []
+    const visit = (n: unknown) => {
+      if (typeof n === "string") return void out.push(n)
+      if (Array.isArray(n)) return void n.forEach(visit)
+      if (isElementLike(n)) Object.values(n.props ?? {}).forEach(visit)
+    }
+    visit(root)
+    return out.join(" ")
+  }
+
+  it("names a company's kind in words, never the internal id", () => {
+    const tile = AgentCard({ agent: AGENT, latestActivity: null, error: null, integrationStatus: "No tools connected yet", layout: "tile" })
+    expect(text(tile)).toContain("Company")
+    expect(text(tile)).not.toContain("command-set")
+  })
+})

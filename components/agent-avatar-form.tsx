@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input"
 import { setAvatar } from "@/lib/set-avatar"
 import { removeAvatar } from "@/lib/remove-avatar"
 import { processAvatarImage } from "@/lib/process-avatar-image"
-import { glyphHue } from "@/lib/glyph-hue"
 import { Upload, Trash2, Camera, Check, Loader2, Link2 } from "lucide-react"
 
 export const AVATAR_BLURB = "Add a picture for this company. Just for your own dashboard, purely for fun."
@@ -154,8 +153,7 @@ export function AgentAvatarForm({
             />
           ) : (
             <span
-              className="flex size-full items-center justify-center font-display text-sm font-bold text-white"
-              style={{ background: glyphHue(agentId) }}
+              className="flex size-full items-center justify-center bg-muted font-display text-sm font-bold text-muted-foreground"
               aria-hidden="true"
             >
               {initialLetter}

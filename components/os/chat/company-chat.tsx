@@ -757,7 +757,7 @@ export function ChatView(v: ChatViewProps) {
         ) : null}
         {empty ? (
           <div className="home-chat-empty">
-            <span className="home-chat-glyph" style={{ borderColor: ASSISTANT_COLOR, color: ASSISTANT_COLOR }} aria-hidden>
+            <span className="home-chat-glyph" aria-hidden>
               {v.setup?.icon ? <ChatIcon id={v.setup.icon} /> : glyph}
             </span>
             <h2>{v.setup?.title ?? v.assistantName}</h2>

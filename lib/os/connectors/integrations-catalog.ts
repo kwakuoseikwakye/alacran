@@ -34,9 +34,9 @@ export type Integration = {
 export const INTEGRATIONS: Integration[] = [
   // AI agents. Antigravity sits second: it comes back to the chat once its key check passes.
   { slug: "claude-code", name: "Claude Code", tagline: "The AI that does the work in Alacrán", category: "AI agents", mechanism: "cli", connectorId: "claude-code", envKeys: ["ANTHROPIC_API_KEY"] },
-  { slug: "antigravity", name: "Google Antigravity", tagline: "Google's AI agent. It joins the chat after a safety check", category: "AI agents", mechanism: "cli", connectorId: "antigravity", envKeys: ["GEMINI_API_KEY"] },
+  { slug: "antigravity", name: "Google Antigravity", tagline: "Google's AI agent, for chats and the Terminal", category: "AI agents", mechanism: "cli", connectorId: "antigravity", envKeys: ["GEMINI_API_KEY"] },
   { slug: "kiro", name: "Kiro", tagline: "Amazon's AI agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "kiro" },
-  { slug: "codex", name: "Codex CLI", tagline: "OpenAI's AI agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "codex", envKeys: ["OPENAI_API_KEY"] },
+  { slug: "codex", name: "Codex CLI", tagline: "OpenAI's AI agent, for chats and the Terminal", category: "AI agents", mechanism: "cli", connectorId: "codex", envKeys: ["OPENAI_API_KEY"] },
   { slug: "kimi", name: "Kimi", tagline: "Moonshot AI's agent, for the Terminal", category: "AI agents", mechanism: "cli", connectorId: "kimi" },
 
   // Chats
@@ -86,22 +86,25 @@ export function connectKeysFor(entry: Integration): string[] {
 }
 
 /** How the open company's assistant relates to a tool, said in words (never colour alone). */
-export type AssistantUse = "may-use" | "not-yet" | "runs-on" | "not-in-chat"
+export type AssistantUse = "may-use" | "not-yet" | "runs-on" | "pick-in-chat" | "not-in-chat"
 
 export const ASSISTANT_USE_LABEL: Record<AssistantUse, string> = {
   "may-use": "Your assistant may use it",
   "not-yet": "Your assistant may not use it yet",
   "runs-on": "Your assistant runs on it",
+  "pick-in-chat": "You can pick it in a chat",
   "not-in-chat": "Not used in chat",
 }
 
 /**
  * A company tool (`mcp:`/`composio:` id) is used only when granted; the
- * company's own AI is what the assistant runs on; nothing else reaches the chat.
+ * company's own AI is what the assistant runs on; another agent that can chat is
+ * one the person can pick there; nothing else reaches the chat.
  */
-export function assistantUse(id: string, granted: readonly string[], executorSlug: string | null): AssistantUse {
+export function assistantUse(id: string, granted: readonly string[], executorSlug: string | null, chatSlugs: readonly string[] = []): AssistantUse {
   if (id.startsWith("mcp:") || id.startsWith("composio:")) return granted.includes(id) ? "may-use" : "not-yet"
-  return id === executorSlug ? "runs-on" : "not-in-chat"
+  if (id === executorSlug) return "runs-on"
+  return chatSlugs.includes(id) ? "pick-in-chat" : "not-in-chat"
 }
 
 /**

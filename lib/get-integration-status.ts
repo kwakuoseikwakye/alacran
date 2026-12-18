@@ -1,7 +1,7 @@
 import type { Agent } from "./adapters/types"
 import { readNotionToken } from "./notion/read-notion-token"
 
-export const NO_INTEGRATION_STATUS = "none configured yet"
+export const NO_INTEGRATION_STATUS = "No tools connected yet"
 
 export async function getIntegrationStatus(agent: Agent): Promise<string> {
   // The only integration this app detects per-company is a Notion connection

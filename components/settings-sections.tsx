@@ -29,7 +29,7 @@ import { useAdvancedMode } from "@/components/advanced-only"
 import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
 import type { LibrarySkill } from "@/lib/skills/library"
-import type { AgentKind } from "@/lib/adapters/types"
+import { KIND_LABEL, type AgentKind } from "@/lib/adapters/types"
 
 /**
  * One settings section. Replaces the Card each of these used to be: a settings
@@ -231,13 +231,6 @@ export type PreferencesCompany = {
   kind: AgentKind
   removable: boolean
   canBackup: boolean
-}
-
-const KIND_LABEL: Record<AgentKind, string> = {
-  "command-set": "Company",
-  external: "Your own folder",
-  pipeline: "Built in",
-  "report-log": "Built in",
 }
 
 export function CompaniesSection({

@@ -146,7 +146,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
 /**
  * The frame's left side: the company switcher, then the assistant's newest
  * chats and "New chat" (one Chat row in the icon rail), then the foot
- * (Connected tools, Terminal in advanced mode, Preferences), pinned while the
+ * (Company profile, Connected tools, Terminal in advanced mode, Preferences), pinned while the
  * middle scrolls. The company's own pages open from the switcher. The red
  * count of everything waiting for the owner's OK sits on "Chats" and opens the
  * chat's tray. One highlight
