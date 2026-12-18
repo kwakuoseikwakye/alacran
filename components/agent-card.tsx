@@ -1,7 +1,7 @@
 import os from "node:os"
 import { ExecutorGapNote } from "@/components/executor-gap-note"
 import { Badge } from "@/components/ui/badge"
-import type { Agent, Activity } from "@/lib/adapters/types"
+import { KIND_LABEL, type Agent, type Activity } from "@/lib/adapters/types"
 import { VerifyButton } from "@/components/verify-button"
 import { RemoveCompanyButton } from "@/components/remove-company-button"
 import { AgentAvatar } from "@/components/agent-avatar"
@@ -423,7 +423,7 @@ export function AgentCard({
           <div className="flex items-center gap-1.5">
             <AdvancedOnly>
               <Badge variant="outline" className={KIND_BADGE_CLASS[agent.kind]}>
-                {agent.kind}
+                {KIND_LABEL[agent.kind]}
               </Badge>
             </AdvancedOnly>
           </div>

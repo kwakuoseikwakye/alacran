@@ -6,13 +6,32 @@ import React from "react"
  * (byte-identical to what it always rendered); `reading` is the chat's, with
  * real paragraphs, tables and lists, numbered ones included.
  *
- * ponytail: line-based, not a parser. Nested lists and links render as their
- * plain text; reach for a real parser only if answers start needing them.
+ * In `reading`, links open outside the app and only for web and mail
+ * addresses; an indented list item sits inside the item above it.
+ *
+ * ponytail: line-based, not a parser. A list item's wrapped second line and
+ * nested quotes still render flat; reach for a real parser if answers need them.
  */
 export type MarkdownVariant = "compact" | "reading"
 
+/** A written link to a web or mail address, then a bare web address (closing punctuation left out). */
+const LINK = /^\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)$/
+const BARE_URL = /^https?:\/\/\S+$/
+const READING_SPLIT = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
+
+const link = (href: string, text: string, key: number) => (
+  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+    {text}
+  </a>
+)
+
 function inline(text: string, variant: MarkdownVariant = "compact"): React.ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+  return text.split(variant === "reading" ? READING_SPLIT : /(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+    if (variant === "reading") {
+      const written = LINK.exec(part)
+      if (written) return link(written[2], written[1], i)
+      if (BARE_URL.test(part)) return link(part, part, i)
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return variant === "reading" ? <strong key={i}>{part.slice(2, -2)}</strong> : <strong key={i} className="font-semibold text-os-text">{part.slice(2, -2)}</strong>
     }
@@ -65,11 +84,48 @@ function table(head: string[], rule: string[], rows: string[][], key: number): R
   )
 }
 
+type Item = { indent: number; ordered: boolean; start: number; text: string }
+type List = { indent: number; ordered: boolean; start: number; items: { text: string; sub: List[] }[] }
+
+/** Flat items into lists: an item indented two or more past its list sits inside the item above it. */
+function nest(items: Item[]): List[] {
+  const roots: List[] = []
+  const stack: List[] = []
+  for (const it of items) {
+    while (stack.length && it.indent < stack.at(-1)!.indent) stack.pop()
+    let top = stack.at(-1)
+    const parent = top?.items.at(-1)
+    if (top && parent && it.indent >= top.indent + 2) {
+      top = { indent: it.indent, ordered: it.ordered, start: it.start, items: [] }
+      parent.sub.push(top)
+      stack.push(top)
+    } else if (!top || top.ordered !== it.ordered) {
+      const fresh: List = { indent: it.indent, ordered: it.ordered, start: it.start, items: [] }
+      if (stack.length > 1) stack[stack.length - 2].items.at(-1)!.sub.push(fresh)
+      else roots.push(fresh)
+      if (top) stack.pop()
+      stack.push((top = fresh))
+    }
+    top.items.push({ text: it.text, sub: [] })
+  }
+  return roots
+}
+
+function renderList(l: List, key: number): React.ReactElement {
+  const items = l.items.map((item, i) => (
+    <li key={i}>
+      {inline(item.text, "reading")}
+      {item.sub.map((s, n) => renderList(s, n))}
+    </li>
+  ))
+  return l.ordered ? <ol key={key} start={l.start}>{items}</ol> : <ul key={key}>{items}</ul>
+}
+
 function readingMarkdown(src: string): React.ReactElement {
   const blocks: React.ReactNode[] = []
   let key = 0
   let para: string[] = []
-  let list: { ordered: boolean; start: number; items: string[] } | null = null
+  let list: Item[] = []
   let fence: string[] | null = null
 
   const flushPara = () => {
@@ -84,11 +140,8 @@ function readingMarkdown(src: string): React.ReactElement {
     para = []
   }
   const flushList = () => {
-    if (list) {
-      const items = list.items.map((item, i) => <li key={i}>{inline(item, "reading")}</li>)
-      blocks.push(list.ordered ? <ol key={key++} start={list.start}>{items}</ol> : <ul key={key++}>{items}</ul>)
-    }
-    list = null
+    for (const l of nest(list)) blocks.push(renderList(l, key++))
+    list = []
   }
 
   const lines = src.replace(/\r\n/g, "\n").split("\n")
@@ -134,11 +187,7 @@ function readingMarkdown(src: string): React.ReactElement {
     } else if (BULLET.test(line) || numbered) {
       flushPara()
       const ordered = Boolean(numbered)
-      if (!list || list.ordered !== ordered) {
-        flushList()
-        list = { ordered, start: numbered ? Number(numbered[1]) : 1, items: [] }
-      }
-      list.items.push(line.replace(ordered ? NUMBERED : BULLET, ""))
+      list.push({ indent: line.match(/^\s*/)![0].replace(/\t/g, "    ").length, ordered, start: numbered ? Number(numbered[1]) : 1, text: line.replace(ordered ? NUMBERED : BULLET, "") })
     } else if (line.trim() === "") {
       flushPara()
       flushList()

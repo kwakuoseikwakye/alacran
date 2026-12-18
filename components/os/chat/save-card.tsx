@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ProposalStatus, ProposalView } from "@/lib/memory-core/proposals"
 import { discardMemoryProposal, keepMemoryProposal } from "@/lib/memory-core/actions"
+import { burst } from "@/components/os/motion"
 
 export type CardMode = "view" | "editing" | "decided"
 
@@ -31,13 +32,14 @@ export function SaveCard({ companyId, proposal }: { companyId: string; proposal:
   const status = proposal.status !== "pending" ? proposal.status : (decided?.status ?? "pending")
   const mode = cardMode(local, status)
 
-  async function keep() {
+  async function keep(button?: Element) {
     setBusy(true)
     setMessage(null)
     const edited = mode === "editing" ? edits : undefined
     const result = await keepMemoryProposal(companyId, proposal.id, edited)
     setBusy(false)
     if (result.ok) {
+      void burst(button ?? null)
       setDecided({ status: "kept", values: edited })
       router.refresh()
     } else {
@@ -100,7 +102,7 @@ export function SaveCard({ companyId, proposal }: { companyId: string; proposal:
       {proposal.quote ? <p className="save-card-quote">You said: “{proposal.quote}”</p> : null}
       {proposal.outside ? <p className="save-card-outside">This may have come from a message someone sent, not from you.</p> : null}
       <div className="save-card-actions">
-        <button type="button" className="save-card-keep" onClick={keep} disabled={busy}>
+        <button type="button" className="save-card-keep" onClick={(e) => keep(e?.currentTarget)} disabled={busy}>
           Keep
         </button>
         <button type="button" onClick={() => setLocal(mode === "editing" ? "view" : "editing")} disabled={busy}>

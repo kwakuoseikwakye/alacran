@@ -8,6 +8,14 @@
  */
 export type AgentKind = "pipeline" | "command-set" | "report-log" | "external"
 
+/** What a person reads for each kind. The ids above are internal and never shown. */
+export const KIND_LABEL: Record<AgentKind, string> = {
+  "command-set": "Company",
+  external: "Your own folder",
+  pipeline: "Built in",
+  "report-log": "Built in",
+}
+
 export type Agent = {
   id: string
   name: string

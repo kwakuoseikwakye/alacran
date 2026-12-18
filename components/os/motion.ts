@@ -61,6 +61,78 @@ export function flyToApprovals(from: Element | null): Promise<void> {
   }
 }
 
+/** The sparks' colours: the app's own accents, so a burst reads as the app's and not a party favour. */
+const SPARK_COLOURS = ["var(--brand)", "var(--success)", "var(--warning)", "var(--accent)"]
+/** Each leg of a flight eases on its own: one easing over the whole flight spent the bright middle in a blink. */
+const OUT = "cubic-bezier(.2, .8, .2, 1)"
+
+/**
+ * A small burst out of `from`'s centre: the glyph (a reaction's emoji) rises and fades while seven sparks fly
+ * outward and slow down, like the confetti when something lands in the owner's reference video (2026-12-18). Plays
+ * after the change it celebrates has been made; never throws; nothing at all under reduced motion.
+ */
+export function burst(from: Element | null, glyph?: string): Promise<void> {
+  if (!from || prefersReducedMotion()) return Promise.resolve()
+  try {
+    const box = from.getBoundingClientRect()
+    const x = box.left + box.width / 2
+    const y = box.top + box.height / 2
+    const piece = (text: string, size: number) => {
+      const el = document.createElement("span")
+      el.setAttribute("aria-hidden", "true")
+      el.textContent = text
+      Object.assign(el.style, {
+        position: "fixed", left: `${x}px`, top: `${y}px`, zIndex: "90", pointerEvents: "none",
+        fontSize: `${size}px`, lineHeight: "1", translate: "-50% -50%",
+      })
+      document.body.appendChild(el)
+      return el
+    }
+    const flights: Promise<unknown>[] = []
+    const SPARKS = 7
+    for (let i = 0; i < SPARKS; i++) {
+      const el = piece("✦", 12 + (i % 3) * 4)
+      el.style.color = SPARK_COLOURS[i % SPARK_COLOURS.length]
+      const angle = (i / SPARKS) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.25 : -0.15)
+      const reach = 34 + (i % 3) * 12
+      const dx = Math.cos(angle) * reach
+      const dy = Math.sin(angle) * reach
+      flights.push(
+        el
+          .animate(
+            [
+              { transform: "translate(0, 0) scale(.3) rotate(0deg)", opacity: 0, easing: OUT },
+              { transform: `translate(${dx * 0.7}px, ${dy * 0.7}px) scale(1) rotate(90deg)`, opacity: 1, offset: 0.35, easing: "ease-in" },
+              { transform: `translate(${dx}px, ${dy + 6}px) scale(.4) rotate(160deg)`, opacity: 0 },
+            ],
+            { duration: 620 + i * 20 }
+          )
+          .finished.catch(() => {})
+          .finally(() => el.remove())
+      )
+    }
+    if (glyph) {
+      const el = piece(glyph, 22)
+      flights.push(
+        el
+          .animate(
+            [
+              { transform: "translateY(0) scale(.6)", opacity: 0, easing: OUT },
+              { transform: "translateY(-14px) scale(1.5)", opacity: 1, offset: 0.3, easing: "ease-in" },
+              { transform: "translateY(-34px) scale(1.1)", opacity: 0 },
+            ],
+            { duration: 700 }
+          )
+          .finished.catch(() => {})
+          .finally(() => el.remove())
+      )
+    }
+    return Promise.all(flights).then(() => {})
+  } catch {
+    return Promise.resolve()
+  }
+}
+
 type ClickLike = { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
 /**

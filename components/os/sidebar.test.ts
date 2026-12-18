@@ -89,9 +89,12 @@ describe("Sidebar", () => {
     for (const label of ["Chats", "New chat", "Connected tools", "Preferences"]) {
       expect(html).toContain(`>${label}<`)
     }
-    // Company profile left the sidebar (2026-12-11); it opens from the switcher and the chat's name menu.
-    for (const label of ["What Alacrán knows", "Records", "Approvals", "Company profile"]) expect(html).not.toContain(`>${label}<`)
+    for (const label of ["What Alacrán knows", "Records", "Approvals"]) expect(html).not.toContain(`>${label}<`)
     expect(html.indexOf(">New chat<")).toBeLessThan(html.indexOf(">Connected tools<"))
+    // Company profile is in the foot, on top of Connected tools (owner, 2026-12-18).
+    const foot = html.slice(html.indexOf("app-sidebar-foot"))
+    expect(foot.indexOf(">Company profile<")).toBeGreaterThan(-1)
+    expect(foot.indexOf(">Company profile<")).toBeLessThan(foot.indexOf(">Connected tools<"))
     expect(html).not.toMatch(/>Bots<|New bot|\/bots\/|app-sidebar-bot|settings" aria-label/)
     expect(html).not.toContain(">Home<")
     expect(html).not.toContain(">Terminal<")

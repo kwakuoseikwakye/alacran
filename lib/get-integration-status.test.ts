@@ -24,7 +24,7 @@ const company = (rootPath: string): Agent => ({
 
 describe("getIntegrationStatus", () => {
   it("reports none configured when the company has no .env at all", async () => {
-    expect(await getIntegrationStatus(company(path.join(root, "does-not-exist")))).toBe("none configured yet")
+    expect(await getIntegrationStatus(company(path.join(root, "does-not-exist")))).toBe("No tools connected yet")
   })
 
   it("reports Notion connected when the company's own .env has NOTION_TOKEN", async () => {
@@ -34,7 +34,7 @@ describe("getIntegrationStatus", () => {
 
   it("reports none configured for the empty NOTION_TOKEN= placeholder written before a value is pasted", async () => {
     await writeFile(path.join(root, ".env"), "NOTION_TOKEN=\n")
-    expect(await getIntegrationStatus(company(root))).toBe("none configured yet")
+    expect(await getIntegrationStatus(company(root))).toBe("No tools connected yet")
   })
 
   // This function used to read a config.json from one hardcoded agent id and
@@ -44,7 +44,7 @@ describe("getIntegrationStatus", () => {
   it("never surfaces an email address, even when a config.json holds one", async () => {
     await writeFile(path.join(root, "config.json"), JSON.stringify({ account: "someone@example.com" }))
     const status = await getIntegrationStatus(company(root))
-    expect(status).toBe("none configured yet")
+    expect(status).toBe("No tools connected yet")
     expect(status).not.toContain("@")
   })
 })

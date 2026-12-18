@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { Check, ChevronDown } from "lucide-react"
+import { Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Sparkles } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
 import { BrandIcon } from "@/components/brand-icon"
 import { TOOL_BRAND } from "@/components/connect-panel"
@@ -97,7 +97,7 @@ export function SwitchAiView({ href, open }: { href: string; open?: () => void }
   )
 }
 
-export const EFFORT_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" }
+export const EFFORT_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
 const effortLabel = (effort: string | undefined) => (effort ? (EFFORT_LABEL[effort] ?? effort) : "")
 export const BUSY_TIP = "Wait for the answer to finish"
 export const SCOPE_HINT = {
@@ -151,6 +151,7 @@ export function AgentPicker(p: AgentPickerProps) {
   const [message, setMessage] = useState<string | null>(null)
   const [readiness, setReadiness] = useState<Record<string, Readiness>>({})
   const [now, setNow] = useState<Date | null>(null)
+  const [page, setPage] = useState<{ at: PickerPage; back: boolean }>({ at: "main", back: false })
 
   // Opening reads every AI's readiness (memoized probes) and the time the "Resets" and "as of" lines compare with.
   useEffect(() => {
@@ -158,6 +159,9 @@ export function AgentPicker(p: AgentPickerProps) {
     let live = true
     setNow(new Date())
     setMessage(null)
+    // Every open starts on the summary, about the chat's own agent.
+    setPage({ at: "main", back: false })
+    setViewing(null)
     void getAiReadiness()
       .then((r) => live && setReadiness(r))
       .catch(() => {})
@@ -183,6 +187,7 @@ export function AgentPicker(p: AgentPickerProps) {
 
   const agentId = p.selection?.agentId ?? p.agents[0]?.agentId ?? "claude-code"
   const label = p.selection ? selectionLabel(p.agents, p.selection) : p.fallbackLabel
+  const modelName = p.selection ? (modelOf(p.agents, p.selection)?.label ?? p.selection.model) : p.fallbackLabel
   // The reading is Claude Code's (the only agent that reports one): never shown on another agent's chat.
   const left = getAiExecutor(agentId).chatUsageSource ? (p.left ?? null) : null
   const mark = markOf(agentId)
@@ -196,7 +201,10 @@ export function AgentPicker(p: AgentPickerProps) {
         <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined} title={p.busy ? BUSY_TIP : undefined}>
           {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
           {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
-          <span className="agent-picker-label">{label}</span>
+          <span className="agent-picker-label">
+            {modelName}
+            {p.selection?.effort ? <span className="agent-picker-label-effort">{` · ${effortLabel(p.selection.effort)}`}</span> : null}
+          </span>
           {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
           <ChevronDown aria-hidden />
         </button>
@@ -214,6 +222,9 @@ export function AgentPicker(p: AgentPickerProps) {
           ready={ready}
           limits={p.limits ?? []}
           now={now}
+          page={page.at}
+          back={page.back}
+          onPage={(at) => setPage({ at, back: at === "main" })}
           onView={setViewing}
           onScope={setScope}
           onPick={(pick) => void choose(pick)}
@@ -226,6 +237,20 @@ export function AgentPicker(p: AgentPickerProps) {
 const time = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
 /** Keeps the menu open on a pick, so the result (or the refusal) shows where the person is looking. */
 const keepOpen = (e: Event) => e.preventDefault()
+
+/** One line under the Thinking control for each effort the agents report; an effort not listed shows none. */
+export const EFFORT_HINT: Record<string, string> = {
+  low: "Quick answers for simple questions.",
+  medium: "Balanced, for everyday work.",
+  high: "Thinks it through. A good default.",
+  xhigh: "Very careful, for tricky multi-step work. Slower still.",
+  max: "As careful as it gets. Slowest, and uses the most.",
+}
+/** The two windows the AI row shows as small bars, as the reference does: what is left of each. */
+const BAR_LABEL: Partial<Record<LimitWindow["type"], string>> = { five_hour: "5h", seven_day: "Week" }
+
+/** The menu has three pages: the summary, the AI list and the model list. Each list slides in from the right. */
+export type PickerPage = "main" | "ai" | "model"
 
 export type AgentPickerContentProps = {
   agents: PickerAgent[]
@@ -240,6 +265,10 @@ export type AgentPickerContentProps = {
   ready?: Readiness
   limits: LimitWindow[]
   now: Date | null
+  /** Which page shows; the summary when absent. `back` says the summary was reached with Back, so it slides from the left. */
+  page?: PickerPage
+  back?: boolean
+  onPage?: (page: PickerPage) => void
   onView: (agentId: string) => void
   onScope: (scope: Scope) => void
   onPick: (pick: PickerChoice) => void
@@ -247,102 +276,97 @@ export type AgentPickerContentProps = {
 
 /** What the menu shows: presentational, so a test renders it without a portal. */
 export function AgentPickerContent(p: AgentPickerContentProps) {
-  const agent = p.agents.find((a) => a.agentId === p.viewing) ?? p.agents[0]
+  const page = p.page ?? "main"
+  const go = (next: PickerPage) => (e: Event) => (keepOpen(e), p.onPage?.(next))
+  // The summary is about what the chat uses; the model page lists the agent being looked at.
+  const chosen = p.agents.find((a) => a.agentId === p.selection?.agentId) ?? p.agents[0]
+  const agent = page === "model" ? (p.agents.find((a) => a.agentId === p.viewing) ?? chosen) : chosen
   const current = p.selection && agent && p.selection.agentId === agent.agentId ? p.selection : null
   const model = current ? agent?.models.find((m) => m.id === current.model) : undefined
-  const executor = getAiExecutor(agent?.agentId ?? "claude-code")
+  const executor = getAiExecutor(chosen?.agentId ?? "claude-code")
   const level = (a: PickerAgent): Level =>
     p.selection && a.levels.includes(p.selection.level) ? p.selection.level : a.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
   const pickModel = (m: ModelOption) => p.onPick({ selection: { agentId: agent!.agentId, model: m.id, ...(effortFor(m, p.selection?.effort) ? { effort: effortFor(m, p.selection?.effort) } : {}), level: level(agent!) }, how: p.scope })
-  return (
-    <DropdownMenu.Content className="glass-menu ai-menu agent-picker" align="end" sideOffset={6} collisionPadding={8}>
-      {agent ? (
+  const mark = chosen ? markOf(chosen.agentId) : undefined
+  const bars = p.limits.flatMap((w) => {
+    const name = BAR_LABEL[w.type]
+    if (!name || w.utilization === undefined || (p.now !== null && hasReset(w, p.now))) return []
+    const left = 1 - w.utilization
+    return [
+      <span key={w.type} className="agent-picker-bar">
+        {name}
+        <meter min={0} max={1} low={0.2} high={0.5} optimum={1} value={left} aria-label={`${LIMIT_LABEL[w.type]}: ${Math.round(left * 100)}% left`} />
+      </span>,
+    ]
+  })
+  const back = (title: string, extra?: ReactNode) => (
+    <DropdownMenu.Item className="agent-picker-back" onSelect={go("main")}>
+      <ChevronLeft aria-hidden />
+      <span className="agent-picker-back-title">{title}</span>
+      {extra}
+    </DropdownMenu.Item>
+  )
+
+  const summary = agent ? (
+    <>
+      <DropdownMenu.Item className="agent-picker-row" onSelect={go("ai")}>
+        {/* The name follows, so the mark is decoration here. */}
+        <span aria-hidden className="agent-picker-row-icon">{mark ? <BrandIcon id={mark} /> : <Bot />}</span>
+        <span className="agent-picker-row-label">AI</span>
+        <span className="agent-picker-row-value">{chosen.label}</span>
+        {bars.length ? <span className="agent-picker-bars">{bars}</span> : null}
+        <ChevronRight aria-hidden className="agent-picker-row-chevron" />
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className="agent-picker-row" onSelect={(e) => (p.onView(chosen.agentId), go("model")(e))}>
+        <span aria-hidden className="agent-picker-row-icon"><Sparkles /></span>
+        <span className="agent-picker-row-label">Model</span>
+        <span className="agent-picker-row-value">{model?.label ?? (p.selection ? p.selection.model : "Choose")}</span>
+        <ChevronRight aria-hidden className="agent-picker-row-chevron" />
+      </DropdownMenu.Item>
+      {current && model && model.efforts.length > 0 ? (
         <>
-          <div className="agent-picker-rail" role="group" aria-label="AI agents">
-            {p.agents.map((a) => {
-              const mark = markOf(a.agentId)
-              return (
-                // Named, not a bare mark: an agent with no permitted logo (Codex) showed as a lone letter (owner, 2026-12-14).
-                <DropdownMenu.Item key={a.agentId} className="agent-picker-rail-item" data-current={a.agentId === agent.agentId} onSelect={(e) => (keepOpen(e), p.onView(a.agentId))}>
-                  {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
-                  <span className="agent-picker-rail-name">{a.label}</span>
-                </DropdownMenu.Item>
-              )
-            })}
-          </div>
-          {p.companyDefault ? (
-            <DropdownMenu.CheckboxItem checked={p.followsDefault} disabled={p.pending} onSelect={(e) => (keepOpen(e), p.onPick({ selection: null, how: "default" }))} className="glass-menu-item ai-menu-item">
-              <span className="ai-menu-name">Use the company&apos;s default</span>
-              {p.followsDefault ? <Check aria-hidden className="agent-picker-check" /> : null}
-              <span className="agent-picker-sub">
-                {agentLabel(p.agents, p.companyDefault.agentId)} · {selectionLabel(p.agents, p.companyDefault)} <span className="agent-picker-default-mark">(company&apos;s model)</span>
-              </span>
-            </DropdownMenu.CheckboxItem>
-          ) : null}
           <DropdownMenu.Separator className="glass-menu-separator" />
-          <DropdownMenu.RadioGroup value={p.scope} onValueChange={(v) => p.onScope(v as Scope)} aria-label="Save the choice for">
-            <DropdownMenu.RadioItem value="chat" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
-              <span className="ai-menu-name">Only this chat</span>
-              {p.scope === "chat" ? <Check aria-hidden className="agent-picker-check" /> : null}
-            </DropdownMenu.RadioItem>
-            <DropdownMenu.RadioItem value="chat+company" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
-              <span className="ai-menu-name">This chat + company default</span>
-              {p.scope === "chat+company" ? <Check aria-hidden className="agent-picker-check" /> : null}
-            </DropdownMenu.RadioItem>
+          <DropdownMenu.Label className="agent-picker-thinking">
+            <Lightbulb aria-hidden />
+            Thinking
+          </DropdownMenu.Label>
+          <DropdownMenu.RadioGroup
+            value={current.effort ?? ""}
+            onValueChange={(effort) => p.onPick({ selection: { ...current, effort }, how: p.scope })}
+            className="agent-picker-efforts"
+            aria-label="Thinking"
+          >
+            {model.efforts.map((e) => (
+              <DropdownMenu.RadioItem key={e} value={e} disabled={p.pending} onSelect={keepOpen} className="agent-picker-effort">
+                {effortLabel(e)}
+              </DropdownMenu.RadioItem>
+            ))}
           </DropdownMenu.RadioGroup>
-          <p className="ai-menu-note agent-picker-hint">{SCOPE_HINT[p.scope]}</p>
-          <DropdownMenu.Separator className="glass-menu-separator" />
-          <div className="agent-picker-agent">
-            <span>{agent.label}</span>
-            {agent.version ? <span className="agent-picker-version">{agent.version}</span> : null}
-          </div>
-          <DropdownMenu.Label className="ai-menu-label">SUGGESTED</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={current?.model ?? ""}>
-            {agent.models
-              .filter((m) => m.suggested)
-              .map((m) => {
-                const effort = effortFor(m, p.selection?.effort)
-                return (
-                  <DropdownMenu.RadioItem key={m.id} value={m.id} disabled={p.pending} onSelect={(e) => (keepOpen(e), pickModel(m))} className="glass-menu-item ai-menu-item">
-                    <span className="ai-menu-name">{effort ? `${m.label} · ${effortLabel(effort)}` : m.label}</span>
-                    {current?.model === m.id ? <Check aria-hidden className="agent-picker-check" /> : null}
-                  </DropdownMenu.RadioItem>
-                )
-              })}
-          </DropdownMenu.RadioGroup>
-          {current && model && model.efforts.length > 0 ? (
-            <>
-              <DropdownMenu.Label className="ai-menu-label">Effort</DropdownMenu.Label>
-              <DropdownMenu.RadioGroup
-                value={current.effort ?? ""}
-                onValueChange={(effort) => p.onPick({ selection: { ...current, effort }, how: p.scope })}
-                className="agent-picker-efforts"
-              >
-                {model.efforts.map((e) => (
-                  <DropdownMenu.RadioItem key={e} value={e} disabled={p.pending} onSelect={keepOpen} className="agent-picker-effort">
-                    {effortLabel(e)}
-                  </DropdownMenu.RadioItem>
-                ))}
-              </DropdownMenu.RadioGroup>
-            </>
-          ) : null}
+          {current.effort && EFFORT_HINT[current.effort] ? <p className="agent-picker-effort-hint">{EFFORT_HINT[current.effort]}</p> : null}
         </>
-      ) : (
-        <p className="ai-menu-note">No AI agent is ready to answer here yet.</p>
-      )}
-      {p.ready && p.ready !== "ready" ? (
-        <div className="ai-menu-note">
-          {NOT_READY_TEXT[p.ready]}{" "}
-          <DropdownMenu.Item asChild className="ai-menu-link">
-            <Link href="/system/connectors">{FINISH_SETUP}</Link>
-          </DropdownMenu.Item>
-        </div>
       ) : null}
-      {p.message ? (
-        <p className="ai-menu-error" role="alert">
-          {p.message}
-        </p>
-      ) : null}
+    </>
+  ) : (
+    <p className="ai-menu-note">No AI agent is ready to answer here yet.</p>
+  )
+
+  const aiPage = (
+    <>
+      {back("AI")}
+      <DropdownMenu.RadioGroup value={chosen?.agentId ?? ""} aria-label="AI agents">
+        {p.agents.map((a) => {
+          const m = markOf(a.agentId)
+          return (
+            // Named, not a bare mark: an agent with no permitted logo (Codex) showed as a lone letter (owner, 2026-12-14).
+            <DropdownMenu.RadioItem key={a.agentId} value={a.agentId} className="glass-menu-item ai-menu-item" onSelect={(e) => (p.onView(a.agentId), go("model")(e))}>
+              {/* Always there, empty for an agent with no permitted logo (Codex), so every name lines up. */}
+              <span aria-hidden className="agent-picker-mark">{m ? <BrandIcon id={m} /> : null}</span>
+              <span className="ai-menu-name">{a.label}</span>
+              {a.agentId === chosen?.agentId ? <Check aria-hidden className="agent-picker-check" /> : null}
+            </DropdownMenu.RadioItem>
+          )
+        })}
+      </DropdownMenu.RadioGroup>
       <DropdownMenu.Separator className="glass-menu-separator" />
       <DropdownMenu.Label className="ai-menu-label">Usage</DropdownMenu.Label>
       <div className="ai-menu-usage">
@@ -373,10 +397,73 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
           })
         )}
       </div>
+    </>
+  )
+
+  const modelPage = agent ? (
+    <>
+      {back(agent.label, agent.version ? <span className="agent-picker-version">{agent.version}</span> : null)}
+      {p.companyDefault ? (
+        <DropdownMenu.CheckboxItem checked={p.followsDefault} disabled={p.pending} onSelect={(e) => (keepOpen(e), p.onPick({ selection: null, how: "default" }))} className="glass-menu-item ai-menu-item">
+          <span className="ai-menu-name">Use the company&apos;s default</span>
+          {p.followsDefault ? <Check aria-hidden className="agent-picker-check" /> : null}
+          <span className="agent-picker-sub">
+            {agentLabel(p.agents, p.companyDefault.agentId)} · {selectionLabel(p.agents, p.companyDefault)} <span className="agent-picker-default-mark">(company&apos;s model)</span>
+          </span>
+        </DropdownMenu.CheckboxItem>
+      ) : null}
+      <DropdownMenu.Label className="ai-menu-label">Suggested</DropdownMenu.Label>
+      <DropdownMenu.RadioGroup value={current?.model ?? ""} aria-label="Models">
+        {agent.models
+          .filter((m) => m.suggested)
+          .map((m) => (
+            <DropdownMenu.RadioItem key={m.id} value={m.id} disabled={p.pending} onSelect={(e) => (keepOpen(e), pickModel(m))} className="glass-menu-item ai-menu-item">
+              <span className="ai-menu-name">{m.label}</span>
+              {current?.model === m.id ? <Check aria-hidden className="agent-picker-check" /> : null}
+            </DropdownMenu.RadioItem>
+          ))}
+      </DropdownMenu.RadioGroup>
       <DropdownMenu.Separator className="glass-menu-separator" />
-      <DropdownMenu.Item asChild className="glass-menu-item ai-menu-link">
-        <Link href="/system/connectors">AI agents and sign-in</Link>
-      </DropdownMenu.Item>
+      <DropdownMenu.RadioGroup value={p.scope} onValueChange={(v) => p.onScope(v as Scope)} aria-label="Save the choice for">
+        <DropdownMenu.RadioItem value="chat" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
+          <span className="ai-menu-name">Only this chat</span>
+          {p.scope === "chat" ? <Check aria-hidden className="agent-picker-check" /> : null}
+        </DropdownMenu.RadioItem>
+        <DropdownMenu.RadioItem value="chat+company" onSelect={keepOpen} className="glass-menu-item ai-menu-item">
+          <span className="ai-menu-name">This chat + company default</span>
+          {p.scope === "chat+company" ? <Check aria-hidden className="agent-picker-check" /> : null}
+        </DropdownMenu.RadioItem>
+      </DropdownMenu.RadioGroup>
+      <p className="ai-menu-note agent-picker-hint">{SCOPE_HINT[p.scope]}</p>
+    </>
+  ) : null
+
+  return (
+    <DropdownMenu.Content className="glass-menu ai-menu agent-picker" align="end" sideOffset={6} collisionPadding={8}>
+      <div key={page} className="agent-picker-page" data-page={page} data-back={(page === "main" && p.back) || undefined}>
+        {page === "ai" && agent ? aiPage : page === "model" && agent ? modelPage : summary}
+      </div>
+      {p.ready && p.ready !== "ready" ? (
+        <div className="ai-menu-note">
+          {NOT_READY_TEXT[p.ready]}{" "}
+          <DropdownMenu.Item asChild className="ai-menu-link">
+            <Link href="/system/connectors">{FINISH_SETUP}</Link>
+          </DropdownMenu.Item>
+        </div>
+      ) : null}
+      {p.message ? (
+        <p className="ai-menu-error" role="alert">
+          {p.message}
+        </p>
+      ) : null}
+      {page === "ai" || !agent ? (
+        <>
+          <DropdownMenu.Separator className="glass-menu-separator" />
+          <DropdownMenu.Item asChild className="glass-menu-item ai-menu-link">
+            <Link href="/system/connectors">AI agents and sign-in</Link>
+          </DropdownMenu.Item>
+        </>
+      ) : null}
     </DropdownMenu.Content>
   )
 }

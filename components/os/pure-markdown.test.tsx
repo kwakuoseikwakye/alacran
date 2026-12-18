@@ -37,3 +37,35 @@ describe("tables in an answer", () => {
     expect(html("| A |\n|---|\n| <img src=x> |")).toContain("&lt;img src=x&gt;")
   })
 })
+
+describe("links in an answer", () => {
+  it("makes a written link and a bare web address clickable, opening outside the app", () => {
+    const out = html("See [the docs](https://example.com/a?b=1) or https://example.org/x.")
+    expect(out).toContain('<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">the docs</a>')
+    expect(out).toContain('<a href="https://example.org/x" target="_blank" rel="noopener noreferrer">https://example.org/x</a>')
+    expect(out).toContain("<span>.</span>")
+  })
+  it("never links anything but a web or mail address, so a script link stays text", () => {
+    const out = html("[click](javascript:alert(1)) and [mail](mailto:a@b.co)")
+    expect(out).not.toContain('href="javascript')
+    expect(out).toContain("[click](javascript:alert(1))")
+    expect(out).toContain('<a href="mailto:a@b.co"')
+  })
+  it("keeps bold and code working beside a link", () => {
+    const out = html("**Bold** [x](https://a.co) `code`")
+    expect(out).toContain("<strong>Bold</strong>")
+    expect(out).toContain("<code>code</code>")
+    expect(out).toContain('href="https://a.co"')
+  })
+})
+
+describe("nested lists in an answer", () => {
+  it("puts an indented item inside the item above it", () => {
+    const out = html("- Fruit\n  - Apple\n  - Pear\n- Veg")
+    expect(out).toBe('<div class="chat-md"><ul><li><span>Fruit</span><ul><li><span>Apple</span></li><li><span>Pear</span></li></ul></li><li><span>Veg</span></li></ul></div>')
+  })
+  it("nests a bullet list under a numbered step, three levels deep", () => {
+    const out = html("1. Step\n   - a\n     - deep\n2. Next")
+    expect(out).toBe('<div class="chat-md"><ol start="1"><li><span>Step</span><ul><li><span>a</span><ul><li><span>deep</span></li></ul></li></ul></li><li><span>Next</span></li></ol></div>')
+  })
+})

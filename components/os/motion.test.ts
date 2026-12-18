@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { blendablePath, flyToApprovals, prefersReducedMotion, shouldBlend } from "./motion"
+import { blendablePath, burst, flyToApprovals, prefersReducedMotion, shouldBlend } from "./motion"
 
 // The flight plays after an approval has already been saved. Whatever the
 // page looks like, it has to finish quickly and quietly — never throw, never
@@ -100,5 +100,56 @@ describe("blendablePath", () => {
 
   it("keeps an explicit same-tab target", () => {
     expect(blendablePath(link("/settings", { target: "_self" }), here)).toBe("/settings")
+  })
+})
+
+// The little celebration when you react or approve: decoration on a change already made, so it must never throw,
+// and it sends a fixed handful of pieces that remove themselves.
+describe("burst", () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const fakeDocument = () => {
+    const pieces: Array<{ style: Record<string, string>; textContent: string; remove: ReturnType<typeof vi.fn>; animate: ReturnType<typeof vi.fn> }> = []
+    const finish = { finished: Promise.resolve() }
+    const doc = {
+      createElement: () => {
+        const el = { style: {} as Record<string, string>, textContent: "", setAttribute: vi.fn(), remove: vi.fn(), animate: vi.fn(() => finish) }
+        pieces.push(el)
+        return el
+      },
+      body: { appendChild: vi.fn() },
+    }
+    return { doc, pieces }
+  }
+  const from = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 20, height: 20 }) } as unknown as Element
+
+  it("does nothing without an element, or when the person asked for reduced motion", async () => {
+    await expect(burst(null)).resolves.toBeUndefined()
+    const { doc } = fakeDocument()
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) })
+    vi.stubGlobal("document", doc)
+    await burst(from, "👍")
+    expect(doc.body.appendChild).not.toHaveBeenCalled()
+  })
+
+  it("flies a handful of pieces out of the element's centre, hidden from screen readers, and cleans them up", async () => {
+    const { doc, pieces } = fakeDocument()
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) })
+    vi.stubGlobal("document", doc)
+    await burst(from, "🎉")
+    expect(pieces.length).toBeGreaterThanOrEqual(6)
+    expect(pieces.length).toBeLessThanOrEqual(12)
+    expect(pieces.some((p) => p.textContent === "🎉")).toBe(true)
+    for (const p of pieces) {
+      expect(p.style.left).toBe("110px")
+      expect(p.style.top).toBe("60px")
+      expect(p.style.pointerEvents).toBe("none")
+      expect(p.remove).toHaveBeenCalled()
+    }
+  })
+
+  it("swallows a failure: the reaction it decorates has already happened", async () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) })
+    vi.stubGlobal("document", { createElement: () => { throw new Error("no") }, body: { appendChild: vi.fn() } })
+    await expect(burst(from)).resolves.toBeUndefined()
   })
 })

@@ -14,9 +14,10 @@ describe("NAV_GROUPS", () => {
   it("is the company's pages, then the foot", () => {
     expect(NAV_GROUPS.map((group) => group.id)).toEqual(["company", "foot"])
     expect(NAV_GROUPS[0].label).toBe("Company")
-    // Company profile is a company page: off the sidebar (2026-12-11), in the switcher and the chat's name menu.
-    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["records", "skills", "agents"])
-    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["connectors", "terminal", "settings"])
+    // Company profile is back in the sidebar, on top of Connected tools (owner, 2026-12-18), and still in the
+    // switcher and the chat's name menu.
+    expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["records", "skills"])
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["agents", "connectors", "terminal", "settings"])
   })
 
   it("uses unique slugs", () => {

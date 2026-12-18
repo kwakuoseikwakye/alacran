@@ -17352,6 +17352,11 @@ Alacrán is easier to read, and its pages now look like they belong together.
 - **On a narrow window, the message box gives your words their own line**, with the buttons underneath.
 - **Alacrán follows your Mac's Reduce transparency and Increase contrast settings.**
 - **Connected tools now says which AI agents you can pick in a chat.** It still said Codex and Antigravity couldn't be used there.
+- **Links in an answer can be clicked**, and a list inside a list shows indented under its item.
+- **The AI picker at the top of a chat is simpler**: one line for the AI, one for the model, and a Thinking control that says what each level does. Lists of AIs and models slide in when you need them.
+- **Company profile is back in the sidebar**, above Connected tools.
+- **The Companies page uses plain words**: "Company" and "No tools connected yet".
+- **Reacting feels livelier**: the reactions spring up, the one under your pointer lifts, and picking one sends out a little burst of sparkles. Saving a fact or approving a drafted action does the same.
 
 **How it was found.** The owner asked for the `apple-design` skill to be used on
 "our design problem" without naming one, so the real app was measured page by
@@ -17378,6 +17383,28 @@ but is not a control.
 near-white tile (1.9:1). The company tile's "Agent running" badge, which said
 the same thing as the line under it.
 
-**Left open.** The Companies page in Advanced mode still shows engineering words
-("command-set", "none configured yet"). Links and nested lists in an answer
-still show as plain text.
+**Second pass, same day (owner, 2026-12-18).** The two items left open above
+were fixed, and three more asks landed with them.
+
+- *Plain words.* `KIND_LABEL` moved to `lib/adapters/types.ts` so the company
+  tile and Preferences share it; `NO_INTEGRATION_STATUS` reads "No tools
+  connected yet".
+- *Links and nested lists.* The reading variant links `[text](url)` and bare
+  web addresses, only for `http(s):` and `mailto:` (a `javascript:` link stays
+  text), opening outside the app. An item indented two or more spaces past its
+  list nests under the item above it, to any depth.
+- *Sidebar.* Company profile is the foot's first row, above Connected tools,
+  reversing the 2026-12-11 call; it stays in the switcher and the name menu.
+- *The AI picker,* rebuilt after a reference recording the owner supplied: a
+  summary page (AI with 5h and Week bars of what is left, Model, then Thinking
+  as a segmented control with one line on what the chosen effort does) and two
+  list pages that slide in from the right and back out to the left. Scope and
+  "Use the company's default" moved to the model page; usage to the AI page.
+  "XHigh" reads "X-High".
+- *Motion,* after a reference video of playful, physical UI: `burst()` in
+  `components/os/motion.ts` sends a reaction's emoji up and seven sparks out
+  where it was pressed, also on a kept fact and an approved tool action. The
+  reaction picker's emoji spring in one after another and lift under the
+  pointer; a newly added reaction pops in, ones already there stay still. All
+  of it is off under reduced motion. The video's drag-to-snooze, pull-up sheets
+  and swipe-to-act rows were not copied: nothing in the chat is dragged.

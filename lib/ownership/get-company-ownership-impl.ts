@@ -41,7 +41,7 @@ export async function getCompanyOwnershipImpl(
   // gog's auth is per-machine,
   // not per-company, so if it's connected at all, any company's commands
   // could use it, and this dashboard should say so rather than a blanket
-  // "none configured yet" that isn't true.
+  // "No tools connected yet" that isn't true.
   const integrationStatus =
     perCompanyStatus !== NO_INTEGRATION_STATUS
       ? perCompanyStatus

@@ -2569,27 +2569,59 @@ select option {
 .ai-menu-limit-when { color:var(--text-3); }
 .ai-menu-limit-figure meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:3px; }
 .ai-menu-limit-figure meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:3px; }
-.agent-picker-mark { width:14px; height:14px; }
+.agent-picker-mark, .agent-picker-mark svg { display:inline-block; width:14px; height:14px; flex:none; }
+.agent-picker-label-effort { color:var(--text-3); }
+.glass-menu-item > span.agent-picker-mark { flex:none; overflow:visible; }
 .agent-picker-trigger[aria-disabled="true"] { opacity:.6; cursor:default; }
 .agent-picker-trigger[aria-disabled="true"]:hover { background:var(--surface); color:var(--text-2); }
 /* A narrow header keeps the mark: the trigger's aria-label still says agent, model and effort. */
 @media (max-width: 560px) { .agent-picker-label, .agent-picker-trigger .ai-chip-left { display:none; } }
-.agent-picker-rail { display:flex; gap:4px; padding:4px 4px 6px; }
-.agent-picker-rail-item { display:flex; flex:1 1 0; min-width:0; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:52px; padding:6px 4px; border-radius:var(--r-control); color:var(--text-2); outline:0; cursor:default; }
-.agent-picker-rail-name { max-width:100%; font-size:12px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
-.agent-picker-rail-item[data-current="true"] { background:var(--surface-2); color:var(--text); }
-.agent-picker-rail-item[data-highlighted] { outline:2px solid var(--focus); outline-offset:-2px; }
 /* Beats .glass-menu-item > span (flex:1, one line), which squeezed this line beside the label. */
 .ai-menu-item > .agent-picker-sub { flex:0 0 100%; white-space:normal; overflow:visible; color:var(--text-2); font-size:12px; }
 .agent-picker-check { width:13px; height:13px; flex:none; color:var(--text-2); }
 .agent-picker-hint { padding-top:0; color:var(--text-3); }
-.agent-picker-agent { display:flex; align-items:center; gap:8px; padding:6px 10px 0; color:var(--text); font-size:13px; font-weight:600; }
 .agent-picker-version { padding:1px 7px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-3); font-size:12px; font-weight:500; }
-.agent-picker-efforts { display:flex; flex-wrap:wrap; gap:4px; padding:2px 10px 8px; }
-.agent-picker-effort { padding:4px 10px; border-radius:var(--r-pill); background:var(--surface-2); color:var(--text-2); font-size:12px; outline:0; cursor:default; }
-.agent-picker-effort[data-state="checked"] { background:var(--accent-soft); color:var(--text); }
-.agent-picker-effort[data-highlighted] { outline:2px solid var(--focus); outline-offset:1px; }
 .agent-picker-effort[data-disabled] { opacity:.55; }
+/* The menu itself, after the owner's reference (2026-12-16): a summary of two rows that lead on (AI, Model), then a
+   Thinking control with one line on what the chosen effort does. The lists are pages that slide in from the right
+   and back out to the left, so you always know which way "back" is. */
+.ai-menu.agent-picker { width:min(340px, calc(100vw - 16px)); padding:8px; }
+.agent-picker-page { display:grid; }
+.agent-picker-page:is([data-page="ai"], [data-page="model"]) { animation:picker-forward .34s var(--ease) both; }
+.agent-picker-page[data-back] { animation:picker-back .34s var(--ease) both; }
+@keyframes picker-forward { from { opacity:0; transform:translateX(18px); } }
+@keyframes picker-back { from { opacity:0; transform:translateX(-18px); } }
+.agent-picker-row, .agent-picker-back { display:flex; align-items:center; gap:10px; padding:0 10px; border-radius:var(--r-control); outline:0; cursor:default; }
+.agent-picker-row { min-height:44px; font-size:14px; }
+.agent-picker-row[data-highlighted], .agent-picker-back[data-highlighted] { background:var(--accent-soft); }
+.agent-picker-row-icon { display:grid; place-items:center; width:18px; flex:none; color:var(--text-2); }
+.agent-picker-row-icon svg { width:16px; height:16px; }
+.agent-picker-row-label { width:50px; flex:none; color:var(--text-2); }
+.agent-picker-row-value { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
+.agent-picker-bars { display:flex; gap:10px; flex:none; color:var(--text-2); font-size:12px; }
+.agent-picker-bar { display:inline-flex; align-items:center; gap:6px; }
+.agent-picker-bar meter { width:28px; height:4px; }
+.agent-picker-bar meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:2px; }
+.agent-picker-bar meter::-webkit-meter-optimum-value { background:var(--success); border-radius:2px; }
+.agent-picker-bar meter::-webkit-meter-suboptimum-value { background:var(--warning); border-radius:2px; }
+.agent-picker-bar meter::-webkit-meter-even-less-good-value { background:var(--destructive); border-radius:2px; }
+.agent-picker-row-chevron { width:15px; height:15px; flex:none; color:var(--text-3); }
+.agent-picker-back { min-height:38px; margin-bottom:2px; padding-left:6px; gap:6px; font-size:14px; font-weight:600; }
+.agent-picker-back > svg { width:16px; height:16px; color:var(--text-2); }
+.agent-picker-back-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-picker-thinking { display:flex; align-items:center; gap:10px; padding:8px 10px 8px; color:var(--text); font-size:14px; }
+.agent-picker-thinking svg { width:16px; height:16px; color:var(--text-2); }
+/* A segmented control: one track, the chosen effort raised out of it. */
+.agent-picker-efforts { display:flex; gap:2px; margin:0 2px; padding:3px; border-radius:var(--r-pill); background:var(--surface-2); }
+.agent-picker-effort {
+  flex:1 1 auto; min-width:0; padding:6px 7px; border-radius:var(--r-pill); color:var(--text-2); font-size:13px; text-align:center;
+  white-space:nowrap; outline:0; cursor:default; transition:background-color .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.agent-picker-effort[data-highlighted] { color:var(--text); }
+.agent-picker-effort[data-highlighted]:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.agent-picker-effort[data-state="checked"] { background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgb(0 0 0 / .35); }
+.agent-picker-effort-hint { padding:8px 10px 4px; color:var(--text-2); font-size:12.5px; line-height:1.4; }
+@media (prefers-reduced-motion: reduce) { .agent-picker-page { animation:none !important; } .agent-picker-effort { transition:none; } }
 
 /* The workspace switcher beside the toolbar buttons. A native select, so the
    list, keyboard and screen-reader behaviour are the platform's own. The global
@@ -3005,6 +3037,10 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-md ul, .chat-md ol { display: grid; gap: 4px; padding-left: 22px; }
 .chat-md ul { list-style: disc; }
 .chat-md ol { list-style: decimal; }
+.chat-md li > ul, .chat-md li > ol { margin-top: 4px; }
+.chat-md li > ul { list-style: circle; }
+.chat-md a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.chat-md a:hover { text-decoration-color: var(--text); }
 .chat-md strong { font-weight: 650; }
 .chat-table { max-width: 100%; overflow-x: auto; }
 .chat-table:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -3070,6 +3106,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-reaction-picker { display: flex; gap: 2px; min-width: 0; padding: 4px; }
 .chat-reaction-picker button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-control); font-size: 18px; }
 .chat-reaction-picker button:hover { background: var(--accent-soft); }
+/* Reactions feel like tapbacks: each springs up in turn, the one under the pointer lifts, and a new one pops in. */
+.chat-reaction-picker button { animation: emoji-in .42s var(--spring) both; animation-delay: calc(var(--i, 0) * 28ms); transition: transform .3s var(--spring), background-color .15s var(--ease); }
+.chat-reaction-picker button:is(:hover, :focus-visible) { transform: translateY(-3px) scale(1.22); }
+.chat-reactions button[data-new] { animation: reaction-pop .5s var(--spring) both; }
+@keyframes emoji-in { from { opacity: 0; transform: translateY(8px) scale(.5); } }
+@keyframes reaction-pop { from { opacity: 0; transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) {
+  .chat-reaction-picker button, .chat-reactions button[data-new] { animation: none; transition: none; }
+  .chat-reaction-picker button:is(:hover, :focus-visible) { transform: none; }
+}
 .chat-reactions { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-reactions button { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text-2); font-size: 12px; }
 .chat-reactions button:hover { background: var(--surface-2); color: var(--text); }
