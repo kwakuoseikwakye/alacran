@@ -83,12 +83,14 @@
   --sidebar-solid: #18181b;
 
   /* Three radii — what you press, what you read, and pills — and the one
-     spring every motion shares: a small overshoot, then settle. */
+     spring every motion shares: a small overshoot, then settle. A real spring (damping .78) whose motion spans its
+     whole duration: the one before it arrived in the first fifth of it, so a .2s menu moved for 40ms and the motion
+     was over before anyone saw it (owner, 2026-12-18: "the animations are too fast to see"). */
   --r-control: 8px;
   --r-panel: 14px;
   --r-pill: 999px;
   --toolbar-h: 52px;
-  --spring: linear(0, 0.063, 0.22 5.4%, 0.43 8.5%, 0.853 15.6%, 0.99 19.3%, 1.052 22.6%, 1.066 25.6%, 1.056 28.9%, 1.009 38.1%, 0.993 44.3%, 1.001 60.4%, 1);
+  --spring: linear(0, 0.022 2.8%, 0.08 5.6%, 0.159 8.3%, 0.251 11.1%, 0.347 13.9%, 0.443 16.7%, 0.534 19.4%, 0.618 22.2%, 0.693 25%, 0.759 27.8%, 0.816 30.6%, 0.863 33.3%, 0.903 36.1%, 0.935 38.9%, 0.96 41.7%, 0.979 44.4%, 0.994 47.2%, 1.005 50%, 1.012 52.8%, 1.016 55.6%, 1.019 58.3%, 1.02 61.1%, 1.019 66.7%, 1.016 72.2%, 1.012 77.8%, 1.008 83.3%, 1.005 88.9%, 1.002 97.2%, 1);
 
   /* Root fallback tokens map dynamically to active FounderOS theme */
   --background: var(--bg);
@@ -2091,6 +2093,23 @@ select option {
 /* The chats and company pages scroll; the foot below stays pinned. Each region
    carries its own highlight, measured against itself. */
 .app-sidebar-scroll { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow-x: hidden; overflow-y: auto; }
+/* A long chat list (owner, 2026-12-18): no scrollbar, which narrowed every row and the search box the moment the
+   list grew past the foot; instead the list fades out at the bottom while there is more below it, and the "Chats"
+   label and the search stay pinned at the top with a hairline once the list has scrolled under them. Both fades run
+   on the list's own scroll position, so a list that fits has neither. */
+@property --sidebar-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.app-sidebar-scroll {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sidebar-fade)), transparent);
+  animation: sidebar-fade linear both; animation-timeline: scroll(self);
+}
+.app-sidebar-scroll::-webkit-scrollbar { display: none; }
+@keyframes sidebar-fade { from, 90% { --sidebar-fade: 40px; } to { --sidebar-fade: 0px; } }
+.app-sidebar-chats-head { position: sticky; top: 0; z-index: 3; background: var(--sidebar-solid); }
+@supports (animation-timeline: scroll()) {
+  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: scroll(); animation-range: 0 16px; }
+}
+@keyframes sidebar-head { from { box-shadow: 0 1px 0 transparent; } to { box-shadow: 0 1px 0 var(--border); } }
 .app-sidebar-group { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-group-label { padding: 0 10px 4px; color: var(--text-3); font-size: 12px; font-weight: 500; }
 /* The red count of everything waiting sits on "Chats" and opens the chat's tray. */
@@ -2100,10 +2119,10 @@ select option {
 /* The open company's chats, indented under a hairline guide so a chat never reads as a page. */
 .app-sidebar-chats { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-chats::before {
-  content: ""; position: absolute; top: 2px; bottom: 2px; left: 19px; width: 1px;
+  content: ""; position: absolute; top: 2px; bottom: 2px; left: 17.5px; width: 1px;
   background: var(--border-strong); pointer-events: none;
 }
-.app-sidebar-link.app-sidebar-chat { min-height: 28px; padding-left: 38px; font-size: 12.5px; color: var(--text-3); width: 100%; text-align: left; gap: 7px; }
+.app-sidebar-link.app-sidebar-chat { min-height: 28px; padding-left: 36px; font-size: 12.5px; color: var(--text-3); width: 100%; text-align: left; gap: 7px; }
 .app-sidebar-link.app-sidebar-chat:hover, .app-sidebar-link.app-sidebar-chat[aria-current="page"] { color: var(--text); }
 .app-sidebar-link.app-sidebar-chat > svg { width: 13px; height: 13px; }
 .app-sidebar-link.app-sidebar-chat:disabled { cursor: progress; }
@@ -2115,8 +2134,26 @@ select option {
 /* The sidebar's chat actions (v276): each chat row's ⋯ menu, Search chats and its results, the Archived list.
    Tokens only. The ⋯ sits beside the row's link (never inside it) and shows on hover, on keyboard focus and
    while its menu is open; always on touch, where there is no hover. */
-.app-sidebar-chat-row { position: relative; }
-.app-sidebar-chat-row > .app-sidebar-link { padding-right: 30px; }
+.app-sidebar-chat-row { position: relative; touch-action: pan-y; }
+.app-sidebar-chat-slide { position: relative; }
+.app-sidebar-chat-slide > .app-sidebar-link { padding-right: 30px; }
+/* Swipe a chat (v289): the row follows the gesture and springs back, or slides out when archived. Each action's
+   colour rides beside the row, clipped sideways, so it fills exactly the gap the row opens, springing back included. */
+.app-sidebar-chat-row { overflow-x: clip; overflow-clip-margin: 2px; }
+.app-sidebar-chat-slide { transition: transform .5s var(--spring); }
+.app-sidebar-chat-row[data-swipe="drag"] .app-sidebar-chat-slide { transition: none; }
+.app-sidebar-chat-row[data-swipe="out"] .app-sidebar-chat-slide { transition: transform .26s cubic-bezier(.4, 0, 1, 1); }
+.app-sidebar-swipe {
+  position: absolute; top: 1px; bottom: 1px; width: 100%; display: flex; align-items: center;
+  border-radius: var(--r-control); color: var(--text); pointer-events: none;
+}
+.app-sidebar-swipe[data-side="start"] { right: calc(100% + 2px); justify-content: flex-end; padding-right: 12px; background: color-mix(in srgb, var(--warning) 32%, var(--surface-2)); }
+.app-sidebar-swipe[data-side="end"] { left: calc(100% + 2px); justify-content: flex-start; padding-left: 12px; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.app-sidebar-swipe svg { width: 14px; height: 14px; flex: none; opacity: .6; transition: scale .32s var(--spring), opacity .18s var(--ease); }
+.app-sidebar-chat-row[data-armed] .app-sidebar-swipe svg { scale: 1.35; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar-chat-slide, .app-sidebar-swipe svg { transition: none !important; }
+}
 .app-sidebar-chat-more {
   position: absolute; top: 50%; right: 3px; z-index: 2; transform: translateY(-50%);
   display: grid; place-items: center; width: 24px; height: 24px;
@@ -2133,12 +2170,22 @@ select option {
 .app-sidebar-chats[hidden] { display: none; }
 .app-sidebar-archived { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-chat-note:empty { padding: 0; }
-.app-sidebar-search { position: relative; display: flex; align-items: center; margin: 0 0 4px; }
-.app-sidebar-search > svg { position: absolute; left: 10px; width: 13px; height: 13px; color: var(--text-3); pointer-events: none; }
-.app-sidebar-search .glass-menu-search { margin: 0; padding: 0 28px 0 29px; color: var(--text); user-select: text; }
+.app-sidebar-search { position: relative; display: flex; align-items: center; margin: 0 0 6px; }
+/* On the sidebar's grid (owner, 2026-12-18): the glass centred under the logo and the foot's icons, the words
+   starting where "Demo Co" and the chat titles do. */
+.app-sidebar-search > svg { position: absolute; left: 11px; z-index: 1; width: 13px; height: 13px; color: var(--text-3); pointer-events: none; transition: color .18s var(--ease); }
+.app-sidebar-search .glass-menu-search { margin: 0; padding: 0 28px 0 35px; color: var(--text); user-select: text; }
+/* Focus: the app-wide field rule (five attribute selectors of weight, see .terminal-workspace-select) drew a bright
+   white ring that the scrolling list clipped at its edges. Here the field lifts a shade and its edge firms up,
+   inset so nothing can clip it. */
+.app-sidebar-search .glass-menu-search:focus {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent) !important;
+  background-color: var(--surface-2) !important;
+}
+.app-sidebar-search:focus-within > svg { color: var(--text-2); }
 .app-sidebar-search .glass-menu-search::placeholder { color: var(--text-3); }
 .app-sidebar-search .glass-menu-search::-webkit-search-cancel-button { display: none; }
-.app-sidebar-search .glass-menu-search:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .app-sidebar-search-clear {
   position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px;
   border-radius: var(--r-control); color: var(--text-3);
@@ -2150,7 +2197,7 @@ select option {
 @media (hover: none) {
   .app-sidebar-chat-more { opacity: 1; right: 0; width: 40px; height: 40px; }
   .app-sidebar-link.app-sidebar-chat { min-height: 40px; }
-  .app-sidebar-chat-row > .app-sidebar-link { padding-right: 44px; }
+  .app-sidebar-chat-slide > .app-sidebar-link { padding-right: 44px; }
   .app-sidebar-search .glass-menu-search { height: 40px; padding-right: 40px; }
   .app-sidebar-search-clear { right: 2px; width: 36px; height: 36px; }
 }
@@ -2215,7 +2262,7 @@ select option {
     display: flex; z-index: 70; width: min(320px, 86vw);
     padding-bottom: max(10px, env(safe-area-inset-bottom));
     box-shadow: 0 0 40px rgba(0, 0, 0, .35);
-    animation: drawer-in .3s var(--spring) both;
+    animation: drawer-in .42s var(--spring) both;
   }
   .app-drawer-backdrop { position: fixed; inset: 0; z-index: 65; background: rgba(0, 0, 0, .45); animation: backdrop-in .2s var(--ease) both; }
 }
@@ -2394,16 +2441,16 @@ select option {
 @keyframes glass-out { to { opacity: 0; transform: scale(.98); } }
 [data-radix-popper-content-wrapper] > [data-state="open"] {
   transform-origin: var(--radix-popper-transform-origin);
-  animation: glass-in .2s var(--spring) both;
+  animation: glass-in .34s var(--spring) both;
 }
-[data-radix-popper-content-wrapper] > [data-state="closed"] { animation: glass-out .14s var(--ease) both; }
+[data-radix-popper-content-wrapper] > [data-state="closed"] { animation: glass-out .18s var(--ease) both; }
 
 /* Everything you press gives under the finger, not only the primary button and the composer (which have their
    own). `scale`, not `transform`, so it composes with whatever already positions an element; in the base layer, so
    any component's own rule or utility wins. Links and rows give less than buttons: a whole row shrinking reads heavy. */
 @layer base {
   :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a[href]) {
-    transition: scale .26s var(--spring);
+    transition: scale .32s var(--spring);
   }
   :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]):where(:active:not(:disabled, [aria-disabled="true"], [data-variant="default"], .composer button, .composer-suggestions button)) {
     scale: .96;
@@ -2419,14 +2466,14 @@ select option {
    untouched. Unlayered, so it beats the primitives' own duration utilities. Centred windows spring; side panels
    don't, because a spring's overshoot would pull a panel off its edge and show a gap. */
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"][class*="zoom-in"])[data-state="open"] {
-  --tw-duration: .38s; --tw-ease: var(--spring); --tw-enter-scale: .9; --tw-enter-translate-y: 14px;
+  --tw-duration: .52s; --tw-ease: var(--spring); --tw-enter-scale: .9; --tw-enter-translate-y: 16px;
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])[data-state="closed"] {
-  --tw-duration: .18s; --tw-ease: cubic-bezier(.4, 0, 1, 1); --tw-exit-scale: .95;
+  --tw-duration: .22s; --tw-ease: cubic-bezier(.4, 0, 1, 1); --tw-exit-scale: .95;
 }
-[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="open"] { --tw-duration: .46s; --tw-ease: cubic-bezier(.32, .72, 0, 1); }
+[data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="open"] { --tw-duration: .56s; --tw-ease: cubic-bezier(.32, .72, 0, 1); }
 [data-slot="sheet-content"]:not([class*="zoom-in"])[data-state="closed"] { --tw-duration: .24s; --tw-exit-scale: 1; }
-:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .3s; }
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .36s; }
 /* The skills list beside the chat slides in when it opens (it mounts with the page, so this runs once per open). */
 @keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
 /* …and slides out before the page drops it (SkillsPanel waits for this, PANEL_CLOSE_MS). */
@@ -2435,22 +2482,22 @@ select option {
 
 /* The chat: what you send rises out of the box and settles, and the answer comes in after it. Only the newest turn
    moves: turns are keyed, so an older one never re-mounts and never replays, and opening a chat moves one turn only. */
-.home-chat-turns > li:last-child > .chat-user { transform-origin: 100% 100%; animation: sent-in .5s var(--spring) both; }
-.home-chat-turns > li:last-child > .chat-time-user { animation: fade-in .3s var(--ease) .15s both; }
+.home-chat-turns > li:last-child > .chat-user { transform-origin: 100% 100%; animation: sent-in .62s var(--spring) both; }
+.home-chat-turns > li:last-child > .chat-time-user { animation: fade-in .36s var(--ease) .2s both; }
 .home-chat-turns > li:last-child > :is(.chat-answer, .working-line, .chat-writing),
-.home-chat-turns > li:last-child .chat-card-wrap { animation: reply-in .42s var(--ease) both; }
+.home-chat-turns > li:last-child .chat-card-wrap { animation: reply-in .52s var(--ease) both; }
 @keyframes sent-in { from { opacity: 0; transform: translateY(28px) scale(.9); } }
-@keyframes reply-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes reply-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes fade-in { from { opacity: 0; } }
 
 /* The page blends; the sidebar stays live so its highlight can glide. */
 .app-sidebar { view-transition-name: app-sidebar; }
 ::view-transition-old(app-sidebar) { display: none; }
 ::view-transition-new(app-sidebar) { animation: none; }
-::view-transition-old(root) { animation: .14s var(--ease) both vt-out; }
-::view-transition-new(root) { animation: .26s var(--ease) both vt-in; }
+::view-transition-old(root) { animation: .2s var(--ease) both vt-out; }
+::view-transition-new(root) { animation: .42s var(--ease) both vt-in; }
 @keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(12px); } }
 
 /* Three drops that merge and part (the #a-gooey filter in app/layout.tsx). */
 .thinking { position: relative; display: inline-block; flex: none; width: 34px; height: 16px; color: currentColor; filter: url(#a-gooey); }
@@ -2586,11 +2633,11 @@ select option {
    Thinking control with one line on what the chosen effort does. The lists are pages that slide in from the right
    and back out to the left, so you always know which way "back" is. */
 .ai-menu.agent-picker { width:min(340px, calc(100vw - 16px)); padding:8px; }
-.agent-picker-page { display:grid; }
-.agent-picker-page:is([data-page="ai"], [data-page="model"]) { animation:picker-forward .34s var(--ease) both; }
-.agent-picker-page[data-back] { animation:picker-back .34s var(--ease) both; }
-@keyframes picker-forward { from { opacity:0; transform:translateX(18px); } }
-@keyframes picker-back { from { opacity:0; transform:translateX(-18px); } }
+.agent-picker-page { display:grid; grid-template-columns:minmax(0, 1fr); }
+.agent-picker-page:is([data-page="ai"], [data-page="model"]) { animation:picker-forward .42s var(--ease) both; }
+.agent-picker-page[data-back] { animation:picker-back .42s var(--ease) both; }
+@keyframes picker-forward { from { opacity:0; transform:translateX(28px); } }
+@keyframes picker-back { from { opacity:0; transform:translateX(-28px); } }
 .agent-picker-row, .agent-picker-back { display:flex; align-items:center; gap:10px; padding:0 10px; border-radius:var(--r-control); outline:0; cursor:default; }
 .agent-picker-row { min-height:44px; font-size:14px; }
 .agent-picker-row[data-highlighted], .agent-picker-back[data-highlighted] { background:var(--accent-soft); }
@@ -2599,6 +2646,10 @@ select option {
 .agent-picker-row-label { width:50px; flex:none; color:var(--text-2); }
 .agent-picker-row-value { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
 .agent-picker-bars { display:flex; gap:10px; flex:none; color:var(--text-2); font-size:12px; }
+/* The usage bars sit on their own line under the AI's name, lined up with it: beside a long name (Google Antigravity)
+   the row ran past the menu's edge (2026-12-18). */
+.agent-picker-row:has(.agent-picker-bars) { flex-wrap:wrap; row-gap:2px; padding-block:7px; }
+.agent-picker-row > .agent-picker-bars { order:1; flex-basis:100%; padding-left:86px; }
 .agent-picker-bar { display:inline-flex; align-items:center; gap:6px; }
 .agent-picker-bar meter { width:28px; height:4px; }
 .agent-picker-bar meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:2px; }
@@ -2933,7 +2984,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-split > main { flex: 0 1 auto; min-width: 0; }
 .chat-split:has(> .skills-panel) > main { flex-grow: 1; margin-inline: 24px; }
 .skills-panel {
-  animation: panel-in .42s cubic-bezier(.32, .72, 0, 1) both; /* slides in when it opens: see panel-in */
+  animation: panel-in .52s cubic-bezier(.32, .72, 0, 1) both; /* slides in when it opens: see panel-in */
   flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto; scrollbar-gutter: stable;
   display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
   border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
@@ -3107,9 +3158,9 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-reaction-picker button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-control); font-size: 18px; }
 .chat-reaction-picker button:hover { background: var(--accent-soft); }
 /* Reactions feel like tapbacks: each springs up in turn, the one under the pointer lifts, and a new one pops in. */
-.chat-reaction-picker button { animation: emoji-in .42s var(--spring) both; animation-delay: calc(var(--i, 0) * 28ms); transition: transform .3s var(--spring), background-color .15s var(--ease); }
+.chat-reaction-picker button { animation: emoji-in .55s var(--spring) both; animation-delay: calc(var(--i, 0) * 45ms); transition: transform .36s var(--spring), background-color .15s var(--ease); }
 .chat-reaction-picker button:is(:hover, :focus-visible) { transform: translateY(-3px) scale(1.22); }
-.chat-reactions button[data-new] { animation: reaction-pop .5s var(--spring) both; }
+.chat-reactions button[data-new] { animation: reaction-pop .62s var(--spring) both; }
 @keyframes emoji-in { from { opacity: 0; transform: translateY(8px) scale(.5); } }
 @keyframes reaction-pop { from { opacity: 0; transform: scale(.4); } }
 @media (prefers-reduced-motion: reduce) {

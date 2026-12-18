@@ -107,8 +107,39 @@ const namesEntry = (command: string, name: string) => new RegExp(`(^|[^\\w])${es
 
 const READERS = new Set(["cat", "head", "tail", "wc", "ls", "grep", "egrep", "diff", "cd", "pwd", "echo", "stat", "file"])
 const GIT_READ = /^git(\s+-C\s+\S+|\s+--no-pager)*\s+(diff|log|show|status|blame|ls-files)(\s|$)/
-// Unquoted only: quoted text is blanked before this test, so `sed -n 'w AGENTS.md'` can't pass as a print.
+// Unquoted only: quoted text is blanked before this test, so `sed -n 'w AGENTS.md'` can't pass as a print. A quoted
+// line range alone (`sed -n '1,90p'`) is unquoted first, since nothing else can hide in it.
 const SED_PRINT = /^sed\s+-n\s+[\d,$]+p(\s|$)/
+const NESTED = /`|\$\(|<\(|>\(|--output|--ext-diff/
+const HARMLESS_REDIRECT = /\d?>&\d|&?\d?>\s*\/dev\/null/g
+
+/**
+ * The command's pieces (split at `&&`, `||`, `;`, `|`, `&` and newlines), each as written and with its quoted text blanked.
+ * The blanking keeps every length, so a piece's two forms line up and a `;` inside quotes never splits anything.
+ */
+function pieces(command: string): { raw: string; bare: string }[] {
+  const bare = command
+    .replace(/(['"])([\d,$]+p)\1/g, " $2 ")
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => "Q".repeat(m.length))
+  const out: { raw: string; bare: string }[] = []
+  let at = 0
+  // A lone `&` (a background job) splits too; `2>&1` and `&>` don't.
+  for (const m of bare.matchAll(/&&|\|\||[;|\n]|(?<![>&])&(?![>&])/g)) {
+    out.push({ raw: command.slice(at, m.index), bare: bare.slice(at, m.index) })
+    at = m.index + m[0].length
+  }
+  out.push({ raw: command.slice(at), bare: bare.slice(at) })
+  return out
+}
+
+/** One piece starts with a known reader and redirects into nothing. */
+function readPiece(bare: string): boolean {
+  const s = bare.replace(HARMLESS_REDIRECT, "").trim()
+  if (s === "") return true
+  if (/[<>]/.test(s)) return false
+  return READERS.has(path.basename(s.split(/\s+/)[0])) || GIT_READ.test(s) || SED_PRINT.test(s)
+}
+
 /**
  * Every part of the command only reads: each piece starts with a known reader, nothing is redirected into a file and
  * nothing runs a nested command. Anything it doesn't recognise counts as a write, the safe direction.
@@ -117,24 +148,38 @@ const SED_PRINT = /^sed\s+-n\s+[\d,$]+p(\s|$)/
  * keeps coming to a card.
  */
 export function readsOnly(command: string): boolean {
-  if (/`|\$\(|<\(|>\(|--output|--ext-diff/.test(command)) return false
-  const unquoted = command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "Q").replace(/\d?>&\d|&?\d?>\s*\/dev\/null/g, "")
-  if (/[<>]/.test(unquoted)) return false
-  return unquoted.split(/&&|\|\||[;|\n]/).every((part) => {
-    const s = part.trim()
-    if (s === "") return true
-    return READERS.has(path.basename(s.split(/\s+/)[0])) || GIT_READ.test(s) || SED_PRINT.test(s)
-  })
+  return !NESTED.test(command) && pieces(command).every((p) => readPiece(p.bare))
 }
 
+/** Config whose every file can hold a token (`.git/config`, an MCP server's headers): any mention is a card. */
+const STRICT_CONFIG = [".git", ".mcp.json"]
+/** Config folders that mostly hold skills, notes and memory as plain text: a read of one of those runs. */
+const FOLDER_CONFIG = PROTECTED_CONFIG.filter((e) => e.endsWith("/") && e !== ".git/").map((e) => e.slice(0, -1))
+/** What a read inside a config folder may name: written text, never settings, transcripts (`.jsonl`) or credentials. */
+const TEXT_FILE = /\.(md|markdown|txt)$/i
+
 /**
- * At Auto, whether a command still comes to a card: it names a key file, `.env` or outside text, or a config folder
- * or `.mcp.json` (these can hold a token: `.git/config`, `~/.claude`), or it changes an instruction file.
+ * At Auto, whether a command still comes to a card: it names a key file, `.env` or outside text, or `.git` or
+ * `.mcp.json` (these can hold a token), or it changes an instruction file, or it does anything in a config folder
+ * (`.claude`, `.agents`, `.gemini`, `.kiro`) but list it or read a text file in it. Owner, 2026-12-18: "the chat keeps
+ * asking permission for bash commands even though it's on auto mode" — every such card in the real chats was
+ * `cat .agents/skills/…/SKILL.md` or `cat ~/.claude/projects/…/memory/*.md`.
+ *
+ * ponytail: still a text match, judged piece by piece. A piece that names a config folder must itself only read, so
+ * `cat ~/.claude/x.md; git fetch` runs, while `cd .claude && …` (whose later pieces act in there unnamed) is a card.
  */
 function commandNeedsCard(command: string, keyPaths: string[]): boolean {
   if (namesFloor(command, keyPaths)) return true
-  if (PROTECTED_CONFIG.filter((e) => !INSTRUCTION_FILES.includes(e)).some((e) => namesEntry(command, e.replace(/\/$/, "")))) return true
-  return INSTRUCTION_FILES.some((e) => namesEntry(command, e)) && !readsOnly(command)
+  if (STRICT_CONFIG.some((e) => namesEntry(command, e))) return true
+  const nested = NESTED.test(command)
+  return pieces(command).some(({ raw, bare }) => {
+    const inFolder = FOLDER_CONFIG.some((e) => namesEntry(raw, e))
+    if (!inFolder && !INSTRUCTION_FILES.some((e) => namesEntry(raw, e))) return false
+    if (nested || !readPiece(bare)) return true
+    if (!inFolder || path.basename(bare.trim().split(/\s+/)[0]) === "ls") return false
+    const tokens = raw.trim().split(/\s+/).map((t) => t.replace(/^['"]+|['"]+$/g, ""))
+    return tokens.some((t) => FOLDER_CONFIG.some((e) => namesEntry(t, e)) && !TEXT_FILE.test(t))
+  })
 }
 
 export async function decide(input: PolicyInput, deps: { realpath?: Realpath; exists?: Exists } = {}): Promise<Verdict> {

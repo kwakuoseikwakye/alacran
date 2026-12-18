@@ -55,6 +55,17 @@ describe("reading the CLI's rate-limit events", () => {
   })
 })
 
+// Owner's real chat, 2026-12-18: Claude Code now reports each window's figure under `unifiedWindows` only.
+describe("windowsFromEvents reads unifiedWindows", () => {
+  it("takes each window's utilization from there", () => {
+    const e = event({ status: "allowed", resetsAt: IN_TWO_HOURS, rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization: 0.08, resetsAt: IN_TWO_HOURS, status: "allowed" }, seven_day: { utilization: 0.26, resetsAt: IN_TWO_HOURS + 3600, status: "allowed" } } })
+    expect(windowsFromEvents([e], AT).map((w) => [w.type, w.utilization])).toEqual([
+      ["five_hour", 0.08],
+      ["seven_day", 0.26],
+    ])
+  })
+})
+
 // AC11: the chip's "N% left".
 describe("percentLeft", () => {
   const later = new Date(AT.getTime() + 3600_000).toISOString()

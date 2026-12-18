@@ -17408,3 +17408,73 @@ were fixed, and three more asks landed with them.
   pointer; a newly added reaction pops in, ones already there stay still. All
   of it is off under reduced motion. The video's drag-to-snooze, pull-up sheets
   and swipe-to-act rows were not copied: nothing in the chat is dragged.
+
+## v289 (2026-12-18): swipe a chat, every AI's usage, slower motion, fewer Auto questions
+
+### What's new for you (improvement, v1.11.0)
+
+Five things you asked for, in one update.
+
+- **Swipe a chat in the sidebar** with two fingers on the trackpad, or a finger on a touch screen: left to archive it, right to pin it to the top. A short swipe springs back. In Archived, swipe left to bring a chat back.
+- **Codex and Google Antigravity now show how much of their usage is left**, in the chat's top right corner and in the AI menu, the same way Claude does.
+- **Codex shows its own logo** in the AI menu and on Connected tools.
+- **Animations are slower and softer**, so you can see things open, slide and settle instead of jumping into place.
+- **The sidebar's search box lines up** with the logo, the chat names and the links below, and looks calmer when you click into it.
+- **A long chat list scrolls neatly**: no scrollbar squeezing the names, the list fades out above the links at the bottom, and "Chats" and the search box stay at the top while you scroll.
+- **Auto stops asking before reading skills and AI notes.** On Auto, a command that only reads text files in the AI's own folders, or lists them, now just runs. Anything that changes those folders still asks.
+
+**Swipe (owner, 2026-12-18: "the next feature already on the table").**
+`useChatSwipe` in `components/os/sidebar-chats.tsx` moves the row and its ⋯ menu
+in one sliding layer. A trackpad swipe arrives as `wheel` events with a bigger
+`deltaX` than `deltaY` (a non-passive listener, so the sidebar does not scroll
+sideways under it); it has no release event, so the gesture ends after 140ms of
+quiet. Touch and pen use pointer events with capture; a mouse drag is ignored,
+because it selects text and drags links. The commit line is 72px; past 150px the
+row follows at a quarter pace. Archive slides the row out first, then calls the
+same `archiveChat` the menu calls; a refusal brings the row back. Each action's
+colour rides beside the row inside a sideways clip, so it fills exactly the gap
+the row opens, spring-back included. No swipe to delete: it needs a
+confirmation, and the menu has one.
+
+**Usage for every chat agent.** `chatUsageSource` on `AiExecutor` (a total
+field) now answers for all four: Claude Code's `rate_limit_event`, Codex's
+newest `~/.codex/sessions/**/rollout-*.jsonl` (the last `token_count` line's
+`rate_limits`, read from the last 256 KB; minute windows 300/10080/43200 map to
+5h/Week/Month, the last for the free plan), and `agy usage --json` (memoized;
+the group whose models match the chat's model). Kiro and Kimi stay null. A new
+`getAgentUsage` action never throws. Claude Code's newer events carry their
+figures only in `unifiedWindows`, which is now read too, so Claude's bars fill
+again after its next answer. The AI menu puts the bars on their own line under
+the name: beside "Google Antigravity" they ran past the menu's edge.
+
+**Codex's mark** was traced from the Codex app's own icon (`app.icns`, 1024px)
+with potrace, as a `MANUAL_MARKS` entry, the way Antigravity's and Beeper's
+were. It had been borrowing OpenAI's.
+
+**Motion.** The shared `--spring` curve reached its target at about 19% of its
+duration, so a .3s entrance looked like 60ms. It is a damped spring now (damping
+0.78) and the visible entrances are 20-50% longer. Closing animations stay quick,
+and the panel close stays at 220ms, which a timer depends on.
+
+**Auto's questions.** Real chats asked about commands like `cat
+.agents/skills/x/SKILL.md; cat ~/.claude/projects/…/memory/notes.md`, because
+any command naming an agent-config folder was a card. `decide()` now splits a
+command into pieces and lets it run when every piece naming `.claude`,
+`.agents`, `.gemini` or `.kiro` only reads `.md`/`.markdown`/`.txt` files there
+or lists the folder. Still a card: anything naming `.git` or `.mcp.json`, a
+write, a redirect, a substitution, a background `&`, a glob, and a read of any
+other file (`.credentials.json`, `oauth_creds.json`, `.jsonl`).
+
+**The sidebar's search and a long chat list (owner, same day).** The search box
+sat 8px left of the sidebar's grid and its words 6px off the chat titles; it is
+on the grid now (icons centred at 28px, words starting at 46px, the same as the
+logo, the foot and the chat titles, whose guide line moved with them). Its
+focus ring was the app-wide field rule's bright white ring, which outranks a
+class and was clipped by the scrolling list; the sidebar's own `:focus` style
+now wins with `!important` (the `.terminal-workspace-select` precedent) and is
+drawn inset. A list longer than the sidebar showed an 11px scrollbar that
+narrowed every row and the search box and cut the last row off against the
+foot; the scrollbar is hidden, the list fades out over its last 40px while there
+is more below (a scroll-driven animation, so a list that fits has no fade), and
+"Chats" with its search is a sticky header that gains a hairline once the list
+scrolls under it.

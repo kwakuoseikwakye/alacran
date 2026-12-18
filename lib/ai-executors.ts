@@ -137,10 +137,11 @@ export type AiExecutor = {
    */
   chatModels: readonly ChatModel[] | null
   /**
-   * Where the chat's AI menu reads this AI's usage from, or `null` where its CLI's own output has not been
-   * measured for it. Only ever what the CLI already printed during a chat answer (lib/chat/limits.ts).
+   * Where the chat's AI menu reads this AI's usage from, or `null` where it has not been measured
+   * (lib/chat/agent-usage.ts): Claude Code's `rate_limit_event`s, Codex's own session log, Antigravity's
+   * `agy usage --json`. Each is the agent's own reading of its account; none is a request this app makes elsewhere.
    */
-  chatUsageSource: "claude-rate-limit-event" | null
+  chatUsageSource: "claude-rate-limit-event" | "codex-session-log" | "agy-usage" | null
   /** Absent means this executor has no supported way to seed an interactive
    *  session with a first message while staying open. */
   buildInteractiveIntroArgs?: (introPrompt: string) => string[]
@@ -466,9 +467,10 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // Not measured on this machine: no model list, no usage reading.
+    // No model list measured; the chat reads the agent's own catalog.
     chatModels: null,
-    chatUsageSource: null,
+    // Codex writes its account's rate limits into its own session log after every answer (measured 2026-12-18).
+    chatUsageSource: "codex-session-log",
     label: "Codex CLI",
     binaryName: "codex",
     installHint: "npm install -g @openai/codex",
@@ -544,9 +546,9 @@ export const AI_EXECUTORS: Record<AiExecutorId, AiExecutor> = {
     streamingRunArgs: null,
     streamingResumeArgs: null,
     interactiveResumeArgs: null,
-    // Not measured on this machine: no model list, no usage reading.
+    // No model list measured; the chat reads the agent's own catalog. Usage is `agy usage --json` (measured 2026-12-18).
     chatModels: null,
-    chatUsageSource: null,
+    chatUsageSource: "agy-usage",
     label: "Google Antigravity",
     // Antigravity had no MCP support at all when it was last measured (v99).
     // It was re-registered in v151 without that being re-checked, so this stays

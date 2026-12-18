@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import Link from "next/link"
-import { Ellipsis, Search, X } from "lucide-react"
+import { Archive, ArchiveRestore, Ellipsis, Pin, PinOff, Search, X } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
 import {
   AlertDialog,
@@ -24,6 +24,7 @@ import { archiveChat, deleteChat, pinChat, searchChats, unarchiveChat } from "@/
 import type { ChatSearchResult } from "@/lib/chat/chat-files"
 import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
+import { prefersReducedMotion } from "@/components/os/motion"
 
 /**
  * The sidebar's chat actions: each chat row's menu (Pin to top, Set up…, Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
@@ -52,6 +53,135 @@ export type ChatRowMenuProps = {
   children: ReactNode
 }
 
+/** How far a row is swiped before letting go acts, in px; short of it the row springs back. */
+export const SWIPE_COMMIT_PX = 72
+/** Past this the row follows at a quarter of the finger's pace, so it never runs off the sidebar. */
+const SWIPE_MAX_PX = 150
+/** A trackpad swipe has no "let go" event: the gesture has ended once its wheel events pause this long. */
+const WHEEL_END_MS = 140
+
+/** Where the row sits for a finger `dx` from where it started: rubber-banded past the stop, and on a side with no
+ *  action it barely gives at all. */
+export function swipeOffset(dx: number, startAllowed: boolean): number {
+  if (dx > 0 && !startAllowed) return Math.min(dx / 6, 12)
+  const sign = Math.sign(dx)
+  const d = Math.abs(dx)
+  return sign * (d <= SWIPE_MAX_PX ? d : SWIPE_MAX_PX + (d - SWIPE_MAX_PX) / 4)
+}
+
+/** What letting go at `offset` does: the start action (swiped right), the end action (left), or nothing. */
+export function swipeOutcome(offset: number, startAllowed: boolean): "start" | "end" | null {
+  if (offset <= -SWIPE_COMMIT_PX) return "end"
+  if (offset >= SWIPE_COMMIT_PX && startAllowed) return "start"
+  return null
+}
+
+/**
+ * Swipe a chat like a message in Mail (owner, 2026-12-18): left to archive (or unarchive, in Archived), right to pin
+ * or unpin. A two-finger trackpad swipe or a finger on a touch screen; a mouse drag is left alone, since it selects
+ * and drags links. The row follows the gesture, a colour fills the gap it opens, and the icon swells once letting go
+ * would act. Short of that it springs back. The ⋯ menu offers the same actions, for the keyboard and screen readers.
+ */
+function useChatSwipe(startAllowed: boolean, act: (side: "start" | "end") => Promise<boolean>) {
+  const row = useRef<HTMLDivElement>(null)
+  const [offset, setOffset] = useState(0)
+  const [moving, setMoving] = useState<"drag" | "settle" | "out">("settle")
+  const latest = useRef({ startAllowed, act })
+  latest.current = { startAllowed, act }
+  const pointer = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null)
+  const swallowClick = useRef(false)
+
+  const release = (at: number) => {
+    const side = swipeOutcome(at, latest.current.startAllowed)
+    if (side === "end") {
+      // Archive takes the row away: it slides on out, then the lists are read again. A refusal brings it back.
+      setMoving("out")
+      setOffset(-(row.current?.offsetWidth ?? 240))
+      const wait = prefersReducedMotion() ? 0 : 260
+      const back = () => {
+        setMoving("settle")
+        setOffset(0)
+      }
+      setTimeout(() => {
+        // Done, the lists are read again and this row goes; if it is somehow still here a moment later, it comes back.
+        void latest.current.act("end").then((ok) => (ok ? setTimeout(back, 1500) : back()), back)
+      }, wait)
+      return
+    }
+    setMoving("settle")
+    setOffset(0)
+    if (side === "start") void latest.current.act("start")
+  }
+
+  useEffect(() => {
+    const el = row.current
+    if (!el) return
+    let total = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onWheel = (event: WheelEvent) => {
+      // A vertical scroll is the sidebar's, unless a sideways swipe is already under way on this row.
+      if (total === 0 && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      total -= event.deltaX
+      const at = swipeOffset(total, latest.current.startAllowed)
+      setMoving("drag")
+      setOffset(at)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        total = 0
+        release(at)
+      }, WHEEL_END_MS)
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => {
+      el.removeEventListener("wheel", onWheel)
+      clearTimeout(timer)
+    }
+  }, [])
+
+  const handlers = {
+    onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+      if (event.pointerType === "mouse") return
+      pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false }
+    },
+    onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+      const p = pointer.current
+      if (!p || p.id !== event.pointerId) return
+      const dx = event.clientX - p.x
+      const dy = event.clientY - p.y
+      if (!p.dragging) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) pointer.current = null
+        else if (Math.abs(dx) > 10) {
+          p.dragging = true
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }
+        if (!p.dragging) return
+      }
+      setMoving("drag")
+      setOffset(swipeOffset(dx, latest.current.startAllowed))
+    },
+    onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+      const p = pointer.current
+      pointer.current = null
+      if (!p?.dragging) return
+      swallowClick.current = true
+      release(swipeOffset(event.clientX - p.x, latest.current.startAllowed))
+    },
+    onPointerCancel() {
+      if (pointer.current?.dragging) release(0)
+      pointer.current = null
+    },
+    // The finger that swiped lifts over the link: that is not a click on it.
+    onClickCapture(event: ReactMouseEvent) {
+      if (!swallowClick.current) return
+      swallowClick.current = false
+      event.preventDefault()
+      event.stopPropagation()
+    },
+  }
+  return { row, offset, moving, handlers }
+}
+
 /**
  * A chat row with its ⋯ menu, opened by the button or by a right-click (the context-menu key and Shift+F10 fire
  * the same event). The button sits beside the link, never inside it, so opening the menu never navigates.
@@ -73,14 +203,19 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
   const leaving = useRef(false)
   const more = useRef<HTMLButtonElement>(null)
 
+  const swipe = useChatSwipe(!archived, async (side) => (side === "start" ? togglePinned() : toggleArchive()))
+  const armed = Math.abs(swipe.offset) >= SWIPE_COMMIT_PX && (swipe.offset < 0 || !archived)
+
   async function toggleArchive() {
     const res = await (archived ? unarchiveChat : archiveChat)(companyId, chat.chatId).catch(() => ({ ok: false, message: FAILED }))
     onChanged(res.message, res.ok)
+    return res.ok
   }
 
   async function togglePinned() {
     const res = await pinChat(companyId, chat.chatId, !chat.pinned).catch(() => ({ ok: false, message: FAILED }))
     onChanged(res.message, res.ok)
+    return res.ok
   }
 
   async function saveName() {
@@ -128,7 +263,11 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
 
   return (
     <div
+      ref={swipe.row}
       className="app-sidebar-chat-row"
+      data-swipe={swipe.offset !== 0 ? swipe.moving : undefined}
+      data-armed={armed || undefined}
+      {...swipe.handlers}
       onContextMenu={(event) => {
         // A right-click inside the portalled menu or dialog bubbles here through React: not this row's.
         if (!event.currentTarget.contains(event.target as Node)) return
@@ -136,6 +275,17 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
         setOpen(true)
       }}
     >
+      <div className="app-sidebar-chat-slide" style={swipe.offset !== 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
+        {/* Decoration that rides beside the row and is pulled into view by the swipe: the ⋯ menu names the same
+            actions in words. */}
+        {archived ? null : (
+          <span aria-hidden className="app-sidebar-swipe" data-side="start">
+            {chat.pinned ? <PinOff /> : <Pin />}
+          </span>
+        )}
+        <span aria-hidden className="app-sidebar-swipe" data-side="end">
+          {archived ? <ArchiveRestore /> : <Archive />}
+        </span>
       {children}
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
@@ -188,6 +338,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      </div>
       <Dialog
         open={renaming}
         onOpenChange={(next) => {

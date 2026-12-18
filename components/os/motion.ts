@@ -45,12 +45,12 @@ export function flyToApprovals(from: Element | null): Promise<void> {
         { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 18}px) scale(0.4)`, opacity: 0.9, offset: 0.55 },
         { transform: `translate(${dx}px, ${dy}px) scale(0.05)`, opacity: 0 },
       ],
-      { duration: 560, easing: "cubic-bezier(.5, 0, .2, 1)" }
+      { duration: 720, easing: "cubic-bezier(.5, 0, .2, 1)" }
     )
     return flight.finished
       .then(() => {
         target.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], {
-          duration: 380,
+          duration: 460,
           easing: "cubic-bezier(.2, .8, .2, 1)",
         })
       })
@@ -94,7 +94,7 @@ export function burst(from: Element | null, glyph?: string): Promise<void> {
       const el = piece("✦", 12 + (i % 3) * 4)
       el.style.color = SPARK_COLOURS[i % SPARK_COLOURS.length]
       const angle = (i / SPARKS) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.25 : -0.15)
-      const reach = 34 + (i % 3) * 12
+      const reach = 40 + (i % 3) * 14
       const dx = Math.cos(angle) * reach
       const dy = Math.sin(angle) * reach
       flights.push(
@@ -105,7 +105,8 @@ export function burst(from: Element | null, glyph?: string): Promise<void> {
               { transform: `translate(${dx * 0.7}px, ${dy * 0.7}px) scale(1) rotate(90deg)`, opacity: 1, offset: 0.35, easing: "ease-in" },
               { transform: `translate(${dx}px, ${dy + 6}px) scale(.4) rotate(160deg)`, opacity: 0 },
             ],
-            { duration: 620 + i * 20 }
+            // Slow enough to see (owner, 2026-12-18: "too fast to see"): the first cut was over in about half a second.
+            { duration: 900 + i * 30 }
           )
           .finished.catch(() => {})
           .finally(() => el.remove())
@@ -121,7 +122,7 @@ export function burst(from: Element | null, glyph?: string): Promise<void> {
               { transform: "translateY(-14px) scale(1.5)", opacity: 1, offset: 0.3, easing: "ease-in" },
               { transform: "translateY(-34px) scale(1.1)", opacity: 0 },
             ],
-            { duration: 700 }
+            { duration: 1000 }
           )
           .finished.catch(() => {})
           .finally(() => el.remove())

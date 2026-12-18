@@ -247,7 +247,7 @@ describe("UnifiedConnectionsBoard", () => {
   it("draws real marks and a lettermark where none is bundled", () => {
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "github", name: "GitHub" }))).toContain(BRAND_ICONS.github.path)
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "slack", name: "Slack" }))).toContain(BRAND_ICONS.slack.path)
-    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "codex", name: "Codex" }))).toContain(BRAND_ICONS.openai.path)
+    expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "codex", name: "Codex" }))).toContain(BRAND_ICONS.codex.path)
     expect(renderToStaticMarkup(React.createElement(BrandLogo, { slug: "zzz", name: "Zed" }))).not.toContain("<path")
   })
 

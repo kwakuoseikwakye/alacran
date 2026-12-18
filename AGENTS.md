@@ -28,7 +28,8 @@ specific promises about what leaves a user's machine.
   to be taught to use, so hiding them would hide the gentler path. "Make a
   skill from this chat" ships with the chat. So do the picker in the chat's
   header (agent, model and effort, for this chat or as the company's default),
-  the approvals pill, and the usage Claude Code reports. Full access, once
+  the approvals pill, and the usage each agent reports (Claude Code's
+  rate-limit events, Codex's session logs, `agy usage`; `chatUsageSource`). Full access, once
   verified, is the one Advanced-only level. So do Summarize earlier messages
   and Clear chat, in the chat's ⋯ menu.
   So do the sidebar's chat menu (Pin to top, Set up…, Rename…, Archive, Unarchive,
@@ -343,8 +344,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   which is why a chat session may carry Write. Commands (including `rm`, `mv`
   and redirects), web fetches and the person's own MCP tools are the
   classifier's call; a command Claude Code asks about is allowed by `decide()`
-  at Auto, except one naming a `PROTECTED_CONFIG` folder or `.mcp.json` as a
-  whole path name, one that changes an instruction file (`AGENTS.md`, `CLAUDE.md`,
+  at Auto, except one naming `.git` or `.mcp.json`, one naming a `.claude`,
+  `.agents`, `.gemini` or `.kiro` path unless every piece only reads text
+  files (`.md`, `.txt`) or lists the folder (owner, 2026-12-18), one that
+  changes an instruction file (`AGENTS.md`, `CLAUDE.md`,
   `GEMINI.md`; a command `readsOnly` recognises as only reading one runs), a key
   file, `.env` or outside text (a card). Never write a doc that promises more than that.
   On Codex and Antigravity `decide()` answers only what the agent itself asks

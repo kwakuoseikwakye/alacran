@@ -62,6 +62,8 @@ export const TOOL_BRAND: Partial<Record<ToolStatus["id"], BrandId>> = {
   kiro: "kiro",
   kimi: "kimi",
   "google-antigravity": "google-antigravity",
+  // Traced from the Codex app's own icon (2026-12-18); before it Codex was the one chat agent with no mark.
+  codex: "codex",
   beeper: "beeper",
 }
 
