@@ -2606,7 +2606,7 @@ select option {
    Thinking control with one line on what the chosen effort does. The lists are pages that slide in from the right
    and back out to the left, so you always know which way "back" is. */
 .ai-menu.agent-picker { width:min(340px, calc(100vw - 16px)); padding:8px; }
-.agent-picker-page { display:grid; }
+.agent-picker-page { display:grid; grid-template-columns:minmax(0, 1fr); }
 .agent-picker-page:is([data-page="ai"], [data-page="model"]) { animation:picker-forward .42s var(--ease) both; }
 .agent-picker-page[data-back] { animation:picker-back .42s var(--ease) both; }
 @keyframes picker-forward { from { opacity:0; transform:translateX(28px); } }
@@ -2619,6 +2619,10 @@ select option {
 .agent-picker-row-label { width:50px; flex:none; color:var(--text-2); }
 .agent-picker-row-value { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
 .agent-picker-bars { display:flex; gap:10px; flex:none; color:var(--text-2); font-size:12px; }
+/* The usage bars sit on their own line under the AI's name, lined up with it: beside a long name (Google Antigravity)
+   the row ran past the menu's edge (2026-12-18). */
+.agent-picker-row:has(.agent-picker-bars) { flex-wrap:wrap; row-gap:2px; padding-block:7px; }
+.agent-picker-row > .agent-picker-bars { order:1; flex-basis:100%; padding-left:86px; }
 .agent-picker-bar { display:inline-flex; align-items:center; gap:6px; }
 .agent-picker-bar meter { width:28px; height:4px; }
 .agent-picker-bar meter::-webkit-meter-bar { background:var(--surface-2); border:0; border-radius:2px; }
