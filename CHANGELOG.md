@@ -17419,6 +17419,8 @@ Five things you asked for, in one update.
 - **Codex and Google Antigravity now show how much of their usage is left**, in the chat's top right corner and in the AI menu, the same way Claude does.
 - **Codex shows its own logo** in the AI menu and on Connected tools.
 - **Animations are slower and softer**, so you can see things open, slide and settle instead of jumping into place.
+- **The sidebar's search box lines up** with the logo, the chat names and the links below, and looks calmer when you click into it.
+- **A long chat list scrolls neatly**: no scrollbar squeezing the names, the list fades out above the links at the bottom, and "Chats" and the search box stay at the top while you scroll.
 - **Auto stops asking before reading skills and AI notes.** On Auto, a command that only reads text files in the AI's own folders, or lists them, now just runs. Anything that changes those folders still asks.
 
 **Swipe (owner, 2026-12-18: "the next feature already on the table").**
@@ -17463,3 +17465,16 @@ or lists the folder. Still a card: anything naming `.git` or `.mcp.json`, a
 write, a redirect, a substitution, a background `&`, a glob, and a read of any
 other file (`.credentials.json`, `oauth_creds.json`, `.jsonl`).
 
+**The sidebar's search and a long chat list (owner, same day).** The search box
+sat 8px left of the sidebar's grid and its words 6px off the chat titles; it is
+on the grid now (icons centred at 28px, words starting at 46px, the same as the
+logo, the foot and the chat titles, whose guide line moved with them). Its
+focus ring was the app-wide field rule's bright white ring, which outranks a
+class and was clipped by the scrolling list; the sidebar's own `:focus` style
+now wins with `!important` (the `.terminal-workspace-select` precedent) and is
+drawn inset. A list longer than the sidebar showed an 11px scrollbar that
+narrowed every row and the search box and cut the last row off against the
+foot; the scrollbar is hidden, the list fades out over its last 40px while there
+is more below (a scroll-driven animation, so a list that fits has no fade), and
+"Chats" with its search is a sticky header that gains a hairline once the list
+scrolls under it.

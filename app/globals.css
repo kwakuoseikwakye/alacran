@@ -2093,6 +2093,23 @@ select option {
 /* The chats and company pages scroll; the foot below stays pinned. Each region
    carries its own highlight, measured against itself. */
 .app-sidebar-scroll { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow-x: hidden; overflow-y: auto; }
+/* A long chat list (owner, 2026-12-18): no scrollbar, which narrowed every row and the search box the moment the
+   list grew past the foot; instead the list fades out at the bottom while there is more below it, and the "Chats"
+   label and the search stay pinned at the top with a hairline once the list has scrolled under them. Both fades run
+   on the list's own scroll position, so a list that fits has neither. */
+@property --sidebar-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.app-sidebar-scroll {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sidebar-fade)), transparent);
+  animation: sidebar-fade linear both; animation-timeline: scroll(self);
+}
+.app-sidebar-scroll::-webkit-scrollbar { display: none; }
+@keyframes sidebar-fade { from, 90% { --sidebar-fade: 40px; } to { --sidebar-fade: 0px; } }
+.app-sidebar-chats-head { position: sticky; top: 0; z-index: 3; background: var(--sidebar-solid); }
+@supports (animation-timeline: scroll()) {
+  .app-sidebar-chats-head { animation: sidebar-head linear both; animation-timeline: scroll(); animation-range: 0 16px; }
+}
+@keyframes sidebar-head { from { box-shadow: 0 1px 0 transparent; } to { box-shadow: 0 1px 0 var(--border); } }
 .app-sidebar-group { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-group-label { padding: 0 10px 4px; color: var(--text-3); font-size: 12px; font-weight: 500; }
 /* The red count of everything waiting sits on "Chats" and opens the chat's tray. */
@@ -2102,10 +2119,10 @@ select option {
 /* The open company's chats, indented under a hairline guide so a chat never reads as a page. */
 .app-sidebar-chats { position: relative; display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-chats::before {
-  content: ""; position: absolute; top: 2px; bottom: 2px; left: 19px; width: 1px;
+  content: ""; position: absolute; top: 2px; bottom: 2px; left: 17.5px; width: 1px;
   background: var(--border-strong); pointer-events: none;
 }
-.app-sidebar-link.app-sidebar-chat { min-height: 28px; padding-left: 38px; font-size: 12.5px; color: var(--text-3); width: 100%; text-align: left; gap: 7px; }
+.app-sidebar-link.app-sidebar-chat { min-height: 28px; padding-left: 36px; font-size: 12.5px; color: var(--text-3); width: 100%; text-align: left; gap: 7px; }
 .app-sidebar-link.app-sidebar-chat:hover, .app-sidebar-link.app-sidebar-chat[aria-current="page"] { color: var(--text); }
 .app-sidebar-link.app-sidebar-chat > svg { width: 13px; height: 13px; }
 .app-sidebar-link.app-sidebar-chat:disabled { cursor: progress; }
@@ -2153,12 +2170,22 @@ select option {
 .app-sidebar-chats[hidden] { display: none; }
 .app-sidebar-archived { display: flex; flex-direction: column; gap: 1px; }
 .app-sidebar-chat-note:empty { padding: 0; }
-.app-sidebar-search { position: relative; display: flex; align-items: center; margin: 0 0 4px; }
-.app-sidebar-search > svg { position: absolute; left: 10px; width: 13px; height: 13px; color: var(--text-3); pointer-events: none; }
-.app-sidebar-search .glass-menu-search { margin: 0; padding: 0 28px 0 29px; color: var(--text); user-select: text; }
+.app-sidebar-search { position: relative; display: flex; align-items: center; margin: 0 0 6px; }
+/* On the sidebar's grid (owner, 2026-12-18): the glass centred under the logo and the foot's icons, the words
+   starting where "Demo Co" and the chat titles do. */
+.app-sidebar-search > svg { position: absolute; left: 11px; z-index: 1; width: 13px; height: 13px; color: var(--text-3); pointer-events: none; transition: color .18s var(--ease); }
+.app-sidebar-search .glass-menu-search { margin: 0; padding: 0 28px 0 35px; color: var(--text); user-select: text; }
+/* Focus: the app-wide field rule (five attribute selectors of weight, see .terminal-workspace-select) drew a bright
+   white ring that the scrolling list clipped at its edges. Here the field lifts a shade and its edge firms up,
+   inset so nothing can clip it. */
+.app-sidebar-search .glass-menu-search:focus {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent) !important;
+  background-color: var(--surface-2) !important;
+}
+.app-sidebar-search:focus-within > svg { color: var(--text-2); }
 .app-sidebar-search .glass-menu-search::placeholder { color: var(--text-3); }
 .app-sidebar-search .glass-menu-search::-webkit-search-cancel-button { display: none; }
-.app-sidebar-search .glass-menu-search:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .app-sidebar-search-clear {
   position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px;
   border-radius: var(--r-control); color: var(--text-3);

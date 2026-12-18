@@ -526,6 +526,8 @@ export function Sidebar({
                 </SidebarRow>
               ) : (
                 <>
+                  {/* The label and the search stay put while a long list scrolls under them. */}
+                  <div className="app-sidebar-chats-head">
                   <p className="app-sidebar-group-label">
                     Chats
                     {waiting > 0 ? (
@@ -551,6 +553,7 @@ export function Sidebar({
                       }}
                     />
                   ) : null}
+                  </div>
                   {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} /> : null}
                   <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`} hidden={searching}>
                     {openChats.map((chat) => chatRow(chat, false))}
