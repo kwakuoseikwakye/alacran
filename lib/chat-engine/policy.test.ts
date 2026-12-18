@@ -162,6 +162,32 @@ describe("decide: the named cases", () => {
       "cat .mcp.json",
     ]) expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("card")
   })
+  // Owner, 2026-12-18 ("keeps asking permission for bash commands even though it's on auto mode"): every card in the
+  // real chats was a read of skills or memory notes that named `.agents` or `.claude`.
+  it("auto-edits runs a read of a text file in a config folder, or a listing of one", async () => {
+    for (const command of [
+      "cat .agents/skills/alacran-dev-team/SKILL.md; echo ----; cat /Users/me/.claude/projects/-x/memory/{start,end}.md",
+      "sed -n '1,120p' /Users/me/co/.agents/skills/alacran-dev-team/SKILL.md",
+      "cat /Users/me/.claude/projects/-x/memory/release.md; echo ----; git fetch -q origin 2>&1 | tail -2; git log --oneline -3",
+      "ls /Users/me/co/records/engineering/ | grep 2026 | head -3; ls /Users/me/co/.agents/skills/alacran-dev-team/roles/",
+      "grep -n name .claude/skills/x/SKILL.md ~/.gemini/GEMINI.md",
+    ]) expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("allow")
+  })
+  it("auto-edits still cards a config-folder command that reads more than text, or does more than read", async () => {
+    for (const command of [
+      "cat ~/.claude/.credentials.json",
+      "grep -r token ~/.claude",
+      "cat ~/.claude/*",
+      "cat ~/.claude/projects/-x/abc.jsonl",
+      "cd ~/.claude && cat x.md",
+      "cp notes.md .claude/skills/x/SKILL.md",
+      "echo hi > .agents/skills/x/SKILL.md",
+      "cat .agents/skills/x/SKILL.md $(rm -rf x)",
+      "cat .agents/skills/x/SKILL.md & rm .agents/skills/x/SKILL.md",
+      "cat README.md & echo x > AGENTS.md",
+      "cat ~/.gemini/oauth_creds.json",
+    ]) expect(await run({ level: "auto-edits", kind: "command", paths: [], command })).toBe("card")
+  })
   it("auto-edits cards a command whose text it was not given", async () => expect(await run({ level: "auto-edits", kind: "command", paths: [] })).toBe("card"))
   it("ask cards a command", async () => expect(await run({ level: "ask", kind: "command", paths: [], command: "ls" })).toBe("card"))
   it("auto-edits allows an in-company edit after outside text, like the Terminal", async () => expect(await run({ level: "auto-edits", tainted: true })).toBe("allow"))
