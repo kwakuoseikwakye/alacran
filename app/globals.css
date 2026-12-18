@@ -505,8 +505,9 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 /* The side menu: grouped headings over plain anchors, sticky beside the content. */
 .preferences-toolbar { position:sticky; top:0; align-self:start; padding:10px 0; }
 .preferences-toolbar ul { display:grid; gap:2px; }
-.preferences-toolbar a { display:block; padding:9px 12px; border-radius:8px; color:var(--text-2); font-size:13px; }
+.preferences-toolbar a { display:block; padding:9px 12px; border-radius:8px; color:var(--text-2); font-size:13px; transition:background-color .18s var(--ease), color .18s var(--ease); }
 .preferences-toolbar a:hover,.preferences-toolbar a.active { background:var(--surface-2); color:var(--text); }
+@media (prefers-reduced-motion: reduce) { .preferences-toolbar a { transition:none; } }
 .section-tabs-group { display:block; margin:16px 0 4px; padding:0 12px; color:var(--text-3); font-size:12px; font-weight:600; }
 .preferences-toolbar li:first-child > .section-tabs-group { margin-top:0; }
 /* Grouped panels, not ruled lines: each section is one soft surface with its

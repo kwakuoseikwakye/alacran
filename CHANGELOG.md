@@ -17505,3 +17505,28 @@ the list declares `scroll-timeline: --sidebar-chats` and the nav sets
 scrolled 32-row list passes cleanly under the search with the hairline. The
 header now sits outside the "Chats" group element; the list keeps its own
 labelled group.
+
+## v291 (2026-12-18): Preferences' tabs scroll instead of jumping
+
+### What's new for you (fix)
+
+Clicking a section in Preferences now glides to it instead of jumping, and the highlight stays on the section you picked.
+
+**What was wrong (owner, same day).** The tabs are plain `#hash` anchors, and
+`settings-panel.tsx` asked for a smooth `scrollIntoView` on `hashchange`. But
+the browser's own anchor jump runs before `hashchange`, so by the time the smooth
+scroll started there was nothing left to scroll: measured, a click went from
+`scrollTop` 0 to 1422 in one frame. The highlight followed the
+IntersectionObserver alone, so clicking Advanced (too short to reach the top of
+the page) highlighted Help & about, and Back did the same.
+
+**The fix, in `SectionTabs`.** A plain left click (`plainClick`; a modified or
+middle click is left to the browser) prevents the default, sets the highlight,
+`pushState`s the hash (Back still works) and calls the existing `scrollToHash`,
+so Reduce Motion still jumps. While that scroll runs the observer may not move
+the highlight; the hold ends on `scrollend`, or after 1.2s since `scrollend`
+never fires when there was nothing to scroll. Back and Forward set the highlight
+from the hash under the same hold. The tab's background and colour fade over
+.18s, off under Reduce Motion. Measured in a browser: 50-65 frames of scroll per
+click, one highlight for the whole scroll, Back and Forward landing on the right
+tab, and a manual scroll still moving the highlight.
