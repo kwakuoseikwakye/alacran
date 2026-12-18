@@ -17481,7 +17481,7 @@ scrolls under it.
 
 ## v290 (2026-12-18): the sidebar's search sits on the sidebar's own colour
 
-### What's new for you (fix)
+### What's new for you (fix, v1.12.0)
 
 The "Chats" label and the search box in the sidebar no longer sit on a darker strip in the Mac app.
 
@@ -17508,7 +17508,7 @@ labelled group.
 
 ## v291 (2026-12-18): Preferences' tabs scroll instead of jumping
 
-### What's new for you (fix)
+### What's new for you (fix, v1.12.0)
 
 Clicking a section in Preferences now glides to it instead of jumping, and the highlight stays on the section you picked.
 
@@ -17533,7 +17533,7 @@ tab, and a manual scroll still moving the highlight.
 
 ## v292 (2026-12-18): Connected tools is called Apps
 
-### What's new for you (improvement)
+### What's new for you (improvement, v1.12.0)
 
 "Connected tools" is now called "Apps" in the sidebar, on the page itself and in the phone's tab bar.
 
@@ -17549,7 +17549,7 @@ Preferences, Company profile and the page's own help. The slug and the
 
 ## v293 (2026-12-18): pictures and videos in the chat
 
-### What's new for you (feature)
+### What's new for you (feature, v1.12.0)
 
 The chat now shows pictures: the ones you attach, and the ones an answer points to in your company's folder. Pictures and videos from the web wait for your click.
 
