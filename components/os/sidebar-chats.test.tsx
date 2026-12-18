@@ -32,7 +32,7 @@ vi.mock("@/lib/chat/meta-actions", () => meta)
 import { DropdownMenu } from "radix-ui"
 import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
-import { ChatRowMenu, ChatSearchField, ChatSearchResults, DELETE_COPY, DELETED_NOTE, SEARCH_DELAY_MS, type ChatRowMenuProps } from "./sidebar-chats"
+import { ChatRowMenu, ChatSearchField, ChatSearchResults, DELETE_COPY, DELETED_NOTE, SEARCH_DELAY_MS, SWIPE_COMMIT_PX, swipeOffset, swipeOutcome, type ChatRowMenuProps } from "./sidebar-chats"
 import { ChatSetupDialog } from "@/components/os/chat/chat-setup"
 import { draftKey } from "@/lib/chat/thread"
 
@@ -98,8 +98,9 @@ describe("AC1: each chat row's menu", () => {
     expect(items(tree).map(text)).toEqual(["Pin to top", "Set up…", "Rename…", "Archive", "Delete…"])
     expect(deleteItem(tree).props["data-destructive"]).toBe("")
     expect(archiveItem(tree).props["data-destructive"]).toBeUndefined()
-    // The row's link is a sibling of the menu, never wrapped by the button.
-    expect(tree.props.children).toEqual(expect.arrayContaining(["row link"]))
+    // The row's link is a sibling of the menu, never wrapped by the button (both ride the swipe's sliding layer).
+    const slide = find(tree, (el) => el.props.className === "app-sidebar-chat-slide")[0]
+    expect(slide.props.children).toEqual(expect.arrayContaining(["row link"]))
   })
 
   it("a right-click on the row opens the menu instead of the browser's; one bubbling from the portalled menu is ignored", () => {
@@ -120,6 +121,75 @@ describe("AC1: each chat row's menu", () => {
   it("the menu is controlled by that state", () => {
     h.states[0] = true
     expect(find(menu(props()), (el) => el.type === DropdownMenu.Root)[0].props.open).toBe(true)
+  })
+})
+
+// Owner, 2026-12-18: swipe actions on the sidebar's chat list.
+describe("swipe a chat", () => {
+  it("acts only past the stop, and never pins from Archived", () => {
+    expect(swipeOutcome(-SWIPE_COMMIT_PX, true)).toBe("end")
+    expect(swipeOutcome(SWIPE_COMMIT_PX, true)).toBe("start")
+    expect(swipeOutcome(SWIPE_COMMIT_PX - 1, true)).toBeNull()
+    expect(swipeOutcome(-(SWIPE_COMMIT_PX - 1), true)).toBeNull()
+    expect(swipeOutcome(200, false)).toBeNull()
+  })
+
+  it("follows the finger, rubber-bands far out, and barely gives on a side with no action", () => {
+    expect(swipeOffset(-60, true)).toBe(-60)
+    expect(swipeOffset(-350, true)).toBe(-200)
+    expect(swipeOffset(300, false)).toBeLessThanOrEqual(12)
+  })
+
+  const touch = (x: number, y = 0) => ({ pointerType: "touch", pointerId: 1, clientX: x, clientY: y, currentTarget: { setPointerCapture: vi.fn() } })
+  const swipeBy = (tree: El, dx: number, pointerType = "touch") => {
+    const p = tree.props as Record<string, (e: unknown) => void>
+    p.onPointerDown({ ...touch(100), pointerType })
+    p.onPointerMove({ ...touch(100 + dx / 2), pointerType })
+    p.onPointerMove({ ...touch(100 + dx), pointerType })
+    p.onPointerUp({ ...touch(100 + dx), pointerType })
+  }
+
+  it("a swipe right pins, and a swipe left archives once the row has slid out", async () => {
+    actions.pinChat.mockResolvedValue({ ok: true, message: "Pinned." })
+    swipeBy(menu(props()), 100)
+    expect(actions.pinChat).toHaveBeenCalledWith("acme", CHAT, true)
+
+    vi.useFakeTimers()
+    try {
+      actions.archiveChat.mockResolvedValue({ ok: true, message: "Archived." })
+      swipeBy(menu(props()), -100)
+      expect(actions.archiveChat).not.toHaveBeenCalled()
+      await vi.runAllTimersAsync()
+      expect(actions.archiveChat).toHaveBeenCalledWith("acme", CHAT)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("a short swipe, a vertical drag or a mouse drag does nothing", async () => {
+    swipeBy(menu(props()), SWIPE_COMMIT_PX - 10)
+    swipeBy(menu(props()), 120, "mouse")
+    const p = menu(props()).props as Record<string, (e: unknown) => void>
+    p.onPointerDown(touch(100, 0))
+    p.onPointerMove(touch(102, 40))
+    p.onPointerUp(touch(220, 40))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(actions.pinChat).not.toHaveBeenCalled()
+    expect(actions.archiveChat).not.toHaveBeenCalled()
+  })
+
+  it("Archived rows swipe left to unarchive and have no pin side", async () => {
+    vi.useFakeTimers()
+    try {
+      actions.unarchiveChat.mockResolvedValue({ ok: true, message: "Unarchived." })
+      const tree = menu(props({ archived: true }))
+      expect(find(tree, (el) => el.props["data-side"] === "start")).toHaveLength(0)
+      swipeBy(tree, -100)
+      await vi.runAllTimersAsync()
+      expect(actions.unarchiveChat).toHaveBeenCalledWith("acme", CHAT)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
