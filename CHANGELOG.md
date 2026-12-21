@@ -17650,6 +17650,11 @@ line, the "New" line, a picker in the box and a live file tree did not.
   seconds while visible (marked `ponytail:`: a watcher would push changes
   instead). A clicked file reaches the chat through an in-module listener, not a
   window event, and lands in the box as `@<path>`.
+- The chat page now gives the three elements it hands the chat (`toolsLine`,
+  `limitsLine`, `agentMenu`) a `key`. A server-made element can reach the client
+  still loading, and React then checked it as a list item and logged "Each child
+  in a list should have a unique key" on every chat page; keying any one alone
+  did not clear it.
 
 **Decided.** The Files button is Advanced-only, per the standing rule that a new
 surface starts hidden in the simple mode; the other five change the chat, which

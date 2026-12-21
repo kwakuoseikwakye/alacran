@@ -204,8 +204,10 @@ export default async function ChatPage({
             queued={queued}
             tips={chatStarters(tray.count, chatTips(companyMemory, { canSave: guided, now }))}
             actions={actions}
+            // The three elements handed in below carry a key: a server element reaches the client still loading, and
+            // React then checks it like a list item ("Each child in a list should have a unique key", 2026-12-21).
             toolsLine={
-              <ToolsLine
+              <ToolsLine key="tools"
                 tools={tools}
                 granted={settings?.tools ?? []}
                 canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
@@ -216,7 +218,7 @@ export default async function ChatPage({
             skillsOpen={skillsOpen}
             filesHref={filesOpen ? chatPath : `${chatPath}?files=1`}
             filesOpen={filesOpen}
-            limitsLine={<UsageStrip />}
+            limitsLine={<UsageStrip key="limits" />}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}
             // Read-aloud and the ElevenLabs speaker had their only switch in Preferences › Voice, removed 2026-12-13:
@@ -228,9 +230,9 @@ export default async function ChatPage({
             agentMenu={
               // In the message box, beside Send, where the choice applies (2026-12-21).
               aiHref ? (
-                <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
+                <ChatAgentMenu key="agent" companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
               ) : (
-                <span className="ai-chip-btn">{executor.label}</span>
+                <span key="agent" className="ai-chip-btn">{executor.label}</span>
               )
             }
           />
