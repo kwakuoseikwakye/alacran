@@ -4,7 +4,7 @@ import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BookOpen, Check, Copy, X } from "lucide-react"
+import { BookOpen, Check, Copy, FolderTree, X } from "lucide-react"
 import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
 import { ProposalCard } from "@/components/assistant/proposal-card"
@@ -55,7 +55,8 @@ import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
 import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
-import { UsageStrip } from "./usage-strip"
+import { onMention, withMention } from "./files-panel"
+import { AdvancedOnly } from "@/components/advanced-only"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
@@ -122,6 +123,11 @@ export type CompanyChatProps = {
   skillsOpen?: boolean
   /** The agent and model picker, drawn in the message box (the page renders it inside the menu's provider). */
   agentMenu?: ReactNode
+  /** The Files button in the message box: opens (or, when open, closes) the company's folder beside the chat. */
+  filesHref?: string
+  filesOpen?: boolean
+  /** The line under the message box with what is left on every AI agent (UsageStrip), from the page. */
+  limitsLine?: ReactNode
 }
 
 type Handlers = {
@@ -197,6 +203,9 @@ export type ChatViewProps = {
   earlierHref?: string
   skillsHref?: string
   skillsOpen?: boolean
+  filesHref?: string
+  filesOpen?: boolean
+  limitsLine?: ReactNode
   /** The approval level pill, in the message box. */
   level?: ReactNode
   /** The agent and model picker, in the message box. */
@@ -663,6 +672,10 @@ export function CompanyChat(props: CompanyChatProps) {
     />
   ) : undefined
 
+  // A file picked in the Files panel beside the chat goes into the box as "@<path>". Re-registered each render, so it
+  // always adds to what is typed now.
+  useEffect(() => onMention((rel) => storeDraft(withMention(draft, rel))))
+
   const thread = buildThread(state.turns, state.live?.turnId ?? null)
   const newFrom = useNewMarker(companyId, props.chatId, thread, sends)
 
@@ -698,6 +711,9 @@ export function CompanyChat(props: CompanyChatProps) {
     earlierHref: props.earlierHref,
     skillsHref: props.skillsHref,
     skillsOpen: props.skillsOpen,
+    filesHref: props.filesHref,
+    filesOpen: props.filesOpen,
+    limitsLine: props.limitsLine,
     level,
     agentMenu: props.agentMenu,
     // The page's fresh read, not `meta`: a set-up saved while the chat is open shows at once.
@@ -867,6 +883,23 @@ export function ChatView(v: ChatViewProps) {
         picker={v.agentMenu}
         team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
+        files={
+          v.filesHref ? (
+            // Advanced only (a new surface starts hidden in the simple mode): the company's folder, beside the chat.
+            <AdvancedOnly>
+              <Link
+                href={v.filesHref}
+                scroll={false}
+                className="composer-skills"
+                aria-label={v.filesOpen ? "Close files" : "Files"}
+                aria-current={v.filesOpen ? "true" : undefined}
+                title={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat"}
+              >
+                <FolderTree aria-hidden />
+              </Link>
+            </AdvancedOnly>
+          ) : undefined
+        }
         skills={
           v.skillsHref ? (
             // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
@@ -891,7 +924,7 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
-      <UsageStrip busy={Boolean(v.live)} />
+      {v.limitsLine}
       {/* The ⋯ menu (Make a skill, Summarize, Clear) is drawn into the top bar; the chat owns what it does. */}
       {v.chatId && v.on.announce ? (
         <InTopBar>

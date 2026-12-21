@@ -2963,6 +2963,18 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .usage-strip-mark { width: 12px; height: 12px; }
 .usage-strip-name { color: var(--text-2); }
 .usage-strip-part[data-low] { color: var(--warning); }
+/* The company's folder beside the chat (files-panel.tsx): the Skills panel's frame, with a compact tree in it. */
+.files-panel-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.files-panel-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding-right: 8px;
+  border-radius: var(--r-control); color: var(--text-2); font-size: 13px; text-align: left;
+}
+.files-panel-row:hover { background: var(--surface-2); color: var(--text); }
+.files-panel-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.files-panel-row svg { width: 14px; height: 14px; flex: none; }
+.files-panel-gap { width: 14px; flex: none; }
+.files-panel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-panel-note { margin: 0; padding: 4px 6px; color: var(--text-3); font-size: 12px; }
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {

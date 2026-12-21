@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { BrandIcon } from "@/components/brand-icon"
 import { TOOL_BRAND } from "@/components/connect-panel"
 import { getAllAgentUsage } from "@/lib/chat/agent-usage-action"
 import type { AgentUsage } from "@/lib/chat/agent-usage"
 import { hasReset, type LimitType } from "@/lib/chat/ai-limits"
+import { AiMenuContext } from "./agent-picker"
 
 const SHORT: Record<LimitType, string> = { five_hour: "5h", seven_day: "Week", seven_day_opus: "Opus week", seven_day_sonnet: "Sonnet week", thirty_day: "Month" }
 
@@ -30,9 +31,11 @@ const resets = (iso: string) => `resets ${new Date(iso).toLocaleString(undefined
 /**
  * One quiet line under the message box: what is left on every AI agent ready on this computer, so the person can see
  * before they pick. Read when the chat opens and again each time an answer finishes, never on a page render (Antigravity's
- * reading is a CLI call). Nothing known, nothing drawn.
+ * reading is a CLI call). Nothing known, nothing drawn. "An answer is running" is the busy flag the chat already shares
+ * with the picker, so the page can hand this to the chat as a node, like the picker.
  */
-export function UsageStrip({ busy }: { busy: boolean }) {
+export function UsageStrip() {
+  const busy = useContext(AiMenuContext)?.busy ?? false
   const [lines, setLines] = useState<UsageLine[]>([])
   const before = useRef<boolean | null>(null)
 

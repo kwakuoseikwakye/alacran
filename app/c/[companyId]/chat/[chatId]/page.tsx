@@ -40,6 +40,8 @@ import { openingLineFor } from "@/lib/welcome/steps"
 import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
+import { FilesPanel } from "@/components/os/chat/files-panel"
+import { UsageStrip } from "@/components/os/chat/usage-strip"
 import { AiMenuProvider, ChatAgentMenu } from "@/components/os/chat/agent-picker"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import { AI_EXECUTORS } from "@/lib/ai-executors"
@@ -73,7 +75,7 @@ export default async function ChatPage({
   searchParams,
 }: {
   params: Promise<Params>
-  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[]; skills?: string | string[]; earlier?: string | string[] }>
+  searchParams: Promise<{ draft?: string | string[]; waiting?: string | string[]; skills?: string | string[]; files?: string | string[]; earlier?: string | string[] }>
 }) {
   const { companyId, chatId } = await params
   const isNew = chatId === "new"
@@ -84,7 +86,7 @@ export default async function ChatPage({
   const guided = agent.kind === "command-set"
   const ref = { companyId: agent.id, chatId }
   const dataDir = path.join(COMPANY_COMMANDS_DATA_DIR, agent.id)
-  const { draft, waiting, skills, earlier } = await searchParams
+  const { draft, waiting, skills, files: filesParam, earlier } = await searchParams
   const all = earlier === "1"
 
   const [turns, queued, marks, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
@@ -135,6 +137,8 @@ export default async function ChatPage({
   // The readiness dot is only known for the company's AI, so only when that is the chat's agent too.
   const dot = ai.id === chatAgent.id ? readinessOf(ai) : undefined
   const skillsOpen = skills === "1"
+  // One panel beside the chat at a time: Skills wins if an address asks for both.
+  const filesOpen = !skillsOpen && filesParam === "1"
   const panel = skillsOpen ? await readSkillsPanel(agent) : null
   // Which chats still exist (a card drafted in a cleared chat stays in the tray, never a link to it), and whether this one holds more.
   const files = await chatFilesView(ref, turns.length, all)
@@ -151,7 +155,7 @@ export default async function ChatPage({
   const openingLine = openingLineFor({ commandSet: guided, empty: turns.length === 0, profileAnswered, heroShowing, companyName: agent.name })
 
   const chatPath = `${companyPath}/chat/${chatId}`
-  const earlierHref = files.earlier ? `${chatPath}?earlier=1${skillsOpen ? "&skills=1" : ""}` : undefined
+  const earlierHref = files.earlier ? `${chatPath}?earlier=1${skillsOpen ? "&skills=1" : filesOpen ? "&files=1" : ""}` : undefined
 
   return (
     <div className="chat-split">
@@ -210,6 +214,9 @@ export default async function ChatPage({
             }
             skillsHref={skillsOpen ? chatPath : `${chatPath}?skills=1`}
             skillsOpen={skillsOpen}
+            filesHref={filesOpen ? chatPath : `${chatPath}?files=1`}
+            filesOpen={filesOpen}
+            limitsLine={<UsageStrip />}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}
             // Read-aloud and the ElevenLabs speaker had their only switch in Preferences › Voice, removed 2026-12-13:
@@ -238,6 +245,8 @@ export default async function ChatPage({
           canWrite={guided}
           {...panel}
         />
+      ) : filesOpen ? (
+        <FilesPanel companyRoot={agent.rootPath} companyName={agent.name} closeHref={chatPath} />
       ) : null}
     </div>
   )

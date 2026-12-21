@@ -33,6 +33,7 @@ vi.mock("@/lib/tools/connected", () => ({ listConnectedToolsCached: vi.fn(async 
 vi.mock("@/lib/assistant/settings", () => ({ readAssistantSettings: vi.fn(async () => ({ tools: [], routines: [] })) }))
 vi.mock("@/lib/os/skills/panel", () => ({ readSkillsPanel: vi.fn(async () => ({ skills: [], packs: [], library: [], needsMove: false })) }))
 vi.mock("@/components/os/skills/skills-panel", () => ({ SkillsPanel: () => null }))
+vi.mock("@/components/os/chat/files-panel", async (real) => ({ ...(await real<typeof import("@/components/os/chat/files-panel")>()), FilesPanel: () => null }))
 vi.mock("@/lib/adopt-folder-impl", () => ({ isEmptyCompany: vi.fn(async () => false) }))
 // The page now reads Claude Code's usage for the picker whatever the company's AI is: never the real app data.
 vi.mock("@/lib/chat/chat-ai-store", () => ({ readAiLimits: vi.fn(async () => []) }))
@@ -66,6 +67,8 @@ import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
+import { FilesPanel } from "@/components/os/chat/files-panel"
+import { UsageStrip } from "@/components/os/chat/usage-strip"
 import { isEmptyCompany } from "@/lib/adopt-folder-impl"
 import { AddMemoryCard } from "@/components/os/dashboard/add-memory-card"
 
@@ -82,6 +85,7 @@ type Scene = {
   draft?: string | string[]
   waiting?: string
   skills?: string
+  files?: string
 }
 
 const ANSWERS = { domain: "We cater events in Accra.", stakeholders: [], valueFlow: { input: "", transform: "", output: "" }, bottleneck: "" }
@@ -102,6 +106,7 @@ async function render(scene: Scene = {}) {
       ...(s.draft === undefined ? {} : { draft: s.draft }),
       ...(s.waiting === undefined ? {} : { waiting: s.waiting }),
       ...(s.skills === undefined ? {} : { skills: s.skills }),
+      ...(s.files === undefined ? {} : { files: s.files }),
     }),
   })
 }
@@ -402,6 +407,21 @@ describe("the skills list beside the chat", () => {
     expect(closed.second).toBeNull()
     expect(open.second.type).toBe(SkillsPanel)
     expect(open.second.props).toMatchObject({ companyId: "acme", closeHref: `/c/acme/chat/${CHAT}`, canWrite: true })
+  })
+
+  it("?files=1 opens the company's folder in the same place, and Skills wins when both are asked for", async () => {
+    const files = shape(await render({ files: "1" }))
+    expect(files.chatKey).toBe(`acme/${CHAT}`)
+    expect(files.second.type).toBe(FilesPanel)
+    expect(files.second.props).toMatchObject({ companyRoot: "/fake/acme", companyName: "Acme", closeHref: `/c/acme/chat/${CHAT}` })
+    expect(chatProps(await render())).toMatchObject({ filesHref: `/c/acme/chat/${CHAT}?files=1`, filesOpen: false })
+    expect(chatProps(await render({ files: "1" }))).toMatchObject({ filesHref: `/c/acme/chat/${CHAT}`, filesOpen: true })
+    expect(shape(await render({ files: "1", skills: "1" })).second.type).toBe(SkillsPanel)
+  })
+
+  it("hands the chat the line with what is left on every AI agent, which reads nothing until it is on screen", async () => {
+    const line = chatProps(await render()).limitsLine as React.ReactElement
+    expect(line.type).toBe(UsageStrip)
   })
 
   it("reads the list only when it is open", async () => {

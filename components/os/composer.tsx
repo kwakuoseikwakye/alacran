@@ -46,6 +46,7 @@ export function Composer({
   team,
   level,
   picker,
+  files,
 }: {
   value: string
   onChange: (value: string) => void
@@ -68,6 +69,8 @@ export function Composer({
   level?: ReactNode
   /** The chat's agent and model picker. With it the words get the whole first line and the controls sit under them. */
   picker?: ReactNode
+  /** The Files button, when the chat has one; it sits just before the Skills button. */
+  files?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -121,6 +124,7 @@ export function Composer({
       ) : null}
       {level}
       {team}
+      {files}
       {skills}
       {dictation}
       {busy ? (
