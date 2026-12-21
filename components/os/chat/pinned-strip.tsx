@@ -3,6 +3,7 @@
 import { PinOff } from "lucide-react"
 import type { ThreadEntry } from "@/lib/chat/thread"
 import { cardDomId, findCard, snippet } from "./chat-card"
+import { Tip } from "@/components/os/tip"
 
 export type PinnedCard = { cardId: string; label: string }
 
@@ -39,9 +40,11 @@ export function PinnedStrip({ pins, onGo, onUnpin }: { pins: PinnedCard[]; onGo:
             <button type="button" onClick={() => onGo(pin.cardId)}>
               {pin.label}
             </button>
-            <button type="button" aria-label="Unpin" title="Unpin" onClick={() => onUnpin(pin.cardId)}>
-              <PinOff aria-hidden />
-            </button>
+            <Tip text="Unpin: take this off the strip. The message stays in the chat">
+              <button type="button" aria-label="Unpin" onClick={() => onUnpin(pin.cardId)}>
+                <PinOff aria-hidden />
+              </button>
+            </Tip>
           </li>
         ))}
       </ul>

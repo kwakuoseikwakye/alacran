@@ -23,6 +23,7 @@ vi.mock("./agent-picker", () => ({ BUSY_TIP: "Wait for the answer to finish" }))
 import { FULL_ACCESS_WARNED_KEY, FULL_ACCESS_WARNING, LevelMenu, LevelPill, shownLevels } from "./level-pill"
 import { AlertDialog, AlertDialogAction, AlertDialogDescription } from "@/components/ui/alert-dialog"
 import type { Level } from "@/lib/chat-engine/types"
+import { Tip } from "@/components/os/tip"
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
 const find = (node: unknown, match: (el: El) => boolean, out: El[] = []): El[] => {
@@ -157,6 +158,6 @@ describe("LevelPill", () => {
     expect(root.props.open).toBe(false)
     const button = find(tree, (el) => el.type === "button")[0]
     expect(button.props["aria-disabled"]).toBe(true)
-    expect(button.props.title).toBe("Wait for the answer to finish")
+    expect(find(tree, (el) => el.type === Tip)[0].props.text).toBe("Wait for the answer to finish")
   })
 })

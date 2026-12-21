@@ -71,6 +71,7 @@ import type { ChatMeta } from "@/lib/chat/meta"
 import { useSmoothText } from "./smooth-text"
 import { ChatCompanyContext, UserText } from "./chat-media"
 import { attachesPicture } from "@/lib/chat/media"
+import { Tip } from "@/components/os/tip"
 
 export { ChatAnswerText }
 
@@ -865,9 +866,11 @@ export function ChatView(v: ChatViewProps) {
       {v.replyTo ? (
         <div className="chat-replying">
           <span>{v.replyTo.label}</span>
-          <button type="button" aria-label="Stop replying" title="Stop replying" onClick={v.on.clearReply}>
-            <X aria-hidden />
-          </button>
+          <Tip text="Stop replying to that message">
+            <button type="button" aria-label="Stop replying" onClick={v.on.clearReply}>
+              <X aria-hidden />
+            </button>
+          </Tip>
         </div>
       ) : null}
       <Composer
@@ -887,32 +890,34 @@ export function ChatView(v: ChatViewProps) {
           v.filesHref ? (
             // Advanced only (a new surface starts hidden in the simple mode): the company's folder, beside the chat.
             <AdvancedOnly>
-              <Link
-                href={v.filesHref}
-                scroll={false}
-                className="composer-skills"
-                aria-label={v.filesOpen ? "Close files" : "Files"}
-                aria-current={v.filesOpen ? "true" : undefined}
-                title={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat"}
-              >
-                <FolderTree aria-hidden />
-              </Link>
+              <Tip text={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat. Click a file to mention it"}>
+                <Link
+                  href={v.filesHref}
+                  scroll={false}
+                  className="composer-skills"
+                  aria-label={v.filesOpen ? "Close files" : "Files"}
+                  aria-current={v.filesOpen ? "true" : undefined}
+                >
+                  <FolderTree aria-hidden />
+                </Link>
+              </Tip>
             </AdvancedOnly>
           ) : undefined
         }
         skills={
           v.skillsHref ? (
             // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
-            <Link
-              href={v.skillsHref}
-              scroll={false}
-              className="composer-skills"
-              aria-label={v.skillsOpen ? "Close skills" : "Skills"}
-              aria-current={v.skillsOpen ? "true" : undefined}
-              title={v.skillsOpen ? "Close the skills list" : "Pick a skill for this message"}
-            >
-              <BookOpen aria-hidden />
-            </Link>
+            <Tip text={v.skillsOpen ? "Close the skills list" : "Pick one of the company's skills for this message"}>
+              <Link
+                href={v.skillsHref}
+                scroll={false}
+                className="composer-skills"
+                aria-label={v.skillsOpen ? "Close skills" : "Skills"}
+                aria-current={v.skillsOpen ? "true" : undefined}
+              >
+                <BookOpen aria-hidden />
+              </Link>
+            </Tip>
           ) : undefined
         }
         dictation={

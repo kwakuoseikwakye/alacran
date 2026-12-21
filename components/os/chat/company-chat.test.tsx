@@ -377,12 +377,16 @@ describe("Make a skill from this chat", () => {
 
 // Item 9: Skills is a button in the message box, beside the mic; it opens the list, and closes it once open.
 describe("the Skills button", () => {
-  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: React.ReactElement }
+  type Tipped = React.ReactElement<{ text: string; children: React.ReactElement<Record<string, unknown>> }>
+  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: Tipped }
   it("sits in the message box as a link kept in place, named for what it does", () => {
+    // The link sits inside its tooltip, which says what it does.
     const skills = composer(view({ skillsHref: "/c/acme/chat/x?skills=1" })).skills!
-    expect(skills.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
+    expect(skills.props.text).toBe("Pick one of the company's skills for this message")
+    expect(skills.props.children.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
     const open = composer(view({ skillsHref: "/c/acme/chat/x", skillsOpen: true })).skills!
-    expect(open.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
+    expect(open.props.text).toBe("Close the skills list")
+    expect(open.props.children.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
   })
   it("is absent without an address", () => {
     expect(composer(view({})).skills).toBeUndefined()

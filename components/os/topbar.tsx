@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { CHAT_ITEM, NAV_GROUPS, type SidebarAssistant } from "@/lib/os/nav"
 import { useAssistantNav } from "@/components/os/assistant-nav-store"
+import { Tip } from "@/components/os/tip"
 
 export type BreadcrumbResult = {
   companyLabel: string
@@ -135,12 +136,16 @@ export function Topbar({
   return (
     <header className="app-toolbar" data-scrolled={scrolled ? "" : undefined}>
       <div className="app-toolbar-history">
-        <button type="button" onClick={() => router.back()} aria-label="Back" title="Back">
-          <ChevronLeft aria-hidden />
-        </button>
-        <button type="button" onClick={() => router.forward()} aria-label="Forward" title="Forward">
-          <ChevronRight aria-hidden />
-        </button>
+        <Tip text="Go back" side="bottom">
+          <button type="button" onClick={() => router.back()} aria-label="Back">
+            <ChevronLeft aria-hidden />
+          </button>
+        </Tip>
+        <Tip text="Go forward" side="bottom">
+          <button type="button" onClick={() => router.forward()} aria-label="Forward">
+            <ChevronRight aria-hidden />
+          </button>
+        </Tip>
       </div>
       <span className="app-toolbar-title">{sectionLabel}</span>
     </header>

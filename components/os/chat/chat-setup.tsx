@@ -13,6 +13,7 @@ import type { ChatSetupInput, ChatSetupOption } from "@/lib/chat/setup"
 import { draftKey } from "@/lib/chat/thread"
 import { AiMenuContext } from "./agent-picker"
 import { CHAT_ICONS } from "./chat-icon"
+import { Tip } from "@/components/os/tip"
 
 /**
  * "Set up this chat": a chat's name, icon, focus and standing instruction, so it feels like a bot (owner, 2026-12-14).
@@ -198,9 +199,11 @@ export function ChatSetupButton({ companyId, chatId }: { companyId: string; chat
   const router = useRouter()
   return (
     <>
-      <button ref={opener} type="button" className="chat-menu-trigger" aria-label="Set up this chat" title="Set up this chat" onClick={() => setOpen(true)}>
-        <SlidersHorizontal aria-hidden />
-      </button>
+      <Tip text="Set up this chat: its name, icon, focus and standing instruction" side="bottom">
+        <button ref={opener} type="button" className="chat-menu-trigger" aria-label="Set up this chat" onClick={() => setOpen(true)}>
+          <SlidersHorizontal aria-hidden />
+        </button>
+      </Tip>
       <ChatSetupDialog companyId={companyId} chatId={chatId} newChatId={menu?.newChatId} open={open} onOpenChange={setOpen} opener={opener} onSaved={(saved) => afterSetup(companyId, chatId, saved.chatId, () => router.refresh())} />
     </>
   )

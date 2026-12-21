@@ -17597,6 +17597,7 @@ The chat now shows more of what is going on while you work with it.
 - **Codex and Google Antigravity now use the same menu as Claude Code**: pick a model, then pick how hard it thinks (Low to Max). Before, every thinking level showed up as a separate model, so a short list became ten entries.
 - **Under the message box, one line shows what is left** on every AI on this computer: the 5-hour and weekly limits for Claude Code, Codex and Google Antigravity, whichever are set up.
 - **With Advanced mode on, a Files button** opens your company's folder beside the chat. It updates as the AI creates or changes files, and clicking a file adds it to your message.
+- **Hovering an icon now says what it does**, in a small label just beside it: Send, Attach, Dictate, Team, Files, Skills, the AI picker, Approvals, the ⋯ menus, reactions, the back and forward arrows, and the sidebar button. It also appears when you reach the icon with the Tab key.
 
 **Where it came from.** The owner recorded another AI coding app (2026-12-19) and
 asked for six of its touches. Each was checked against what Alacrán already had
@@ -17650,6 +17651,13 @@ line, the "New" line, a picker in the box and a live file tree did not.
   seconds while visible (marked `ponytail:`: a watcher would push changes
   instead). A clicked file reaches the chat through an in-module listener, not a
   window event, and lands in the box as `@<path>`.
+- Tooltips: `components/os/tip.tsx` wraps `radix-ui`'s Tooltip (already a
+  dependency) with its own provider, opens after 350ms on hover or on keyboard
+  focus, and is styled by `.app-tip` from the tokens. Each wrapped icon lost its
+  native `title` (two hover labels at once otherwise) and kept its `aria-label`.
+  Tree-walking tests expand through `Tip` rather than call it, since it holds
+  hooks. Left on native `title`: the collapsed sidebar (it has its own styled
+  tip), text buttons, and the phone's bottom tabs, which show their labels.
 - The chat page now gives the three elements it hands the chat (`toolsLine`,
   `limitsLine`, `agentMenu`) a `key`. A server-made element can reach the client
   still loading, and React then checked it as a list item and logged "Each child

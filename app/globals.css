@@ -2276,6 +2276,18 @@ select option {
 @keyframes drawer-in { from { transform: translateX(-100%); } }
 @keyframes backdrop-in { from { opacity: 0; } }
 
+/* What an icon does (components/os/tip.tsx): one short line on the menus' surface, above them. Fades, never moves. */
+.app-tip {
+  z-index: 80; max-width: 260px; padding: 6px 9px;
+  border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-3); color: var(--text);
+  font-size: 12px; line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  animation: app-tip-in 120ms ease-out;
+}
+@keyframes app-tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .app-tip { animation: none; } }
+
 /* Glass menus: popovers that float over content. */
 .glass-menu {
   z-index: 70; min-width: 224px; max-width: 300px; padding: 6px;

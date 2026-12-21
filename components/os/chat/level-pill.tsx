@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { LEVEL_LABEL, type Level } from "@/lib/chat-engine/types"
 import { BUSY_TIP } from "./agent-picker"
+import { Tip } from "@/components/os/tip"
 
 export const FULL_ACCESS_WARNED_KEY = "alacran.fullAccessWarned"
 export const FULL_ACCESS_WARNING =
@@ -57,14 +58,16 @@ export function LevelPill({ level, offered, busy, onChange }: { level: Level; of
   return (
     <>
       <DropdownMenu.Root open={open && !busy} onOpenChange={(o) => setOpen(busy ? false : o)}>
-        <DropdownMenu.Trigger asChild>
-          <button type="button" className="ai-chip-btn level-pill" aria-label={`Approvals: ${LEVEL_LABEL[level]}`} aria-disabled={busy || undefined} title={busy ? BUSY_TIP : undefined}>
-            {/* A phone has room for one word beside the message ("Approve for me" → "Approve"): the full name in aria-label. */}
-            <span className="level-pill-full">{LEVEL_LABEL[level]}</span>
-            <span className="level-pill-short">{LEVEL_LABEL[level].split(/[\s-]/)[0]}</span>
-            <ChevronDown aria-hidden />
-          </button>
-        </DropdownMenu.Trigger>
+        <Tip text={busy ? BUSY_TIP : "Approvals: how much the AI may do before it asks you"}>
+          <DropdownMenu.Trigger asChild>
+            <button type="button" className="ai-chip-btn level-pill" aria-label={`Approvals: ${LEVEL_LABEL[level]}`} aria-disabled={busy || undefined}>
+              {/* A phone has room for one word beside the message ("Approve for me" → "Approve"): the full name in aria-label. */}
+              <span className="level-pill-full">{LEVEL_LABEL[level]}</span>
+              <span className="level-pill-short">{LEVEL_LABEL[level].split(/[\s-]/)[0]}</span>
+              <ChevronDown aria-hidden />
+            </button>
+          </DropdownMenu.Trigger>
+        </Tip>
         <DropdownMenu.Portal>
           <LevelMenu level={level} levels={shownLevels(offered, advanced)} onChoose={choose} />
         </DropdownMenu.Portal>

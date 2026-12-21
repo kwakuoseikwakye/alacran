@@ -16,6 +16,7 @@ import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
 import { splitEffort } from "@/lib/chat-engine/efforts"
 import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/types"
 import type { ChatRef } from "@/lib/chat/conversation"
+import { Tip } from "@/components/os/tip"
 
 /**
  * The chat's agent, model and effort picker, in the message box beside Send (it sat top right until 2026-12-21). It replaced the AI chip's menu (v267): the
@@ -102,6 +103,7 @@ export function SwitchAiView({ href, open }: { href: string; open?: () => void }
 export const EFFORT_LABEL: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
 const effortLabel = (effort: string | undefined) => (effort ? (EFFORT_LABEL[effort] ?? effort) : "")
 export const BUSY_TIP = "Wait for the answer to finish"
+export const PICKER_TIP = "Choose which AI answers, its model, and how hard it thinks"
 export const SCOPE_HINT = {
   chat: "This chat only. It keeps this model when the company's default changes.",
   "chat+company": "This chat and the company's default. New chats start with it.",
@@ -214,19 +216,21 @@ export function AgentPicker(p: AgentPickerProps) {
 
   return (
     <DropdownMenu.Root open={open} onOpenChange={(o) => setOpen(p.busy ? false : o)}>
-      <DropdownMenu.Trigger asChild>
-        {/* aria-disabled, not disabled: the busy tooltip still shows and the trigger keeps its place in the tab order. */}
-        <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined} title={p.busy ? BUSY_TIP : undefined}>
-          {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
-          {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
-          <span className="agent-picker-label">
-            {modelName}
-            {p.selection?.effort ? <span className="agent-picker-label-effort">{` · ${effortLabel(p.selection.effort)}`}</span> : null}
-          </span>
-          {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
-          <ChevronDown aria-hidden />
-        </button>
-      </DropdownMenu.Trigger>
+      <Tip text={p.busy ? BUSY_TIP : PICKER_TIP}>
+        <DropdownMenu.Trigger asChild>
+          {/* aria-disabled, not disabled: the busy tooltip still shows and the trigger keeps its place in the tab order. */}
+          <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined}>
+            {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
+            {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
+            <span className="agent-picker-label">
+              {modelName}
+              {p.selection?.effort ? <span className="agent-picker-label-effort">{` · ${effortLabel(p.selection.effort)}`}</span> : null}
+            </span>
+            {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
+            <ChevronDown aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+      </Tip>
       <DropdownMenu.Portal>
         <AgentPickerContent
           agents={p.agents}

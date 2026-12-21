@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react"
 import type { FormEvent, KeyboardEvent, ReactNode } from "react"
 import { ArrowUp, Square, VolumeX } from "lucide-react"
+import { Tip } from "@/components/os/tip"
 
 /** Past this the box scrolls instead of growing. */
 export const COMPOSER_MAX_H = 168
@@ -118,9 +119,11 @@ export function Composer({
       />
       {picker ? <span className="composer-picker">{picker}</span> : null}
       {onStopReading ? (
-        <button type="button" onClick={onStopReading} aria-label="Stop reading" title="Stop reading">
-          <VolumeX aria-hidden />
-        </button>
+        <Tip text="Stop reading the answer aloud">
+          <button type="button" onClick={onStopReading} aria-label="Stop reading">
+            <VolumeX aria-hidden />
+          </button>
+        </Tip>
       ) : null}
       {level}
       {team}
@@ -128,13 +131,17 @@ export function Composer({
       {skills}
       {dictation}
       {busy ? (
-        <button type="button" onClick={onStop} aria-label="Stop the answer">
-          <Square aria-hidden />
-        </button>
+        <Tip text="Stop the answer">
+          <button type="button" onClick={onStop} aria-label="Stop the answer">
+            <Square aria-hidden />
+          </button>
+        </Tip>
       ) : (
-        <button type="submit" disabled={!value.trim()} aria-label="Send">
-          <ArrowUp aria-hidden />
-        </button>
+        <Tip text="Send your message (Enter). Shift+Enter starts a new line">
+          <button type="submit" disabled={!value.trim()} aria-label="Send">
+            <ArrowUp aria-hidden />
+          </button>
+        </Tip>
       )}
     </form>
   )

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { Paperclip } from "lucide-react"
 import { ATTACH_ACCEPT } from "@/lib/chat/attach-names"
+import { Tip } from "@/components/os/tip"
 
 export const ATTACH_LABEL = "Attach a picture or a file"
 
@@ -70,9 +71,11 @@ export function AttachButton({
   return (
     <>
       <input ref={input} type="file" multiple hidden accept={ATTACH_ACCEPT} onChange={(e) => void picked([...(e.target.files ?? [])])} />
-      <button type="button" className="composer-attach" aria-label={ATTACH_LABEL} title={ATTACH_LABEL} disabled={busy} onClick={() => input.current?.click()}>
-        <Paperclip aria-hidden />
-      </button>
+      <Tip text="Attach a picture or a file for the AI to read">
+        <button type="button" className="composer-attach" aria-label={ATTACH_LABEL} disabled={busy} onClick={() => input.current?.click()}>
+          <Paperclip aria-hidden />
+        </button>
+      </Tip>
     </>
   )
 }

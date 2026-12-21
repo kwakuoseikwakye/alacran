@@ -10,12 +10,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, repla
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement("a", { href }, children) }))
 vi.mock("@/lib/chat-engine/selection-actions", () => ({ saveChatSelection: vi.fn() }))
 vi.mock("@/lib/ai-readiness", () => ({ getAiReadiness: vi.fn(async () => ({})) }))
+// A tooltip draws only its child until hovered; here it also carries its text as an attribute, so the line can be read.
+vi.mock("@/components/os/tip", () => ({ Tip: ({ text, children }: { text: string; children: React.ReactNode }) => React.createElement("span", { "data-tip": text }, children) }))
 vi.mock("@/components/assistant/proposal-card", () => ({ ProposalCard: () => null }))
 vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignInButton: () => null, TOOL_BRAND: { "claude-code": "claude" } }))
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { AgentPicker, AgentPickerContent, AiMenuContext, BUSY_TIP, modelLabel, SCOPE_HINT, SwitchAiView, type AgentPickerContentProps, type AgentPickerProps, type PickerAgent } from "./agent-picker"
+import { AgentPicker, AgentPickerContent, AiMenuContext, BUSY_TIP, modelLabel, PICKER_TIP, SCOPE_HINT, SwitchAiView, type AgentPickerContentProps, type AgentPickerProps, type PickerAgent } from "./agent-picker"
 import { groupEfforts } from "@/lib/chat-engine/efforts"
 import { ChatView, type ChatViewProps } from "./company-chat"
 import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
@@ -108,12 +110,15 @@ describe("the trigger", () => {
     expect(trigger({ selection: null, agents: [] })).toMatch(/agent-picker-label">Claude Code</)
   })
 
-  it("while busy, the trigger is disabled with the busy tooltip", () => {
+  it("while busy, the trigger is disabled with the busy tooltip; otherwise its tooltip says what it chooses", () => {
     const html = trigger({ busy: true })
     expect(BUSY_TIP).toBe("Wait for the answer to finish")
     expect(html).toContain('aria-disabled="true"')
-    expect(html).toContain(`title="${BUSY_TIP}"`)
+    expect(html).toContain(`data-tip="${BUSY_TIP}"`)
+    // One tooltip, not the browser's slow one on top of it.
+    expect(html).not.toMatch(/agent-picker-trigger[^>]*title=/)
     expect(trigger()).not.toContain("aria-disabled")
+    expect(trigger()).toContain(`data-tip="${PICKER_TIP}"`)
   })
 })
 
