@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import { DropdownMenu } from "radix-ui"
 import { Code, Copy, Ellipsis, GitFork, Pin, PinOff, Reply as ReplyIcon, Volume2 } from "lucide-react"
+import { Tip } from "@/components/os/tip"
 
 export type CardMenuProps = {
   pinned: boolean
@@ -24,11 +25,13 @@ export function CardMenu(p: CardMenuProps) {
   const replied = useRef(false)
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button ref={trigger} type="button" className="chat-card-button" aria-label="More" title="More">
-          <Ellipsis aria-hidden />
-        </button>
-      </DropdownMenu.Trigger>
+      <Tip text="More: reply, copy, read aloud, or fork the chat from here">
+        <DropdownMenu.Trigger asChild>
+          <button ref={trigger} type="button" className="chat-card-button" aria-label="More">
+            <Ellipsis aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+      </Tip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"

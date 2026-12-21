@@ -2276,6 +2276,18 @@ select option {
 @keyframes drawer-in { from { transform: translateX(-100%); } }
 @keyframes backdrop-in { from { opacity: 0; } }
 
+/* What an icon does (components/os/tip.tsx): one short line on the menus' surface, above them. Fades, never moves. */
+.app-tip {
+  z-index: 80; max-width: 260px; padding: 6px 9px;
+  border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-3); color: var(--text);
+  font-size: 12px; line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  animation: app-tip-in 120ms ease-out;
+}
+@keyframes app-tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .app-tip { animation: none; } }
+
 /* Glass menus: popovers that float over content. */
 .glass-menu {
   z-index: 70; min-width: 224px; max-width: 300px; padding: 6px;
@@ -2301,6 +2313,17 @@ select option {
   border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); font-size: 13px;
 }
 .glass-menu-empty { padding: 8px 10px; color: var(--text-3); font-size: 13px; }
+/* The @ and / list (composer.tsx): over the message box, its full width, the menus' look. */
+.composer-suggest {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+  max-width: none; max-height: 288px; margin: 0; overflow-y: auto; list-style: none;
+  /* Solid: the box already blurs, and a blur inside a blur can't reach the page, so glass here showed the chat through. */
+  background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.composer-suggest > [aria-selected="true"] { background: var(--accent-soft); }
+.composer-suggest > li > .composer-suggest-name { flex: 0 1 auto; max-width: 60%; }
+.composer-suggest > li > .composer-suggest-detail { color: var(--text-3); font-size: 12.5px; }
+.composer-suggest > li > .composer-suggest-tag { flex: none; color: var(--text-3); font-size: 12px; }
 
 /* The toolbar: laid over the top of #app-scroll, glass once the page is under
    it. A sibling of the scroller, NOT inside it: Electron drops
@@ -2942,6 +2965,45 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   .composer:has(.composer-attach) textarea { order: -1; flex: 1 0 100% !important; margin-inline: 8px; max-width: calc(100% - 16px); }
   .composer .composer-attach { margin-right: auto; }
 }
+/* The agent and model picker in the box (composer.tsx's `picker`): the words get the whole first line and the
+   controls sit under it, the phone layout above at every width, so the picker never squeezes what you type. */
+.composer:has(.composer-picker) { row-gap: 4px; padding: 10px; }
+.composer:has(.composer-picker) textarea { order: -1; flex: 1 0 100% !important; margin-inline: 10px; max-width: calc(100% - 20px); }
+.composer .composer-picker { display: flex; min-width: 0; margin-left: auto; }
+.composer:has(.composer-attach) .composer-picker { margin-left: 0; }
+.composer:has(.composer-picker) .composer-attach { margin-right: auto; }
+/* The trigger is a button in the box, so it undoes the round Send look like the level pill does. */
+.composer .composer-picker .ai-chip-btn {
+  display: inline-flex; width: auto; min-width: 0; height: 32px; min-height: 0; padding: 0 10px; gap: 6px;
+  background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.composer .composer-picker .ai-chip-btn:not(:disabled):hover, .composer .composer-picker .ai-chip-btn[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
+.composer .composer-picker .ai-chip-btn svg { width: 12px; height: 12px; }
+.composer .composer-picker .agent-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A phone's second row holds seven controls: tighter gaps and pill padding keep Send on it (at 390px it wrapped to a
+   line of its own). The picker stays icons only here, as in the header before it (the 560px rule above). */
+@media (max-width: 560px) {
+  .composer:has(.composer-picker) { column-gap: 4px; }
+  .composer .composer-picker .ai-chip-btn, .composer:has(.composer-picker) .level-pill { padding: 0 6px; }
+}
+/* What is left on every AI agent, under the message box (usage-strip.tsx): one quiet line that wraps per agent. */
+.usage-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: -2px 0 0; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage-strip-agent { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.usage-strip-mark { width: 12px; height: 12px; }
+.usage-strip-name { color: var(--text-2); }
+.usage-strip-part[data-low] { color: var(--warning); }
+/* The company's folder beside the chat (files-panel.tsx): the Skills panel's frame, with a compact tree in it. */
+.files-panel-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.files-panel-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding-right: 8px;
+  border-radius: var(--r-control); color: var(--text-2); font-size: 13px; text-align: left;
+}
+.files-panel-row:hover { background: var(--surface-2); color: var(--text); }
+.files-panel-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.files-panel-row svg { width: 14px; height: 14px; flex: none; }
+.files-panel-gap { width: 14px; flex: none; }
+.files-panel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-panel-note { margin: 0; padding: 4px 6px; color: var(--text-3); font-size: 12px; }
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {
@@ -3255,6 +3317,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 /* While it works: the indicator and what it is doing now, on the one folded line. */
 .chat-steps[data-live] > summary .thinking { margin-right: 4px; vertical-align: middle; }
 .chat-steps-now { color: var(--text-2); }
+/* "Worked for 12s" on an answer that took no steps: the folded line's look, with nothing to open. */
+.chat-worked { margin: 0; }
+/* The lines between turns: where the chat changed agents, and where the replies not yet seen begin. */
+.chat-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; color: var(--text-3); font-size: 12px; }
+.chat-divider::before, .chat-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.chat-divider-agent { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.chat-divider-mark { width: 13px; height: 13px; }
+.chat-new-marker { color: var(--marker); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.chat-new-marker::before { display: none; }
+.chat-new-marker::after { background: var(--marker); opacity: .45; }
 .chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
 .chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */

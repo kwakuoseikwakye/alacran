@@ -98,6 +98,16 @@ describe("answers (AC22)", () => {
 const tipButtons = (v: ChatViewProps) =>
   findAll(ChatView(v), (el) => el.type === "button" && v.tips.includes((el.props as { children?: unknown }).children as string))
 
+describe("Worked for", () => {
+  // A real answer saved at quit, nine hours after its question, once read "Worked for 560m 32s" (2026-12-21).
+  const asked: ChatTurn = { v: 1, id: "11111111-1111-4111-8111-111111111111", role: "user", text: "Make a skill", at: "2026-12-17T21:46:43.000Z" }
+  const saved = (over: Partial<AssistantTurn>): AssistantTurn => ({ v: 1, id: "22222222-2222-4222-8222-222222222222", role: "assistant", replyTo: asked.id, status: "finished", text: "Done.", sources: [], cards: [], executorId: "claude-code", at: "2026-12-18T07:07:16.000Z", ...over })
+  it("measures from when the AI started, never from the question", () => {
+    expect(html(view({ thread: buildThread([asked, saved({ startedAt: "2026-12-18T07:07:04.000Z" })]) }))).toContain("Worked for 12s")
+    expect(html(view({ thread: buildThread([asked, saved({})]) }))).not.toContain("Worked for")
+  })
+})
+
 describe("starters (AC15)", () => {
   it("in an empty chat, each one fills the box and never sends", () => {
     const v = view()
@@ -367,12 +377,16 @@ describe("Make a skill from this chat", () => {
 
 // Item 9: Skills is a button in the message box, beside the mic; it opens the list, and closes it once open.
 describe("the Skills button", () => {
-  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: React.ReactElement }
+  type Tipped = React.ReactElement<{ text: string; children: React.ReactElement<Record<string, unknown>> }>
+  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: Tipped }
   it("sits in the message box as a link kept in place, named for what it does", () => {
+    // The link sits inside its tooltip, which says what it does.
     const skills = composer(view({ skillsHref: "/c/acme/chat/x?skills=1" })).skills!
-    expect(skills.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
+    expect(skills.props.text).toBe("Pick one of the company's skills for this message")
+    expect(skills.props.children.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
     const open = composer(view({ skillsHref: "/c/acme/chat/x", skillsOpen: true })).skills!
-    expect(open.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
+    expect(open.props.text).toBe("Close the skills list")
+    expect(open.props.children.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
   })
   it("is absent without an address", () => {
     expect(composer(view({})).skills).toBeUndefined()

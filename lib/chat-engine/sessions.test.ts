@@ -491,6 +491,12 @@ describe("sessions", () => {
     })
   })
 
+  it("the saved answer keeps when it started, so Worked for measures the work and not the save", async () => {
+    const { driver, done } = await send()
+    finished(driver, "Done.")
+    expect(await done).toMatchObject({ status: "finished", startedAt: "2026-12-03T10:00:00.000Z" })
+  })
+
   it("unsubscribing every listener does not stop the answer", async () => {
     const { off } = listen()
     const { driver, done } = await send()
@@ -739,6 +745,18 @@ describe("reference lines in the prompt", () => {
     expect(sent.indexOf("(The person is replying to part 1 of")).toBeGreaterThan(-1)
     expect(sent.indexOf("(The person is replying to")).toBeLessThan(sent.indexOf("Make it 12"))
     expect(saved.find((t) => t.id === U2)).toMatchObject({ text: "Make it 12", replyTo: `${A1}#0` })
+    await finish(r, driver)
+  })
+  it("a /command reaches the AI written out, the saved text stays as typed, and no quick answer is tried", async () => {
+    const answerLocally = vi.fn(async () => "a quick answer")
+    const expandMentions = vi.fn(async (text: string, root: string) => ({ message: `written out: ${text} (${root})`, slash: true }))
+    const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId: U2, text: "/digest sales" }, { ...d(), answerLocally, expandMentions })
+    if (!r.ok) throw new Error(r.message)
+    await until(() => drivers.some((x) => x.sent.length > 0))
+    const driver = drivers[drivers.length - 1]
+    expect(driver.sent.at(-1)).toContain("written out: /digest sales (/c)")
+    expect(answerLocally).not.toHaveBeenCalled()
+    expect(saved.find((t) => t.id === U2)).toMatchObject({ text: "/digest sales" })
     await finish(r, driver)
   })
   it("a malformed replyTo is ignored, not refused", async () => {

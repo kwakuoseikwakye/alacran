@@ -68,6 +68,8 @@ export type AssistantTurn = {
   failure?: ChatFailure
   executorId: string
   at: string
+  /** When the AI started on it, so "Worked for" measures the work: `at` is when it was saved, which can be much later. */
+  startedAt?: string
   /** Answered from the company's own records, with no AI. */
   local?: boolean
   /** Decided by the app: this answer may have read text written outside the company (a tool's output, an outside folder). */
@@ -162,6 +164,7 @@ export function isChatTurn(o: unknown): o is ChatTurn {
   // A model that isn't a string is dropped, never shown; so are steps that aren't a list.
   if (ok && t.model !== undefined && typeof t.model !== "string") delete t.model
   if (ok && t.steps !== undefined && !Array.isArray(t.steps)) delete t.steps
+  if (ok && t.startedAt !== undefined && typeof t.startedAt !== "string") delete t.startedAt
   // Breaks must be strictly ascending positive integers inside the text, or the answer is one card.
   if (ok && t.breaks !== undefined && !(Array.isArray(t.breaks) && t.breaks.every((b, i) => Number.isInteger(b) && b > 0 && b < t.text.length && (i === 0 || b > t.breaks![i - 1])))) delete t.breaks
   return ok

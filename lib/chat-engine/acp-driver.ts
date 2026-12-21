@@ -6,6 +6,7 @@ import { AI_EXECUTORS } from "@/lib/ai-executors"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
 import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { claudeCatalog, type AgentCatalog, type ModelOption } from "./catalog"
+import { groupEfforts, variantId } from "./efforts"
 import { capDetail, permissionVerb, STEP_DETAIL_MAX, stepFromAcpToolCall } from "./steps"
 import type { Driver, DriverStart, EngineChild, EngineEvent, EngineSpawnFn, Level, Step } from "./types"
 
@@ -387,7 +388,8 @@ export function createAcpDriver(agent: AcpAgentId, deps: { spawn?: EngineSpawnFn
       // Fail closed: a session that couldn't take the mode that asks would run in whatever mode it started in.
       if (mode.error) return fail(`${label} wouldn't switch to the chat's level (${mode.error.message ?? "no reason given"}).`)
       if (input.selection.model) {
-        const model = await call("session/set_model", { sessionId: id, modelId: input.selection.model }, ms)
+        const modelId = variantId(reportedModels(created.result).map((m) => m.id), input.selection.model, input.selection.effort)
+        const model = await call("session/set_model", { sessionId: id, modelId }, ms)
         if (model.error) return fail(`${label} couldn't use that model (${model.error.message ?? "no reason given"}). Pick another in the chat's menu.`)
       }
     },
@@ -474,8 +476,8 @@ export async function chatCatalogs(): Promise<AgentCatalog[]> {
   return all.filter((c): c is AgentCatalog => c !== null)
 }
 
-/** session/new's `models` as picker rows. Each model id already carries its effort (`gemini-4-neon-high`), so no separate efforts. */
-export function acpModels(result: unknown): ModelOption[] {
+/** session/new's `models` as reported: each id carries its effort (`gemini-4-neon-high`, `gpt-6-luna[high]`). */
+function reportedModels(result: unknown): ModelOption[] {
   const list = obj(obj(result).models).availableModels
   if (!Array.isArray(list)) return []
   return list
@@ -483,6 +485,9 @@ export function acpModels(result: unknown): ModelOption[] {
     .filter((m) => typeof m.modelId === "string" && m.modelId)
     .map((m) => ({ id: m.modelId as string, label: str(m.name) || (m.modelId as string), efforts: [], suggested: true, supportsAuto: true }))
 }
+
+/** The picker's rows: each family folded into one model whose levels are its efforts, as Claude Code's are (efforts.ts). */
+export const acpModels = (result: unknown): ModelOption[] => groupEfforts(reportedModels(result))
 
 export async function acpCatalog(agent: AcpAgentId, deps: { spawn?: EngineSpawnFn; nowMs?: () => number; timeoutMs?: number; signedIn?: SignedInFn } = {}): Promise<AgentCatalog | null> {
   const nowMs = deps.nowMs ?? Date.now

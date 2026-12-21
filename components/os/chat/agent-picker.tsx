@@ -13,11 +13,13 @@ import { getAgentUsage } from "@/lib/chat/agent-usage-action"
 import { getAiReadiness } from "@/lib/ai-readiness"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
+import { splitEffort } from "@/lib/chat-engine/efforts"
 import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/types"
 import type { ChatRef } from "@/lib/chat/conversation"
+import { Tip } from "@/components/os/tip"
 
 /**
- * The chat's agent, model and effort picker, top right of the chat. It replaced the AI chip's menu (v267): the
+ * The chat's agent, model and effort picker, in the message box beside Send (it sat top right until 2026-12-21). It replaced the AI chip's menu (v267): the
  * chat's choice is its own (`<chat>.meta.json`, or the company's chat default), never the company's AI for jobs and
  * routines, so switching that is no longer the chip's to do. Ships in both modes, with the chat (AGENTS.md's
  * both-modes exception), and carries the old menu's readiness dot, "% left", not-ready line and usage.
@@ -98,9 +100,10 @@ export function SwitchAiView({ href, open }: { href: string; open?: () => void }
   )
 }
 
-export const EFFORT_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
+export const EFFORT_LABEL: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
 const effortLabel = (effort: string | undefined) => (effort ? (EFFORT_LABEL[effort] ?? effort) : "")
 export const BUSY_TIP = "Wait for the answer to finish"
+export const PICKER_TIP = "Choose which AI answers, its model, and how hard it thinks"
 export const SCOPE_HINT = {
   chat: "This chat only. It keeps this model when the company's default changes.",
   "chat+company": "This chat and the company's default. New chats start with it.",
@@ -213,19 +216,21 @@ export function AgentPicker(p: AgentPickerProps) {
 
   return (
     <DropdownMenu.Root open={open} onOpenChange={(o) => setOpen(p.busy ? false : o)}>
-      <DropdownMenu.Trigger asChild>
-        {/* aria-disabled, not disabled: the busy tooltip still shows and the trigger keeps its place in the tab order. */}
-        <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined} title={p.busy ? BUSY_TIP : undefined}>
-          {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
-          {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
-          <span className="agent-picker-label">
-            {modelName}
-            {p.selection?.effort ? <span className="agent-picker-label-effort">{` · ${effortLabel(p.selection.effort)}`}</span> : null}
-          </span>
-          {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
-          <ChevronDown aria-hidden />
-        </button>
-      </DropdownMenu.Trigger>
+      <Tip text={p.busy ? BUSY_TIP : PICKER_TIP}>
+        <DropdownMenu.Trigger asChild>
+          {/* aria-disabled, not disabled: the busy tooltip still shows and the trigger keeps its place in the tab order. */}
+          <button type="button" className="ai-chip-btn agent-picker-trigger" aria-label={summary} aria-disabled={p.busy || undefined}>
+            {p.ready ? <span className="ai-chip-dot" data-state={p.ready} aria-hidden /> : null}
+            {mark ? <BrandIcon id={mark} className="agent-picker-mark" /> : null}
+            <span className="agent-picker-label">
+              {modelName}
+              {p.selection?.effort ? <span className="agent-picker-label-effort">{` · ${effortLabel(p.selection.effort)}`}</span> : null}
+            </span>
+            {left !== null ? <span className="ai-chip-left">{left}% left</span> : null}
+            <ChevronDown aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+      </Tip>
       <DropdownMenu.Portal>
         <AgentPickerContent
           agents={p.agents}
@@ -257,6 +262,7 @@ const keepOpen = (e: Event) => e.preventDefault()
 
 /** One line under the Thinking control for each effort the agents report; an effort not listed shows none. */
 export const EFFORT_HINT: Record<string, string> = {
+  minimal: "Fastest, for the simplest asks.",
   low: "Quick answers for simple questions.",
   medium: "Balanced, for everyday work.",
   high: "Thinks it through. A good default.",
@@ -510,7 +516,12 @@ export function ChatAgentMenu(props: { companyId: string; chatId: string; fallba
   )
 }
 
-/** "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there. */
+/**
+ * "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there.
+ * An answer from before Codex and Antigravity levels were grouped names a variant (`gpt-6-luna[low]`): its model's label.
+ */
 export function modelLabel(agents: PickerAgent[], agentId: string, model: string): string {
-  return agents.find((a) => a.agentId === agentId)?.models.find((m) => m.id === model)?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
+  const models = agents.find((a) => a.agentId === agentId)?.models
+  const found = models?.find((m) => m.id === model) ?? models?.find((m) => m.id === splitEffort(model)?.model)
+  return found?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
 }

@@ -55,6 +55,11 @@ describe("resolveSelection", () => {
     expect(resolveSelection({ agentId: "other-agent", model: "m1", level: "auto-edits" }, [CLAUDE, OTHER])?.level).toBe("auto-edits")
   })
 
+  it("a Codex choice saved before its levels were grouped keeps its model and its level", () => {
+    const CODEX: AgentChoice = { agentId: "codex", label: "Codex CLI", version: null, levels: ["auto-edits"], models: [{ id: "gpt-5.6-luna", label: "5.6 Luna", efforts: ["low", "high"], suggested: true, supportsAuto: true }, { id: "gpt-6-luna", label: "6 Luna", efforts: ["low", "medium", "high"], suggested: true, supportsAuto: true }] }
+    expect(resolveSelection({ agentId: "codex", model: "gpt-6-luna[low]", level: "auto-edits" }, [CODEX])).toEqual({ agentId: "codex", model: "gpt-6-luna", effort: "low", level: "auto-edits" })
+  })
+
   it("a model with no efforts drops effort", () => {
     expect(resolveSelection({ agentId: "claude-code", model: "claude-haiku-4-5-20251001", effort: "high" }, [CLAUDE])).toEqual({ agentId: "claude-code", model: "claude-haiku-4-5-20251001", level: "ask" })
   })

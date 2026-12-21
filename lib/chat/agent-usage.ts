@@ -1,7 +1,7 @@
 import { open, readdir, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
+import { ADMITTED_CHAT_AGENTS, AI_EXECUTORS, type AiExecutorId } from "@/lib/ai-executors"
 import { memoizedExecFile, type ExecResult } from "@/lib/exec-memo"
 import { readAiLimits } from "./chat-ai-store"
 import { limitWindow, type LimitType, type LimitWindow } from "./ai-limits"
@@ -135,4 +135,18 @@ export async function readAgentUsage(agentId: string, modelLabel: string | undef
     if (source === "claude-rate-limit-event") return await (deps.readLimits ?? readAiLimits)(agentId)
   } catch {}
   return []
+}
+
+/** One chat agent's reading, for the line under the message box. `live`: asked for just now (Antigravity's). */
+export type AgentUsage = { agentId: string; label: string; windows: LimitWindow[]; live: boolean }
+
+/**
+ * Every chat agent's usage at once, for the line under the message box (one look at what is left on each, before
+ * picking). Only agents that are ready on this computer are read, so a missing CLI is never probed; an agent with
+ * no reading is left out. Never throws.
+ */
+export async function readAllAgentUsage(readiness: Record<string, string>, read: (agentId: string) => Promise<LimitWindow[]> = (id) => readAgentUsage(id, undefined)): Promise<AgentUsage[]> {
+  const agents = [...ADMITTED_CHAT_AGENTS].map((id) => AI_EXECUTORS[id]).filter((e) => e.chatUsageSource && readiness[e.id] === "ready")
+  const read_ = await Promise.all(agents.map(async (e) => ({ agentId: e.id, label: e.label, windows: await read(e.id).catch(() => []), live: e.chatUsageSource === "agy-usage" })))
+  return read_.filter((a) => a.windows.length > 0)
 }

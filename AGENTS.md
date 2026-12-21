@@ -27,7 +27,7 @@ specific promises about what leaves a user's machine.
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
   skill from this chat" ships with the chat. So do the picker in the chat's
-  header (agent, model and effort, for this chat or as the company's default),
+  message box (agent, model and effort, for this chat or as the company's default),
   the approvals pill, and the usage each agent reports (Claude Code's
   rate-limit events, Codex's session logs, `agy usage`; `chatUsageSource`). Full access, once
   verified, is the one Advanced-only level. So do Summarize earlier messages
@@ -35,6 +35,11 @@ specific promises about what leaves a user's machine.
   So do the sidebar's chat menu (Pin to top, Set up…, Rename…, Archive, Unarchive,
   and Delete…, the same move to the app trash as Clear) and Search chats, and "Set up
   this chat" in the chat's header.
+  So do `@` (the company's files) and `/` (its commands and skills) in the message box:
+  nothing shows until one is typed. The app writes them out before any AI sees the
+  message (`lib/chat/mentions.ts`, called from `answer()` and from the team runner's
+  `oneTurn`), so every AI gets the same
+  text whether or not it knows either syntax itself; the saved message stays as typed.
   So does "Build with a team" in the chat's composer (a recorded exception: it
   is the same chat, asked to check its own work, so it ships to everyone).
   "Start empty" is Advanced-only.

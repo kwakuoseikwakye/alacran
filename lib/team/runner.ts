@@ -8,6 +8,7 @@ import { appendTurn, chatLockFile, COMPANY_ID, ensureChatDir, MAX_MESSAGE_LENGTH
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { liveSnapshot, selectionFor, stopAnswer, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { capDetail } from "@/lib/chat-engine/types"
+import { expandMentions } from "@/lib/chat/mentions"
 import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
@@ -573,7 +574,9 @@ function unmetOf(run: TeamRun): LineVerdict[] {
  */
 async function oneTurn(r: R, root: string, run: TeamRun, role: TeamRole, ctl: Controller, gate?: GateNote): Promise<TeamRun | null | undefined> {
   const { companyId, id: runId } = run
-  const base = { role, instructions: await readRoleInstructions(root, role), nonce: newFenceNonce(), request: run.request, ...(gate ? { gateNote: gate.note } : {}), ...(gate?.approved ? { approved: gate.approved } : {}) }
+  // `/name` and `@file` written out as in an ordinary chat (mentions.ts); the run keeps the request as typed.
+  const request = (await expandMentions(run.request, root)).message
+  const base = { role, instructions: await readRoleInstructions(root, role), nonce: newFenceNonce(), request, ...(gate ? { gateNote: gate.note } : {}), ...(gate?.approved ? { approved: gate.approved } : {}) }
   const checkDir = path.join(runDir(companyId, runId, r.store), `check-${run.round}`)
   let before: TreeState | null = null
   let parentTurns: ChatTurn[] | undefined

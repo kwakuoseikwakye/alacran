@@ -13,6 +13,7 @@ import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendablePath, blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
 import { ChatIcon } from "@/components/os/chat/chat-icon"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
+import { Tip } from "@/components/os/tip"
 
 export const DEFAULT_SIDEBAR_W = 232
 export const MIN_SIDEBAR_W = 190
@@ -484,20 +485,23 @@ export function Sidebar({
       <div className="app-sidebar-head">
         <CompanySwitcher companies={companies} activeCompanyId={effectiveCompanyId} collapsed={rail} />
         {drawerOpen ? (
-          <button type="button" className="app-sidebar-toggle" onClick={onCloseDrawer} aria-label="Close menu" title="Close menu">
-            <X aria-hidden strokeWidth={1.7} />
-          </button>
+          <Tip text="Close the menu" side="bottom">
+            <button type="button" className="app-sidebar-toggle" onClick={onCloseDrawer} aria-label="Close menu">
+              <X aria-hidden strokeWidth={1.7} />
+            </button>
+          </Tip>
         ) : (
-          <button
-            type="button"
-            className="app-sidebar-toggle"
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? "Show labels" : "Hide labels"}
-            title={collapsed ? "Show labels" : "Hide labels"}
-            aria-expanded={!collapsed}
-          >
-            <PanelLeft aria-hidden strokeWidth={1.7} />
-          </button>
+          <Tip text={collapsed ? "Show labels: widen the sidebar" : "Hide labels: shrink the sidebar to icons"} side="right">
+            <button
+              type="button"
+              className="app-sidebar-toggle"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "Show labels" : "Hide labels"}
+              aria-expanded={!collapsed}
+            >
+              <PanelLeft aria-hidden strokeWidth={1.7} />
+            </button>
+          </Tip>
         )}
       </div>
 

@@ -5,16 +5,26 @@ import { capDetail, type Step } from "@/lib/chat-engine/types"
 /** "38s", "2m 05s". */
 export function durationLabel(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`
 }
 
-/** "4 steps · 38s", "1 step · 2s"; the count alone when the times aren't known. */
+/**
+ * "Worked for 38s" from the answer's saved start and end, or its steps' own; null when neither is known. Never from
+ * the question's time: an answer saved at quit or reload is written long after it stopped (a real one read 560m).
+ */
+export function workedFor(steps: Step[], startedAt?: string, endedAt?: string): string | null {
+  const from = Date.parse(startedAt ?? steps[0]?.startedAt ?? "")
+  const to = Date.parse(endedAt ?? steps.findLast((s) => s.endedAt)?.endedAt ?? "")
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? `Worked for ${durationLabel(to - from)}` : null
+}
+
+/** "Worked for 38s · 4 steps", "Worked for 2s · 1 step"; the count alone when the times aren't known. */
 export function stepsSummary(steps: Step[], startedAt?: string, endedAt?: string): string {
   const top = nestSteps(steps)
   const count = `${top.length} ${top.length === 1 ? "step" : "steps"}`
-  const from = Date.parse(startedAt ?? steps[0]?.startedAt ?? "")
-  const to = Date.parse(endedAt ?? steps.findLast((s) => s.endedAt)?.endedAt ?? "")
-  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? `${count} · ${durationLabel(to - from)}` : count
+  const worked = workedFor(steps, startedAt, endedAt)
+  return worked ? `${worked} · ${count}` : count
 }
 
 /** Top-level steps in order; a step whose `parent` names a step in the list goes under it, an orphan stays top-level. */
@@ -53,13 +63,17 @@ export function groupSteps(steps: Step[], hasChildren: (step: Step) => boolean =
 }
 
 /**
- * What the agent did while answering, folded to one line. While it works the line is what it is doing now (the
- * running step, else "Writing…"), so the answer doesn't jump as steps arrive; after, "<n> steps · <time>". Opening
+ * What the agent did while answering, folded to one line above the answer. While it works the line is what it is
+ * doing now (the running step, else "Writing…"), so the answer doesn't jump as steps arrive; after, "Worked for
+ * <time> · <n> steps", and an answer that took no steps still says how long it worked. Opening
  * it lists the steps, and a step's detail (a diff, a command's output) opens under it. Every detail is capped again
  * here, so a stored turn written before the cap still renders without hanging.
  */
 export function StepList({ steps, live, startedAt, endedAt }: { steps: Step[]; live: boolean; startedAt?: string; endedAt?: string }) {
-  if (steps.length === 0) return null
+  if (steps.length === 0) {
+    const worked = live ? null : workedFor(steps, startedAt, endedAt)
+    return worked ? <p className="chat-steps chat-worked">{worked}</p> : null
+  }
   const now = runningNow(steps)?.step
   return (
     <details className="chat-steps" data-live={live || undefined}>

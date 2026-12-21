@@ -1,6 +1,7 @@
 "use server"
 
-import { readAgentUsage } from "./agent-usage"
+import { getAiReadiness } from "@/lib/ai-readiness"
+import { readAgentUsage, readAllAgentUsage, type AgentUsage } from "./agent-usage"
 import type { LimitWindow } from "./ai-limits"
 
 /**
@@ -11,4 +12,13 @@ import type { LimitWindow } from "./ai-limits"
 export async function getAgentUsage(agentId: string, modelLabel?: string): Promise<LimitWindow[]> {
   if (typeof agentId !== "string") return []
   return readAgentUsage(agentId, typeof modelLabel === "string" ? modelLabel.slice(0, 200) : undefined)
+}
+
+/** Every ready chat agent's usage, for the line under the message box. Loaded by the chat, never on a page render. */
+export async function getAllAgentUsage(): Promise<AgentUsage[]> {
+  try {
+    return await readAllAgentUsage(await getAiReadiness())
+  } catch {
+    return []
+  }
 }

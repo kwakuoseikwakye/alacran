@@ -60,6 +60,7 @@ import { GateCard } from "./gate-card"
 import { LevelPill } from "./level-pill"
 import { TeamRunCard } from "./team-run-card"
 import { Composer } from "@/components/os/composer"
+import { Tip } from "@/components/os/tip"
 import { buildThread, chatReducer, initialChatState, type AssistantTurn, type ChatAction, type ChatCard, type ChatTurn, type LiveAnswer } from "@/lib/chat/thread"
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -80,6 +81,8 @@ const expand = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(expand)
   if (!node || typeof node !== "object" || !("props" in node)) return node
   const el = node as El
+  // A tooltip holds hooks and draws only its child until hovered: step through it to the control.
+  if (el.type === Tip) return expand(el.props.children)
   if (typeof el.type === "function" && el.type !== PermissionCard && el.type !== GateCard && el.type !== LevelPill && el.type !== Composer && el.type !== MessageCard && el.type !== TeamRunCard) {
     return expand((el.type as (p: unknown) => unknown)(el.props))
   }

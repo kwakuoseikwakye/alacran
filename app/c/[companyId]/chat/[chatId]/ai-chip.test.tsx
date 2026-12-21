@@ -70,6 +70,8 @@ function findAll(node: unknown, match: (el: React.ReactElement) => boolean, out:
   if (!React.isValidElement(node)) return out
   if (match(node)) out.push(node)
   findAll((node.props as { children?: unknown }).children, match, out)
+  // The picker is handed to the chat as a prop, to be drawn in its message box.
+  findAll((node.props as { agentMenu?: unknown }).agentMenu, match, out)
   return out
 }
 const ofType = (tree: unknown, type: unknown) => findAll(tree, (el) => el.type === type)
@@ -123,8 +125,8 @@ describe("the chat's agent picker", () => {
   it("an external folder gets a plain label: no picker, no store reads", async () => {
     const tree = await render("external")
     expect(ofType(tree, ChatAgentMenu)).toHaveLength(0)
-    const header = ofType(tree, ChatHeader)[0]
-    expect(findAll((header.props as { children?: unknown }).children, (el) => el.type === "span" && (el.props as { className?: string }).className === "ai-chip-btn")).toHaveLength(1)
+    const chat = ofType(tree, CompanyChat)[0]
+    expect(findAll((chat.props as { agentMenu?: unknown }).agentMenu, (el) => el.type === "span" && (el.props as { className?: string }).className === "ai-chip-btn")).toHaveLength(1)
     expect(readAiLimits).not.toHaveBeenCalled()
   })
 

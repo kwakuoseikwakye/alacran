@@ -17,6 +17,7 @@ import {
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { clearChat, rememberOpenChat } from "@/lib/chat/chat-actions"
 import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
+import { Tip } from "@/components/os/tip"
 
 /** Carried across the full navigation Clear makes, and announced once by the new chat. */
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
@@ -134,11 +135,13 @@ export function ChatControls(p: ChatControlsProps) {
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <button type="button" className="chat-menu-trigger" aria-label="More for this chat" title="More for this chat">
-            <Ellipsis aria-hidden />
-          </button>
-        </DropdownMenu.Trigger>
+        <Tip text="More: make a skill from this chat, summarise it, or clear it" side="bottom">
+          <DropdownMenu.Trigger asChild>
+            <button type="button" className="chat-menu-trigger" aria-label="More for this chat">
+              <Ellipsis aria-hidden />
+            </button>
+          </DropdownMenu.Trigger>
+        </Tip>
         <DropdownMenu.Portal>
           <DropdownMenu.Content align="end" sideOffset={6} className="glass-menu">
             {canMakeSkill ? (

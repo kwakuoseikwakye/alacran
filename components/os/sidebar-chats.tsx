@@ -25,6 +25,7 @@ import type { ChatSearchResult } from "@/lib/chat/chat-files"
 import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
 import { prefersReducedMotion } from "@/components/os/motion"
+import { Tip } from "@/components/os/tip"
 
 /**
  * The sidebar's chat actions: each chat row's menu (Pin to top, Set up…, Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
@@ -288,11 +289,13 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
         </span>
       {children}
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-        <DropdownMenu.Trigger asChild>
-          <button ref={more} type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`} title="More actions for this chat">
-            <Ellipsis aria-hidden strokeWidth={1.8} />
-          </button>
-        </DropdownMenu.Trigger>
+        <Tip text="More for this chat: pin, set up, rename, archive, or delete it" side="right">
+          <DropdownMenu.Trigger asChild>
+            <button ref={more} type="button" className="app-sidebar-chat-more" aria-label={`More for ${chat.title}`}>
+              <Ellipsis aria-hidden strokeWidth={1.8} />
+            </button>
+          </DropdownMenu.Trigger>
+        </Tip>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             align="start"
@@ -448,18 +451,19 @@ export function ChatSearchField({ value, onChange }: { value: string; onChange: 
         }}
       />
       {value ? (
-        <button
-          type="button"
-          className="app-sidebar-search-clear"
-          aria-label="Clear search"
-          title="Clear search"
-          onClick={() => {
-            onChange("")
-            input.current?.focus()
-          }}
-        >
-          <X aria-hidden strokeWidth={1.8} />
-        </button>
+        <Tip text="Clear the search and show every chat (Esc)" side="bottom">
+          <button
+            type="button"
+            className="app-sidebar-search-clear"
+            aria-label="Clear search"
+            onClick={() => {
+              onChange("")
+              input.current?.focus()
+            }}
+          >
+            <X aria-hidden strokeWidth={1.8} />
+          </button>
+        </Tip>
       ) : null}
     </div>
   )

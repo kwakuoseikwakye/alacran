@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-import { groupSteps, nestSteps, StepList, stepsSummary } from "./step-list"
+import { durationLabel, groupSteps, nestSteps, StepList, stepsSummary } from "./step-list"
 import { STEP_DETAIL_MAX, type Step } from "@/lib/chat-engine/types"
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 10, 10, 0, s)).toISOString()
@@ -11,13 +11,13 @@ const step = (over: Partial<Step> & { id: string }): Step => ({ kind: "read", ti
 const html = (props: React.ComponentProps<typeof StepList>) => renderToStaticMarkup(<StepList {...props} />)
 
 describe("StepList", () => {
-  it('collapses, once not live, to "<n> steps · <duration>"', () => {
+  it('collapses, once not live, to "Worked for <duration> · <n> steps"', () => {
     const steps = [step({ id: "1" }), step({ id: "2" }), step({ id: "3" }), step({ id: "4", endedAt: at(38) })]
-    expect(stepsSummary(steps, at(0), at(38))).toBe("4 steps · 38s")
-    expect(stepsSummary([step({ id: "1", endedAt: at(2) })])).toBe("1 step · 2s")
-    expect(stepsSummary([step({ id: "1", startedAt: at(0), endedAt: at(125) })])).toBe("1 step · 2m 05s")
+    expect(stepsSummary(steps, at(0), at(38))).toBe("Worked for 38s · 4 steps")
+    expect(stepsSummary([step({ id: "1", endedAt: at(2) })])).toBe("Worked for 2s · 1 step")
+    expect(stepsSummary([step({ id: "1", startedAt: at(0), endedAt: at(125) })])).toBe("Worked for 2m 05s · 1 step")
     const out = html({ steps, live: false, startedAt: at(0), endedAt: at(38) })
-    expect(out).toContain("<summary>4 steps · 38s</summary>")
+    expect(out).toContain("<summary>Worked for 38s · 4 steps</summary>")
     expect(out).not.toMatch(/<details class="chat-steps" open/)
   })
 
@@ -34,6 +34,11 @@ describe("StepList", () => {
     expect(groupSteps([cat("1"), cat("2"), cat("3"), step({ id: "4" }), cat("5")]).map((g) => [g.step.id, g.count])).toEqual([["3", 3], ["4", 1], ["5", 1]])
     expect(groupSteps([cat("1"), cat("2", "denied")]).map((g) => g.count)).toEqual([1, 1])
     expect(html({ steps: [cat("1"), cat("2")], live: false })).toContain('<span class="chat-step-count">×2</span>')
+  })
+
+  it("an answer with no steps still says how long it worked, once finished", () => {
+    expect(html({ steps: [], live: false, startedAt: at(0), endedAt: at(12) })).toBe('<p class="chat-steps chat-worked">Worked for 12s</p>')
+    expect(html({ steps: [], live: true, startedAt: at(0), endedAt: at(12) })).toBe("")
   })
 
   it("nothing for no steps", () => {
@@ -92,6 +97,14 @@ describe("subagent steps", () => {
     expect(out).toContain("Read other.md")
   })
   it("stepsSummary counts top-level steps only", () => {
-    expect(stepsSummary([agent(), kid("1"), kid("2"), kid("3")])).toMatch(/^1 step/)
+    expect(stepsSummary([agent(), kid("1"), kid("2"), kid("3")])).toMatch(/1 step$/)
+  })
+})
+
+describe("durationLabel", () => {
+  it("counts seconds, then minutes, then hours and minutes", () => {
+    expect(durationLabel(38_000)).toBe("38s")
+    expect(durationLabel(125_000)).toBe("2m 05s")
+    expect(durationLabel(3_905_000)).toBe("1h 05m")
   })
 })

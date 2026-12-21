@@ -30,6 +30,7 @@ const meta = vi.hoisted(() => ({ renameChat: vi.fn() }))
 vi.mock("@/lib/chat/meta-actions", () => meta)
 
 import { DropdownMenu } from "radix-ui"
+import { Tip } from "@/components/os/tip"
 import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { CLEARED_NOTE_KEY } from "@/components/os/chat/chat-controls"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults, DELETE_COPY, DELETED_NOTE, SEARCH_DELAY_MS, SWIPE_COMMIT_PX, swipeOffset, swipeOutcome, type ChatRowMenuProps } from "./sidebar-chats"
@@ -308,7 +309,7 @@ describe("focus after Archive or Unarchive", () => {
   })
 
   it("the ⋯ says what it holds", () => {
-    expect(find(menu(props()), (el) => el.type === "button")[0].props.title).toBe("More actions for this chat")
+    expect(find(menu(props()), (el) => el.type === Tip)[0].props.text).toBe("More for this chat: pin, set up, rename, archive, or delete it")
   })
 })
 

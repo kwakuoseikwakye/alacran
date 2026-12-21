@@ -5,6 +5,7 @@ import { doingOf } from "@/lib/chat-engine/doing"
 import type { Step } from "@/lib/chat-engine/types"
 import type { Activity } from "@/lib/chat/thread"
 import { runningNow, StepItems } from "./step-list"
+import { Tip } from "@/components/os/tip"
 
 export const THINKING_PHRASES = ["Thinking it through", "Working it out", "Mulling it over", "Putting it together", "Checking the details", "Getting there"]
 
@@ -67,9 +68,11 @@ export function WorkingLine({ activity, steps, startedAt, glyph, color }: { acti
         </span>
       ) : null}
       {steps.length > 0 ? (
-        <button type="button" className="working-chevron" aria-expanded={open} aria-label="Show steps" onClick={() => setOpen((o) => !o)}>
-          {open ? "▾" : "▸"}
-        </button>
+        <Tip text={open ? "Hide the steps" : "Show the steps it has taken so far"}>
+          <button type="button" className="working-chevron" aria-expanded={open} aria-label="Show steps" onClick={() => setOpen((o) => !o)}>
+            {open ? "▾" : "▸"}
+          </button>
+        </Tip>
       ) : null}
       {open ? (
         <div className="chat-steps working-steps">

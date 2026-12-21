@@ -4,7 +4,7 @@ import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { ReactNode, Ref } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BookOpen, Check, Copy, X } from "lucide-react"
+import { BookOpen, Check, Copy, FolderTree, X } from "lucide-react"
 import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
 import { ProposalCard } from "@/components/assistant/proposal-card"
@@ -54,6 +54,11 @@ import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-p
 import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
+import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
+import { onMention, withMention } from "./files-panel"
+import { chatSuggestions } from "@/lib/chat/mention-actions"
+import type { ChatSuggestions } from "@/lib/chat/mentions"
+import { AdvancedOnly } from "@/components/advanced-only"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
@@ -68,6 +73,7 @@ import type { ChatMeta } from "@/lib/chat/meta"
 import { useSmoothText } from "./smooth-text"
 import { ChatCompanyContext, UserText } from "./chat-media"
 import { attachesPicture } from "@/lib/chat/media"
+import { Tip } from "@/components/os/tip"
 
 export { ChatAnswerText }
 
@@ -118,6 +124,13 @@ export type CompanyChatProps = {
   /** The Skills button in the message box: opens (or, when open, closes) the skills list beside the chat. */
   skillsHref?: string
   skillsOpen?: boolean
+  /** The agent and model picker, drawn in the message box (the page renders it inside the menu's provider). */
+  agentMenu?: ReactNode
+  /** The Files button in the message box: opens (or, when open, closes) the company's folder beside the chat. */
+  filesHref?: string
+  filesOpen?: boolean
+  /** The line under the message box with what is left on every AI agent (UsageStrip), from the page. */
+  limitsLine?: ReactNode
 }
 
 type Handlers = {
@@ -193,8 +206,15 @@ export type ChatViewProps = {
   earlierHref?: string
   skillsHref?: string
   skillsOpen?: boolean
+  filesHref?: string
+  filesOpen?: boolean
+  limitsLine?: ReactNode
+  /** What `@` and `/` offer in the message box. Keep it the same function between renders: each new list reads it. */
+  suggest?: () => Promise<ChatSuggestions>
   /** The approval level pill, in the message box. */
   level?: ReactNode
+  /** The agent and model picker, in the message box. */
+  agentMenu?: ReactNode
   /** What the person set the chat up as: an empty chat shows its name and icon. */
   setup?: Pick<ChatMeta, "title" | "icon">
   /** The chat's reactions and pins, once loaded. */
@@ -207,6 +227,8 @@ export type ChatViewProps = {
   teamOn?: boolean
   /** A team run shown in this chat still holds the company (its id): the box says so, with Stop. */
   teamWorking?: string | null
+  /** The user turn the "New" line sits above: the first reply the person hadn't seen when they opened the chat. */
+  newFrom?: string | null
 }
 
 /**
@@ -230,6 +252,8 @@ export function CompanyChat(props: CompanyChatProps) {
   const [announcement, setAnnouncement] = useState("")
   const [meta, setMeta] = useState<ChatMeta | null>(props.initialMeta ?? null)
   const [replyTo, setReplyTo] = useState<Required<Reply> | null>(null)
+  // Counts this page's sends: the "New" line goes once the person writes back.
+  const [sends, setSends] = useState(0)
   // Once a mark has come back, the open-time read is older than what is shown and is dropped.
   const markedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -435,6 +459,7 @@ export function CompanyChat(props: CompanyChatProps) {
     send(text) {
       const trimmed = text.trim()
       if (!trimmed || state.live) return
+      setSends((n) => n + 1)
       if (boxMode === "team") return void sendToTeam(trimmed)
       const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString(), ...(replyTo ? { replyTo: replyTo.cardId } : {}) }
       stickRef.current = true
@@ -652,6 +677,15 @@ export function CompanyChat(props: CompanyChatProps) {
     />
   ) : undefined
 
+  // A file picked in the Files panel beside the chat goes into the box as "@<path>". Re-registered each render, so it
+  // always adds to what is typed now.
+  useEffect(() => onMention((rel) => storeDraft(withMention(draft, rel))))
+  // One function for the chat's life (the page keys the chat by company), so the box's lists aren't read every render.
+  const [suggest] = useState(() => () => chatSuggestions(companyId))
+
+  const thread = buildThread(state.turns, state.live?.turnId ?? null)
+  const newFrom = useNewMarker(companyId, props.chatId, thread, sends)
+
   return ChatView({
     companyId,
     companyName: props.companyName,
@@ -661,7 +695,7 @@ export function CompanyChat(props: CompanyChatProps) {
     canSave: props.canSave,
     executorId,
     now: new Date(props.nowIso),
-    thread: buildThread(state.turns, state.live?.turnId ?? null),
+    thread,
     live: state.live,
     liveAnswers: state.liveAnswers,
     dropped: state.dropped,
@@ -684,7 +718,11 @@ export function CompanyChat(props: CompanyChatProps) {
     earlierHref: props.earlierHref,
     skillsHref: props.skillsHref,
     skillsOpen: props.skillsOpen,
+    filesHref: props.filesHref,
+    filesOpen: props.filesOpen,
+    limitsLine: props.limitsLine,
     level,
+    agentMenu: props.agentMenu,
     // The page's fresh read, not `meta`: a set-up saved while the chat is open shows at once.
     setup: props.initialMeta,
     meta,
@@ -692,6 +730,8 @@ export function CompanyChat(props: CompanyChatProps) {
     readOptions,
     teamOn: boxMode === "team",
     teamWorking: Object.keys(teamRuns).find((id) => teamRuns[id]) ?? null,
+    newFrom,
+    suggest,
   })
 }
 
@@ -747,6 +787,7 @@ export function restoresDraft(r: { isNew: boolean; isRetry: boolean; stopped: bo
 /** Pure: everything the chat shows, from data and handlers. */
 export function ChatView(v: ChatViewProps) {
   const empty = v.thread.length === 0
+  const switches = agentSwitches(v.thread)
   const glyph = (v.assistantName.trim().charAt(0) || "?").toUpperCase()
   return (
     // Pictures in the chat are read from this company's folder.
@@ -790,12 +831,21 @@ export function ChatView(v: ChatViewProps) {
             {v.thread.map((entry) => {
               const summary = summaryOf(entry)
               const part = replyPartLabel(v.thread, entry.user.replyTo)
+              const switched = switches.get(entry.user.id)
+              const dividers =
+                switched || v.newFrom === entry.user.id ? (
+                  <>
+                    {v.newFrom === entry.user.id ? <NewMarker /> : null}
+                    {switched ? <AgentSwitch from={switched[0]} to={switched[1]} /> : null}
+                  </>
+                ) : null
               return summary ? (
                 <li key={entry.user.id}>
                   <SummaryNote text={summary.text} />
                 </li>
               ) : (
                 <li key={entry.user.id}>
+                  {dividers}
                   <div className="chat-user">
                     {part ? <span className="chat-reply-ref">{part}</span> : null}
                     {attachesPicture(entry.user.text) ? <UserText text={entry.user.text} /> : <p>{entry.user.text}</p>}
@@ -823,9 +873,11 @@ export function ChatView(v: ChatViewProps) {
       {v.replyTo ? (
         <div className="chat-replying">
           <span>{v.replyTo.label}</span>
-          <button type="button" aria-label="Stop replying" title="Stop replying" onClick={v.on.clearReply}>
-            <X aria-hidden />
-          </button>
+          <Tip text="Stop replying to that message">
+            <button type="button" aria-label="Stop replying" onClick={v.on.clearReply}>
+              <X aria-hidden />
+            </button>
+          </Tip>
         </div>
       ) : null}
       <Composer
@@ -838,21 +890,42 @@ export function ChatView(v: ChatViewProps) {
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
+        picker={v.agentMenu}
+        suggest={v.suggest}
         team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
+        files={
+          v.filesHref ? (
+            // Advanced only (a new surface starts hidden in the simple mode): the company's folder, beside the chat.
+            <AdvancedOnly>
+              <Tip text={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat. Click a file to mention it"}>
+                <Link
+                  href={v.filesHref}
+                  scroll={false}
+                  className="composer-skills"
+                  aria-label={v.filesOpen ? "Close files" : "Files"}
+                  aria-current={v.filesOpen ? "true" : undefined}
+                >
+                  <FolderTree aria-hidden />
+                </Link>
+              </Tip>
+            </AdvancedOnly>
+          ) : undefined
+        }
         skills={
           v.skillsHref ? (
             // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
-            <Link
-              href={v.skillsHref}
-              scroll={false}
-              className="composer-skills"
-              aria-label={v.skillsOpen ? "Close skills" : "Skills"}
-              aria-current={v.skillsOpen ? "true" : undefined}
-              title={v.skillsOpen ? "Close the skills list" : "Pick a skill for this message"}
-            >
-              <BookOpen aria-hidden />
-            </Link>
+            <Tip text={v.skillsOpen ? "Close the skills list" : "Pick one of the company's skills for this message"}>
+              <Link
+                href={v.skillsHref}
+                scroll={false}
+                className="composer-skills"
+                aria-label={v.skillsOpen ? "Close skills" : "Skills"}
+                aria-current={v.skillsOpen ? "true" : undefined}
+              >
+                <BookOpen aria-hidden />
+              </Link>
+            </Tip>
           ) : undefined
         }
         dictation={
@@ -864,6 +937,7 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
+      {v.limitsLine}
       {/* The ⋯ menu (Make a skill, Summarize, Clear) is drawn into the top bar; the chat owns what it does. */}
       {v.chatId && v.on.announce ? (
         <InTopBar>
@@ -954,6 +1028,8 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   }
   return (
     <div className="chat-answer" data-status={answer.status}>
+      {/* "Worked for 1m 34s", above what it produced; opening it lists the steps. */}
+      {answer.local ? null : <StepList steps={answer.steps ?? []} live={false} startedAt={answer.startedAt} endedAt={answer.startedAt ? answer.at : undefined} />}
       {cardsOf(answer).map((text, i) => {
         const id = `${answer.id}#${i}`
         return (
@@ -971,7 +1047,6 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
           />
         )
       })}
-      <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
           Stopped.{" "}

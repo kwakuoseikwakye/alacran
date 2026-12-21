@@ -11,6 +11,7 @@ import {
   type DesktopDictation,
 } from "@/lib/desktop-dictation"
 import { DICTATION_SETTINGS_HREF, DICTATION_SETTINGS_PHRASE, dictationMessage } from "@/lib/voice/dictation-messages"
+import { Tip } from "@/components/os/tip"
 
 /**
  * What the box holds while dictating: what was there when the mic was pressed,
@@ -118,19 +119,20 @@ export function DictationButtonView({
     : [message, null]
   return (
     <>
-      <button
-        type="button"
-        className="dictation-button"
-        data-listening={listening ? "" : undefined}
-        aria-pressed={listening}
-        aria-label={listening ? "Stop dictating" : "Dictate"}
-        title={listening ? "Stop dictating" : "Dictate"}
-        // A mouse press doesn't take focus, so the caret stays in the box and Enter sends.
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onClick}
-      >
-        {listening ? <span className="dictation-dot" aria-hidden /> : <Mic aria-hidden />}
-      </button>
+      <Tip text={listening ? "Stop dictating" : "Dictate: speak your message instead of typing it"}>
+        <button
+          type="button"
+          className="dictation-button"
+          data-listening={listening ? "" : undefined}
+          aria-pressed={listening}
+          aria-label={listening ? "Stop dictating" : "Dictate"}
+          // A mouse press doesn't take focus, so the caret stays in the box and Enter sends.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClick}
+        >
+          {listening ? <span className="dictation-dot" aria-hidden /> : <Mic aria-hidden />}
+        </button>
+      </Tip>
       <span className="dictation-message" role="status" aria-live="polite">
         {before}
         {after !== null ? (
