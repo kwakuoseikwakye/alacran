@@ -26,6 +26,12 @@ describe("Composer", () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/)
   })
 
+  it("draws the agent picker in the box, after the words and before the level pill", () => {
+    const html = renderToStaticMarkup(React.createElement(Composer, props({ picker: React.createElement("i", null, "PICK"), level: React.createElement("b", null, "LEVEL") })))
+    expect(html).toMatch(/<textarea[^>]*><\/textarea><span class="composer-picker"><i>PICK<\/i><\/span><b>LEVEL<\/b>/)
+    expect(renderToStaticMarkup(React.createElement(Composer, props()))).not.toContain("composer-picker")
+  })
+
   it("grows with what you type, up to a cap", () => {
     expect(composerHeight(32)).toBe(32)
     expect(composerHeight(90)).toBe(90)

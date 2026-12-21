@@ -17,7 +17,7 @@ import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/typ
 import type { ChatRef } from "@/lib/chat/conversation"
 
 /**
- * The chat's agent, model and effort picker, top right of the chat. It replaced the AI chip's menu (v267): the
+ * The chat's agent, model and effort picker, in the message box beside Send (it sat top right until 2026-12-21). It replaced the AI chip's menu (v267): the
  * chat's choice is its own (`<chat>.meta.json`, or the company's chat default), never the company's AI for jobs and
  * routines, so switching that is no longer the chip's to do. Ships in both modes, with the chat (AGENTS.md's
  * both-modes exception), and carries the old menu's readiness dot, "% left", not-ready line and usage.

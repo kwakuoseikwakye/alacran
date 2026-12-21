@@ -2942,6 +2942,21 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   .composer:has(.composer-attach) textarea { order: -1; flex: 1 0 100% !important; margin-inline: 8px; max-width: calc(100% - 16px); }
   .composer .composer-attach { margin-right: auto; }
 }
+/* The agent and model picker in the box (composer.tsx's `picker`): the words get the whole first line and the
+   controls sit under it, the phone layout above at every width, so the picker never squeezes what you type. */
+.composer:has(.composer-picker) { row-gap: 4px; padding: 10px; }
+.composer:has(.composer-picker) textarea { order: -1; flex: 1 0 100% !important; margin-inline: 10px; max-width: calc(100% - 20px); }
+.composer .composer-picker { display: flex; min-width: 0; margin-left: auto; }
+.composer:has(.composer-attach) .composer-picker { margin-left: 0; }
+.composer:has(.composer-picker) .composer-attach { margin-right: auto; }
+/* The trigger is a button in the box, so it undoes the round Send look like the level pill does. */
+.composer .composer-picker .ai-chip-btn {
+  display: inline-flex; width: auto; min-width: 0; height: 32px; min-height: 0; padding: 0 10px; gap: 6px;
+  background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
+}
+.composer .composer-picker .ai-chip-btn:not(:disabled):hover, .composer .composer-picker .ai-chip-btn[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
+.composer .composer-picker .ai-chip-btn svg { width: 12px; height: 12px; }
+.composer .composer-picker .agent-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {

@@ -160,11 +160,6 @@ export default async function ChatPage({
         <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={marks?.title ?? name} icon={marks?.icon} companyId={agent.id}>
             <ChatSetupButton companyId={agent.id} chatId={chatId} />
-            {aiHref ? (
-              <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
-            ) : (
-              <span className="ai-chip-btn">{executor.label}</span>
-            )}
           </ChatHeader>
 
           {migration && <MigrationNotice lines={noticeLines(migration)} />}
@@ -223,6 +218,14 @@ export default async function ChatPage({
             replyLanguage={persona?.replyLanguage}
             initialDraft={typeof draft === "string" && draft ? draft.slice(0, MAX_TURN_TEXT) : undefined}
             earlierHref={earlierHref}
+            agentMenu={
+              // In the message box, beside Send, where the choice applies (2026-12-21).
+              aiHref ? (
+                <ChatAgentMenu companyId={agent.id} chatId={chatId} fallbackLabel={chatAgent.label} ready={dot} limits={limits} left={left} />
+              ) : (
+                <span className="ai-chip-btn">{executor.label}</span>
+              )
+            }
           />
         </AiMenuProvider>
       </main>

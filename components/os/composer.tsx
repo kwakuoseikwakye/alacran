@@ -45,6 +45,7 @@ export function Composer({
   skills,
   team,
   level,
+  picker,
 }: {
   value: string
   onChange: (value: string) => void
@@ -65,6 +66,8 @@ export function Composer({
   team?: ReactNode
   /** The approval level pill, when the chat has one; it sits just before the team toggle and the Skills button. */
   level?: ReactNode
+  /** The chat's agent and model picker. With it the words get the whole first line and the controls sit under them. */
+  picker?: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -110,6 +113,7 @@ export function Composer({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
+      {picker ? <span className="composer-picker">{picker}</span> : null}
       {onStopReading ? (
         <button type="button" onClick={onStopReading} aria-label="Stop reading" title="Stop reading">
           <VolumeX aria-hidden />

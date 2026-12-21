@@ -27,7 +27,7 @@ specific promises about what leaves a user's machine.
   modes: they are the simple front door, and they replace screens a person had
   to be taught to use, so hiding them would hide the gentler path. "Make a
   skill from this chat" ships with the chat. So do the picker in the chat's
-  header (agent, model and effort, for this chat or as the company's default),
+  message box (agent, model and effort, for this chat or as the company's default),
   the approvals pill, and the usage each agent reports (Claude Code's
   rate-limit events, Codex's session logs, `agy usage`; `chatUsageSource`). Full access, once
   verified, is the one Advanced-only level. So do Summarize earlier messages

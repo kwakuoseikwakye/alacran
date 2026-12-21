@@ -114,6 +114,8 @@ function findAll(node: unknown, match: (el: React.ReactElement) => boolean, out:
   if (!React.isValidElement(node)) return out
   if (match(node)) out.push(node)
   findAll((node.props as { children?: unknown }).children, match, out)
+  // The picker is handed to the chat as a prop, to be drawn in its message box.
+  findAll((node.props as { agentMenu?: unknown }).agentMenu, match, out)
   return out
 }
 const ofType = (tree: unknown, type: unknown) => findAll(tree, (el) => el.type === type)
@@ -207,13 +209,14 @@ describe("the assistant's chat page", () => {
     expect(chatProps(tree)).toMatchObject({ executorId: "claude-code", aiHref: "/c/acme/agents#ai" })
   })
 
-  // AC13: above the conversation, only a small header — the name and the picker.
-  it("the header is the name and the chip, with no glyph, no status line and no Running on", async () => {
+  // AC13: above the conversation, only a small header — the name. The picker sits in the message box (2026-12-21).
+  it("the header is the name, with no picker, no glyph, no status line and no Running on", async () => {
     const tree = await render()
     const header = ofType(tree, ChatHeader)
     expect(header).toHaveLength(1)
     expect(header[0].props).toMatchObject({ name: "Assistant" })
-    expect(ofType((header[0].props as { children?: unknown }).children, ChatAgentMenu)).toHaveLength(1)
+    expect(ofType((header[0].props as { children?: unknown }).children, ChatAgentMenu)).toHaveLength(0)
+    expect(ofType((chatProps(tree) as { agentMenu?: unknown }).agentMenu, ChatAgentMenu)).toHaveLength(1)
     const page = text(tree)
     expect(page).not.toContain("home-chat-glyph")
     expect(page).not.toContain("Running on")

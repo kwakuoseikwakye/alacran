@@ -119,6 +119,8 @@ export type CompanyChatProps = {
   /** The Skills button in the message box: opens (or, when open, closes) the skills list beside the chat. */
   skillsHref?: string
   skillsOpen?: boolean
+  /** The agent and model picker, drawn in the message box (the page renders it inside the menu's provider). */
+  agentMenu?: ReactNode
 }
 
 type Handlers = {
@@ -196,6 +198,8 @@ export type ChatViewProps = {
   skillsOpen?: boolean
   /** The approval level pill, in the message box. */
   level?: ReactNode
+  /** The agent and model picker, in the message box. */
+  agentMenu?: ReactNode
   /** What the person set the chat up as: an empty chat shows its name and icon. */
   setup?: Pick<ChatMeta, "title" | "icon">
   /** The chat's reactions and pins, once loaded. */
@@ -694,6 +698,7 @@ export function CompanyChat(props: CompanyChatProps) {
     skillsHref: props.skillsHref,
     skillsOpen: props.skillsOpen,
     level,
+    agentMenu: props.agentMenu,
     // The page's fresh read, not `meta`: a set-up saved while the chat is open shows at once.
     setup: props.initialMeta,
     meta,
@@ -858,6 +863,7 @@ export function ChatView(v: ChatViewProps) {
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
+        picker={v.agentMenu}
         team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
         skills={
