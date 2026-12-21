@@ -37,7 +37,8 @@ specific promises about what leaves a user's machine.
   this chat" in the chat's header.
   So do `@` (the company's files) and `/` (its commands and skills) in the message box:
   nothing shows until one is typed. The app writes them out before any AI sees the
-  message (`lib/chat/mentions.ts`, called from `answer()`), so every AI gets the same
+  message (`lib/chat/mentions.ts`, called from `answer()` and from the team runner's
+  `oneTurn`), so every AI gets the same
   text whether or not it knows either syntax itself; the saved message stays as typed.
   So does "Build with a team" in the chat's composer (a recorded exception: it
   is the same chat, asked to check its own work, so it ships to everyone).

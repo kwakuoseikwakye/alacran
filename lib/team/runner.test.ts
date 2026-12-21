@@ -190,6 +190,19 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
     expect(await takeCompanyLock("acme", store())).toBe(false)
   })
 
+  it("a /command and @ files reach the planner written out, as in an ordinary chat, and the run keeps the request as typed", async () => {
+    w(".claude/commands/pricing.md", "---\ndescription: Price it\n---\nWrite three tiers for $ARGUMENTS.\n")
+    w("notes/plan.md", "x")
+    const made = await createRun({ companyId: "acme", chatId: CHAT, request: "/pricing the pro plan, see @notes/plan.md" }, deps())
+    if (!made.ok) throw new Error(made.message)
+    await _drainForTests()
+    const sent = roleCalls("plan")[0].message
+    expect(sent).toContain("The person ran the /pricing command (.claude/commands/pricing.md)")
+    expect(sent).toContain("Write three tiers for the pro plan, see @notes/plan.md.")
+    expect(sent).toContain("Read them before you answer:\n- notes/plan.md")
+    expect((await load(made.run.id)).request).toBe("/pricing the pro plan, see @notes/plan.md")
+  })
+
   it("an unparseable planner block fails the run", async () => {
     script.plan = [() => ({ text: "Here is my plan: do things." })]
     const made = await createRun({ companyId: "acme", chatId: CHAT, request: "Do it" }, deps())
