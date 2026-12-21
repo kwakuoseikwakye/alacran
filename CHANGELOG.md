@@ -17608,6 +17608,11 @@ line, the "New" line, a picker in the box and a live file tree did not.
 - `StepList` now leads the answer and reads "Worked for <time> · <n> steps"
   (`workedFor` in `step-list.tsx`); an answer with no steps still gets the plain
   "Worked for" line. An answer from the company's own records (`local`) gets none.
+  The time runs from the answer's new `startedAt` (saved by both save paths in
+  `sessions.ts`) to its `at`, never from the question: an answer saved at quit or
+  reload is written long after it stopped, and a real chat read "Worked for 560m
+  32s" for a 12-second answer. An answer saved before this has no `startedAt`,
+  so it shows its steps' own time or no line at all. Over an hour reads "1h 05m".
 - `components/os/chat/turn-dividers.tsx`: `agentSwitches` compares each saved AI
   answer's `executorId` with the previous one's (answers from the records and
   turns with no answer are skipped), and `useNewMarker` places "New" above the

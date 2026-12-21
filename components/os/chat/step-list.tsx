@@ -5,10 +5,14 @@ import { capDetail, type Step } from "@/lib/chat-engine/types"
 /** "38s", "2m 05s". */
 export function durationLabel(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`
 }
 
-/** "Worked for 38s" from the answer's start and end, or the steps' own; null when the times aren't known. */
+/**
+ * "Worked for 38s" from the answer's saved start and end, or its steps' own; null when neither is known. Never from
+ * the question's time: an answer saved at quit or reload is written long after it stopped (a real one read 560m).
+ */
 export function workedFor(steps: Step[], startedAt?: string, endedAt?: string): string | null {
   const from = Date.parse(startedAt ?? steps[0]?.startedAt ?? "")
   const to = Date.parse(endedAt ?? steps.findLast((s) => s.endedAt)?.endedAt ?? "")

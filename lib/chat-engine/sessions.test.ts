@@ -491,6 +491,12 @@ describe("sessions", () => {
     })
   })
 
+  it("the saved answer keeps when it started, so Worked for measures the work and not the save", async () => {
+    const { driver, done } = await send()
+    finished(driver, "Done.")
+    expect(await done).toMatchObject({ status: "finished", startedAt: "2026-12-03T10:00:00.000Z" })
+  })
+
   it("unsubscribing every listener does not stop the answer", async () => {
     const { off } = listen()
     const { driver, done } = await send()

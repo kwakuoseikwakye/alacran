@@ -98,6 +98,16 @@ describe("answers (AC22)", () => {
 const tipButtons = (v: ChatViewProps) =>
   findAll(ChatView(v), (el) => el.type === "button" && v.tips.includes((el.props as { children?: unknown }).children as string))
 
+describe("Worked for", () => {
+  // A real answer saved at quit, nine hours after its question, once read "Worked for 560m 32s" (2026-12-21).
+  const asked: ChatTurn = { v: 1, id: "11111111-1111-4111-8111-111111111111", role: "user", text: "Make a skill", at: "2026-12-17T21:46:43.000Z" }
+  const saved = (over: Partial<AssistantTurn>): AssistantTurn => ({ v: 1, id: "22222222-2222-4222-8222-222222222222", role: "assistant", replyTo: asked.id, status: "finished", text: "Done.", sources: [], cards: [], executorId: "claude-code", at: "2026-12-18T07:07:16.000Z", ...over })
+  it("measures from when the AI started, never from the question", () => {
+    expect(html(view({ thread: buildThread([asked, saved({ startedAt: "2026-12-18T07:07:04.000Z" })]) }))).toContain("Worked for 12s")
+    expect(html(view({ thread: buildThread([asked, saved({})]) }))).not.toContain("Worked for")
+  })
+})
+
 describe("starters (AC15)", () => {
   it("in an empty chat, each one fills the box and never sends", () => {
     const v = view()

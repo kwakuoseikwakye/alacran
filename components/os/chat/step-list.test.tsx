@@ -3,7 +3,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-import { groupSteps, nestSteps, StepList, stepsSummary } from "./step-list"
+import { durationLabel, groupSteps, nestSteps, StepList, stepsSummary } from "./step-list"
 import { STEP_DETAIL_MAX, type Step } from "@/lib/chat-engine/types"
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 10, 10, 0, s)).toISOString()
@@ -98,5 +98,13 @@ describe("subagent steps", () => {
   })
   it("stepsSummary counts top-level steps only", () => {
     expect(stepsSummary([agent(), kid("1"), kid("2"), kid("3")])).toMatch(/1 step$/)
+  })
+})
+
+describe("durationLabel", () => {
+  it("counts seconds, then minutes, then hours and minutes", () => {
+    expect(durationLabel(38_000)).toBe("38s")
+    expect(durationLabel(125_000)).toBe("2m 05s")
+    expect(durationLabel(3_905_000)).toBe("1h 05m")
   })
 })
