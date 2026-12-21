@@ -17586,7 +17586,7 @@ video as a browser does.
 
 ## v294 (2026-12-21): the chat says who answered, how long it worked, what's new and what's left
 
-### What's new for you (feature)
+### What's new for you (feature, v1.13.0)
 
 The chat now shows more of what is going on while you work with it.
 
