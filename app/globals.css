@@ -3255,6 +3255,16 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 /* While it works: the indicator and what it is doing now, on the one folded line. */
 .chat-steps[data-live] > summary .thinking { margin-right: 4px; vertical-align: middle; }
 .chat-steps-now { color: var(--text-2); }
+/* "Worked for 12s" on an answer that took no steps: the folded line's look, with nothing to open. */
+.chat-worked { margin: 0; }
+/* The lines between turns: where the chat changed agents, and where the replies not yet seen begin. */
+.chat-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; color: var(--text-3); font-size: 12px; }
+.chat-divider::before, .chat-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.chat-divider-agent { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.chat-divider-mark { width: 13px; height: 13px; }
+.chat-new-marker { color: var(--marker); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.chat-new-marker::before { display: none; }
+.chat-new-marker::after { background: var(--marker); opacity: .45; }
 .chat-step[data-status="failed"] .chat-step-status, .chat-step[data-status="denied"] .chat-step-status { color: var(--warning); }
 .chat-steps > summary:focus-visible, .chat-step summary:focus-visible, .gate-card-draft > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Permission and gate cards reuse the Save card; a settled one keeps its outcome on the edge. */

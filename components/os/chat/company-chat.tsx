@@ -54,6 +54,7 @@ import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-p
 import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
+import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
@@ -207,6 +208,8 @@ export type ChatViewProps = {
   teamOn?: boolean
   /** A team run shown in this chat still holds the company (its id): the box says so, with Stop. */
   teamWorking?: string | null
+  /** The user turn the "New" line sits above: the first reply the person hadn't seen when they opened the chat. */
+  newFrom?: string | null
 }
 
 /**
@@ -230,6 +233,8 @@ export function CompanyChat(props: CompanyChatProps) {
   const [announcement, setAnnouncement] = useState("")
   const [meta, setMeta] = useState<ChatMeta | null>(props.initialMeta ?? null)
   const [replyTo, setReplyTo] = useState<Required<Reply> | null>(null)
+  // Counts this page's sends: the "New" line goes once the person writes back.
+  const [sends, setSends] = useState(0)
   // Once a mark has come back, the open-time read is older than what is shown and is dropped.
   const markedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -435,6 +440,7 @@ export function CompanyChat(props: CompanyChatProps) {
     send(text) {
       const trimmed = text.trim()
       if (!trimmed || state.live) return
+      setSends((n) => n + 1)
       if (boxMode === "team") return void sendToTeam(trimmed)
       const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: trimmed, at: new Date().toISOString(), ...(replyTo ? { replyTo: replyTo.cardId } : {}) }
       stickRef.current = true
@@ -652,6 +658,9 @@ export function CompanyChat(props: CompanyChatProps) {
     />
   ) : undefined
 
+  const thread = buildThread(state.turns, state.live?.turnId ?? null)
+  const newFrom = useNewMarker(companyId, props.chatId, thread, sends)
+
   return ChatView({
     companyId,
     companyName: props.companyName,
@@ -661,7 +670,7 @@ export function CompanyChat(props: CompanyChatProps) {
     canSave: props.canSave,
     executorId,
     now: new Date(props.nowIso),
-    thread: buildThread(state.turns, state.live?.turnId ?? null),
+    thread,
     live: state.live,
     liveAnswers: state.liveAnswers,
     dropped: state.dropped,
@@ -692,6 +701,7 @@ export function CompanyChat(props: CompanyChatProps) {
     readOptions,
     teamOn: boxMode === "team",
     teamWorking: Object.keys(teamRuns).find((id) => teamRuns[id]) ?? null,
+    newFrom,
   })
 }
 
@@ -747,6 +757,7 @@ export function restoresDraft(r: { isNew: boolean; isRetry: boolean; stopped: bo
 /** Pure: everything the chat shows, from data and handlers. */
 export function ChatView(v: ChatViewProps) {
   const empty = v.thread.length === 0
+  const switches = agentSwitches(v.thread)
   const glyph = (v.assistantName.trim().charAt(0) || "?").toUpperCase()
   return (
     // Pictures in the chat are read from this company's folder.
@@ -790,12 +801,21 @@ export function ChatView(v: ChatViewProps) {
             {v.thread.map((entry) => {
               const summary = summaryOf(entry)
               const part = replyPartLabel(v.thread, entry.user.replyTo)
+              const switched = switches.get(entry.user.id)
+              const dividers =
+                switched || v.newFrom === entry.user.id ? (
+                  <>
+                    {v.newFrom === entry.user.id ? <NewMarker /> : null}
+                    {switched ? <AgentSwitch from={switched[0]} to={switched[1]} /> : null}
+                  </>
+                ) : null
               return summary ? (
                 <li key={entry.user.id}>
                   <SummaryNote text={summary.text} />
                 </li>
               ) : (
                 <li key={entry.user.id}>
+                  {dividers}
                   <div className="chat-user">
                     {part ? <span className="chat-reply-ref">{part}</span> : null}
                     {attachesPicture(entry.user.text) ? <UserText text={entry.user.text} /> : <p>{entry.user.text}</p>}
