@@ -17583,3 +17583,66 @@ cross-origin`, which is only `http://127.0.0.1:<port>`. Pictures and video
 files keep `no-referrer`. Not checked in the Mac or Linux app's window:
 whether the Electron shell and WebKitGTK allow the YouTube frame and inline
 video as a browser does.
+
+## v294 (2026-12-21): the chat says who answered, how long it worked, what's new and what's left
+
+### What's new for you (feature)
+
+The chat now shows more of what is going on while you work with it.
+
+- **"Worked for 1m 34s"** sits above every answer. Click it to see the steps the AI took.
+- **A line between messages** shows where the chat moved from one AI to another, such as "Claude Code → Codex".
+- **A "New" line** marks the replies that came in since you last had the chat open. It goes away once you write back.
+- **The AI and model picker is now in the message box**, beside Send, where the choice applies.
+- **Under the message box, one line shows what is left** on every AI on this computer: the 5-hour and weekly limits for Claude Code, Codex and Google Antigravity, whichever are set up.
+- **With Advanced mode on, a Files button** opens your company's folder beside the chat. It updates as the AI creates or changes files, and clicking a file adds it to your message.
+
+**Where it came from.** The owner recorded another AI coding app (2026-12-19) and
+asked for six of its touches. Each was checked against what Alacrán already had
+before anything was built: the usage readings (`chatUsageSource`) and the
+folded steps line ("4 steps · 38s", below the answer) existed; the agent-switch
+line, the "New" line, a picker in the box and a live file tree did not.
+
+**What changed, and the reuse.**
+- `StepList` now leads the answer and reads "Worked for <time> · <n> steps"
+  (`workedFor` in `step-list.tsx`); an answer with no steps still gets the plain
+  "Worked for" line. An answer from the company's own records (`local`) gets none.
+- `components/os/chat/turn-dividers.tsx`: `agentSwitches` compares each saved AI
+  answer's `executorId` with the previous one's (answers from the records and
+  turns with no answer are skipped), and `useNewMarker` places "New" above the
+  first answer newer than the newest one seen last time. That time lives in the
+  window's localStorage per chat: a first visit stores it and marks nothing, so
+  old chats don't open with everything new. No server change; the sidebar's
+  `.unread` marker (routines) is unchanged.
+- The picker is the same `ChatAgentMenu`, handed to `CompanyChat` as `agentMenu`
+  and drawn by `Composer`'s new `picker` slot. With it the box puts the words on
+  their own line and the controls under them at every width (the phone layout,
+  generalised), so the picker never squeezes the text. The header keeps the
+  chat's name and Set up.
+- `readAllAgentUsage` (`lib/chat/agent-usage.ts`) reads every admitted chat
+  agent's usage through the existing `readAgentUsage`, only for agents whose
+  readiness is `ready`, so a missing CLI is never probed. `UsageStrip` reads on
+  mount and when an answer finishes (the busy flag the picker already shares),
+  never on a render, and shows a window only while its figure is current, the
+  same rule as `percentLeft`.
+- `FilesPanel` opens at `?files=1` in the Skills panel's place and frame (Skills
+  wins if both are asked for). Every read is `listFolder`, so it is confined to a
+  company like every other listing, and `.git`, `node_modules`, `.next` and
+  `.DS_Store` stay hidden. It reads the root and every open folder again every 3
+  seconds while visible (marked `ponytail:`: a watcher would push changes
+  instead). A clicked file reaches the chat through an in-module listener, not a
+  window event, and lands in the box as `@<path>`.
+
+**Decided.** The Files button is Advanced-only, per the standing rule that a new
+surface starts hidden in the simple mode; the other five change the chat, which
+already ships in both modes. AGENTS.md now places the picker in the message box.
+
+**Found while testing.** The first cut mounted `UsageStrip` inside `CompanyChat`,
+so every test that mounts the chat would have run its effect and probed the real
+AI CLIs. It is handed in by the page now, like the picker, and the chat's tests
+never render it.
+
+**Left open.** "New" is per window, not per computer account. Antigravity shows
+one quota group (the first, or the one the chat's model names), where it reports
+two. Clicking a folder only opens it; there is no "mention this folder" yet. Not
+checked in the Mac or Linux app's own window, only in a browser.
