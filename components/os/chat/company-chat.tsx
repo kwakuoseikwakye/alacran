@@ -954,6 +954,8 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
   }
   return (
     <div className="chat-answer" data-status={answer.status}>
+      {/* "Worked for 1m 34s", above what it produced; opening it lists the steps. */}
+      {answer.local ? null : <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />}
       {cardsOf(answer).map((text, i) => {
         const id = `${answer.id}#${i}`
         return (
@@ -971,7 +973,6 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
           />
         )
       })}
-      <StepList steps={answer.steps ?? []} live={false} startedAt={entry.user.at} endedAt={answer.at} />
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
           Stopped.{" "}
