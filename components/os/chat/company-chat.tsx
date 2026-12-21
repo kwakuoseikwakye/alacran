@@ -55,6 +55,7 @@ import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
 import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
+import { UsageStrip } from "./usage-strip"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
@@ -890,6 +891,7 @@ export function ChatView(v: ChatViewProps) {
           />
         }
       />
+      <UsageStrip busy={Boolean(v.live)} />
       {/* The ⋯ menu (Make a skill, Summarize, Clear) is drawn into the top bar; the chat owns what it does. */}
       {v.chatId && v.on.announce ? (
         <InTopBar>

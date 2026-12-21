@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { agyWindows, codexWindows, readAgentUsage } from "./agent-usage"
+import { agyWindows, codexWindows, readAgentUsage, readAllAgentUsage } from "./agent-usage"
 import { percentLeft } from "./ai-limits"
 
 const AT = new Date("2026-12-18T07:00:00Z")
@@ -118,5 +118,28 @@ describe("readAgentUsage", () => {
     expect(await readAgentUsage("kiro", undefined, { exec })).toEqual([])
     expect(await readAgentUsage("../etc", undefined, { exec })).toEqual([])
     expect(exec).not.toHaveBeenCalled()
+  })
+})
+
+describe("readAllAgentUsage", () => {
+  const window = { type: "five_hour" as const, at: "2026-12-21T12:00:00.000Z", utilization: 0.1 }
+
+  it("reads only the chat agents that are ready here, and leaves out one with no reading", async () => {
+    const asked: string[] = []
+    const read = async (id: string) => {
+      asked.push(id)
+      return id === "codex" ? [] : [window]
+    }
+    const out = await readAllAgentUsage({ "claude-code": "ready", codex: "ready", "google-antigravity": "not-installed", kiro: "ready" }, read)
+    expect(asked.sort()).toEqual(["claude-code", "codex"])
+    expect(out).toEqual([{ agentId: "claude-code", label: "Claude Code", windows: [window], live: false }])
+  })
+
+  it("marks Antigravity's reading live, and a reader that fails is no reading", async () => {
+    const out = await readAllAgentUsage({ "google-antigravity": "ready", "claude-code": "ready" }, async (id) => {
+      if (id === "claude-code") throw new Error("boom")
+      return [window]
+    })
+    expect(out).toEqual([{ agentId: "google-antigravity", label: expect.any(String), windows: [window], live: true }])
   })
 })
