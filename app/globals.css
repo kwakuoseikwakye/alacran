@@ -2957,6 +2957,12 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-picker .ai-chip-btn:not(:disabled):hover, .composer .composer-picker .ai-chip-btn[aria-expanded="true"] { transform: none; color: var(--text); background: var(--surface-3); }
 .composer .composer-picker .ai-chip-btn svg { width: 12px; height: 12px; }
 .composer .composer-picker .agent-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A phone's second row holds seven controls: tighter gaps and pill padding keep Send on it (at 390px it wrapped to a
+   line of its own). The picker stays icons only here, as in the header before it (the 560px rule above). */
+@media (max-width: 560px) {
+  .composer:has(.composer-picker) { column-gap: 4px; }
+  .composer .composer-picker .ai-chip-btn, .composer:has(.composer-picker) .level-pill { padding: 0 6px; }
+}
 /* What is left on every AI agent, under the message box (usage-strip.tsx): one quiet line that wraps per agent. */
 .usage-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: -2px 0 0; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .usage-strip-agent { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

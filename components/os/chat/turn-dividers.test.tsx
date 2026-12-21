@@ -11,7 +11,7 @@ const entry = (id: string, answer: Partial<AssistantTurn> | null = {}): ThreadEn
   const user: UserTurn = { v: 1, id, role: "user", text: id, at: at(0) }
   return {
     user,
-    answer: answer === null ? null : ({ v: 1, id: `a-${id}`, role: "assistant", replyTo: id, status: "done", text: "ok", sources: [], cards: [], executorId: "claude-code", at: at(10), ...answer } as AssistantTurn),
+    answer: answer === null ? null : ({ v: 1, id: `a-${id}`, role: "assistant", replyTo: id, status: "finished", text: "ok", sources: [], cards: [], executorId: "claude-code", at: at(10), ...answer } as AssistantTurn),
     interrupted: false,
   }
 }
