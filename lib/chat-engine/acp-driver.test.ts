@@ -26,6 +26,8 @@ class FakeAgent extends EventEmitter {
   /** session/new answers this first (then succeeds), as codex-acp does before authenticate. */
   authFirst = false
   turn: Record<string, unknown>[] = []
+  /** session/new's `models`, when the test needs the agent to report some. */
+  models: unknown = undefined
   stdin = { write: (s: string) => void this.receive(JSON.parse(s) as Msg), end: () => {}, on: () => {} }
   constructor(sessionId: string) {
     super()
@@ -49,7 +51,7 @@ class FakeAgent extends EventEmitter {
         return reply({})
       case "session/new":
         if (this.authFirst) return queueMicrotask(() => this.out({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: "Authentication required" } }))
-        return reply({ sessionId: this.sessionId })
+        return reply({ sessionId: this.sessionId, ...(this.models ? { models: this.models } : {}) })
       case "session/set_mode":
       case "session/set_model":
         return reply({})
@@ -64,18 +66,19 @@ class FakeAgent extends EventEmitter {
 
 const AGY_SESSION = "66378744-7cf3-4cdb-936f-4fa44df25e5e"
 const CODEX_SESSION = "01a2723e-4533-7d12-b405-4ffc8a358558"
-const sel = (agentId: AcpAgentId, level: Selection["level"] = "auto-edits", model = ""): Selection => ({ agentId, model, level })
+const sel = (agentId: AcpAgentId, level: Selection["level"] = "auto-edits", model = "", effort?: string): Selection => ({ agentId, model, level, ...(effort ? { effort } : {}) })
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-async function started(agent: AcpAgentId, o: { level?: Selection["level"]; model?: string; turn?: string; authFirst?: boolean; signedIn?: SignedInFn; session?: string; unattended?: boolean } = {}) {
+async function started(agent: AcpAgentId, o: { level?: Selection["level"]; model?: string; effort?: string; models?: unknown; turn?: string; authFirst?: boolean; signedIn?: SignedInFn; session?: string; unattended?: boolean } = {}) {
   const child = new FakeAgent(o.session ?? (agent === "codex" ? CODEX_SESSION : AGY_SESSION))
   child.authFirst = o.authFirst === true
   if (o.turn) child.turn = fixture(o.turn)
+  if (o.models) child.models = o.models
   const spawned: { command: string; args: string[] }[] = []
   const driver = createAcpDriver(agent, { spawn: (command, args) => (spawned.push({ command, args }), child as never), now: () => "T", signedIn: o.signedIn ?? (async () => true) })
   const events: EngineEvent[] = []
   driver.onEvent((e) => events.push(e))
-  await driver.start({ system: "RULES", selection: sel(agent, o.level, o.model), cwd: "/co", keyPaths: [], ...(o.unattended ? { unattended: true } : {}) })
+  await driver.start({ system: "RULES", selection: sel(agent, o.level, o.model, o.effort), cwd: "/co", keyPaths: [], ...(o.unattended ? { unattended: true } : {}) })
   return { child, driver, events, spawned }
 }
 const sentMethod = (c: FakeAgent, method: string) => c.sent.filter((m) => m.method === method)
@@ -254,6 +257,13 @@ describe("acpModels and acpCatalog", () => {
       { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)", efforts: [], suggested: true, supportsAuto: true },
     ])
     expect(acpModels(null)).toEqual([])
+  })
+
+  it("folds Codex's per-level models into one model with its levels, and the session start asks for the chosen variant", async () => {
+    const models = { availableModels: ["low", "medium", "high"].map((e) => ({ modelId: `gpt-6-luna[${e}]`, name: `6 Luna (${e})` })) }
+    expect(acpModels({ models })).toEqual([{ id: "gpt-6-luna", label: "6 Luna", efforts: ["low", "medium", "high"], suggested: true, supportsAuto: true }])
+    const { child } = await started("codex", { model: "gpt-6-luna", effort: "medium", models })
+    expect(sentMethod(child, "session/set_model")[0].params).toEqual({ sessionId: CODEX_SESSION, modelId: "gpt-6-luna[medium]" })
   })
 
   it("probes with initialize and session/new only (no prompt), and offers nothing when Codex isn't signed in", async () => {

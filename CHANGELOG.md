@@ -17594,6 +17594,7 @@ The chat now shows more of what is going on while you work with it.
 - **A line between messages** shows where the chat moved from one AI to another, such as "Claude Code → Codex".
 - **A "New" line** marks the replies that came in since you last had the chat open. It goes away once you write back.
 - **The AI and model picker is now in the message box**, beside Send, where the choice applies.
+- **Codex and Google Antigravity now use the same menu as Claude Code**: pick a model, then pick how hard it thinks (Low to Max). Before, every thinking level showed up as a separate model, so a short list became ten entries.
 - **Under the message box, one line shows what is left** on every AI on this computer: the 5-hour and weekly limits for Claude Code, Codex and Google Antigravity, whichever are set up.
 - **With Advanced mode on, a Files button** opens your company's folder beside the chat. It updates as the AI creates or changes files, and clicking a file adds it to your message.
 
@@ -17619,6 +17620,18 @@ line, the "New" line, a picker in the box and a live file tree did not.
   their own line and the controls under them at every width (the phone layout,
   generalised), so the picker never squeezes the text. The header keeps the
   chat's name and Set up.
+- Codex and Antigravity report each thinking level as a model of its own
+  (`gpt-6-luna[high]`, `gemini-helium-high`; measured 2026-12-21: 10 and 8
+  rows), so their menus were a flat list with no Thinking control.
+  `lib/chat-engine/efforts.ts` folds each family into one model whose levels are
+  its `efforts`, inside `acpModels`, so every agent the ACP driver adds later
+  gets Claude Code's layout with no change to the picker. The session start
+  turns the chosen model and level back into the id the agent reported
+  (`variantId`, from session/new's own list), and `resolveSelection` reads a
+  choice saved before this (`gpt-6-luna[low]`) as that model at that level
+  instead of dropping it to the default. The dash form splits only on a known
+  level, so `claude-sonnet-4-6` is never cut, and a level reported alone stays
+  as it was.
 - `readAllAgentUsage` (`lib/chat/agent-usage.ts`) reads every admitted chat
   agent's usage through the existing `readAgentUsage`, only for agents whose
   readiness is `ready`, so a missing CLI is never probed. `UsageStrip` reads on

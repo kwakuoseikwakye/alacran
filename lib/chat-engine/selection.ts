@@ -8,6 +8,7 @@ import { withFileLock } from "@/lib/os/records/write"
 import { chatFile, chatsRoot, isChatRef, type ChatRef } from "@/lib/chat/conversation"
 import { readChatModel } from "@/lib/chat/chat-ai-store"
 import type { AgentCatalog } from "./catalog"
+import { splitEffort } from "./efforts"
 import { readClaudeDefaultLevel as defaultReadClaudeLevel } from "./claude-default-mode"
 import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
 
@@ -63,9 +64,12 @@ function partial(o: unknown): Partial<Selection> | null {
 export function resolveSelection(saved: Partial<Selection> | null, catalogs: AgentChoice[]): Selection | null {
   if (catalogs.length === 0) return null
   const agent = catalogs.find((c) => c.agentId === saved?.agentId) ?? catalogs[0]
-  const model = agent.models.find((m) => m.id === saved?.model) ?? agent.models.find((m) => m.suggested) ?? agent.models[0]
+  // A Codex or Antigravity choice saved before their levels were grouped (`gpt-6-luna[low]`) keeps its model and level.
+  const old = saved?.model && !agent.models.some((m) => m.id === saved.model) ? splitEffort(saved.model) : null
+  const wanted = old ? { ...saved, model: old.model, effort: saved?.effort ?? old.effort } : saved
+  const model = agent.models.find((m) => m.id === wanted?.model) ?? agent.models.find((m) => m.suggested) ?? agent.models[0]
   const efforts = model?.efforts ?? []
-  const effort = saved?.effort && efforts.includes(saved.effort) ? saved.effort : efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : efforts[0]
+  const effort = wanted?.effort && efforts.includes(wanted.effort) ? wanted.effort : efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : efforts[0]
   const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : agent.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
   return { agentId: agent.agentId, model: model?.id ?? "", ...(effort ? { effort } : {}), level }
 }

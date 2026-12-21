@@ -15,7 +15,8 @@ vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignIn
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { AgentPicker, AgentPickerContent, AiMenuContext, BUSY_TIP, SCOPE_HINT, SwitchAiView, type AgentPickerContentProps, type AgentPickerProps, type PickerAgent } from "./agent-picker"
+import { AgentPicker, AgentPickerContent, AiMenuContext, BUSY_TIP, modelLabel, SCOPE_HINT, SwitchAiView, type AgentPickerContentProps, type AgentPickerProps, type PickerAgent } from "./agent-picker"
+import { groupEfforts } from "@/lib/chat-engine/efforts"
 import { ChatView, type ChatViewProps } from "./company-chat"
 import { buildThread, type AssistantTurn, type ChatTurn } from "@/lib/chat/thread"
 
@@ -136,6 +137,17 @@ describe("the menu", () => {
     expect(html).toMatch(/agent-picker-bar">5h<meter[^>]*value="0.75"[^>]*aria-label="5-hour limit: 75% left"/)
     expect(html).toMatch(/agent-picker-bar">Week<meter[^>]*value="0.5"/)
     expect(menu({ limits, now: new Date("2026-12-11T00:00:00Z") })).not.toContain(">5h<")
+  })
+
+  it("Codex and Antigravity get the same Model row and Thinking control as Claude Code, not one row per level", () => {
+    // As codex-acp reports them (2026-12-21): every level is a model of its own until the catalog folds them.
+    const reported = ["low", "medium", "high", "xhigh", "max"].map((e) => ({ id: `gpt-6-luna[${e}]`, label: `6 Luna (${e})`, efforts: [], suggested: true, supportsAuto: true }))
+    const CODEX: PickerAgent = { agentId: "codex", label: "Codex CLI", version: null, levels: ["auto-edits"], models: groupEfforts(reported) }
+    const html = menu({ agents: [CODEX], viewing: "codex", selection: { agentId: "codex", model: "gpt-6-luna", effort: "high", level: "auto-edits" } })
+    expect(rows(html, "menuitem").map(text)[1]).toBe("Model6 Luna")
+    expect(rows(html, "menuitemradio").map(text)).toEqual(["Low", "Medium", "High", "X-High", "Max"])
+    expect(text(html)).toContain("Thinks it through. A good default.")
+    expect(modelLabel([CODEX], "codex", "gpt-6-luna[low]")).toBe("6 Luna")
   })
 
   it("says what the chosen effort does, under the Thinking control", () => {

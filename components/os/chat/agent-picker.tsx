@@ -13,6 +13,7 @@ import { getAgentUsage } from "@/lib/chat/agent-usage-action"
 import { getAiReadiness } from "@/lib/ai-readiness"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
+import { splitEffort } from "@/lib/chat-engine/efforts"
 import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/types"
 import type { ChatRef } from "@/lib/chat/conversation"
 
@@ -98,7 +99,7 @@ export function SwitchAiView({ href, open }: { href: string; open?: () => void }
   )
 }
 
-export const EFFORT_LABEL: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
+export const EFFORT_LABEL: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "X-High", max: "Max" }
 const effortLabel = (effort: string | undefined) => (effort ? (EFFORT_LABEL[effort] ?? effort) : "")
 export const BUSY_TIP = "Wait for the answer to finish"
 export const SCOPE_HINT = {
@@ -257,6 +258,7 @@ const keepOpen = (e: Event) => e.preventDefault()
 
 /** One line under the Thinking control for each effort the agents report; an effort not listed shows none. */
 export const EFFORT_HINT: Record<string, string> = {
+  minimal: "Fastest, for the simplest asks.",
   low: "Quick answers for simple questions.",
   medium: "Balanced, for everyday work.",
   high: "Thinks it through. A good default.",
@@ -510,7 +512,12 @@ export function ChatAgentMenu(props: { companyId: string; chatId: string; fallba
   )
 }
 
-/** "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there. */
+/**
+ * "Opus 5.5" for an answer's model, from the loaded catalog; the registry's label, then the id, when it isn't there.
+ * An answer from before Codex and Antigravity levels were grouped names a variant (`gpt-6-luna[low]`): its model's label.
+ */
 export function modelLabel(agents: PickerAgent[], agentId: string, model: string): string {
-  return agents.find((a) => a.agentId === agentId)?.models.find((m) => m.id === model)?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
+  const models = agents.find((a) => a.agentId === agentId)?.models
+  const found = models?.find((m) => m.id === model) ?? models?.find((m) => m.id === splitEffort(model)?.model)
+  return found?.label ?? getAiExecutor(agentId).chatModels?.find((m) => m.id === model)?.label ?? model
 }
