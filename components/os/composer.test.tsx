@@ -4,7 +4,7 @@ import path from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
-import { Composer, COMPOSER_MAX_H, composerHeight, composerKeyAction } from "./composer"
+import { applyPick, Composer, COMPOSER_MAX_H, composerHeight, composerKeyAction, rankMatches, triggerAt } from "./composer"
 
 const props = (over: Partial<React.ComponentProps<typeof Composer>> = {}) => ({
   value: "",
@@ -83,5 +83,38 @@ describe("composerKeyAction (AC24, AC39)", () => {
     expect(composerKeyAction(key("Escape", { keyCode: 27 }), false)).toBeNull()
     expect(composerKeyAction(key("Enter"), true)).toBeNull()
     expect(composerKeyAction(key("a", { keyCode: 65 }), false)).toBeNull()
+  })
+})
+
+describe("@ and / in the box", () => {
+  it("opens / only at the very start, and @ at the start of any word", () => {
+    expect(triggerAt("/dig", 4)).toEqual({ kind: "command", start: 0, query: "dig" })
+    expect(triggerAt("/", 1)).toEqual({ kind: "command", start: 0, query: "" })
+    expect(triggerAt("see /dig", 8)).toBeNull()
+    expect(triggerAt("/digest now", 11)).toBeNull()
+    expect(triggerAt("compare @no", 11)).toEqual({ kind: "file", start: 8, query: "no" })
+    expect(triggerAt("(@no", 4)).toEqual({ kind: "file", start: 1, query: "no" })
+    expect(triggerAt("ama@exa", 7)).toBeNull()
+    // The caret decides: an @ word earlier in the text is not being typed.
+    expect(triggerAt("@notes/a.md and more", 20)).toBeNull()
+  })
+
+  it("ranks names (or a file's own name) that start with what was typed first", () => {
+    const files = ["docs/plan.md", "notes/plan.md", "planning/x.md", "notes/explanation.md"]
+    expect(rankMatches(files, "plan", (f) => f)).toEqual(["docs/plan.md", "notes/plan.md", "planning/x.md", "notes/explanation.md"])
+    expect(rankMatches(files, "", (f) => f, 2)).toEqual(["docs/plan.md", "notes/plan.md"])
+    expect(rankMatches(files, "zzz", (f) => f)).toEqual([])
+  })
+
+  it("puts the pick where the trigger was, with one space after it", () => {
+    expect(applyPick("/dig", { kind: "command", start: 0, query: "dig" }, 4, "/digest")).toEqual({ value: "/digest ", caret: 8 })
+    expect(applyPick("compare @no with x", { kind: "file", start: 8, query: "no" }, 11, "@notes/plan.md")).toEqual({ value: "compare @notes/plan.md with x", caret: 23 })
+    // Picking mid-word replaces the whole word, not just the part before the caret.
+    expect(applyPick("@noXYZ", { kind: "file", start: 0, query: "no" }, 3, "@notes.md")).toEqual({ value: "@notes.md ", caret: 10 })
+  })
+
+  it("says the box suggests when it does, and nothing otherwise", () => {
+    expect(renderToStaticMarkup(React.createElement(Composer, props({ suggest: async () => ({ files: [], commands: [] }) })))).toContain('aria-autocomplete="list"')
+    expect(renderToStaticMarkup(React.createElement(Composer, props()))).not.toContain("aria-autocomplete")
   })
 })

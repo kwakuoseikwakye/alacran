@@ -2313,6 +2313,17 @@ select option {
   border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); font-size: 13px;
 }
 .glass-menu-empty { padding: 8px 10px; color: var(--text-3); font-size: 13px; }
+/* The @ and / list (composer.tsx): over the message box, its full width, the menus' look. */
+.composer-suggest {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+  max-width: none; max-height: 288px; margin: 0; overflow-y: auto; list-style: none;
+  /* Solid: the box already blurs, and a blur inside a blur can't reach the page, so glass here showed the chat through. */
+  background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.composer-suggest > [aria-selected="true"] { background: var(--accent-soft); }
+.composer-suggest > li > .composer-suggest-name { flex: 0 1 auto; max-width: 60%; }
+.composer-suggest > li > .composer-suggest-detail { color: var(--text-3); font-size: 12.5px; }
+.composer-suggest > li > .composer-suggest-tag { flex: none; color: var(--text-3); font-size: 12px; }
 
 /* The toolbar: laid over the top of #app-scroll, glass once the page is under
    it. A sibling of the scroller, NOT inside it: Electron drops

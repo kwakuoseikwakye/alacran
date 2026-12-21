@@ -56,6 +56,8 @@ import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
 import { StepList } from "./step-list"
 import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
 import { onMention, withMention } from "./files-panel"
+import { chatSuggestions } from "@/lib/chat/mention-actions"
+import type { ChatSuggestions } from "@/lib/chat/mentions"
 import { AdvancedOnly } from "@/components/advanced-only"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
@@ -207,6 +209,8 @@ export type ChatViewProps = {
   filesHref?: string
   filesOpen?: boolean
   limitsLine?: ReactNode
+  /** What `@` and `/` offer in the message box. Keep it the same function between renders: each new list reads it. */
+  suggest?: () => Promise<ChatSuggestions>
   /** The approval level pill, in the message box. */
   level?: ReactNode
   /** The agent and model picker, in the message box. */
@@ -676,6 +680,8 @@ export function CompanyChat(props: CompanyChatProps) {
   // A file picked in the Files panel beside the chat goes into the box as "@<path>". Re-registered each render, so it
   // always adds to what is typed now.
   useEffect(() => onMention((rel) => storeDraft(withMention(draft, rel))))
+  // One function for the chat's life (the page keys the chat by company), so the box's lists aren't read every render.
+  const [suggest] = useState(() => () => chatSuggestions(companyId))
 
   const thread = buildThread(state.turns, state.live?.turnId ?? null)
   const newFrom = useNewMarker(companyId, props.chatId, thread, sends)
@@ -725,6 +731,7 @@ export function CompanyChat(props: CompanyChatProps) {
     teamOn: boxMode === "team",
     teamWorking: Object.keys(teamRuns).find((id) => teamRuns[id]) ?? null,
     newFrom,
+    suggest,
   })
 }
 
@@ -884,6 +891,7 @@ export function ChatView(v: ChatViewProps) {
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
         picker={v.agentMenu}
+        suggest={v.suggest}
         team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
         files={

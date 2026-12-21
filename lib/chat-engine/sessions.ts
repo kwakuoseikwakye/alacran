@@ -12,6 +12,7 @@ import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import type { AssistantPersona } from "@/lib/assistant/persona"
 import { answerLocally, localAnswerDepsFor } from "@/lib/assistant/local-answer"
+import { expandMentions } from "@/lib/chat/mentions"
 import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { visibleAnswerText } from "@/lib/assistant/action-envelope"
 import { chatFailure, classifyAssistantFailure, type ClassifiedFailure } from "@/lib/assistant/clean-stderr"
@@ -117,6 +118,8 @@ export type EngineDeps = {
   readPersona?: (rootPath: string) => Promise<AssistantPersona | null>
   memory?: MemoryCoreDeps
   answerLocally?: (question: string, agent: Agent) => Promise<string | null>
+  /** The typed text as the AI is sent it: `/name` written out, `@` files named (mentions.ts). */
+  expandMentions?: (text: string, rootPath: string) => Promise<{ message: string; slash: boolean }>
   newNonce?: () => string
   readSettings?: (rootPath: string) => Promise<AssistantSettings>
   sharedKnowledge?: (agentId: string) => Promise<string>
@@ -170,6 +173,7 @@ function resolve(deps: EngineDeps) {
     memory: deps.memory ?? {},
     answerLocally:
       deps.answerLocally ?? ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
+    expandMentions: deps.expandMentions ?? expandMentions,
     newNonce: deps.newNonce ?? newFenceNonce,
     readSettings: deps.readSettings ?? readAssistantSettings,
     // The Terminal's version: the snapshot plus state/shared-knowledge.md kept current, so the chat can re-read what a
@@ -893,18 +897,20 @@ async function referencesFor(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn
 
 async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answerId: string, unattended: boolean): Promise<AssistantTurn> {
   const selection = await chatSelection(d, ref)
-  // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) always goes to the AI.
-  const local = turn.request ? null : await d.answerLocally(turn.text, agent).catch(() => null)
+  // `/name` and `@file` are written out here, so every AI gets the same message (mentions.ts).
+  const expanded = await d.expandMentions(turn.text, agent.rootPath).catch(() => ({ message: turn.text, slash: false }))
+  // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) and a `/command` always go to the AI.
+  const local = turn.request || expanded.slash ? null : await d.answerLocally(turn.text, agent).catch(() => null)
   if (local) {
     const a: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: selection.agentId, at: d.now().toISOString(), local: true }
     await d.appendTurn(ref, a).catch(() => {})
     emit(keyOf(ref), { type: "end", answer: a })
     return a
   }
-  let message = turn.text
+  let message = expanded.message
   if (turn.request === "skill") {
     const persona = await d.readPersona(agent.rootPath).catch(() => null)
-    message = `${turn.text}\n\n${skillDraftSection(persona?.userName || "the person")}`
+    message = `${message}\n\n${skillDraftSection(persona?.userName || "the person")}`
   }
   const lines = await referencesFor(d, agent, ref, turn, selection, unattended)
   if (lines.length > 0) message = [...lines, message].join("\n\n")

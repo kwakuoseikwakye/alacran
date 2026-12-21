@@ -17597,6 +17597,7 @@ The chat now shows more of what is going on while you work with it.
 - **Codex and Google Antigravity now use the same menu as Claude Code**: pick a model, then pick how hard it thinks (Low to Max). Before, every thinking level showed up as a separate model, so a short list became ten entries.
 - **Under the message box, one line shows what is left** on every AI on this computer: the 5-hour and weekly limits for Claude Code, Codex and Google Antigravity, whichever are set up.
 - **With Advanced mode on, a Files button** opens your company's folder beside the chat. It updates as the AI creates or changes files, and clicking a file adds it to your message.
+- **Type @ or / in the message box.** @ lists your company's files and / lists its commands and skills; keep typing to narrow the list, then press Enter or Tab (or click) to pick. They work the same whichever AI answers, Claude Code, Codex or Google Antigravity, because Alacrán writes them out before the AI sees your message.
 - **Hovering an icon now says what it does**, in a small label just beside it: Send, Attach, Dictate, Team, Files, Skills, the AI picker, Approvals, the ⋯ menus, reactions, the back and forward arrows, and the sidebar button. It also appears when you reach the icon with the Tab key.
 
 **Where it came from.** The owner recorded another AI coding app (2026-12-19) and
@@ -17658,6 +17659,17 @@ line, the "New" line, a picker in the box and a live file tree did not.
   Tree-walking tests expand through `Tip` rather than call it, since it holds
   hooks. Left on native `title`: the collapsed sidebar (it has its own styled
   tip), text buttons, and the phone's bottom tabs, which show their labels.
+- `@` and `/`: `lib/chat/mentions.ts`, called from `answer()` in `sessions.ts` (the one place every message passes
+  before any AI, through an injectable `expandMentions`). A `/name` at the very start becomes that command's or
+  skill's own instructions (frontmatter dropped, `$ARGUMENTS` filled, capped at 32,000 characters, past which the
+  AI is pointed at the file), and skips the app's quick local answers. Each `@path` that is real, inside the company
+  (links resolved) and readable by the chat's own tools is named in a short list; a key file, outside text, or a
+  path outside the company is never passed on. Reading inside the company is already allowed without a card, so
+  naming the file is enough on every AI. The box asks `chatSuggestions` (a server action:
+  `companyFiles`, shallow folders first, at most 5,000, skipping what the Files panel skips, plus `slashItems`
+  from `readCompanyEntries`, now split out of `readCompanyInventory`) each time a new `@` or `/` starts, so a file
+  the AI just made is offered. The list is solid rather than glass: the box already blurs, and a blur inside a blur
+  cannot reach the page.
 - The chat page now gives the three elements it hands the chat (`toolsLine`,
   `limitsLine`, `agentMenu`) a `key`. A server-made element can reach the client
   still loading, and React then checked it as a list item and logged "Each child

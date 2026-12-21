@@ -45,6 +45,11 @@ export function formatInventory(entries: SkillEntry[]): string {
  *  throws: a folder that isn't there scans as empty, same as `scan-helpers`
  *  already treats an unreadable directory. */
 export async function readCompanyInventory(rootPath: string): Promise<string> {
+  return formatInventory(await readCompanyEntries(rootPath))
+}
+
+/** The same list as entries, each with its file: what the chat's `/` offers and expands. */
+export async function readCompanyEntries(rootPath: string): Promise<SkillEntry[]> {
   const [shared, commands, claudeSkills, kiroSkills] = await Promise.all([
     scanSkillsDir("", path.join(rootPath, ".agents", "skills")),
     scanCommandsDir("", path.join(rootPath, ".claude", "commands")),
@@ -59,5 +64,5 @@ export async function readCompanyInventory(rootPath: string): Promise<string> {
     seen.add(entry.name)
     unique.push(entry)
   }
-  return formatInventory(unique)
+  return unique
 }
