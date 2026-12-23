@@ -37,6 +37,11 @@ export function activeCompanyId(rootFallback: boolean, companyId: string | null,
   return rootFallback && cookie !== undefined ? cookie : companyId
 }
 
+function CompanyLogo({ src }: { src: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a small picture saved in the app, not a file next/image can optimise
+  return <img src={src} alt="" className="company-switcher-logo" />
+}
+
 /**
  * The company you are in, and the way to another one — the top of the
  * sidebar. Switching keeps you on the same page of the next company, and the
@@ -49,7 +54,7 @@ export function CompanySwitcher({
   activeCompanyId,
   collapsed = false,
 }: {
-  companies: Array<{ id: string; name: string }>
+  companies: Array<{ id: string; name: string; logo?: string }>
   activeCompanyId: string | null
   collapsed?: boolean
 }) {
@@ -59,6 +64,8 @@ export function CompanySwitcher({
   const [filter, setFilter] = useState("")
   const { companyLabel, targetPathForCompany } = resolveTopbarBreadcrumbs(pathname, activeCompanyId, companies)
   const shown = companies.filter((company) => company.name.toLowerCase().includes(filter.toLowerCase()))
+
+  const logo = companies.find((company) => company.id === activeCompanyId)?.logo
 
   function choose(id: string) {
     rememberCompany(id)
@@ -74,7 +81,7 @@ export function CompanySwitcher({
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button type="button" className="company-switcher" aria-label={`${companyLabel} — switch company`}>
-          <AlacranMark className="w-[18px]" priority />
+          {logo ? <CompanyLogo src={logo} /> : <AlacranMark className="w-[18px]" priority />}
           {collapsed ? null : (
             <>
               <span className="company-switcher-name">{companyLabel}</span>
@@ -98,6 +105,7 @@ export function CompanySwitcher({
           ) : null}
           {shown.map((company) => (
             <DropdownMenu.Item key={company.id} onSelect={() => choose(company.id)} className="glass-menu-item">
+              {company.logo ? <CompanyLogo src={company.logo} /> : null}
               <span>{company.name}</span>
               {company.id === activeCompanyId ? <Check aria-hidden className="glass-menu-check" /> : null}
             </DropdownMenu.Item>

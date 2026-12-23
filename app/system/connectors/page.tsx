@@ -23,7 +23,7 @@ export default async function ConnectionsPage() {
     getConnectStatus(),
     allConnectorStatuses(null),
     readMcpPool(),
-    readComposioSettingsViewImpl().catch(() => ({ enabled: false })),
+    readComposioSettingsViewImpl().catch(() => ({ enabled: false, accounts: {} })),
   ])
 
   const agents = await getEffectiveAgents()
@@ -55,6 +55,7 @@ export default async function ConnectionsPage() {
       company={agent && executor ? { id: agent.id, name: agent.name, tools, granted: settings?.tools ?? [], executorId: executor.id } : null}
       offers={offers}
       composioEnabled={composio.enabled}
+      composioApps={Object.keys(composio.accounts)}
     />
   )
 }

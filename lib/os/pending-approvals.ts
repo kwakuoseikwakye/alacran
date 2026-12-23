@@ -1,6 +1,7 @@
 import type { Agent } from "@/lib/adapters/types"
 import { listPendingReviews, type PendingReview } from "@/lib/company-commands/pending-reviews"
 import { companyLevel } from "@/lib/chat-engine/selection"
+import { isAutonomous } from "@/lib/chat-engine/types"
 import type { Level } from "@/lib/chat-engine/types"
 import { countPendingProposals } from "@/lib/memory-core/proposals"
 import { listToolActions } from "@/lib/tools/actions-store"
@@ -32,5 +33,5 @@ export async function listWaitingReviews(agent: Agent, levelOf: (companyId: stri
   const reviews = (await listPendingReviews([agent])).filter((r) => r.agentId === agent.id)
   // Only what the sweep would commit can be hidden: it sweeps command-set companies only.
   if (reviews.length === 0 || agent.kind !== "command-set") return reviews
-  return (await levelOf(agent.id, agent.rootPath)) === "auto-edits" ? reviews.filter((r) => r.waiting) : reviews
+  return isAutonomous(await levelOf(agent.id, agent.rootPath)) ? reviews.filter((r) => r.waiting) : reviews
 }

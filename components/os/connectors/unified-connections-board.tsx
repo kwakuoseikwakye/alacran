@@ -9,8 +9,10 @@ import { SectionHead } from "@/components/os/terminal"
 import { ConnectHelp } from "@/components/connect-help"
 import { ADMITTED_CHAT_AGENTS } from "@/lib/ai-executors"
 import { ConnectionCard, EXECUTOR_SLUGS, ToolRow, type RowUse } from "./connection-card"
+import { SocialApps, SocialIntro } from "./social-apps"
 import { MachineSetupModal } from "./machine-setup-modal"
 import { CompanyServerRow, useCompanyServers, type Offer } from "./company-tools"
+import { SOCIAL_APPS, SOCIAL_SLUGS } from "@/lib/composio/social"
 import { assistantUse, INTEGRATION_CATEGORIES, type CatalogEntry } from "@/lib/os/connectors/integrations-catalog"
 import { recheckAllConnectionsState } from "@/lib/connect/connect-actions"
 import type { ConnectStatus } from "@/lib/connect/connect-status-impl"
@@ -34,10 +36,11 @@ const ROW_BUTTON =
   "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 cursor-pointer"
 
 /** One titled group of rows in a single bordered panel. */
-function Group({ label, count, children }: { label: string; count: number; children: React.ReactNode }) {
+function Group({ label, count, about, children }: { label: string; count: number; about?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-label={label}>
       <SectionHead label={label} count={count} />
+      {about}
       <ul className="rounded-xl border border-os-border bg-os-surface px-4">{children}</ul>
     </section>
   )
@@ -65,12 +68,15 @@ export function UnifiedConnectionsBoard({
   company = null,
   offers = [],
   composioEnabled = false,
+  composioApps = [],
 }: {
   initialConnectStatus: ConnectStatus
   initialCatalog: CatalogEntry[]
   company?: BoardCompany | null
   offers?: Offer[]
   composioEnabled?: boolean
+  /** The apps with an account in Composio, by Composio's name. */
+  composioApps?: string[]
 }) {
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>(initialConnectStatus)
   const [catalog, setCatalog] = useState<CatalogEntry[]>(initialCatalog)
@@ -108,7 +114,7 @@ export function UnifiedConnectionsBoard({
   const labelOf = (name: string) =>
     company?.tools.find((t) => t.kind === "mcp" && t.name === name)?.label ?? offers.find((o) => o.name === name)?.label ?? name
   const serverRows = servers.servers.filter((s) => matches(q, s.name, labelOf(s.name)))
-  const composioRows = (company?.tools ?? []).filter((t) => t.kind === "composio" && matches(q, t.name, t.label))
+  const composioRows = (company?.tools ?? []).filter((t) => t.kind === "composio" && !SOCIAL_SLUGS.has(t.name) && matches(q, t.name, t.label))
 
   const serverNames = new Set(servers.servers.map((s) => s.name.toLowerCase()))
   // A catalog MCP entry the company already added by name is not repeated.
@@ -116,7 +122,8 @@ export function UnifiedConnectionsBoard({
   const groups = INTEGRATION_CATEGORIES.map((label) => ({ label, rows: shown.filter((c) => c.category === label) })).filter((g) => g.rows.length > 0)
   const [agents, others] = groups[0]?.label === "AI agents" ? [groups[0], groups.slice(1)] : [null, groups]
   const showComposio = matches(q, "Composio", COMPOSIO_TAGLINE)
-  const nothing = q && !showComposio && groups.length + serverRows.length + composioRows.length === 0
+  const social = SOCIAL_APPS.filter((a) => matches(q, a.name, a.about, a.slug, "social media"))
+  const nothing = q && !showComposio && social.length + groups.length + serverRows.length + composioRows.length === 0
 
   const card = (entry: CatalogEntry) => (
     <ConnectionCard
@@ -203,6 +210,12 @@ export function UnifiedConnectionsBoard({
               action={<Link href="/system/settings#tools" className={ROW_BUTTON}>Manage</Link>}
             />
           ))}
+        </Group>
+      )}
+
+      {social.length > 0 && (
+        <Group label="Social media" count={social.length} about={<SocialIntro enabled={composioEnabled} />}>
+          <SocialApps apps={social} enabled={composioEnabled} connected={composioApps} use={(slug) => rowUse(`composio:${slug}`)} />
         </Group>
       )}
 

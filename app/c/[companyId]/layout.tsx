@@ -1,3 +1,4 @@
+import { savedLogos } from "@/lib/avatars-registry"
 import { notFound } from "next/navigation"
 import { Shell } from "@/components/os/shell"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -40,10 +41,11 @@ export default async function CompanyLayout({
   // which is how "more" is known — so a render opens at most nine files,
   // plus one per pinned chat, for titles. "All chats" fetches the rest on demand. Plain file reads, no git, no CLI.
   // Archived chats are left out before the cap; whether any exist is one more readdir, no file opened.
-  const [chats, persona, hasArchived] = await Promise.all([
+  const [chats, persona, hasArchived, logos] = await Promise.all([
     listChats(companyId, {}, SIDEBAR_CHATS + 1, false, true),
     readPersonaForCompany(agent.rootPath).catch(() => null),
     hasArchivedChats(companyId),
+    savedLogos(),
   ])
   const { head, more } = sidebarHead(chats)
   const assistant: SidebarAssistant = { name: assistantDisplayName(persona), chats: head, more, hasArchived }
@@ -64,7 +66,7 @@ export default async function CompanyLayout({
         companyId={companyId}
         pendingReviews={pendingReviews}
         commands={commands}
-        companies={agents.map((a) => ({ id: a.id, name: a.name }))}
+        companies={agents.map((a) => ({ id: a.id, name: a.name, logo: logos[a.id] }))}
         assistant={assistant}
       />
       <TerminalPersist companyId={companyId} companyName={agent.name} />

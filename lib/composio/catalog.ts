@@ -12,6 +12,7 @@ import {
   type FetchFn,
   type Toolkit,
 } from "./client"
+import { SOCIAL_APPS } from "./social"
 import { ACCOUNT_ID, TOOLKIT_SLUG, readComposioSettingsImpl, updateComposioSettings, type ComposioAccount, type ComposioSettings } from "./settings-impl"
 
 /** Every seam this module has. Nothing here reaches the network except through `fetch`. */
@@ -70,7 +71,7 @@ export async function composioConnectedTools(deps: ComposioDeps = {}): Promise<C
     slugs.map(async (slug): Promise<ConnectedTool> => {
       const r = await toolkitTools(slug, s.key, deps).catch(() => null)
       const readTools = r?.ok ? r.tools.filter((t) => t.read).map((t) => t.slug) : []
-      return { id: `composio:${slug}`, kind: "composio", name: slug, label: r?.ok ? r.name : slug, readTools, inChat: readTools.length ? "reads" : "custom" }
+      return { id: `composio:${slug}`, kind: "composio", name: slug, label: r?.ok ? r.name : (SOCIAL_APPS.find((a) => a.slug === slug)?.name ?? slug), readTools, inChat: readTools.length ? "reads" : "custom" }
     })
   )
 }

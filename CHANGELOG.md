@@ -17691,3 +17691,107 @@ never render it.
 one quota group (the first, or the one the chat's model names), where it reports
 two. Clicking a folder only opens it; there is no "mention this folder" yet. Not
 checked in the Mac or Linux app's own window, only in a browser.
+
+## v295 (2026-12-23): messages queue, answers don't stop midway, and Full access stops asking about commands and files
+
+### What's new for you (feature, v1.14.0)
+Keep typing while your assistant works, and let it finish the job without stopping to ask.
+- Send another message while it is still answering. It waits its turn, and you can change it, remove it, or send it right away.
+- Long answers no longer stop on their own after a quiet quarter of an hour.
+- If an answer is cut off, press Continue. It picks up where it stopped instead of doing the whole job again.
+- Full access is now the normal setting: commands run, and files and folders open or change, with no Allow or Deny questions. You can switch any chat to Auto or Ask in the message box.
+- A connected app still asks first, and posting or sending through one still waits for your OK.
+
+**The stop midway, investigated.** In the saved chats, 4 of 8 stopped answers ended about 15 minutes in with a permission
+card that had expired. The idle timer closed a session whenever nothing was printed for 15 minutes, including while a card
+waited or a long command ran quietly. It now re-arms while a person's answer is in progress; only unattended turns keep the
+limit. The next session was also seeded without the steps of the cut-off answer, so it began again and paid again: the seed
+now carries what was written and the last 30 steps. `Continue` sends that as a message.
+
+**The queue.** `lib/chat/queue.ts` keeps it beside the chat, so it survives a reload. It goes on after a finished answer and
+holds after Stop or a failure. A test found a real race: an answer that ended before its own message had left the queue
+skipped the next one, so `flushing` records that another pass is due.
+
+**Full access.** First built as "nothing is asked" (Claude Code in `bypassPermissions`, Codex in `agent-full-access`),
+then narrowed the same day on the owner's word: "All I mean is the bash commands... I don't need to be pressing allow every
+time", and connected apps should not get in on their own. So every agent runs in a mode that still asks (Claude Code
+`manual`, Codex `agent`, Antigravity `auto`) and `decide()` answers: yes to a command, a web page and a file step anywhere,
+a card for a connected app (`tool` on Claude Code; `other`, which is how the other two report one). Only Alacrán's own saved
+keys stay refused. An Auto stored before this was never a choice (every model pick wrote it), so those chats move to Full
+access; one chosen since stays. The Advanced gate and the warning dialog are gone. **The cost is stated in SECURITY.md:** text
+from outside can steer an agent that is never asked about a command. The card for an app read "wants to use Used instagram:
+create_post"; the step now carries a target, so it reads "wants to use instagram: create_post".
+
+**Checked in a browser** with a stand-in for Claude Code that sends real permission requests: a command, a read outside the
+company and an edit came back allowed with no card; an app's tool showed Allow and Deny and waited.
+
+**Left open.** A full real answer at Full access is the owner's to try. A command can still reach an app's API by itself.
+
+## v296 (2026-12-23): company settings that look right and do something
+
+### What's new for you (improvement, v1.14.0)
+More settings in your company profile is tidier, and everything in it now works.
+- Settings are grouped under plain headings, each with one line on what it does and one button.
+- Your company's logo now shows beside its name in the sidebar.
+- Connecting Notion for one company now works.
+- Settings that did nothing are gone.
+
+**What was broken.** The Notion key was saved under one name and read from a file nothing wrote; both now go through
+`resolveCredential`. The inbox choice was stored and never read. A company's own Stripe or Slack key had no reader, so the row
+appears only when a key is already saved, to remove it. The logo showed nowhere, and "Paste a web address" could not show
+because the app loads no outside pictures. Removing the open company left a missing page. Five actions could end in a redacted error and
+now return a sentence.
+
+## v297 (2026-12-23): social media apps, through Composio
+
+### What's new for you (feature, v1.14.0)
+Connect your social media from the Apps page.
+- Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads have their own Social media section.
+- They connect through your own Composio account. Set that up once, then press Connect on each app.
+- X and Threads also need a developer app of your own, and the page says so.
+- Your assistant can read from them. Anything it would post waits for your OK.
+
+`lib/composio/social.ts` is the list; each app's needs were checked in Composio's docs on 2026-12-23. X's shared sign-in was
+withdrawn there in February 2026. `createConnectLink` now takes Composio's own sign-in first, then the person's own developer
+app, and only then creates one. LinkedIn is not in Simple Icons, so it keeps a letter.
+
+**Left open.** No real account was connected in testing. Snapchat (own app needed) and Bluesky and Mastodon (not found in
+Composio) are not listed.
+
+## v298 (2026-12-23): open a file as a tab at the top of the window, and edit it
+
+### What's new for you (feature, v1.14.0)
+Open your company's files next to the chat and change them yourself.
+- Click a file in the Files list and it opens as a tab at the top of the window, next to the back and forward arrows, beside the chat's own tab.
+- Type your changes and press Save. Each save is kept in your company's history, so it can be undone.
+- Open several files at once and switch between them. The chat keeps working underneath.
+- If your assistant changes a file while you have it open, you see the new version. If you were both changing it, nothing is overwritten and you choose which version to keep.
+- The @ beside a file's name still puts it in your message.
+
+**Decided.** v105 left loose files read-only on purpose; the owner asked for editing, so this is a recorded exception to the
+membership gate, not a relaxing of it. `saveTextFileImpl` takes an existing text file inside a company by real path and
+refuses `.git`, key files (a save is a commit, and a key must not land in one), folders, binaries, non-UTF-8 text and
+anything past 1 MB. A save carries the fingerprint of the text that was opened and writes nothing if the file is no longer
+that. The `.agents/skills` rules hold, and a file that can't be saved says so when it opens, not after typing (v81).
+
+**Where the tabs sit.** First built as a strip above the chat; the owner then said they "must be in line with the arrow
+keys, the left and right arrow keys near the sidebar". So the toolbar has an empty slot after Back and Forward
+(`TOOLBAR_TABS_ID`) and `FileTabs` portals its strip into it; the editor stays in the page. On a Mac the toolbar is the
+window's drag handle, which eats clicks, and Electron ignores `app-region` on anything inside a scroller, so the slot (not a
+scroller) is cut out of the handle whole and the strip scrolls inside it. With tabs showing, the toolbar no longer slides
+the page's name in beside them.
+
+**The tabs** are in a module (`open-files.ts`), not a component, because the chat page is rebuilt on every chat switch and
+typed text has to outlive that. While a file's tab is shown the chat is hidden in CSS, never unmounted, so an answer keeps
+streaming; the log follows the answer again when it gets its size back. A file being looked at is read again every 3
+seconds, like the Files list.
+
+**Found in the browser, not by the suite.** `useEffect(() => el.scrollIntoView())` took the page down ("destroy is not a
+function"): current Chrome returns a promise from `scrollIntoView`, and React calls whatever an effect returns. A block body
+fixes it. `tsc`, the tests and lint were all green with it in.
+
+**Left open.** Open tabs and unsaved text live in memory, so they survive moving around the app but not a reload or
+quitting it; a leave-page warning was rejected because in the Mac window it silently blocks closing. No new file, rename or
+delete here (the Files page has them). The Files list is still Advanced-only, so the tabs are too. Not checked in the Mac
+or Linux app's own window: in the Mac one, that the tabs take clicks and the bar beside them still drags the window is
+read off the styles only, and needs a real click to be sure.

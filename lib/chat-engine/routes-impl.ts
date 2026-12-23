@@ -6,7 +6,7 @@ import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import type { readClaudeDefaultLevel } from "./claude-default-mode"
 import { chatCatalogs } from "./acp-driver"
 import { fallbackSelection, readCompanyDefault, readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
-import { answerPermission, settleGate, stopAnswer, subscribe, type EngineDeps } from "./sessions"
+import { answerPermission, queueMessage, sendQueuedNow, settleGate, stopAnswer, subscribe, unqueueMessage, type EngineDeps } from "./sessions"
 
 /**
  * The chat engine's routes: reattach to a chat's live answer, answer a
@@ -144,6 +144,25 @@ export async function handleStop(request: Request, ref: ChatRef, deps: { stop?: 
   if (!(await body(request))) return refusal(400, UNREADABLE)
   ;(deps.stop ?? stopAnswer)(ref)
   return json(200, { ok: true })
+}
+
+/** POST …/queue `{ action: "add", id, text, replyTo? }`, `{ action: "remove", id }` or `{ action: "send-now", id }`. */
+export async function handleQueue(request: Request, ref: ChatRef, deps: EngineDeps = {}): Promise<Response> {
+  const r = refuse(request)
+  if (r) return r
+  if (!isChatRef(ref)) return refusal(400, "That chat couldn't be found.")
+  const b = await body(request)
+  if (!b || typeof b.id !== "string") return refusal(400, UNREADABLE)
+  const result =
+    b.action === "add"
+      ? await queueMessage(ref, { id: b.id, text: b.text, replyTo: b.replyTo }, deps)
+      : b.action === "remove"
+        ? await unqueueMessage(ref, b.id, deps)
+        : b.action === "send-now"
+          ? await sendQueuedNow(ref, b.id, deps)
+          : null
+  if (!result) return refusal(400, UNREADABLE)
+  return result.ok ? json(200, { ok: true, items: result.items }) : refusal(result.status, result.message)
 }
 
 /** The agents the picker offers: admitted, installed (their catalog resolved), each with the levels verified on it. */

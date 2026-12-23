@@ -15,8 +15,7 @@ import type { CredentialRowFlag } from "@/lib/agent-card-flags"
  * `AdvancedOnly` wrapper, without jsdom or a real renderer.
  *
  * The walk follows every prop value that looks like an element or an array
- * of them, not just `children` — `Action`'s `node` prop is where the actual
- * row lives, and `AdvancedOnly` wraps the `Action`, not the row directly.
+ * of them, not just `children`, so a row inside another prop is found too.
  */
 type ElementLike = ReactElement & { type: unknown; props?: Record<string, unknown> }
 
@@ -76,11 +75,12 @@ describe("AgentCard credential row visibility", () => {
     })
 
     expect(credentialRowVisibility(element, "STRIPE_SECRET_KEY")).toBe(true)
-    expect(credentialRowVisibility(element, "SLACK_BOT_TOKEN")).toBe(false)
+    // Nothing reads a company's own Slack key, so one nobody saved is not offered.
+    expect(credentialRowVisibility(element, "SLACK_BOT_TOKEN")).toBeUndefined()
     expect(credentialRowVisibility(element, "NOTION_API_KEY")).toBe(false)
   })
 
-  it("hides every row behind Advanced until a company sets one of its own", () => {
+  it("offers only Notion, behind Advanced, until a company sets one of its own", () => {
     const element = AgentCard({
       agent: AGENT,
       latestActivity: null,
@@ -89,8 +89,8 @@ describe("AgentCard credential row visibility", () => {
       credentialRows: rows({}),
     })
 
-    expect(credentialRowVisibility(element, "STRIPE_SECRET_KEY")).toBe(false)
-    expect(credentialRowVisibility(element, "SLACK_BOT_TOKEN")).toBe(false)
+    expect(credentialRowVisibility(element, "STRIPE_SECRET_KEY")).toBeUndefined()
+    expect(credentialRowVisibility(element, "SLACK_BOT_TOKEN")).toBeUndefined()
     expect(credentialRowVisibility(element, "NOTION_API_KEY")).toBe(false)
   })
 })
@@ -111,5 +111,18 @@ describe("AgentCard plain words", () => {
     const tile = AgentCard({ agent: AGENT, latestActivity: null, error: null, integrationStatus: "No tools connected yet", layout: "tile" })
     expect(text(tile)).toContain("Company")
     expect(text(tile)).not.toContain("command-set")
+  })
+})
+
+describe("AgentCard for a folder Alacrán doesn't manage", () => {
+  it("offers Open in Terminal outside Advanced, and none of the company settings", () => {
+    const names: Array<[string, boolean]> = []
+    walk(
+      AgentCard({ agent: { ...AGENT, kind: "external" }, latestActivity: null, error: null, integrationStatus: "none", showOpenTerminalButton: true }),
+      false,
+      (el, advanced) => typeof el.type === "function" && names.push([(el.type as { name: string }).name, advanced])
+    )
+    expect(names).toContainEqual(["OpenTerminalButton", false])
+    expect(names.map(([n]) => n)).not.toContain("GoogleAccountsPicker")
   })
 })

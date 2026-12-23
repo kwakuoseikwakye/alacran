@@ -1,11 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { DropdownMenu } from "radix-ui"
 globalThis.React = React
 
-// No DOM: LevelPill runs as a function with scripted hooks. useState slots: 0 open, 1 confirming.
-const h = vi.hoisted(() => ({ states: [] as unknown[], setters: [] as Array<ReturnType<typeof vi.fn>>, i: 0, advanced: false }))
+// No DOM: LevelPill runs as a function with scripted hooks. useState slot: 0 open.
+const h = vi.hoisted(() => ({ states: [] as unknown[], setters: [] as Array<ReturnType<typeof vi.fn>>, i: 0}))
 vi.mock("react", async (orig) => {
   const real = await orig<typeof import("react")>()
   return {
@@ -17,11 +17,9 @@ vi.mock("react", async (orig) => {
     },
   }
 })
-vi.mock("@/components/advanced-only", () => ({ useAdvancedMode: () => h.advanced }))
 vi.mock("./agent-picker", () => ({ BUSY_TIP: "Wait for the answer to finish" }))
 
-import { FULL_ACCESS_WARNED_KEY, FULL_ACCESS_WARNING, LevelMenu, LevelPill, shownLevels } from "./level-pill"
-import { AlertDialog, AlertDialogAction, AlertDialogDescription } from "@/components/ui/alert-dialog"
+import { LevelMenu, LevelPill } from "./level-pill"
 import type { Level } from "@/lib/chat-engine/types"
 import { Tip } from "@/components/os/tip"
 
@@ -35,7 +33,6 @@ const find = (node: unknown, match: (el: El) => boolean, out: El[] = []): El[] =
   return out
 }
 const ALL: Level[] = ["ask", "auto-edits", "approve-for-me", "full-access"]
-const store = new Map<string, string>()
 
 let onChange: ReturnType<typeof vi.fn>
 const render = (over: Partial<React.ComponentProps<typeof LevelPill>> = {}) => {
@@ -53,29 +50,20 @@ const menuHtml = (levels: Level[]) =>
 beforeEach(() => {
   h.states = []
   h.setters = []
-  h.advanced = false
   onChange = vi.fn()
-  store.clear()
-  ;(globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } }
-})
-afterEach(() => {
-  delete (globalThis as { window?: unknown }).window
 })
 
 describe("LevelPill", () => {
   it("a menu of the offered levels by their labels", () => {
-    h.advanced = true
     expect(menuOf(render()).levels).toEqual(ALL)
     const out = menuHtml(ALL)
     expect([...out.matchAll(/ai-menu-name">([^<]+)/g)].map((m) => m[1])).toEqual(["Ask", "Auto", "Approve for me", "Full access"])
     expect(menuOf(render({ offered: ["ask"] })).levels).toEqual(["ask"])
   })
 
-  // Design r0: the two levels people choose between say what they mean on hover.
-  it("Auto and Ask carry a short title saying what each does", () => {
-    const out = menuHtml(["ask", "auto-edits"])
-    expect(out).toContain('title="Auto: works like your terminal; finished jobs save themselves"')
-    expect(out).toContain('title="Ask: you approve each step"')
+  it("each level says what it means under its name", () => {
+    const out = menuHtml(["ask", "auto-edits", "full-access"])
+    for (const means of ["You approve each step", "Works on its own, and asks before the riskier steps", "Runs commands and opens files without asking. Connected apps still ask"]) expect(out).toContain(means)
   })
 
   it("the pill names the level", () => {
@@ -94,53 +82,9 @@ describe("LevelPill", () => {
     expect(approve).toContain('<span class="level-pill-short">Approve</span>')
   })
 
-  it("full access is hidden in simple mode", () => {
-    h.advanced = false
-    expect(menuOf(render()).levels).toEqual(["ask", "auto-edits", "approve-for-me"])
-    expect(shownLevels(ALL, false)).not.toContain("full-access")
-  })
-
-  it("full access is hidden when not offered even in advanced mode", () => {
-    h.advanced = true
-    expect(menuOf(render({ offered: ["ask", "auto-edits"] })).levels).toEqual(["ask", "auto-edits"])
-  })
-
-  it("the warning shows once: the first choice asks, Turn on remembers it, the next choice goes straight through", () => {
-    h.advanced = true
+  it("choosing full access needs no second question", () => {
     menuOf(render()).onChoose("full-access")
-    expect(h.setters[1]).toHaveBeenCalledWith(true)
-    expect(onChange).not.toHaveBeenCalled()
-
-    // The dialog's words and its two buttons.
-    h.states[1] = true
-    const tree = render()
-    const dialog = find(tree, (el) => el.type === AlertDialog)[0]
-    expect(dialog.props.open).toBe(true)
-    expect(find(dialog, (el) => el.type === AlertDialogDescription)[0].props.children).toBe(FULL_ACCESS_WARNING)
-    expect(FULL_ACCESS_WARNING).toBe(
-      "Full access lets your assistant change files in this company's folder without asking. Commands, the company memory, and anything after it reads someone else's words still ask. Turn it on?"
-    )
-    const turnOn = find(dialog, (el) => el.type === AlertDialogAction)[0]
-    expect(turnOn.props.children).toBe("Turn on")
-    expect(JSON.stringify(find(dialog, (el) => (el.type as { name?: string })?.name === "AlertDialogCancel")[0]?.props.children)).toBe('"Cancel"')
-    ;(turnOn.props.onClick as () => void)()
     expect(onChange).toHaveBeenCalledWith("full-access")
-    expect(store.get(FULL_ACCESS_WARNED_KEY)).toBe("1")
-
-    // Warned already: no dialog.
-    h.states[1] = false
-    h.setters[1].mockClear()
-    onChange.mockClear()
-    menuOf(render()).onChoose("full-access")
-    expect(h.setters[1]).not.toHaveBeenCalled()
-    expect(onChange).toHaveBeenCalledWith("full-access")
-  })
-
-  it("storage that throws means the warning shows (the safe direction)", () => {
-    h.advanced = true
-    ;(globalThis as { window?: unknown }).window = { localStorage: { getItem: () => { throw new Error("off") }, setItem: () => { throw new Error("off") } } }
-    menuOf(render()).onChoose("full-access")
-    expect(h.setters[1]).toHaveBeenCalledWith(true)
   })
 
   it("other levels change at once; the current one changes nothing", () => {

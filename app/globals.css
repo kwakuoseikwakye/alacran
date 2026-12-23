@@ -119,11 +119,6 @@
      NOT loosen the warm-only rule KIND_BADGE_CLASS follows — a badge sits on a
      card competing with the brand accent; these are 15px glyphs inside a tinted
      chip, far enough from --primary that nothing reads as a second brand. */
-  --tone-blue: #5aa2ff;
-  --tone-cyan: #2fd0e0;
-  --tone-lime: #9fd356;
-  --tone-violet: #a78bfa;
-  --tone-rose: #fb7185;
 
   /* semantics: destructive is a flatter, less pink red than the brand accent
      so an error never reads as a call to action */
@@ -472,10 +467,6 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 .company-info-advanced { margin-top:12px; padding:6px 20px; border-radius:var(--r-panel); background:var(--surface); }
 .company-info-advanced > summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; color:var(--text-2); font-size:13px; }
 .company-info-advanced > summary:hover { color:var(--text); }
-/* The company panel inside Advanced draws its own hairlines (band titles, the
-   footer). Scoped here so the Files view keeps them. */
-.company-info-advanced .company-band-title::after { display:none; }
-.company-info-advanced .company-footer { border-top:0; }
 .company-info-advanced > summary span { display:flex; gap:9px; align-items:center; }
 .company-info-advanced > summary svg { width:15px; }
 .company-info-advanced[open] > summary > svg { transform:rotate(90deg); }
@@ -1279,245 +1270,13 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   padding-left: 0;
 }
 
-/* A band is a LIST, not a grid of loose buttons.
-   The 2-column grid gave every control the same weight and left the eye no
-   line to travel down: eleven full-width buttons, each with a caption under
-   it, reading as eleven equally-urgent things. A divided list restores the
-   scan — one row per control, the same three columns every time, so the eye
-   learns the shape once and then only reads the middle. */
-.company-band {
-  padding: 24px 0 0;
-}
-/* Uppercase micro-label, which the 12px content floor deliberately excludes
-   (v103): this is a tracked category header, not prose. The hairline runs
-   from the label to the edge, which is what separates one band from the next
-   now that the band itself no longer carries a top rule. */
-.company-band-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-  margin-bottom: 12px;
-}
-.company-band-title::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-.company-actions {
-  display: flex;
-  flex-direction: column;
-  /* A CONTAINER query, not a media query, and the difference is load-bearing:
-     this list sits in the workbench pane beside the explorer, so at a 900px
-     window the pane is ~450px — a viewport breakpoint reads "wide" and squeezes
-     the blurb to four words a line. The rows respond to the box they are in. */
-  container-type: inline-size;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-data);
-  /* --card rather than a hardcoded near-black: it is the raised surface in
-     BOTH themes (darker than the page in dark, lighter in light), so the list
-     reads as one panel either way. */
-  background: var(--card);
-  overflow: hidden;
-}
-.company-action {
-  /* Positioned so the trigger below can stretch across the whole row. */
-  position: relative;
-  display: grid;
-  /* glyph | the control, which IS the row's title | what it does | affordance */
-  grid-template-columns: auto minmax(0, 16rem) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  transition: background 0.16s ease;
-}
-.company-action + .company-action {
-  border-top: 1px solid var(--border);
-}
-/* focus-within as well as hover: a keyboard user tabbing down the list must
-   see the same row highlight a mouse gets. */
-.company-action:hover,
-.company-action:focus-within {
-  background: var(--muted);
-}
-/* A tinted chip per row, coloured by the control rather than by the band.
-   `currentColor` at 12%/26% means one rule serves every tone and adding one is
-   a token plus a class, never a third pair of colour values to keep in sync. */
-.company-action-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  pointer-events: none;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
-}
-.company-action-icon svg {
-  width: 15px;
-  height: 15px;
-}
-.tone-ember { color: var(--ember); }
-.tone-green { color: var(--success); }
-.tone-amber { color: var(--warning); }
-.tone-blue { color: var(--tone-blue); }
-.tone-cyan { color: var(--tone-cyan); }
-.tone-lime { color: var(--tone-lime); }
-.tone-violet { color: var(--tone-violet); }
-.tone-rose { color: var(--tone-rose); }
-
-/* THE ROW'S TITLE IS THE BUTTON, restyled to stop looking like one.
-   Fourteen outline buttons stacked down a pane is fourteen things shouting at
-   equal volume, and the design this follows has a plain heading with the
-   affordance at the far right instead. The alternative — a separate <h4> plus a
-   generic "Execute" button — needs a short label threaded through twelve
-   components AND prints two names for one thing on every row. Making the
-   trigger look like a heading costs neither, and keeps the accessible name,
-   the focus ring and the keyboard behaviour exactly as they were. */
-.company-action-control {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.company-action-control > * {
-  min-width: 0;
-}
-.company-action-control button {
-  width: auto;
-  height: auto;
-  justify-content: flex-start;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-  white-space: normal;
-  cursor: pointer;
-}
-/* Opt out of the primary-button glow further down this file. It keys on
-   [data-variant="default"] and brings `position: relative` with it, which
-   re-anchors the stretched ::after below to the BUTTON instead of the row — so
-   the one control using that variant ("Set up your company") kept a 132px hit
-   area while the nine `outline` ones got the whole row. The glow is for a
-   prominent CTA; these are flattened into headings, and its ::before was
-   painting a halo behind text that no longer looks like a button.
-
-   The attribute is IN the selector to win on specificity, not on source order.
-   Plain `.company-action-control button` ties the glow rule at (0,1,1) and
-   loses, because that rule is ~470 lines further down this file. */
-.company-action-control :is(button, a)[data-variant] {
-  position: static;
-  isolation: auto;
-}
-.company-action-control :is(button, a)[data-variant]::before {
-  content: none;
-}
-/* THE WHOLE ROW IS THE TARGET.
-   Restyling the trigger into a heading shrank its hit area to the width of its
-   own text — 114x23 inside an 862x61 row, under 5% of what the hover highlight
-   and the chevron both advertise as clickable. Every click that missed the
-   words did nothing, which is worse than the buttons this replaced.
-   A transparent ::after pinned to the row's padding box gives the real <button>
-   the row's whole area, so no wrapper, no click handler and no JS is involved
-   and the keyboard path is untouched.
-   Safe because a row holds AT MOST ONE button: the two picker rows (Google
-   accounts, AI engine) have none, so no overlay is generated over their
-   checkboxes and select. Check that still holds before adding a control that
-   pairs a button with a second interactive element in one row. */
-.company-action-control button::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-/* Hover is now the ROW's, not the title's — the pointer is over the stretched
-   trigger anywhere in the row, so underlining only on the text's own :hover
-   would light up nowhere. */
-.company-action:hover .company-action-control button,
-.company-action-control button:hover {
-  background: transparent;
-  color: var(--foreground);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, var(--foreground) 35%, transparent);
-}
-/* The two pickers hold no button — a label over checkboxes, and a label over a
-   <select>. They keep their own controls; only the label is pulled up to match
-   a title's weight so the column reads as one thing down the list. */
-.company-action-control label,
-.company-action-control > * > p:first-child {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--foreground);
-}
-.company-action-blurb {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted-foreground);
-  padding-left: 16px;
-  border-left: 1px solid var(--border);
-}
-/* The affordance, at the far right. Dim until the row is hovered or focused —
-   present enough to say "this row does something", quiet enough that fourteen
-   of them do not read as fourteen buttons. */
-.company-action-go {
-  display: flex;
-  align-items: center;
-  flex: none;
-  /* Decorative, and the ONE thing that painted above the stretched trigger —
-     without this the chevron eats the clicks at the exact spot it invites. */
-  pointer-events: none;
-  color: var(--muted-foreground);
-  opacity: 0.35;
-  transition: opacity 0.16s ease, color 0.16s ease, transform 0.16s ease;
-}
-.company-action-go svg {
-  width: 14px;
-  height: 14px;
-}
-.company-action:hover .company-action-go,
-.company-action:focus-within .company-action-go {
-  opacity: 1;
-  color: var(--foreground);
-  transform: translateX(2px);
-}
-/* Narrow: the blurb drops under the title rather than squeezing to two words a
-   line, and the affordance goes with the title row. */
-@container (max-width: 560px) {
-  .company-action {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    row-gap: 8px;
-  }
-  .company-action-blurb {
-    grid-column: 2 / -1;
-    padding-left: 0;
-    border-left: 0;
-  }
-}
-/* Quiet on purpose: a picture for fun, and the one destructive action, last. */
-.company-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  opacity: 0.75;
-  transition: opacity 0.18s ease;
-}
-.company-footer:hover,
-.company-footer:focus-within {
-  opacity: 1;
-}
+/* The company's settings, in groups: the same rows Preferences uses (.native-setting-row). */
+.company-settings-group + .company-settings-group { margin-top: 26px; }
+.company-settings-group > h4 { margin-bottom: 2px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.company-settings-group > .native-setting-row:last-child { border-bottom: 0; }
+.company-setting-about { margin-top: 3px; max-width: 46ch; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.company-setting-control { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.company-setting-control :is(button, a, select) { font-size: 13px; }
 
 /* The overview grid now lives inside the workbench column, not the full page
    width, so its fixed `repeat(3, 1fr)` would be three cramped cards. auto-fill
@@ -2081,6 +1840,7 @@ select option {
 }
 .company-switcher:hover, .company-switcher[data-state="open"] { background: var(--accent-soft); }
 .company-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-switcher-logo { flex: none; width: 18px; height: 18px; border-radius: 5px; object-fit: cover; }
 .company-switcher > svg { width: 14px; height: 14px; color: var(--text-3); flex: none; }
 .app-sidebar[data-collapsed] .company-switcher { flex: none; justify-content: center; width: 36px; padding: 0; }
 .app-sidebar-toggle {
@@ -3004,6 +2764,71 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .files-panel-gap { width: 14px; flex: none; }
 .files-panel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-panel-note { margin: 0; padding: 4px 6px; color: var(--text-3); font-size: 12px; }
+/* A file's row opens it; the @ at its end mentions it in the message. Shown on hover or focus, always on touch. */
+.files-panel-file { position: relative; }
+.files-panel-file > .files-panel-row { padding-right: 32px; }
+.files-panel-at {
+  position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: 6px; color: var(--text-2); opacity: 0;
+}
+.files-panel-at svg { width: 13px; height: 13px; }
+.files-panel-at:hover { background: var(--border); color: var(--text); }
+.files-panel-file:hover > .files-panel-at, .files-panel-at:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .files-panel-at { opacity: 1; } }
+/* The chat's tabs (file-tabs.tsx): the chat first, then a tab per open file. They sit in the toolbar, in line with Back
+   and Forward (owner, 2026-12-23), through the toolbar's slot. While a file's tab is shown everything else in the chat
+   column is hidden, not unmounted, so the chat stays live. */
+.app-toolbar-tabs { display: flex; flex: 0 1 auto; min-width: 0; margin-left: 4px; }
+.app-toolbar-tabs:empty { display: none; }
+/* The tabs name what is open, so the page's name does not also slide in beside them. */
+.app-toolbar:has(.file-tab-wrap) .app-toolbar-title { display: none; }
+/* Mac: the toolbar is the window's drag handle, and a drag handle eats clicks. The slot is cut out whole, because the
+   strip inside it scrolls sideways and Electron ignores app-region on anything inside a scroller. */
+:root[data-shell="mac"] .app-toolbar-tabs { -webkit-app-region: no-drag; }
+.file-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.file-tabs::-webkit-scrollbar { display: none; }
+.file-tab-wrap {
+  display: flex; align-items: center; flex: 0 0 auto; max-width: 220px; height: 30px;
+  border: 1px solid transparent; border-radius: var(--r-control); color: var(--text-2); font-size: 13px;
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.file-tab-wrap:hover { background: var(--accent-soft); color: var(--text); }
+.file-tab-wrap[data-current] { border-color: var(--border); background: var(--surface-2); color: var(--text); }
+.file-tab { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 10px; border-radius: inherit; text-align: left; }
+.file-tab:not(:last-child) { padding-right: 4px; }
+.file-tab svg { width: 14px; height: 14px; flex: none; }
+.file-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-tab-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text); }
+.file-tab-close { display: grid; place-items: center; width: 20px; height: 20px; flex: none; margin-right: 5px; border-radius: 6px; color: var(--text-2); }
+.file-tab-close svg { width: 13px; height: 13px; }
+.file-tab-close:hover { background: var(--border-strong); color: var(--text); }
+.file-tab:focus-visible, .file-tab-close:focus-visible, .file-editor-btn:focus-visible, .files-panel-at:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.home-chat-page:has(> .file-editor) > :not(.file-editor, .file-tabs) { display: none; }
+.home-chat-page > .file-editor { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; }
+.file-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.file-editor-path { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font: 12px var(--typeface-mono); }
+.file-editor-status { color: var(--text-2); font-size: 12px; }
+.file-editor-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border);
+  border-radius: var(--r-control); color: var(--text); font-size: 13px; font-weight: 500;
+}
+.file-editor-btn svg { width: 14px; height: 14px; }
+.file-editor-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.file-editor-save { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.file-editor-save:hover { border-color: var(--accent); background: var(--accent); filter: brightness(.92); }
+.file-editor-save:disabled { border-color: var(--border); background: transparent; color: var(--text-3); filter: none; cursor: default; }
+.file-editor-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.file-editor-note[role="alert"] { border-color: var(--warning); color: var(--text); }
+.file-editor-text {
+  flex: 1 1 auto; width: 100%; min-height: 0; padding: 14px 16px; resize: none;
+  font: 13px/1.6 var(--typeface-mono); tab-size: 2;
+}
+@media (pointer: coarse) {
+  .file-tab-wrap { height: 40px; }
+  .file-tab-close { width: 32px; height: 32px; }
+  .file-editor-btn { min-height: 40px; }
+  .file-editor-text { font-size: 16px; } /* under 16px, iOS zooms the page when the field is focused */
+}
 /* The chat's ⋯ menu, drawn into the top bar beside the AI chip. */
 .chat-menu-slot { display: contents; }
 .chat-menu-trigger {
@@ -3247,6 +3072,17 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-replying button, .pinned-strip li > button:last-child { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-pill); color: var(--text-2); }
 .chat-replying button:hover, .pinned-strip li > button:last-child:hover { background: var(--surface-2); color: var(--text); }
 .chat-replying svg, .pinned-strip svg { width: 14px; height: 14px; }
+/* Messages waiting for the answer in progress, above the message box in the order they will go. */
+.chat-queue { flex: none; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); font-size: 13px; }
+.chat-queue-head { padding: 7px 12px 3px; color: var(--text-2); font-size: 12px; }
+.chat-queue ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 24dvh; overflow-y: auto; padding: 0 6px 6px; list-style: none; }
+.chat-queue li { display: flex; align-items: center; gap: 2px; padding-left: 6px; }
+.chat-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.chat-queue button { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-pill); color: var(--text-2); }
+.chat-queue button:hover { background: var(--surface-2); color: var(--text); }
+.chat-queue button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chat-queue svg { width: 14px; height: 14px; }
+@media (pointer: coarse) { .chat-queue button { width: 40px; height: 40px; } }
 .chat-replying.team-working button { width: auto; padding: 0 12px; border: 1px solid var(--border); color: var(--text); }
 .pinned-strip { flex: none; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); font-size: 13px; }
 .pinned-strip > summary { padding: 6px 12px; color: var(--text-2); cursor: pointer; list-style: none; }

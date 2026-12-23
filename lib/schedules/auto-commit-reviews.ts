@@ -3,6 +3,7 @@ import path from "node:path"
 import type { Agent } from "../adapters/types"
 import { writeJsonAtomic } from "../assistant/routines"
 import { companyLevel } from "../chat-engine/selection"
+import { isAutonomous } from "../chat-engine/types"
 import type { Level } from "../chat-engine/types"
 import type { CommitCompanyCommandResult } from "../company-commands/commit-company-command-result-impl"
 import { COMPANY_COMMANDS_DATA_DIR } from "../company-commands/paths"
@@ -79,7 +80,7 @@ async function sweep(deps: AutoCommitDeps): Promise<number> {
   const commit = deps.commit ?? commitFinishedRun
   const markWaiting = deps.markWaiting ?? markReviewWaiting
   const auto: Agent[] = []
-  for (const agent of agents) if ((await levelOf(agent.id, agent.rootPath).catch(() => "ask")) === "auto-edits") auto.push(agent)
+  for (const agent of agents) if (isAutonomous(await levelOf(agent.id, agent.rootPath).catch(() => "ask" as const))) auto.push(agent)
   if (auto.length === 0) return 0
   const reviews = await (deps.listReviews ?? listPendingReviews)(auto).catch(() => [] as PendingReview[])
   let committed = 0

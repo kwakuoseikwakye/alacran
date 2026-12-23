@@ -22,6 +22,13 @@ export async function getAvatars(registryPath: string = DEFAULT_REGISTRY_PATH): 
   }
 }
 
+/** The logos saved in the app itself, by company. One given as a web address is left out: the shell is on every page,
+ *  and showing it there would fetch from someone else's site each time. Never throws. */
+export async function savedLogos(registryPath: string = DEFAULT_REGISTRY_PATH): Promise<Record<string, string>> {
+  const entries = (await getAvatars(registryPath)).filter((a) => typeof a?.imageUrl === "string" && a.imageUrl.startsWith("data:image/"))
+  return Object.fromEntries(entries.map((a) => [a.agentId, a.imageUrl]))
+}
+
 function hasAllowedScheme(imageUrl: string): boolean {
   return imageUrl.startsWith("https://") || imageUrl.startsWith("http://") || imageUrl.startsWith("data:image/")
 }

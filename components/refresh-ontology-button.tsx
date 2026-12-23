@@ -28,9 +28,9 @@ export function RefreshOntologyButton({ agentId }: { agentId: string }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button size="sm" variant="outline" className="w-full">
+        <Button size="sm" variant="outline">
           <RefreshCw className="h-4 w-4" />
-          Refresh company info
+          Refresh
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-xl">

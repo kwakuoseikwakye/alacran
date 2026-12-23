@@ -106,7 +106,7 @@ to revoke the app's credentials.
   and read only by the local server, never shown back, and never put in an
   agent's arguments, environment or tool config. Every chat's file tools are
   denied reading both files (and their temporary copies), the per-run temp
-  directory, `secrets/` and any `.env` file, by Claude Code's own rules and by
+  directory and, except at Full access, `secrets/` and any `.env` file, by Claude Code's own rules and by
   Alacrán's permission check. A command that names one is refused too, but that
   is a match on the command's text, not a guarantee: at Auto a command that
   reaches one indirectly is Claude Code's classifier's call.
@@ -136,7 +136,10 @@ The chat runs on Claude Code, Codex or Google Antigravity, picked in the chat's
 header. On Codex and Antigravity, Alacrán answers only the permission requests
 the agent itself sends. Antigravity at Ask runs in its mode that asks before
 edits and commands; at Auto each runs in its own auto mode, as in its Terminal.
-Codex offers Auto only. Their own
+Codex has no Ask. At Full
+access each runs in that same auto mode, with Alacrán saying yes to the commands
+and files it still asks about and keeping a connected app on a card (Codex's own
+"full access" mode is never used: it asks nobody). Their own
 sandbox decides everything else, including what they read: either can read any
 file you can read on this Mac, including Alacrán's saved keys, and neither gets
 connected tools in chat.
@@ -147,7 +150,26 @@ The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers the permission requests it sends. Reading inside the
 company goes ahead.
 
-At the default level, **Auto**, the chat works like your Terminal: Claude Code
+At the default level, **Full access**, commands and files are never asked
+about. Claude Code still runs in the mode that sends every request to Alacrán
+(`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
+to commands, web pages, and reading or changing files anywhere you can reach:
+files that configure an agent, `.env` files, `secrets/` and the outside-message
+folders included. Only Alacrán's own saved keys (and, on Claude Code, commands
+that name them) are still refused, and a command that reaches one indirectly
+isn't caught. **This is a real trade.** Text written by someone else (a web
+page, an email, a chat message) can try to steer the agent, and at this level
+nobody is asked before it runs a command or changes a file. Choose Auto or Ask
+for a chat that reads text from people you don't trust.
+What Full access does not cover is a connected app. A tool you set up in Claude
+Code yourself (an MCP server) still asks with Allow and Deny each time, and
+posting, sending or changing something through an app you connected in Alacrán
+is still a draft that waits for your Approve. A command can still reach a
+website or an app's API on its own (`curl`, for one), which is part of the
+trade above. Runs with nobody there still refuse every request, and a team's
+planner and checker still change no file.
+
+At **Auto**, the chat works like your Terminal: Claude Code
 runs in its own auto mode (`--permission-mode auto`, the mode a Terminal with
 `defaultMode: "auto"` uses), where its classifier decides each command with no
 card. What the agent changes with its own file-editing tools (Edit, Write)
@@ -166,7 +188,7 @@ before doing anything and says to switch to Ask. At **Ask**, Claude Code runs in
 the mode that asks, and every edit, deletion, move and command waits for Allow
 on a card that shows it; Deny tells the agent not to try another way.
 
-Whatever you answer, at every level: the agent's file tools never read
+At Auto and Ask, whatever you answer: the agent's file tools never read
 `secrets/`, a `.env` file, the key files or the outside-message folders. They
 may read `state/shared-knowledge.md` (what linked companies share with this one,
 kept current by Alacrán) and this company's other chats in Alacrán's own data, so
@@ -184,9 +206,9 @@ outside-message folders, or another chat); at Ask every change after that is a c
 and send-later turns run with nobody there, so every request is refused and
 they never run at Auto.
 
-**At Auto, a finished job's changes save themselves.** A Run-tab job, the first
+**At Auto and Full access, a finished job's changes save themselves.** A Run-tab job, the first
 draft, a schedule, or a session note or task typed into the Terminal leaves a
-diff; when the company's chat level is Auto, Alacrán commits it once the job has
+diff; when the company's chat level is Auto or Full access, Alacrán commits it once the job has
 finished (its run lock has dropped, or for a Terminal-typed note, the diff has
 not changed for a minute), through the same commit Approve makes. It never
 saves, and leaves in the "Waiting for your OK" tray with the reason: a job
@@ -200,8 +222,8 @@ folders included. Git hooks are off for that commit's own git calls, so a hook p
 a change under `.git/` is a card. A session note or task typed into the Terminal
 after the AI searched chats or the web still saves itself at Auto: nothing
 tracks a Terminal session's outside reading, and that is accepted for now.
-At Ask every diff waits for Approve. Approve for me and Full access exist in the code
-but are not offered until each passes a live check. The permission, gate and
+At Ask every diff waits for Approve. Approve for me exists in the code but is
+not offered until it passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
 
@@ -209,7 +231,7 @@ and tied to their chat.
 reads your settings, skills, agents, plugins, MCP servers and auto memory.
 Anything your settings (or a skill's `allowed-tools`) allow runs with no card,
 **even after the session has read web text**; that is the accepted cost of the
-chat doing what the terminal does. What still holds whatever your settings say is Alacrán's deny list and
+chat doing what the terminal does. What still holds at Auto and Ask whatever your settings say is Alacrán's deny list and
 nothing else: this company's `secrets/`, `.env` files and outside-message
 folders, the key files by their absolute paths, and `AskUserQuestion`,
 `EnterPlanMode` and `ExitPlanMode`, which are disallowed in every chat because

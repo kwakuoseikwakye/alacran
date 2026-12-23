@@ -94,6 +94,9 @@ describe("acpMode", () => {
     expect(acpMode("google-antigravity", "auto-edits")).toBe("auto")
     expect(acpMode("google-antigravity", "ask")).toBe("default")
     expect(acpMode("codex", "auto-edits")).toBe("agent")
+    // Full access is the same mode: the app says yes to what the agent asks, so a connected app can still be a card.
+    expect(acpMode("codex", "full-access")).toBe("agent")
+    expect(acpMode("google-antigravity", "full-access")).toBe("auto")
     expect(acpMode("codex", "ask")).toBe("read-only")
     expect(acpMode("codex", "auto-edits", { unattended: true })).toBe("read-only")
     expect(acpMode("google-antigravity", "auto-edits", { readOnly: true })).toBe("default")

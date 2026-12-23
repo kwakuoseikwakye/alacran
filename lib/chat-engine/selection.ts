@@ -10,7 +10,7 @@ import { readChatModel } from "@/lib/chat/chat-ai-store"
 import type { AgentCatalog } from "./catalog"
 import { splitEffort } from "./efforts"
 import { readClaudeDefaultLevel as defaultReadClaudeLevel } from "./claude-default-mode"
-import { DEFAULT_LEVEL, type Level, type Selection } from "./types"
+import { defaultLevelFor, type Level, type Selection } from "./types"
 
 /**
  * Which agent, model, effort and approval level a chat runs on. The chat's own
@@ -25,12 +25,17 @@ export type AgentChoice = AgentCatalog & { levels: Level[] }
 /**
  * The levels each agent offers. A level is offered only once it is here. Auto (stored as `auto-edits`) runs Claude
  * Code in its own auto mode, like the owner's Terminal (owner, 2026-12-12): its classifier decides commands, and
- * every change its file tools make still meets `decide()`'s realpath check. The owner made it the default on 2026-12-11. Approve for
- * me and Full access still wait on their live checks.
+ * every change its file tools make still meets `decide()`'s realpath check. Full access never
+ * asks about a command or a file, still asks about a connected app, and is the default (owner, 2026-12-23). Approve
+ * for me still waits on its live check.
  */
 // Codex has Auto only: in its read-only mode (the one that asks) it declined every edit, even after the person
 // approved, instead of asking (measured 2026-12-14). Its read-only mode still serves unattended and read-only turns.
-export const VERIFIED_LEVELS: Record<string, Level[]> = { "claude-code": ["ask", "auto-edits"], codex: ["auto-edits"], "google-antigravity": ["ask", "auto-edits"] }
+export const VERIFIED_LEVELS: Record<string, Level[]> = {
+  "claude-code": ["ask", "auto-edits", "full-access"],
+  codex: ["auto-edits", "full-access"],
+  "google-antigravity": ["ask", "auto-edits", "full-access"],
+}
 export const DEFAULT_EFFORT = "high"
 
 const DEFAULTS_FILE = "chat-defaults.json"
@@ -56,7 +61,10 @@ function partial(o: unknown): Partial<Selection> | null {
   if (typeof r.effort === "string") out.effort = r.effort
   // ponytail: until 1.2, Ask was the only level, so every stored "ask" was written with no choice made. Only an Ask
   // saved since then (askChosen) counts as one; the rest take the default. Drop this once no pre-1.2 file is left.
-  if (typeof r.level === "string" && (r.level !== "ask" || r.askChosen === true)) out.level = r.level as Level
+  // The same for Auto, the default until Full access replaced it: every model pick stored it with no choice made, so
+  // only an Auto saved since (autoChosen) keeps a chat there.
+  const chosen = r.level === "ask" ? r.askChosen === true : r.level === "auto-edits" ? r.autoChosen === true : true
+  if (typeof r.level === "string" && chosen) out.level = r.level as Level
   return out
 }
 
@@ -70,7 +78,7 @@ export function resolveSelection(saved: Partial<Selection> | null, catalogs: Age
   const model = agent.models.find((m) => m.id === wanted?.model) ?? agent.models.find((m) => m.suggested) ?? agent.models[0]
   const efforts = model?.efforts ?? []
   const effort = wanted?.effort && efforts.includes(wanted.effort) ? wanted.effort : efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : efforts[0]
-  const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : agent.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
+  const level = saved?.level && agent.levels.includes(saved.level) ? saved.level : defaultLevelFor(agent.levels)
   return { agentId: agent.agentId, model: model?.id ?? "", ...(effort ? { effort } : {}), level }
 }
 
@@ -168,7 +176,7 @@ export async function saveSelectionImpl(
     if (typeof s.level !== "string" || !(VERIFIED_LEVELS[s.agentId] ?? []).includes(s.level as Level)) return { ok: false, message: "That approval level isn't available for this AI yet." }
     if (!(await (deps.agents ?? getEffectiveAgents)()).some((a) => a.id === ref.companyId)) return { ok: false, message: "I can't find that company." }
     const clean: Selection = { agentId: s.agentId, model: s.model, ...(s.effort ? { effort: s.effort as string } : {}), level: s.level as Level }
-    const stored = clean.level === "ask" ? { ...clean, askChosen: true } : clean
+    const stored = clean.level === "ask" ? { ...clean, askChosen: true } : clean.level === "auto-edits" ? { ...clean, autoChosen: true } : clean
     await writeJsonAtomic(chatSelectionFile(ref, deps.dataDir), { v: 1, selection: stored })
     if (scope === "chat+company") {
       const file = defaultsFile(deps.dataDir)

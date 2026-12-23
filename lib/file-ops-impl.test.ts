@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mkdtemp, mkdir, writeFile, rm, readdir, stat, symlink } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, rm, readdir, readFile, stat, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -392,5 +392,91 @@ describe("inside a company's skills", () => {
     const { createEntryImpl } = await load()
     expect(await createEntryImpl(path.join(root, "notes"), "m.md", "file", realExec)).toMatchObject({ ok: true })
     expect(lastFiles()).toEqual(["notes/m.md"])
+  })
+})
+
+describe("the editor above the chat: readTextFileImpl and saveTextFileImpl", () => {
+  it("opens a text file, saves a change over it, and commits that one file", async () => {
+    const { readTextFileImpl, saveTextFileImpl } = await load()
+    await mkdir(path.join(root, "notes"))
+    const file = path.join(root, "notes", "plan.md")
+    await writeFile(file, "one\n")
+    const opened = await readTextFileImpl(file)
+    if (!opened.ok) throw new Error(opened.message)
+    expect(opened).toMatchObject({ content: "one\n", rel: "notes/plan.md" })
+    const saved = await saveTextFileImpl(file, "two\n", opened.base, execFn)
+    expect(saved).toMatchObject({ ok: true, message: "Saved" })
+    expect(await readFile(file, "utf-8")).toBe("two\n")
+    expect(commits.some((c) => c.includes("commit") && c.includes("notes/plan.md"))).toBe(true)
+    // The new fingerprint is the saved text's, so the next save goes through too.
+    expect((await saveTextFileImpl(file, "three\n", saved.ok ? saved.base : "", execFn)).ok).toBe(true)
+  })
+
+  it("writes nothing when the file changed after it was opened", async () => {
+    const { readTextFileImpl, saveTextFileImpl } = await load()
+    const file = path.join(root, "a.md")
+    await writeFile(file, "mine")
+    const opened = await readTextFileImpl(file)
+    await writeFile(file, "the assistant's")
+    const saved = await saveTextFileImpl(file, "mine, edited", opened.ok ? opened.base : "", execFn)
+    expect(saved).toEqual({ ok: false, message: expect.stringContaining("changed since you opened it"), changed: true })
+    expect(await readFile(file, "utf-8")).toBe("the assistant's")
+    expect(commits).toEqual([])
+  })
+
+  it("never opens or saves a key file, git's own files, a folder, a binary, or anything outside the company", async () => {
+    const { readTextFileImpl, saveTextFileImpl } = await load()
+    await mkdir(path.join(root, "secrets"))
+    await mkdir(path.join(root, ".git"))
+    await mkdir(path.join(root, "sub"))
+    const refused = {
+      [path.join(root, ".env")]: "KEY=1",
+      [path.join(root, "sub", ".env.local")]: "KEY=1",
+      [path.join(root, "secrets", "k.txt")]: "k",
+      [path.join(root, ".git", "config")]: "[core]",
+      [path.join(root, "pic.png")]: Buffer.from([0x89, 0x50, 0x00, 0xff]),
+      [path.join(root, "latin1.txt")]: Buffer.from([0x63, 0x61, 0x66, 0xe9]),
+      [path.join(outside, "x.md")]: "x",
+    }
+    for (const [file, body] of Object.entries(refused)) {
+      await writeFile(file, body)
+      expect((await readTextFileImpl(file)).ok, file).toBe(false)
+      expect((await saveTextFileImpl(file, "new", "any", execFn)).ok, file).toBe(false)
+      expect(Buffer.from(await readFile(file)).equals(Buffer.from(body)), file).toBe(true)
+    }
+    await symlink(path.join(outside, "x.md"), path.join(root, "link.md"))
+    for (const p of [path.join(root, "link.md"), path.join(root, "sub"), path.join(root, "nope.md"), `${root}/../elsewhere/x.md`]) {
+      expect((await readTextFileImpl(p)).ok, p).toBe(false)
+      expect((await saveTextFileImpl(p, "new", "any", execFn)).ok, p).toBe(false)
+    }
+    expect(await readFile(path.join(outside, "x.md"), "utf-8")).toBe("x")
+    expect(commits).toEqual([])
+  })
+
+  it("inside .agents/skills, saves only a file inside one of the company's skills", async () => {
+    const { readTextFileImpl, saveTextFileImpl } = await load()
+    await mkdir(path.join(root, ".agents", "skills", "mine"), { recursive: true })
+    const skill = path.join(root, ".agents", "skills", "mine", "SKILL.md")
+    const loose = path.join(root, ".agents", "skills", "loose.md")
+    await writeFile(skill, "---\nname: mine\ndescription: d\n---\nold\n")
+    await writeFile(loose, "old")
+    const a = await readTextFileImpl(skill)
+    expect((await saveTextFileImpl(skill, "---\nname: mine\ndescription: d\n---\nnew\n", a.ok ? a.base : "", execFn)).ok).toBe(true)
+    const b = await readTextFileImpl(loose)
+    // Said when it opens, not after the person has typed.
+    expect(a).not.toHaveProperty("readOnly")
+    expect(b).toMatchObject({ ok: true, readOnly: expect.stringContaining("inside one of this company's skills") })
+    expect(await saveTextFileImpl(loose, "new", b.ok ? b.base : "", execFn)).toMatchObject({ ok: false, message: expect.stringContaining("inside one of this company's skills") })
+    expect(await readFile(loose, "utf-8")).toBe("old")
+  })
+
+  it("refuses text that is too big, or not text, before touching the file", async () => {
+    const { saveTextFileImpl, EDIT_MAX_BYTES } = await load()
+    const file = path.join(root, "a.md")
+    await writeFile(file, "a")
+    expect((await saveTextFileImpl(file, "x".repeat(EDIT_MAX_BYTES + 1), "any", execFn)).ok).toBe(false)
+    expect((await saveTextFileImpl(file, "a\0b", "any", execFn)).ok).toBe(false)
+    expect((await saveTextFileImpl(file, 5, "any", execFn)).ok).toBe(false)
+    expect(await readFile(file, "utf-8")).toBe("a")
   })
 })

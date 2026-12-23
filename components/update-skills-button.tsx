@@ -69,7 +69,7 @@ export function UpdateSkillsButton({
   return (
     <div className="space-y-1">
       <Button size="sm" variant="outline" onClick={() => setConfirmOpen(true)} disabled={pending}>
-        {pending ? "Updating…" : installedTag === null ? "Add ready-made skills" : movesLocation ? "Let any AI use these skills" : "Update skills"}
+        {pending ? "Updating…" : installedTag === null ? "Add them" : movesLocation ? "Move them" : "Update"}
       </Button>
       {message && <p className="text-xs text-destructive">{message}</p>}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

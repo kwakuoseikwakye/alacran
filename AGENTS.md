@@ -10,8 +10,8 @@ Alacrán is a local Next.js 15 / React 19 / Tailwind v4 app that gives AI a
 durable memory of a business. A user describes their company once; it is
 written as plain files in a git repository they own, handed to their own AI
 coding agent before each task, and every change a job proposes returns as a
-diff: at Ask the user approves it before anything is saved; at Auto (the
-default) it saves itself unless one of `commitFinishedRun`'s refusals holds.
+diff: at Ask the user approves it before anything is saved; at Auto and Full
+access (the default) it saves itself unless one of `commitFinishedRun`'s refusals holds.
 The server runs on `127.0.0.1` inside a native desktop window. There is no hosted service,
 account, telemetry or phone-home. Do not add any of those without an explicit
 decision from the maintainer: the README, SECURITY.md and the landing site make
@@ -29,8 +29,8 @@ specific promises about what leaves a user's machine.
   skill from this chat" ships with the chat. So do the picker in the chat's
   message box (agent, model and effort, for this chat or as the company's default),
   the approvals pill, and the usage each agent reports (Claude Code's
-  rate-limit events, Codex's session logs, `agy usage`; `chatUsageSource`). Full access, once
-  verified, is the one Advanced-only level. So do Summarize earlier messages
+  rate-limit events, Codex's session logs, `agy usage`; `chatUsageSource`). Full access ships to
+  everyone and is the default (owner, 2026-12-23). So do Summarize earlier messages
   and Clear chat, in the chat's ⋯ menu.
   So do the sidebar's chat menu (Pin to top, Set up…, Rename…, Archive, Unarchive,
   and Delete…, the same move to the app trash as Clear) and Search chats, and "Set up
@@ -61,7 +61,10 @@ specific promises about what leaves a user's machine.
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
 - **Each chat has at most one live agent session** (four at once, closed after
-  15 idle minutes). A fresh session is seeded from the transcript, so a
+  15 idle minutes, but never while a person's answer is being written: a quiet build or a waiting
+  card is not idle). A message sent meanwhile joins the chat's queue (`lib/chat/queue.ts`), which
+  goes on after a finished answer and holds after Stop or a failure. An answer cut off mid-work is
+  carried into the next session with its last steps, so Continue never starts the job again. A fresh session is seeded from the transcript, so a
   restart, an AI or model switch and Summarize are one mechanism: close and
   reseed. Sessions run with `-p` and `--no-session-persistence`, so the
   session-notes ticker never sees them. Leaving the page never stops an
@@ -140,12 +143,14 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Codex and Google Antigravity, 2026-12-14); an agent joins with a chat-engine
   driver and its own live check. Codex (`codex-acp`) and Antigravity
   (`agy acp`) share `lib/chat-engine/acp-driver.ts` (Agent Client Protocol);
-  Ask is each agent's mode that asks, Auto its own auto mode. Codex offers
-  Auto only: in its read-only mode it declined edits instead of asking. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
+  Ask is each agent's mode that asks, Auto and Full access its own auto mode: at Full access
+  `decide()` says yes to the commands and files it still asks about (never Codex's
+  `agent-full-access`, which asks nobody, connected apps included).
+  Codex has no Ask: in its read-only mode it declined edits instead of asking. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
-  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask and Auto, stored
-  as `auto-edits`, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask
-  counts only if the person chose it (`askChosen`), so pre-1.2 chats move to the default.
+  `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask, Auto, stored
+  as `auto-edits`, and Full access, which is `DEFAULT_LEVEL`; pinned by a test). A stored Ask or
+  Auto counts only if the person chose it (`askChosen`, `autoChosen`), so older chats move to the default.
   Taking an agent out of chat is a one-line removal from the set.
 - **The chat's rules are its own, in `lib/chat-engine/seed.ts` (`chatRules`).**
   The read-only voice assistant's rules (v141: "you cannot change anything",
@@ -183,7 +188,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   actual known skill or command file; a write may also be any file inside one
   of the company's own skills in `.agents/skills`, and an app-shipped skill is
   never writable), used together on every read and write path. Treat every
-  Server Action parameter as attacker-controlled.
+  Server Action parameter as attacker-controlled. The one recorded exception to
+  membership is the chat's file editor (owner, 2026-12-23), below.
 - **Design tokens.** CSS custom properties in `app/globals.css`, dark only
   (one `:root`; light and System were removed 2026-12-11, and
   `@custom-variant dark (&)` makes every `dark:` utility apply). Every
@@ -305,6 +311,19 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   outside an existing skill, nothing in an app-shipped one, no `SKILL.md` below
   a skill's top level, no skill folder moved. Each permitted write regenerates and commits the
   `.claude/skills` / `.kiro/skills` copies and `.agents/mirror.json` with it.
+- **The chat's file editor saves any existing text file inside a company**
+  (`saveTextFileImpl` in `lib/file-ops-impl.ts`; tabs in
+  `components/os/chat/file-tabs.tsx`, opened from the Files panel, which is
+  Advanced-only). The tabs sit in the toolbar, in line with Back and Forward
+  (owner, 2026-12-23), through its slot (`TOOLBAR_TABS_ID`); on a Mac that slot is
+  cut out of the window's drag handle, and it must not become a scroller itself. Containment on the real path, then its own refusals: `.git`, a
+  key file (`secrets/`, `.env*`: a save is also a commit), a folder, a binary or
+  non-UTF-8 file, anything past 1 MB. A save sends the fingerprint of the text
+  that was opened and writes nothing when the file is no longer that, so it never
+  undoes what the assistant wrote meanwhile. The `.agents/skills` rules below hold
+  there too, and a file that can't be saved says so when it opens. It never
+  creates a file. Open tabs live in memory (`open-files.ts`); do not add a
+  leave-page warning, which would silently stop the Mac window closing.
 - **A realpath guard returns null for a path that does not exist, which is every
   create.** Run it on the parent and validate the name separately. Refuse a name
   containing a separator; never `basename` it.
@@ -360,12 +379,20 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   so the key-file and outside-text floors hold only for what it asks. Outside the chat, never
   grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
   path-matched by Claude Code.
-- **Every chat session has the app as the only permission host, and the floors
-  hold at every level.** Unattended turns add `--setting-sources ""`,
+- **Full access is commands and files, never connected apps** (owner, 2026-12-23: "All I mean
+  is the bash commands... I don't need to be pressing allow every time"). `decide()` allows every
+  command, web page and file step there, except Alacrán's own saved keys and a change by a team's
+  planner or checker. A connected app's step stays a card: `tool` on Claude Code, and `other`,
+  which is how Codex and Antigravity report one. Claude Code runs in the mode that asks
+  (`manual`), never `bypassPermissions`, so every request reaches `decide()`. Never add a card for
+  a command or a file there, and never let an app through. Drafted writes through apps connected
+  in Alacrán are not permission cards and still wait for Approve at every level.
+- **Every chat session has the app as the only permission host, and below Full access the floors
+  hold.** Unattended turns add `--setting-sources ""`,
   `--strict-mcp-config` and `--tools` and always run in the mode that asks.
   `decide()` in `lib/chat-engine/policy.ts` is the one place that answers: key
   files, `secrets/` and `.env*` are never read by a file tool (`bashFloorDenies`
-  refuses a command naming one at every level, a text match and not a
+  refuses a command naming one, a text match and not a
   guarantee), outside text is never read by a file tool, agent-config files and
   paths outside the company are always a card for a file tool, commands are a
   card at Ask; at Auto they run, and only one whose text names agent config, a
@@ -401,7 +428,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   file keeps its old mtime. While a
   company has a live team run, a person's chat message there is refused before
   anything is saved (`lib/team/live.ts`).
-- **At Auto a finished run's diff saves itself through `commitFinishedRun`**
+- **At Auto and Full access a finished run's diff saves itself through `commitFinishedRun`**
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
   add another commit path (the one recorded exception is a team run's
   `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people

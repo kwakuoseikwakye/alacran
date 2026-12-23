@@ -24,8 +24,8 @@ export function GoogleAccountsPicker({
     return (
       <p className="text-xs text-muted-foreground">
         No Google accounts connected yet — connect one on the{" "}
-        <Link href="/connect" className="text-primary underline-offset-4 hover:underline">
-          Connect
+        <Link href="/system/connectors" className="text-primary underline-offset-4 hover:underline">
+          Apps
         </Link>{" "}
         page.
       </p>
@@ -48,7 +48,6 @@ export function GoogleAccountsPicker({
 
   return (
     <div className="space-y-1">
-      <p className="text-xs text-muted-foreground">Inbox accounts</p>
       <div className="space-y-1">
         {availableAccounts.map((email) => (
           <label key={email} className="flex items-center gap-2 text-xs">

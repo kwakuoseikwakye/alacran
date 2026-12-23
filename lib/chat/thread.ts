@@ -32,6 +32,8 @@ export type UserTurn = {
 
 /** What the "Make a skill from this chat" button sends, as the person's message. */
 export const MAKE_SKILL_MESSAGE = "Make a skill from this chat."
+/** What Continue sends after an answer that was cut off: the session still knows what it did, or the seed says so. */
+export const CONTINUE_MESSAGE = "Continue from where you stopped. Check what is already done and don't repeat it."
 /** What "Summarize earlier messages" sends, as the person's message. */
 export const COMPACT_MESSAGE = "Summarize earlier messages."
 /** Where a summary sits in the chat, and what is announced when one is made. */
@@ -120,7 +122,10 @@ export function withBreaks(text: string, maxLength: number): { text: string; bre
 /** The answer being written right now, as a page that (re)attaches sees it. `turnId` is the message it answers. */
 export type Activity = "thinking" | "writing" | "step" | "waiting"
 
-export type LiveAnswer = { turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string; activity: Activity; startedAt: string }
+/** A message typed while the chat was answering: it is sent, in order, once the answer is done. */
+export type QueuedMessage = { id: string; text: string; replyTo?: string }
+
+export type LiveAnswer = { /** The message itself, so a page that never saw it sent can show it. */ turn?: UserTurn; turnId: string; text: string; steps: Step[]; cards: ChatCard[]; agentId: string; model: string; effort?: string; activity: Activity; startedAt: string }
 
 /** What the chat routes stream. `text` is the visible answer so far, never a delta. */
 export type ChatEvent =
@@ -132,6 +137,8 @@ export type ChatEvent =
   | { type: "step"; step: Step }
   | { type: "card"; card: ChatCard }
   | { type: "activity"; activity: Activity }
+  /** Everything still queued in this chat. After a snapshot, and whenever it changes. */
+  | { type: "queue"; items: QueuedMessage[] }
 
 /** A client-made id, so Try again can name the message it repeats. */
 export const TURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -277,7 +284,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         turns: state.turns.some((t) => t.id === action.answer.id) ? state.turns : [...state.turns, action.answer],
-        live: null,
+        // The next queued message can already be under way: only its own answer ends it.
+        live: state.live && state.live.turnId !== action.answer.replyTo ? state.live : null,
         liveAnswers: state.liveAnswers.includes(action.answer.id) ? state.liveAnswers : [...state.liveAnswers, action.answer.id],
       }
     case "refused":
@@ -290,9 +298,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, live: null, dropped: { ...state.dropped, [action.turnId]: action.failure } }
     case "server":
       return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
-    case "snapshot":
+    case "snapshot": {
       // An older server's snapshot has neither field: thinking, since now.
-      return { ...state, live: action.live && { ...action.live, activity: action.live.activity ?? "thinking", startedAt: action.live.startedAt ?? new Date().toISOString() } }
+      const turn = action.live?.turn
+      const turns = turn && !state.turns.some((t) => t.id === turn.id) ? [...state.turns, turn] : state.turns
+      return { ...state, turns, live: action.live && { ...action.live, activity: action.live.activity ?? "thinking", startedAt: action.live.startedAt ?? new Date().toISOString() } }
+    }
     case "activity":
       return state.live ? { ...state, live: { ...state.live, activity: action.activity } } : state
     case "step":

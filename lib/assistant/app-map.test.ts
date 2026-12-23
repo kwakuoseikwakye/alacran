@@ -36,7 +36,7 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("nothing reaches the company file until they press Keep")
     // The chat acts behind cards and picks its own model; it no longer runs on the company's AI.
     expect(block).toContain("On Ask it shows every change and command on a card and waits for Allow")
-    expect(block).toContain("on Auto (the default) it works like the Terminal")
+    expect(block).toContain("on Full access (the default) it runs commands and reads or changes files without asking, and a connected app still asks")
     expect(block).not.toContain("runs on the company's AI")
     expect(buildAppMapBlock("/c/acme", "Acme")).toContain("on the Chat page of Acme")
   })

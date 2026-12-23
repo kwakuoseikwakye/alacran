@@ -41,6 +41,7 @@ import { readVoiceSettingsViewImpl } from "@/lib/voice/settings-impl"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
 import { FilesPanel } from "@/components/os/chat/files-panel"
+import { FileTabs } from "@/components/os/chat/file-tabs"
 import { UsageStrip } from "@/components/os/chat/usage-strip"
 import { AiMenuProvider, ChatAgentMenu } from "@/components/os/chat/agent-picker"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
@@ -160,6 +161,9 @@ export default async function ChatPage({
   return (
     <div className="chat-split">
       <main className="native-home home-chat-page" aria-labelledby="home-title">
+        {/* Files opened from the Files panel, as tabs above the chat. Outside the keyed provider below, and keyed by
+            company only, so switching chats keeps them open. Renders nothing until a file is opened. */}
+        <FileTabs key={agent.id} companyRoot={agent.rootPath} chatId={chatId} chatName={marks?.title ?? name} />
         {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
         <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={marks?.title ?? name} icon={marks?.icon} companyId={agent.id}>

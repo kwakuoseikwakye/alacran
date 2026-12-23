@@ -5,8 +5,12 @@ import {
   deleteEntryImpl,
   listFolderImpl,
   moveEntryImpl,
+  readTextFileImpl,
+  saveTextFileImpl,
   type FileOpResult,
   type FolderEntry,
+  type OpenedFile,
+  type SavedFile,
 } from "./file-ops-impl"
 
 // Never a bare `return impl(...)`: a throw would reach the person as Next's redacted digest, so a
@@ -46,5 +50,23 @@ export async function listFolder(dirPath: string): Promise<{ entries: FolderEntr
     return await listFolderImpl(dirPath)
   } catch (err) {
     return { error: sentence(err) }
+  }
+}
+
+/** A file's text for the editor above the chat. */
+export async function readTextFile(filePath: string): Promise<OpenedFile> {
+  try {
+    return await readTextFileImpl(filePath)
+  } catch (err) {
+    return { ok: false, message: sentence(err) }
+  }
+}
+
+/** Save the editor's text over the file it opened; refused when the file changed meanwhile. */
+export async function saveTextFile(filePath: string, content: string, base: string): Promise<SavedFile> {
+  try {
+    return await saveTextFileImpl(filePath, content, base)
+  } catch (err) {
+    return { ok: false, message: sentence(err) }
   }
 }

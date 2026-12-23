@@ -46,7 +46,7 @@ export function PortableAgentFileButton({
   return (
     <div className="space-y-1">
       <Button size="sm" variant="outline" onClick={() => setConfirmOpen(true)} disabled={pending}>
-        {pending ? "Moving…" : "Let any AI read this company"}
+        {pending ? "Moving…" : "Move it"}
       </Button>
       {message && <p className="text-xs text-destructive">{message}</p>}
 

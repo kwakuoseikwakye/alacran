@@ -119,6 +119,9 @@ export function otherChatsSection(chats: SeedInput["otherChats"], them: string):
 
 /** A turn's steps beyond this read as one "and N more" line, so one busy answer can't push the rest of the conversation out. */
 const STEPS_PER_TURN = 20
+/** The newest answer, when it was cut off, keeps its last steps instead: they say where to pick the work up. */
+const STEPS_WHEN_CUT_OFF = 30
+const CUT_OFF_STEP_MAX = 100
 
 const cap = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`)
 
@@ -149,12 +152,24 @@ function transcriptBlocks(turns: ChatTurn[], them: string): Array<{ text: string
   const latest = new Map<string, Extract<ChatTurn, { role: "assistant" }>>()
   for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
   const blocks: Array<{ text: string; answerId?: string }> = []
+  const lastAsked = turns.findLast((t) => t.role === "user" && t.request !== "compact")?.id
   for (const t of turns) {
     if (t.role !== "user" || t.request === "compact") continue
     blocks.push({ text: `${them}: ${cap(t.text.trim(), HISTORY_MAX_PER_TURN)}` })
     const a = latest.get(t.id)
     if (!a) continue
     const lines: string[] = []
+    const allSteps = a.steps ?? []
+    if (t.id === lastAsked && a.status !== "finished" && (allSteps.length > 0 || a.text.trim())) {
+      // Cut off mid-work: without this a fresh session started the whole job again, and paid for it again.
+      lines.push("You were cut off before finishing this one. What you had already done is below, and any file you changed is as you left it. If they ask you to continue, check that work and go on from it; don't start over.")
+      const said = a.text.trim()
+      if (said) lines.push(`You had written${said.length > HISTORY_MAX_PER_TURN ? " (the end of it)" : ""}: ${said.slice(-HISTORY_MAX_PER_TURN)}`)
+      if (allSteps.length > STEPS_WHEN_CUT_OFF) lines.push(`  - … ${allSteps.length - STEPS_WHEN_CUT_OFF} earlier steps, then:`)
+      for (const s of allSteps.slice(-STEPS_WHEN_CUT_OFF)) lines.push(`  - ${cap(s.title, CUT_OFF_STEP_MAX)}${s.status === "done" ? "" : ` (${s.status === "running" ? "not finished" : s.status})`}`)
+      blocks.push({ text: lines.join("\n"), answerId: a.id })
+      continue
+    }
     if (a.status !== "failed" && a.text.trim()) {
       const parts = cardsOf(a)
       const body = parts.length > 1 ? parts.map((p, i) => `[part ${i + 1}] ${p}`).join(" ") : a.text.trim()

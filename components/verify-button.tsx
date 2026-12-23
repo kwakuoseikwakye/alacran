@@ -30,7 +30,7 @@ export function VerifyButton() {
   return (
     <div className="space-y-1">
       <Button size="sm" variant="outline" onClick={handleRun} disabled={pending}>
-        {pending ? "Running…" : "Run verify"}
+        {pending ? "Running…" : "Check now"}
       </Button>
       {result && !result.ran && <p className="text-xs text-destructive">{result.message}</p>}
       {result && result.ran && (

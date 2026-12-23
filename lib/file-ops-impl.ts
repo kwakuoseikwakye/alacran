@@ -1,5 +1,6 @@
 import { isDirectory } from "./path-exists"
-import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { resolveWithinAgentRoot } from "./path-guard"
 import { contained } from "./os/departments/safety"
@@ -10,6 +11,7 @@ import { APP_MANAGED_MESSAGE, isSkillFolder, skillSegments } from "./resolve-kno
 import { isAppManagedSkillPath } from "./vendored-skills"
 import { syncAgentSkills } from "./skills/sync-agent-skills"
 import { committablePaths } from "./portable-skills"
+import { isCompanyKeyFile } from "./chat-engine/policy"
 
 export type FileOpResult = { ok: true; message: string; path?: string } | { ok: false; message: string }
 
@@ -307,4 +309,82 @@ export async function listFolderImpl(dirPath: string): Promise<{ entries: Folder
     .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "folder" ? -1 : 1))
 
   return { entries }
+}
+
+// —— The chat's file editor (components/os/chat/file-tabs.tsx): open one text file, save it back ——
+
+/** The most the editor opens or saves. A file past this is a data file, and a textarea is the wrong tool for it. */
+export const EDIT_MAX_BYTES = 1_000_000
+export const FILE_CHANGED = "This file changed since you opened it, so nothing was saved."
+const NOT_TEXT = "This file isn't text, so it can't be opened here."
+
+/** `readOnly` is why this file can be read but not saved here, said before the person types (v81), not after. */
+export type OpenedFile = { ok: true; content: string; base: string; rel: string; readOnly?: string } | { ok: false; message: string }
+export type SavedFile = { ok: true; message: string; base: string } | { ok: false; message: string; changed?: true }
+
+const hashOf = (content: string) => createHash("sha256").update(content).digest("hex")
+
+/**
+ * One existing text file the person may see and change here: inside a company (real path), never a folder, git's own
+ * files or a key file (`secrets/`, `.env*`: a save is also a commit, and a key must never land in one), never past the
+ * size cap, and only text that survives a round trip, so a binary or non-UTF-8 file is never written back damaged.
+ */
+async function textFile(filePath: unknown): Promise<{ ok: true; realPath: string; root: string; rel: string; content: string } | { ok: false; message: string }> {
+  if (typeof filePath !== "string" || !filePath || filePath.includes("\0")) return { ok: false, message: "That file isn't inside a company Alacrán manages." }
+  const guard = await resolveWithinAgentRoot(filePath)
+  if (!guard) return { ok: false, message: "That file isn't inside a company Alacrán manages." }
+  const rel = path.relative(guard.agentRootPath, guard.realPath)
+  if (rel.split(path.sep).includes(".git")) return { ok: false, message: "Git's own files don't open here." }
+  if (isCompanyKeyFile(rel)) return { ok: false, message: "This file holds keys, so it doesn't open here. Change it in your own editor." }
+  const st = await stat(guard.realPath)
+  if (!st.isFile()) return { ok: false, message: "That isn't a file." }
+  if (st.size > EDIT_MAX_BYTES) return { ok: false, message: "This file is too big to open here." }
+  const bytes = await readFile(guard.realPath)
+  const content = bytes.toString("utf-8")
+  if (content.includes("\0") || !Buffer.from(content, "utf-8").equals(bytes)) return { ok: false, message: NOT_TEXT }
+  return { ok: true, realPath: guard.realPath, root: guard.agentRootPath, rel, content }
+}
+
+/** Inside `.agents/skills` the skills' own rules hold: why this file can't be saved, or null. Also says whether it is a skill's. */
+async function skillRule(root: string, realPath: string): Promise<{ inSkills: boolean; problem: string | null }> {
+  const place = await skillSegments(root, realPath)
+  if (!place.touches) return { inSkills: false, problem: null }
+  if (!place.segs || place.segs.length < 2 || !(await isSkillFolder(root, place.segs[0]))) return { inSkills: true, problem: ONLY_IN_SKILL }
+  return { inSkills: true, problem: (await isAppManagedSkillPath(root, realPath)) ? APP_MANAGED_MESSAGE : null }
+}
+
+/** A file's text for the editor, with the fingerprint a later save must still match. */
+export async function readTextFileImpl(filePath: unknown): Promise<OpenedFile> {
+  const file = await textFile(filePath)
+  if (!file.ok) return file
+  const { problem } = await skillRule(file.root, file.realPath)
+  return { ok: true, content: file.content, base: hashOf(file.content), rel: file.rel.split(path.sep).join("/"), ...(problem ? { readOnly: problem } : {}) }
+}
+
+/**
+ * Save what the person typed over a file they opened, and commit that one file. `base` is the fingerprint of the text
+ * they opened: if the file is no longer that (the assistant, or another window, changed it meanwhile) nothing is
+ * written, because saving would silently undo that change. Inside `.agents/skills` the skills' own rules hold, as for
+ * every other write there. The commit is best-effort, like every file operation's (v61).
+ */
+export async function saveTextFileImpl(filePath: unknown, content: unknown, base: unknown, execFn?: ExecFileFn): Promise<SavedFile> {
+  if (typeof content !== "string" || typeof base !== "string") return { ok: false, message: "That didn't go through, so nothing was saved." }
+  if (content.includes("\0")) return { ok: false, message: "That isn't text, so it can't be saved here." }
+  if (Buffer.byteLength(content, "utf-8") > EDIT_MAX_BYTES) return { ok: false, message: "That is too big to save here." }
+  const file = await textFile(filePath)
+  if (!file.ok) return file
+  if (hashOf(file.content) !== base) return { ok: false, message: FILE_CHANGED, changed: true }
+  if (file.content === content) return { ok: true, message: "Nothing to save", base }
+
+  const skill = await skillRule(file.root, file.realPath)
+  if (skill.problem) return { ok: false, message: skill.problem }
+
+  try {
+    await writeFile(file.realPath, content, "utf-8")
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+  if (skill.inSkills) await commitSkillChange(file.root, [file.rel], `Edit ${file.rel} via Alacrán`, execFn).catch(() => {})
+  else await commitFile(file.root, file.rel, `Edit ${file.rel} via Alacrán`, execFn).catch(() => {})
+  return { ok: true, message: "Saved", base: hashOf(content) }
 }

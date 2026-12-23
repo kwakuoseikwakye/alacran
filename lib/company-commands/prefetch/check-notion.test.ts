@@ -23,7 +23,7 @@ describe("buildCheckNotionPrefetch", () => {
     const result = await buildCheckNotionPrefetch(ctx({ readFileFn }))
     expect(result.ok).toBe(false)
     if (result.ok) return
-    expect(result.message).toContain("api-connect")
+    expect(result.message).toContain("Connect it on the Apps page")
   })
 
   it("refuses when .env exists but has no NOTION_TOKEN", async () => {

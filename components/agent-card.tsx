@@ -18,7 +18,6 @@ import { OpenTerminalButton } from "@/components/open-terminal-button"
 import { RefreshOntologyButton } from "@/components/refresh-ontology-button"
 import { McpServersSheet } from "@/components/mcp-servers-sheet"
 import { CompanyCredentialRow } from "@/components/company-credential-row"
-import { CompanyInboxPicker } from "@/components/company-inbox-picker"
 import type { McpServer } from "@/lib/mcp-servers-config"
 import type { CredentialRowFlag } from "@/lib/agent-card-flags"
 import { CompanyGuide } from "@/components/company-guide"
@@ -26,25 +25,6 @@ import { NO_INTEGRATION_STATUS } from "@/lib/get-integration-status"
 import { AdvancedOnly } from "@/components/advanced-only"
 import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import type { CompanyTerminalStatus } from "@/lib/terminal/sessions"
-import {
-  RefreshCw,
-  ShieldCheck,
-  PackagePlus,
-  ArrowUpCircle,
-  FileOutput,
-  Share2,
-  AtSign,
-  CloudUpload,
-  Shield,
-  Terminal,
-  Plug,
-  ChevronRight,
-  CreditCard,
-  Hash,
-  BookOpen,
-  Mail,
-  type LucideIcon,
-} from "lucide-react"
 
 type AgentCardProps = {
   agent: Agent
@@ -80,8 +60,6 @@ type AgentCardProps = {
   googleAccounts?: string[]
   availableGoogleAccounts?: string[]
   credentialRows?: CredentialRowFlag[]
-  inboxOptions?: { slot: number; email: string }[]
-  inboxSlot?: number | null
   terminalStatus?: CompanyTerminalStatus
   /** Position in the grid, which drives the staggered entrance animation. */
   index?: number
@@ -92,9 +70,6 @@ type AgentCardProps = {
    * because the whole tile is what you press. `"panel"` is the company you
    * have opened — a masthead and banded controls, no card chrome, since the
    * tile already showed you the card and a box inside a box says nothing.
-   *
-   * Not two layouts to keep in sync: every control is declared ONCE in
-   * `controls` below and each shape arranges the same list.
    */
   layout?: "tile" | "panel"
 }
@@ -134,8 +109,6 @@ export function AgentCard({
   googleAccounts,
   availableGoogleAccounts,
   credentialRows,
-  inboxOptions,
-  inboxSlot,
   terminalStatus,
   index = 0,
   layout = "panel",
@@ -150,252 +123,6 @@ export function AgentCard({
   const displayPath = agent.rootPath.startsWith(homeDir)
     ? `~${agent.rootPath.slice(homeDir.length)}`
     : agent.rootPath
-
-  /**
-   * Every control, declared once.
-   *
-   * `band` is the taxonomy, and it is a real one rather than decoration: a
-   * "run" control spawns the AI and ends in a diff you approve, a "knows"
-   * control changes what the company IS, and a "wiring" control is about where
-   * it lives and what it reaches. Those three answer three different questions
-   * a person actually arrives with, which is why they are the headings.
-   *
-   * `blurb` is a CAPTION, deliberately not the guide's `*_BLURB` prose. Those
-   * run to four sentences because the guide is a reading surface; under a
-   * control, at 12px, in a two-column grid, that is a wall the eye skips. A
-   * label labels, an example demonstrates, and nothing does double duty — the
-   * guide still carries the full explanation, one click away.
-   */
-  type BandName = "run" | "knows" | "wiring"
-  /** Tone is per CONTROL, not per band — see the note beside `.tone-*` in
-   *  globals.css. Adjacent rows never share one; that, not the specific hue, is
-   *  what the eye uses to tell one row from the next. */
-  type Tone = "ember" | "green" | "amber" | "blue" | "cyan" | "lime" | "violet" | "rose"
-  type Control = { band: BandName; icon: LucideIcon; tone: Tone; node: React.ReactNode; blurb: string }
-  const when = (show: unknown, control: Control): Control[] => (show ? [control] : [])
-
-  /**
-   * The Stripe/Slack/Notion rows, built once each. Visibility is a property
-   * of the row's OWN state, not a second copy of it: a company already using
-   * its own key for a service must keep the only control that can change it
-   * back even in simple mode (AGENTS.md — "simple mode must never hide
-   * something already in use"), while a row nobody has touched yet is new
-   * surface and defaults to Advanced (AGENTS.md — "a new user-facing feature
-   * defaults to hidden for simple mode"). `alwaysShow` is read once below to
-   * decide which of the two arrays each row lands in; the row itself is
-   * declared exactly once either way.
-   */
-  const credentialControls: (Control & { alwaysShow: boolean })[] = [
-    { key: "STRIPE_SECRET_KEY", label: "Stripe", icon: CreditCard, tone: "ember" as Tone,
-      blurb: "Which Stripe account this company charges to — yours, or its own." },
-    { key: "SLACK_BOT_TOKEN", label: "Slack", icon: Hash, tone: "lime" as Tone,
-      blurb: "Which Slack this company's bot posts to — yours, or its own." },
-    { key: "NOTION_API_KEY", label: "Notion", icon: BookOpen, tone: "violet" as Tone,
-      blurb: "Which Notion workspace this company writes to — yours, or its own." },
-  ].flatMap((spec) => {
-    const row = credentialRows?.find((r) => r.credentialKey === spec.key)
-    if (!row) return []
-    return [
-      {
-        band: "wiring" as BandName,
-        icon: spec.icon,
-        tone: spec.tone,
-        node: (
-          <CompanyCredentialRow
-            agentId={agent.id}
-            label={spec.label}
-            credentialKey={spec.key}
-            source={row.source}
-          />
-        ),
-        blurb: spec.blurb,
-        alwaysShow: row.source === "company",
-      },
-    ]
-  })
-
-  const controls: Control[] = [
-    ...when(showRefreshOntologyButton, {
-      band: "run",
-      icon: RefreshCw,
-      tone: "blue",
-      node: (
-        <>
-          <RefreshOntologyButton agentId={agent.id} />
-          <ExecutorGapNote agentId={agent.id} need="outside-text" />
-        </>
-      ),
-      blurb: "Reads what has happened since and shows you which lines are now out of date.",
-    }),
-    // "What did the chats say" and "Ask your company" used to sit here too,
-    // removed at the owner's request (2026-09-25) to keep this panel clean.
-    // Asking is the menu's Ask Alacrán; the chat check is still a command
-    // under Automations.
-    ...when(showVerifyButton, {
-      band: "run",
-      icon: ShieldCheck,
-      tone: "cyan",
-      node: <VerifyButton />,
-      blurb: "Checks this company's folder for what it expects to find, and reports what is missing.",
-    }),
-    // Setting up / editing the company lives at the top of Company profile.
-    ...when(availablePacks && availablePacks.length > 0, {
-      band: "knows",
-      icon: PackagePlus,
-      tone: "violet",
-      node: <AddPackButton agentId={agent.id} companyName={agent.name} availablePacks={availablePacks ?? []} />,
-      blurb: "Another pack of ready-made commands and skills. Only adds — nothing here changes.",
-    }),
-    ...when(skillsUpdate, {
-      band: "knows",
-      icon: ArrowUpCircle,
-      tone: "rose",
-      node: (
-        <UpdateSkillsButton
-          agentId={agent.id}
-          companyName={agent.name}
-          installedTag={skillsUpdate?.installedTag ?? null}
-          bundledTag={skillsUpdate?.bundledTag ?? ""}
-          movesLocation={skillsUpdate?.movesLocation === true}
-        />
-      ),
-      blurb: skillsUpdate?.movesLocation
-        ? "Moves the ready-made skills to the folder every AI reads. Your own work is untouched."
-        : "Replaces the ready-made skills with newer ones. Your own work is untouched.",
-    }),
-    ...when(showPortableAgentFileButton, {
-      band: "knows",
-      icon: FileOutput,
-      tone: "ember",
-      node: <PortableAgentFileButton agentId={agent.id} companyName={agent.name} />,
-      blurb: "Moves this company's context to AGENTS.md, which every AI tool reads.",
-    }),
-    ...when(showPortableSkillsButton, {
-      band: "knows",
-      icon: Share2,
-      tone: "blue",
-      node: <PortableSkillsButton agentId={agent.id} companyName={agent.name} />,
-      blurb: "Moves this company's commands to a shared folder, so Codex, Kiro, Kimi and Antigravity can run them too.",
-    }),
-    ...when(showGoogleAccountsPicker, {
-      band: "wiring",
-      icon: AtSign,
-      tone: "blue",
-      node: (
-        <GoogleAccountsPicker
-          agentId={agent.id}
-          currentAccounts={googleAccounts ?? []}
-          availableAccounts={availableGoogleAccounts ?? []}
-        />
-      ),
-      blurb: "Which of your connected Google accounts belong to this company.",
-    }),
-    // Only the rows a company has already made its own — everything else
-    // about this control lives in `credentialControls` above.
-    ...credentialControls.filter((c) => c.alwaysShow),
-    ...when(inboxOptions, {
-      band: "wiring",
-      icon: Mail,
-      tone: "amber",
-      node: <CompanyInboxPicker agentId={agent.id} options={inboxOptions ?? []} currentSlot={inboxSlot ?? null} />,
-      blurb: "Which of this computer's inboxes this company reads.",
-    }),
-    ...when(showBackupButton, {
-      band: "wiring",
-      icon: CloudUpload,
-      tone: "green",
-      node: <BackupCompanyButton agentId={agent.id} companyName={agent.name} />,
-      blurb: "A private copy on GitHub, so you can bring this company back on another computer.",
-    }),
-    ...when(showOwnershipButton, {
-      band: "wiring",
-      icon: Shield,
-      tone: "violet",
-      node: <CompanyOwnershipSheet agentId={agent.id} companyName={agent.name} />,
-      blurb: "Where this company's data lives, and what leaves this computer.",
-    }),
-  ]
-
-  /** Advanced-only controls, same shape. Kept separate because AdvancedOnly
-   *  decides on the CLIENT, so the server cannot know whether a band ends up
-   *  empty — each one wraps itself rather than the band being counted. */
-  const advancedControls: Control[] = [
-    // The other half of credentialControls — a row nobody has pointed at this
-    // company's own account yet is new surface, so it starts behind Advanced.
-    ...credentialControls.filter((c) => !c.alwaysShow),
-    ...when(showOpenTerminalButton && agent.kind !== "external", {
-      band: "wiring",
-      icon: Terminal,
-      tone: "cyan",
-      node: (
-        <>
-          <OpenTerminalButton agentId={agent.id} />
-          <ExecutorGapNote agentId={agent.id} need="opening-message" />
-        </>
-      ),
-      blurb: "Opens a window in this company's folder and talks to your AI in plain English.",
-    }),
-    ...when(showMcpButton, {
-      band: "wiring",
-      icon: Plug,
-      tone: "amber",
-      node: (
-        <McpServersSheet
-          agentId={agent.id}
-          companyName={agent.name}
-          pool={mcpPool ?? []}
-          currentServers={mcpServers ?? []}
-        />
-      ),
-      blurb: "Tick which of this computer's tools this company's AI may use. Needs a one-minute sign-in after.",
-    }),
-    // Which AI runs this company is no longer here: it was advanced-only AND
-    // behind this collapsed panel, so switching it was nearly undiscoverable.
-    // It is now "Your AI" near the top of Company profile, in every mode.
-  ]
-
-  const band = (name: BandName) => controls.filter((c) => c.band === name)
-
-  /** One row: glyph, the real button, and what it does — three columns, the
-   *  same three every time, so the eye learns the shape once and then reads
-   *  only the middle. The button's own label is still the title; repeating it
-   *  beside the button would be two names for one thing. */
-  const Action = ({
-    icon: Icon,
-    tone,
-    node,
-    blurb,
-  }: {
-    icon: LucideIcon
-    tone: Tone
-    node: React.ReactNode
-    blurb: string
-  }) => (
-    <div className="company-action">
-      {/* Both glyphs are decorative: the control between them is the row's
-          real name, so announcing either would read the row out twice. */}
-      <span className={`company-action-icon tone-${tone}`} aria-hidden="true">
-        <Icon />
-      </span>
-      <div className="company-action-control">{node}</div>
-      <p className="company-action-blurb">{blurb}</p>
-      <span className="company-action-go" aria-hidden="true">
-        <ChevronRight />
-      </span>
-    </div>
-  )
-
-  const Band = ({ title, items }: { title: string; items: Control[] }) =>
-    items.length === 0 ? null : (
-      <section className="company-band">
-        <h3 className="company-band-title">{title}</h3>
-        <div className="company-actions">
-          {items.map((c, i) => (
-            <Action key={i} icon={c.icon} tone={c.tone} node={c.node} blurb={c.blurb} />
-          ))}
-        </div>
-      </section>
-    )
 
   // ---------------------------------------------------------------- tile
   if (layout === "tile") {
@@ -461,22 +188,18 @@ export function AgentCard({
   }
 
   // --------------------------------------------------------------- panel
-  /**
-   * No card chrome on purpose. The overview already showed you this company as
-   * a card; opening it and getting the same card back, inside the pane, is a
-   * box in a box that says nothing new. This is the pane's own content.
-   *
-   * **The masthead leads with what the company has been DOING**, not with its
-   * name — the explorer beside it already carries the name and the path, and a
-   * company is a thing that works while you are not looking. That sentence was
-   * 11px of small print on the card; here it is the headline, with the one
-   * thing you probably came to press sitting opposite it.
-   */
+  const external = agent.kind === "external"
+  const own = (key: string) => credentialRows?.find((r) => r.credentialKey === key)
+  const notion = own("NOTION_API_KEY")
+  const notionRow = notion && (
+    <Setting title="Notion" about="Which Notion workspace this company reads: the one set up on this computer, or its own.">
+      <CompanyCredentialRow agentId={agent.id} label="Notion" credentialKey="NOTION_API_KEY" source={notion.source} />
+    </Setting>
+  )
+
   return (
     <div className="company-panel-body a-rise">
-      {/* The masthead that stood here repeated Home's latest activity and
-          carried Get Started, both removed at the owner's request
-          (2026-09-25). Only the guide stays, behind its own "?", so it explains only buttons below. */}
+      {/* Only the guide stays up here, behind its own "?", so it explains only buttons below. */}
       {showCompanyGuide && (
         <CompanyGuide
           companyName={agent.name}
@@ -497,41 +220,158 @@ export function AgentCard({
         />
       )}
 
-      <Band title="Run something" items={band("run")} />
-      <Band title="What it knows" items={band("knows")} />
+      <Group title="Company">
+        <Setting title="Logo" about="Shown beside the company's name in this app. PNG, JPEG, WebP or SVG.">
+          <AgentAvatarForm agentId={agent.id} currentUrl={avatarUrl ?? null} companyName={agent.name} />
+        </Setting>
+        {showRefreshOntologyButton && (
+          <Setting
+            title="Refresh company info"
+            about={
+              <>
+                Compares what&apos;s written about this company with what has happened since, and shows you what to change.
+                <ExecutorGapNote agentId={agent.id} need="outside-text" />
+              </>
+            }
+          >
+            <RefreshOntologyButton agentId={agent.id} />
+          </Setting>
+        )}
+        {showVerifyButton && (
+          <Setting title="Check the folder" about="Looks for the files this company should have, and tells you what is missing.">
+            <VerifyButton />
+          </Setting>
+        )}
+        {showBackupButton && (
+          <Setting title="Backup" about="A private copy on GitHub, so you can bring this company back on another computer.">
+            <BackupCompanyButton agentId={agent.id} companyName={agent.name} />
+          </Setting>
+        )}
+        {showOwnershipButton && (
+          <Setting title="View ownership" about="Where this company's files live, and what leaves this computer.">
+            <CompanyOwnershipSheet agentId={agent.id} companyName={agent.name} />
+          </Setting>
+        )}
+        {/* An `external` folder has exactly one action (v66), so it is not
+            advanced-gated — gating it would leave that company with none. */}
+        {showOpenTerminalButton && external && (
+          <Setting title="Terminal" about="Opens a window in this folder, where you talk to your AI in plain English.">
+            <OpenTerminalButton agentId={agent.id} />
+          </Setting>
+        )}
+      </Group>
 
-      {(band("wiring").length > 0 || advancedControls.length > 0) && (
-        <section className="company-band">
-          <h3 className="company-band-title">What this company uses</h3>
-          <div className="company-actions">
-            {band("wiring").map((c, i) => (
-              <Action key={i} icon={c.icon} tone={c.tone} node={c.node} blurb={c.blurb} />
-            ))}
-            {advancedControls.map((c, i) => (
-              <AdvancedOnly key={`adv-${i}`}>
-                <Action icon={c.icon} tone={c.tone} node={c.node} blurb={c.blurb} />
-              </AdvancedOnly>
-            ))}
-            {/* An `external` folder has exactly one action (v66), so it is not
-                advanced-gated — gating it would leave that company with none. */}
-            {showOpenTerminalButton && agent.kind === "external" && (
-              <Action
-                icon={Terminal}
-                tone="cyan"
-                node={<OpenTerminalButton agentId={agent.id} />}
-                blurb="Opens a window in this folder and talks to your AI in plain English."
+      {Boolean(availablePacks?.length || skillsUpdate || showPortableAgentFileButton || showPortableSkillsButton) && (
+        <Group title="Skills and commands">
+          {Boolean(availablePacks?.length) && (
+            <Setting title="Add a starter pack" about="Ready-made commands and skills for one kind of work. It only adds; nothing you have changes.">
+              <AddPackButton agentId={agent.id} companyName={agent.name} availablePacks={availablePacks ?? []} />
+            </Setting>
+          )}
+          {skillsUpdate && (
+            <Setting
+              title="Update skills"
+              about={
+                skillsUpdate.movesLocation
+                  ? "Moves the ready-made skills to the folder every AI reads. Your own work is untouched."
+                  : "Newer versions of the ready-made skills are here. Your own work is untouched."
+              }
+            >
+              <UpdateSkillsButton
+                agentId={agent.id}
+                companyName={agent.name}
+                installedTag={skillsUpdate.installedTag}
+                bundledTag={skillsUpdate.bundledTag}
+                movesLocation={skillsUpdate.movesLocation === true}
               />
-            )}
-          </div>
-        </section>
+            </Setting>
+          )}
+          {showPortableAgentFileButton && (
+            <Setting title="Let any AI read this company" about="Moves what is written about this company into the one file every AI reads.">
+              <PortableAgentFileButton agentId={agent.id} companyName={agent.name} />
+            </Setting>
+          )}
+          {showPortableSkillsButton && (
+            <Setting title="Let any AI run these commands" about="Moves this company's commands to a shared folder, so Codex, Kiro, Kimi and Antigravity can run them too.">
+              <PortableSkillsButton agentId={agent.id} companyName={agent.name} label="Move them" />
+            </Setting>
+          )}
+        </Group>
       )}
 
-      {/* Quiet by design: a picture for fun, and the one destructive action,
-          last and unemphasised. */}
-      <footer className="company-footer">
-        <AgentAvatarForm agentId={agent.id} currentUrl={avatarUrl ?? null} companyName={agent.name} />
-        {removable && <RemoveCompanyButton id={agent.id} name={agent.name} />}
-      </footer>
+      {(showGoogleAccountsPicker || showMcpButton || credentialRows || (showOpenTerminalButton && !external)) && (
+        <Group title="Accounts and tools">
+          {showGoogleAccountsPicker && (
+            <Setting title="Google accounts" about="The accounts this company reads mail from. Tick none to use this computer's usual one.">
+              <GoogleAccountsPicker agentId={agent.id} currentAccounts={googleAccounts ?? []} availableAccounts={availableGoogleAccounts ?? []} />
+            </Setting>
+          )}
+          {/* A company already using its own key keeps the one control that can change it back, in simple mode too.
+              A key nobody has set is new surface, so it starts behind Advanced. */}
+          {notion?.source === "company" ? notionRow : <AdvancedOnly>{notionRow}</AdvancedOnly>}
+          {/* Nothing in the app reads a company's own Stripe or Slack key, so setting one is no longer offered. One saved
+              earlier keeps its row, because this is the only place to remove it. */}
+          {credentialRows
+            ?.filter((r) => r.credentialKey !== "NOTION_API_KEY" && r.source === "company")
+            .map((r) => (
+              <Setting key={r.credentialKey} title={`${r.label} key`} about="Saved in this company's folder. Alacrán doesn't use it, so you can remove it here.">
+                <CompanyCredentialRow agentId={agent.id} label={r.label} credentialKey={r.credentialKey} source={r.source} removeOnly />
+              </Setting>
+            ))}
+          {showMcpButton && (
+            <AdvancedOnly>
+              <Setting title="Connect tools" about="Which of this computer's tools this company's AI may use.">
+                <McpServersSheet agentId={agent.id} companyName={agent.name} pool={mcpPool ?? []} currentServers={mcpServers ?? []} />
+              </Setting>
+            </AdvancedOnly>
+          )}
+          {showOpenTerminalButton && !external && (
+            <AdvancedOnly>
+              <Setting
+                title="Terminal"
+                about={
+                  <>
+                    Opens a window in this company&apos;s folder, where you talk to your AI in plain English.
+                    <ExecutorGapNote agentId={agent.id} need="opening-message" />
+                  </>
+                }
+              >
+                <OpenTerminalButton agentId={agent.id} />
+              </Setting>
+            </AdvancedOnly>
+          )}
+        </Group>
+      )}
+
+      {removable && (
+        <Group title="Remove">
+          <Setting title="Remove this company" about="Takes it out of the app. Its folder and everything in it stay on your computer.">
+            <RemoveCompanyButton id={agent.id} name={agent.name} />
+          </Setting>
+        </Group>
+      )}
+    </div>
+  )
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="company-settings-group">
+      <h4>{title}</h4>
+      {children}
+    </section>
+  )
+}
+
+/** One setting, in the shape Preferences uses: what it is and what it does on the left, its one control on the right. */
+function Setting({ title, about, children }: { title: string; about: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="native-setting-row">
+      <div className="min-w-0">
+        <p>{title}</p>
+        <div className="company-setting-about">{about}</div>
+      </div>
+      <div className="company-setting-control">{children}</div>
     </div>
   )
 }
