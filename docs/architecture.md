@@ -144,7 +144,7 @@ answers a permission request: allow, deny, or show a card.
 
 | Level | What `decide()` answers |
 |---|---|
-| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. Alacrán's own saved keys are refused, and a team's planner and checker still change no file |
+| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
 | Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, and any web page or MCP tool Claude Code asks about. Key files are refused |
 | Ask | A card for every change and command. Key files are refused |
 
@@ -231,8 +231,9 @@ again and commits exactly those files.
 
 - **The same fields set the diff and the limit.** `outputKind` and `outputPath` decide
   what is compared and what the AI may edit, so the two can't drift apart. A job that
-  declares `alsoWrites` may edit those paths too, and the review shows them. A rerun after
-  Ask for changes, and a job marked `untrustedInput`, get `outputPath` only.
+  declares `alsoWrites` may edit those paths too, and the review shows them. A job marked
+  `untrustedInput` gets `outputPath` only, and a rerun after Ask for changes may edit
+  only the document being revised.
 - **Outside text is fenced.** `lib/company-commands/prefetch/untrusted-fence.ts` wraps
   it in a marker that is random for each run, so the text can't close it early. The
   fence belongs to the job that uses the text, not to the code that fetched it.
@@ -415,7 +416,8 @@ Each of these stands alone. [`SECURITY.md`](../SECURITY.md) says what they promi
 4. **What a job may touch:** `enforcesToolScope` and `untrustedInput`. This refusal is
    live: Kimi Code, Codex and Antigravity can't run a job marked `untrustedInput`.
 5. **What a chat may do:** `decide()`, plus the list of denied reads that Claude Code
-   enforces itself. At Full access the files those refuse shrink to Alacrán's own saved keys.
+   enforces itself. At Full access the files those refuse shrink to
+   `composio.json`, `voice.json` and the per-run temp folder.
 6. **Small commits:** `lib/git-commit-file.ts` commits named files only, never
    everything that happens to be changed.
 

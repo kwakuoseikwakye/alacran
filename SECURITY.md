@@ -49,12 +49,15 @@ Within that model, the things that count as vulnerabilities are:
   attacker-controllable HTTP input. Anything that reaches an argv token,
   a shell, or a git ref without shape validation is a finding — a real one of
   these shipped and was fixed in v6.
-- **Escaping a spawned agent's scope.** Spawned agent sessions are confined
-  with `--allowedTools Read,Grep,Glob,Edit(<one directory>)` plus, where
-  needed, narrowly pattern-matched `Bash(...)`. A way to make a session write
-  outside its declared output directory, or run a command outside its
-  allowlist, is a finding. That is the limit for jobs; what a chat may do is
-  set by its level, under
+- **Escaping a spawned agent's scope.** On Claude Code and Kiro, a job is
+  confined to what it declares: on Claude Code with
+  `--allowedTools Read,Grep,Glob,Edit(<one directory>)` plus, where needed,
+  narrowly pattern-matched `Bash(...)`, and on Kiro with an agent file that sets
+  the same limits. A way to make such a job write outside its declared output
+  directory, or run a command outside its allowlist, is a finding. Kimi Code,
+  Codex and Google Antigravity can't be held to one folder, so a job made to
+  read outside text is refused there, and other jobs run without this limit.
+  What a chat may do is set by its level, under
   [The chat acts behind cards](#the-chat-acts-behind-cards).
 - **Committing to the wrong place.** Writes go through single-file-scoped
   commits into a specific company's own repository. Anything that causes a
@@ -71,10 +74,11 @@ Within that model, the things that count as vulnerabilities are:
 - **Anything in Alacrán that sends data off the machine** beyond these documented
   cases:
   1. Your prompts, to the AI you picked. They carry the chat so far, facts about
-     your company, what linked companies share, and the files the AI reads, plus
-     whatever its own tools fetch. If Google Antigravity is installed, its tool
-     also checks how much of your allowance is left (`agy usage`), whichever AI
-     the chat uses.
+     your company, what linked companies share, and files the AI reads, plus
+     whatever its own tools fetch. Some jobs add messages, unread-mail senders
+     and subjects, or Notion titles. If Google Antigravity is installed, its
+     tool also checks how much of your allowance is left (`agy usage`), whichever
+     AI the chat uses.
   2. A daily, anonymous version check, and the download when you update.
   3. Your company's files, to GitHub, only when you press the backup button: to
      a private repository Alacrán creates, or the one the folder already uses.
@@ -182,10 +186,11 @@ about. Claude Code still runs in the mode that sends every request to Alacrán
 (`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
 to commands, web pages, and reading or changing files anywhere you can reach:
 files that configure an agent, `.env` files, `secrets/` and the outside-message
-folders included. Only Alacrán's own saved keys (and, on Claude Code, commands
-that name them) are still refused, and a command that reaches one indirectly
-isn't caught. **This is a real trade.** Text written by someone else (a web
-page, an email, a chat message) can try to steer the agent, and at this level
+folders included. Only `composio.json`, `voice.json` and the per-run temp
+directory in Alacrán's own data (and, on Claude Code, commands that name them)
+are still refused, and a command that reaches one indirectly isn't caught.
+**This is a real trade.** Text written by someone else (a web page, an email, a
+chat message) can try to steer the agent, and at this level
 nobody is asked before it runs a command or changes a file. Choose Auto or Ask
 for a chat that reads text from people you don't trust.
 What Full access does not cover is an app the AI reaches as a tool. A tool you
@@ -195,10 +200,11 @@ posting, sending or changing something through an online app or Composio that
 you switched on for the chat is still a draft that waits for your Approve.
 **Google, Outlook, GitHub and Beeper are not in that group.** They are
 command-line tools, so to the chat they are commands: at Full access nothing
-asks before one sends or changes something, and at Auto often nothing does
-either. The assistant is told to stop before sending, which is an instruction
-and not a lock. Choose Ask (Claude Code and Google Antigravity) to be asked
-first. A command can also reach a website or an app's API on its own (`curl`,
+asks before one sends or changes something. At Auto Alacrán shows no card for
+these, unless the command names a protected file (listed under Auto below), and
+only the AI tool's own check might stop one. The assistant is told to stop
+before sending, which is an instruction and not a lock. Choose Ask (Claude Code
+and Google Antigravity) to be asked first. A command can also reach a website or an app's API on its own (`curl`,
 for one), which is part of the trade above. Runs with nobody there still refuse
 every request, and a team's planner and checker still change no file.
 

@@ -134,7 +134,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Jobs and routines**
 
 - Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
-- A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed. At Full access or Auto a clean result saves itself; at Ask it waits for you.
+- A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed. At Full access or Auto a clean result saves itself, except from a digest or a job made to read outside text, which waits. At Ask it waits for you.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
 
 **Records and departments**
@@ -145,7 +145,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
 - **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
-- **Google, Outlook, GitHub and Beeper** are different: your AI uses them by running commands. At Full access nothing asks first, and at Auto often nothing does. It is told to stop before sending, but that is an instruction, not a lock. To be asked, choose Ask, on an AI that has it.
+- **Google, Outlook, GitHub and Beeper** are commands your AI runs. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names a protected file, and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
 - Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
 
 **Backup**
@@ -155,7 +155,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Advanced mode adds** (switch it on in Preferences › Advanced)
 
 - A built-in Terminal.
-- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, and it won't overwrite a version your assistant wrote meanwhile.
+- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
 - **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set.
 - Skills from a public GitHub address, and companies that start empty.
 
@@ -215,7 +215,7 @@ flowchart TD
 ```
 
 - **Plain files in your own folders.** The app's own data (settings, chats, things waiting for you) is in `~/.alacran`. If you stop using Alacrán, every company folder still opens and reads like any other.
-- **Small, separate commits.** Keep, jobs, skill edits, team runs and files you save yourself become commits of exactly the files involved. Files the chat edits directly are changed but not committed.
+- **Small, separate commits.** Keep, jobs, skill edits, team runs and files you save yourself become commits of exactly the files involved. Files the chat edits directly are changed but not committed, and so are files you save that git is set to ignore.
 - **Two path checks.** When the app itself reads or saves a skill file, [`lib/path-guard.ts`](lib/path-guard.ts) checks it is inside the company, and [`lib/resolve-known-skill.ts`](lib/resolve-known-skill.ts) checks it is a known skill or command.
 - **Alacrán works out the diff itself.** It compares the files before and after a job rather than taking the AI's word for it. A job made to read outside text always waits for you.
 
@@ -223,7 +223,7 @@ flowchart TD
 
 No analytics, telemetry or crash reporting. This is what Alacrán itself sends, or has your AI tool send:
 
-1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, what linked companies share, and the files the AI reads, plus whatever its own tools fetch. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
+1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, what linked companies share, and files the AI reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders and subjects, or Notion titles. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
 2. **A daily, anonymous version check,** and the download when you update.
 3. **Your company's files, to GitHub,** only when you press the backup button: to a private repository Alacrán creates, or the one the folder already uses. Restoring copies them back.
 4. **A GitHub skill import** you start.
@@ -247,7 +247,7 @@ Your voice is never sent anywhere: dictation and reading aloud both happen on yo
 - Schedules and routines run only while Alacrán is open. On Linux, closing the window stops it. On a Mac it keeps running until you Quit, and Preferences can open it when you log in.
 - A daily job you missed runs the next time you open Alacrán that day. A routine more than 3 hours late is skipped for the day.
 - Files the chat edits directly are changed, but not saved to the folder's history, at every level. Ask your AI to save them there.
-- To review every job result yourself, set the company's default to Ask: choose Ask in the message box with **This chat + company default**. On a daily job, leave **Commit the result for me** unticked.
+- To review every job result yourself, set the company's default to Ask: choose Ask in the message box with **This chat + company default**. If a daily job offers **Commit the result for me**, leave it unticked.
 - Remote (`https://`) apps only, and skill imports from public GitHub repositories only.
 - This is a one-person project with no support contract.
 

@@ -17826,8 +17826,8 @@ would install.
   Composio, switched on for the chat. Google, Outlook, GitHub and Beeper are
   command-line tools, so at Full access nothing asks before they send or change
   something. Both also say that a command the AI runs can reach further than the
-  listed cases, and that a `digest` whose daily schedule is ticked to commit saves
-  itself at every level (`SECURITY.md`).
+  listed cases. `SECURITY.md` also says that a `digest` whose daily schedule is
+  ticked to commit saves itself at every level.
 - `PRODUCT.md`, `CONTRIBUTING.md`, `docs/native-app.md`,
   `THIRD_PARTY_NOTICES.md`, `AGENTS.md`, the pull request template and the issue
   templates had statements about removed screens, files, fonts and AI tools.
