@@ -60,7 +60,8 @@ Then open **Alacrán** from your applications menu.
 
 **Windows:** There is no Windows build.
 
-- **Updating:** Alacrán looks for a new version once a day and offers **Update & Restart**. Set `ALACRAN_NO_UPDATE_CHECK=1` to turn the check off.
+- **Updating:** Alacrán looks for a new version once a day and offers **Update and restart**. Set `ALACRAN_NO_UPDATE_CHECK=1` to turn the check off.
+- **Before uninstalling:** if you signed in to Outlook, press **Sign out of Outlook** on the Apps page. That sign-in is kept outside `~/.alacran`, so uninstalling leaves it on disk.
 - **Uninstalling on a Mac:** move `/Applications/Alacran.app` to the Trash, then delete what you don't want from `~/.alacran`. Your companies are in `~/.alacran/companies`, so keep that folder if you want them. From a copy of this repo, `bash scripts/uninstall-macos.sh` does it for you.
 - **Uninstalling on Linux:** `sudo apt remove alacran` keeps your data. `sudo apt purge alacran` also removes the app's own data in `~/.alacran`, but keeps `~/.alacran/companies`.
 
@@ -95,7 +96,7 @@ Made-up sample company. Both are from an earlier version, with the same differen
 
 **Memory**
 
-- When you tell it something new, a Save card appears: **Keep**, **Change** or **Discard**. Each Keep saves that one fact as its own commit.
+- When you tell it something new, a Save card appears: **Keep**, **Change** or **Discard**. Each Keep saves that one fact to the folder's history.
 - The company file, decisions, notes and look-backs are plain files you can open in any editor.
 - Type `/refresh` to check the company file against your newer notes and fix lines that have gone stale.
 - Write your standing rules in `definitions/preferences.md`, in the company's folder. Jobs that draft for you follow them.
@@ -105,8 +106,8 @@ Made-up sample company. Both are from an earlier version, with the same differen
 
 You choose how much it may do on its own, in the message box: for one chat, or for the whole company.
 
-- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. Posting, sending or changing something through a connected app still waits for you.
-- **Auto** works like an AI tool in your terminal, with a few more checks before the riskier steps.
+- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. That includes the commands it uses for Google, Outlook, GitHub and Beeper. Online apps and Composio still wait for your OK before they send or change anything.
+- **Auto** lets it change most of the company's files without asking. For commands and web pages, the AI tool judges for itself what is safe, and often doesn't ask you.
 - **Ask** shows you a card before each edit or command. It works with Claude Code and Google Antigravity. If your own Claude Code settings say to ask first, its chats start here.
 - **Full access has a cost.** Text written by someone else, such as a web page or an email, can try to steer the AI, and nobody is asked before it acts. Choose Auto or Ask for a chat that reads text from people you don't trust. [SECURITY.md](SECURITY.md#the-chat-acts-behind-cards) has the details.
 
@@ -118,12 +119,12 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Build with a team**
 
 - Turn it on in the message box and describe the work. You get a checklist to edit before anything starts.
-- One AI builds and another checks, for up to 3 rounds, plus 2 more if you ask. Then you press **Approve** to save or **Undo** to put the files back. At Full access or Auto, some clean results save themselves.
+- The chat's own AI does the work, then checks it in a separate, fresh session, for up to 3 rounds, plus 2 more if you ask. Then you press **Approve** to save or **Undo** to put the files back. At Full access or Auto, some clean results save themselves.
 
 **Skills**
 
 - A skill is a set of instructions your AI can follow again. Read, edit and create them beside the chat, or make one from a chat.
-- Add more from the built-in packs or from other AI apps on your computer. Every change is saved in the company's history.
+- Add more from the built-in packs or from other AI apps on your computer. What you change in the Skills panel is saved to the folder's history. A skill file the chat edits directly is changed, but not saved there.
 
 **Starter packs**
 
@@ -132,7 +133,8 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 **Jobs and routines**
 
-- A **job** does one fixed task, such as a digest or a decision note, writes to one place, and shows you what changed. At Full access or Auto a clean result saves itself; at Ask it waits for you.
+- Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
+- A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed. At Full access or Auto a clean result saves itself; at Ask it waits for you.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
 
 **Records and departments**
@@ -142,18 +144,19 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Apps**
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
-- Apps you switch on for the chat work with Claude Code only. It can read from Figma and Composio apps. With the other ready-made ones it can only draft an action, which runs when you approve it.
-- Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it would post waits for your OK.
+- **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
+- **Google, Outlook, GitHub and Beeper** are different: your AI uses them by running commands. At Full access nothing asks first, and at Auto often nothing does. It is told to stop before sending, but that is an instruction, not a lock. To be asked, choose Ask, on an AI that has it.
+- Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
 
 **Backup**
 
-- Save a company to a private GitHub repository of your own. It happens only when you press the button.
+- Save a company to GitHub, only when you press the button. Alacrán makes a new private repository, or uses the one the folder already has, so check that one is private.
 
-**Advanced mode adds**
+**Advanced mode adds** (switch it on in Preferences › Advanced)
 
 - A built-in Terminal.
-- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save is its own commit, and it won't overwrite a version your assistant wrote meanwhile.
-- Jobs that run every day at a time you set.
+- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, and it won't overwrite a version your assistant wrote meanwhile.
+- **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set.
 - Skills from a public GitHub address, and companies that start empty.
 
 ## Which AI can do what
@@ -170,14 +173,14 @@ Claude Code and Google Antigravity offer Full access, Auto and Ask. Codex offers
 
 Team runs were built for Claude Code. The switch also shows in Codex and Google Antigravity chats, but we haven't checked team runs there.
 
-Jobs that read other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch.
+Jobs made to read other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch. The digest job runs on any AI, and the notes it reads can include messages other people wrote.
 
 To chat with Codex, also run `npm install -g @agentclientprotocol/codex-acp`.
 
 ## Prerequisites
 
-- **One AI tool.** Alacrán can install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) for you. Your AI tool signs in by itself; Alacrán doesn't hold that sign-in.
-- **[Git](https://git-scm.com/).** It keeps the history of every company folder.
+- **One AI tool.** Alacrán can install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) for you. Your AI tool signs in by itself, and Alacrán doesn't store that sign-in. It does store an API key if you paste one on the Apps page.
+- **[Git](https://git-scm.com/).** It keeps the history of every company folder. If your Mac doesn't have it, run `xcode-select --install` in the Terminal app.
 - **[Node.js](https://nodejs.org/).** Included in the Mac app, and installed by `apt` on Linux. Building from source needs version 20 or newer.
 - **Optional:** [`gh`](https://cli.github.com/) for GitHub backups, and [`gog`](https://gogcli.sh) for Google. The Apps page helps you set both up.
 
@@ -218,15 +221,17 @@ flowchart TD
 
 ## Privacy
 
-No analytics, telemetry or crash reporting. These are the only things that leave your machine:
+No analytics, telemetry or crash reporting. This is what Alacrán itself sends, or has your AI tool send:
 
-1. **Your prompts, to the AI you picked,** including whatever that AI's own tools fetch.
+1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, what linked companies share, and the files the AI reads, plus whatever its own tools fetch. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
 2. **A daily, anonymous version check,** and the download when you update.
-3. **Your company's files, to or from your own GitHub,** when you back up or restore.
+3. **Your company's files, to GitHub,** only when you press the backup button: to a private repository Alacrán creates, or the one the folder already uses. Restoring copies them back.
 4. **A GitHub skill import** you start.
 5. **Requests to services you connect:** Composio, remote apps, Microsoft for Outlook, Google and GitHub through their own tools, Beeper, and Notion.
 6. **A web picture or video** in a chat, when you click it.
 7. **An Install button** you press. It fetches from that tool's own site, npm or Homebrew.
+
+A command your AI runs can reach further, to any website or service, and at Full access nobody is asked first.
 
 Your voice is never sent anywhere: dictation and reading aloud both happen on your computer.
 
@@ -236,12 +241,12 @@ Your voice is never sent anywhere: dictation and reading aloud both happen on yo
 
 - The Mac app isn't notarized by Apple, so the first install needs the Terminal line above.
 - There is no Windows app, phone app or hosted service.
-- Apps in chat need Claude Code. Team runs were built for Claude Code and haven't been checked on the other AIs.
+- Online apps and Composio work in chat with Claude Code only. Team runs were built for Claude Code and haven't been checked on the other AIs.
 - At Full access, the default, nobody is asked before the AI runs a command or changes a file, even if text it read tried to steer it. Use Auto or Ask for text from people you don't trust.
 - Codex has no Ask. Codex and Google Antigravity follow their own sandboxes, so Alacrán controls less of what they do.
 - Schedules and routines run only while Alacrán is open. On Linux, closing the window stops it. On a Mac it keeps running until you Quit, and Preferences can open it when you log in.
 - A daily job you missed runs the next time you open Alacrán that day. A routine more than 3 hours late is skipped for the day.
-- Files the chat edits directly are changed but not committed, at every level. Ask your AI to commit them.
+- Files the chat edits directly are changed, but not saved to the folder's history, at every level. Ask your AI to save them there.
 - To review every job result yourself, set the company's default to Ask: choose Ask in the message box with **This chat + company default**. On a daily job, leave **Commit the result for me** unticked.
 - Remote (`https://`) apps only, and skill imports from public GitHub repositories only.
 - This is a one-person project with no support contract.

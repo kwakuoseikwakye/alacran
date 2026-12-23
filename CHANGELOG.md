@@ -17822,6 +17822,12 @@ would install.
   that a job's own result is saved when it also changed other files, which stay
   uncommitted. It also said Claude Code's own `auto` and `acceptEdits` settings
   start a chat at Auto; since v295 they start it at Full access.
+- `README.md` and `SECURITY.md` say which apps wait for Approve: online apps and
+  Composio, switched on for the chat. Google, Outlook, GitHub and Beeper are
+  command-line tools, so at Full access nothing asks before they send or change
+  something. Both also say that a command the AI runs can reach further than the
+  listed cases, and that a `digest` whose daily schedule is ticked to commit saves
+  itself at every level (`SECURITY.md`).
 - `PRODUCT.md`, `CONTRIBUTING.md`, `docs/native-app.md`,
   `THIRD_PARTY_NOTICES.md`, `AGENTS.md`, the pull request template and the issue
   templates had statements about removed screens, files, fonts and AI tools.

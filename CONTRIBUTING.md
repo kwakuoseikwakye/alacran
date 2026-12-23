@@ -77,12 +77,14 @@ is — a `"use server"` function is a public HTTP endpoint.
 - **Validate anything that becomes an argv token.** An unvalidated `sha` in a
   `git show` argv once let a `--pretty=…`-shaped string silently change what
   git returned, with `ok: true`. Shape-validate first.
-- **Outside the chat, never grant a spawned agent bare `Write` or
-  `--permission-mode acceptEdits`.** Only `Edit(<pattern>)` rules are actually
-  path-matched by Claude Code; `Write(path)` rules are accepted and silently
-  never enforced. This was proven with a live test, not assumed. Chat sessions
-  do carry `Write`, because every change their file tools make goes through
-  `decide()` in `lib/chat-engine/policy.ts`.
+- **Never run Claude Code in `acceptEdits` or `bypassPermissions` mode, in the
+  chat or outside it.** Both approve changes before the app can look at them.
+- **Outside the chat, never grant a spawned agent bare `Write`.** Only
+  `Edit(<pattern>)` rules are actually path-matched by Claude Code;
+  `Write(path)` rules are accepted and silently never enforced. This was proven
+  with a live test, not assumed. Chat sessions do carry `Write`, because the
+  changes their file tools ask to make are answered by `decide()` in
+  `lib/chat-engine/policy.ts`.
 - **Commits are single-file-scoped.** `git add -- <file> && git commit --
   <file>`. Never a bare `git commit` in a user's repository.
 

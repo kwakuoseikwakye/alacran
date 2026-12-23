@@ -144,8 +144,8 @@ answers a permission request: allow, deny, or show a card.
 
 | Level | What `decide()` answers |
 |---|---|
-| Full access (the default) | Yes to commands, web pages and files anywhere. A connected app's step is a card. Alacrán's own saved keys are refused, and a team's planner and checker still change no file |
-| Auto (stored as `auto-edits`) | Yes to changes inside the company and to most commands. A card for AI config files, paths outside the company, web pages, connected apps, and company facts once outside text has arrived. Key files are refused. On Claude Code its own classifier decides most commands before they get here |
+| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. Alacrán's own saved keys are refused, and a team's planner and checker still change no file |
+| Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, and any web page or MCP tool Claude Code asks about. Key files are refused |
 | Ask | A card for every change and command. Key files are refused |
 
 - A turn with nobody there is denied everything it asks, at any level.
@@ -153,7 +153,7 @@ answers a permission request: allow, deny, or show a card.
   gets here. On Codex and Antigravity `decide()` sees only what the AI chooses to ask
   about; their own sandbox decides the rest.
 - At Full access Claude Code runs in the mode that asks (`manual`), never
-  `bypassPermissions`, so a connected app still comes to `decide()` and gets its card.
+  `bypassPermissions`, so an MCP app still comes to `decide()` and gets its card.
 - A chat uses its own level, else the company's default. With neither, a Claude Code chat
   starts at Ask if the user's own settings say to ask first
   (`lib/chat-engine/claude-default-mode.ts`), and otherwise at Full access.
@@ -184,7 +184,9 @@ the toolbar (`components/os/chat/file-tabs.tsx`; the open tabs live in memory in
 `components/os/chat/open-files.ts`). `saveTextFileImpl` in `lib/file-ops-impl.ts` saves and
 commits that one file. A save carries a fingerprint of the text that was opened and writes
 nothing if the file has changed since. It opens existing text files only, never git's own
-files or a key file.
+files or a key file. It skips the skill-membership check and nothing else: the path check
+still holds, and so do the `.agents/skills` rules (only inside one of the company's own skills,
+never one the app ships). Keep both.
 
 ## Memory
 
@@ -212,8 +214,10 @@ A job is a fixed task that runs the AI once, writes to one place, and leaves a d
 `lib/company-commands/run-company-command-impl.ts` runs one:
 
 1. Check the fields.
-2. Refuse if the job reads outside text (`untrustedInput`) and the company's AI
-   doesn't limit what a job may touch.
+2. Refuse if the job is made to read outside text (`untrustedInput`) and the company's AI
+   doesn't limit what a job may touch. `digest` isn't one of these: it is marked
+   `readsOutsideNotes`, because the notes it scans can quote outside text, and it runs on
+   any AI.
 3. Take the company's run lock (`lib/company-commands/run-lock.ts`).
 4. Gather evidence (`lib/company-commands/prefetch/index.ts`). A failure releases the
    lock and starts nothing.
@@ -225,8 +229,10 @@ Then `lib/company-commands/company-command-result-impl.ts` works out the diff, a
 `lib/company-commands/commit-company-command-result-impl.ts` checks the real paths
 again and commits exactly those files.
 
-- **One field sets both the diff and the limit.** `outputKind` and `outputPath` decide
-  what is compared and what the AI may edit, so the two can't drift apart.
+- **The same fields set the diff and the limit.** `outputKind` and `outputPath` decide
+  what is compared and what the AI may edit, so the two can't drift apart. A job that
+  declares `alsoWrites` may edit those paths too, and the review shows them. A rerun after
+  Ask for changes, and a job marked `untrustedInput`, get `outputPath` only.
 - **Outside text is fenced.** `lib/company-commands/prefetch/untrusted-fence.ts` wraps
   it in a marker that is random for each run, so the text can't close it early. The
   fence belongs to the job that uses the text, not to the code that fetched it.
@@ -248,12 +254,17 @@ When the company's level is Auto or Full access,
 `commitFinishedRun` (`lib/schedules/schedules-impl.ts`), which refuses, and leaves in the
 tray with a reason:
 
-- a job that reads outside text, or `digest`, which reads all the notes;
+- a job marked `untrustedInput`, or `digest`, which reads all the notes;
 - a change to a field or record that people own;
 - a change to company facts, or a session note that proposes one.
 
-If a job also changed files outside its own output, only its output is saved. The
-other files stay as they are, uncommitted.
+If a job also changed files outside its own output, or that couldn't be told, only its
+output is saved. The other files stay as they are, uncommitted.
+
+A daily schedule ticked to commit its own result is a second caller of
+`commitFinishedRun`, at every level including Ask. Through it `digest` does save itself,
+but it refuses a result that changed files outside its own output, or where that couldn't
+be told.
 
 ## Team runs
 
@@ -273,7 +284,7 @@ other files stay as they are, uncommitted.
 - `lib/team/tree-state.ts` compares the folder before and after each turn, so a change
   made by a command is seen too. A planner that changed a file fails the run. A
   checker that did has its check thrown away.
-- Real outside text (a web fetch, a connected app) stops the run.
+- Real outside text (a web fetch, an MCP app) stops the run.
 - `lib/team/live.ts` refuses ordinary chat messages in that company while a team works.
 - Runs are stored by `lib/team/store.ts`, so one cut short by a quit can still be undone.
 - This is a commit path of its own, besides `commitFinishedRun`. At Auto and Full access
@@ -380,7 +391,7 @@ once at launch:
 
 - **Daily jobs** (`lib/schedules/schedules-impl.ts`) go through the same function as the
   Run button. A missed one runs at the next launch that day. A schedule can be ticked
-  to save its own result, but never for a job that reads outside text.
+  to save its own result, but never for a job marked `untrustedInput`. `digest` can be.
 - **Routines** (`lib/routines/run.ts`, `lib/assistant/routine-def.ts`) are questions asked
   in a new, unattended, read-only chat. At most five per company. A run is recorded
   before it starts, so it can't happen twice, and one more than 180 minutes late is
@@ -398,10 +409,11 @@ Each of these stands alone. [`SECURITY.md`](../SECURITY.md) says what they promi
    out.
 3. **A known skill file:** `lib/resolve-known-skill.ts`, on top of the path check.
    `lib/file-ops-impl.ts` applies the skill rules to file operations. The chat's file
-   editor is the one recorded exception: it may save any text file in the company, with
-   the refusals above.
+   editor is the one recorded exception, to the membership check only: it may save any
+   text file in the company, with the path check, the `.agents/skills` rules and the
+   refusals above still in force.
 4. **What a job may touch:** `enforcesToolScope` and `untrustedInput`. This refusal is
-   live: Kimi Code, Codex and Antigravity can't run a job that reads outside text.
+   live: Kimi Code, Codex and Antigravity can't run a job marked `untrustedInput`.
 5. **What a chat may do:** `decide()`, plus the list of denied reads that Claude Code
    enforces itself. At Full access the files those refuse shrink to Alacrán's own saved keys.
 6. **Small commits:** `lib/git-commit-file.ts` commits named files only, never
