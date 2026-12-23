@@ -27,7 +27,5 @@
 - [ ] Server Action parameters are treated as attacker-controlled; any new
       write path goes through **both** `path-guard` and `resolve-known-skill`
 - [ ] No edits to `components/ui/*` (fix the token or the consumer instead)
-- [ ] Palette/type changes mirrored in **both** `app/globals.css` and
-      `landing/v5.css`
 - [ ] Generated assets changed via their script, not by hand
 - [ ] Changelog updated if this is a user-visible change

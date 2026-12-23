@@ -57,8 +57,8 @@ bug. Read this section before your first PR.
   otherwise they're attacker-controllable.
 - **Every function that shells out, touches the filesystem, or reads the clock
   takes an injectable `ExecFn` / `SpawnFn` / `nowSeconds` with a real
-  default.** This is how the suite runs in ~3 seconds with no network, no
-  subprocesses, and no dependence on today's date.
+  default.** This is how the suite runs with no network, no subprocesses, and
+  no dependence on today's date.
 - **`export const dynamic = "force-dynamic"` on every page.** This app reads
   live filesystem and git state; nothing is safely cacheable.
 
@@ -69,17 +69,20 @@ is — a `"use server"` function is a public HTTP endpoint.
 
 - **Both gates, always.** Containment (`lib/path-guard.ts`) *and* membership
   (`lib/resolve-known-skill.ts`). A path that passes one and not the other is
-  rejected.
+  rejected. The one recorded exception is the chat's file editor
+  (`saveTextFileImpl` in `lib/file-ops-impl.ts`), which has its own refusals.
 - **Compare resolved real paths, never raw strings.** A raw prefix check can
   be defeated by `docs/../../elsewhere`. A cheap string pre-check may exist as
   a fail-fast, but it must only be able to *reject*, never approve.
 - **Validate anything that becomes an argv token.** An unvalidated `sha` in a
   `git show` argv once let a `--pretty=…`-shaped string silently change what
   git returned, with `ok: true`. Shape-validate first.
-- **Never grant a spawned agent bare `Write` or `--permission-mode
-  acceptEdits`.** Only `Edit(<pattern>)` rules are actually path-matched by
-  Claude Code; `Write(path)` rules are accepted and silently never enforced.
-  This was proven with a live test, not assumed.
+- **Outside the chat, never grant a spawned agent bare `Write` or
+  `--permission-mode acceptEdits`.** Only `Edit(<pattern>)` rules are actually
+  path-matched by Claude Code; `Write(path)` rules are accepted and silently
+  never enforced. This was proven with a live test, not assumed. Chat sessions
+  do carry `Write`, because every change their file tools make goes through
+  `decide()` in `lib/chat-engine/policy.ts`.
 - **Commits are single-file-scoped.** `git add -- <file> && git commit --
   <file>`. Never a bare `git commit` in a user's repository.
 
@@ -88,8 +91,8 @@ is — a `"use server"` function is a public HTTP endpoint.
 - **Never edit `components/ui/*`** to fix a styling problem. Those are
   shared primitives. Fix the design token in `app/globals.css` or the
   *consumer's* className instead.
-- **The palette and type live in two places** — `app/globals.css` and
-  `landing/v5.css`. A change to one must be mirrored in the other.
+- **The app is dark only; its colours are tokens in `app/globals.css`.** The
+  website has its own design.
 - **Logos are generated, not hand-edited.** `scripts/generate-logo.py` and
   `scripts/generate-brand-icons.mjs` produce the committed image and icon
   files. Change the script and re-run; never touch the outputs directly, and

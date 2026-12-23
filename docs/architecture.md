@@ -1,426 +1,539 @@
-# Architecture — as built
+# Architecture
 
-Describes what the code does **today** (v102, `package.json` 0.29.1). This is a
-map, not a plan: nothing here is aspirational. For *why* a decision was made,
-`CLAUDE.md` (standing rules) and `CHANGELOG.md` (per-slice history) are
-authoritative; this file only says where things live and how they connect.
+How the code is put together today, for someone about to change it.
 
-Verified against the tree on 2026-08-25: 102 test files, 753 tests, green.
+Checked against 1.14.0 (commit 29871de) on 2026-12-23. If this page and the code
+disagree, the code is right.
 
----
+This page says where things are and how they connect. The standing rules are in
+[`AGENTS.md`](../AGENTS.md), and the reasons behind each change are in
+[`CHANGELOG.md`](../CHANGELOG.md). Security promises are in
+[`SECURITY.md`](../SECURITY.md).
 
-## 1. What it is
+Paths starting with `~/.alacran/` are the app's own data on the user's computer.
+Paths described as "in the company's folder" are in a user's own repository, not
+this one. The Mac app's window is built by a separate Mac shell, outside this repo.
 
-A local-first Next.js app that manages "AI companies" — ordinary git
-directories on the user's own machine — and runs a coding-agent CLI against
-them under a sandbox the app defines. Nothing leaves the machine except the
-agent's own account-bound API calls and the user's own GitHub/Google calls.
-There is no server, no account, no telemetry.
+## What it is
 
-Two processes, one machine:
+Three things on one computer:
+
+1. **A native window.** WebKitGTK on Linux (`scripts/webview-linux.py`), Electron on
+   a Mac (the Mac shell).
+2. **A local Next.js server** on `127.0.0.1`. This repo.
+3. **The user's own AI command-line tool,** started by the server inside a company's
+   folder.
+
+A company is an ordinary git folder of Markdown and YAML. There is no hosted
+service, no account and no telemetry.
+
+The build is `output: "standalone"` (`next.config.ts`). `middleware.ts` refuses any
+request whose Host isn't this computer, so a web page can't reach the server by
+pointing its own domain at `127.0.0.1`.
+
+## Layers
 
 ```
-  Native window                     Next.js server (localhost:4319)
-  (WebKitGTK on Linux;      <---->   app/ + lib/, all "use server"
-   Electron on mac, in a                        |
-   separate project)              spawns: claude, gog, gh, git
-          |
-  scripts/webview-linux.py (Linux);
-  the macOS shell's electron/main.js (mac)
+app/**/page.tsx          server components, all force-dynamic
+components/**            client components where something is interactive
+lib/<name>.ts            "use server" actions: real parameters only
+lib/<name>-impl.ts       the logic, plus injectable exec / spawn / fs / clock
+git, the AI tool, files
 ```
 
----
+- **The `-impl` seam is what makes the tests safe.** The public action takes only
+  what a caller may send. The matching `-impl` function also takes the exec, spawn,
+  file or clock function to use, with a real default. `lib/default-exec-file.ts` is
+  the shared real `execFile`.
+- **`lib/exec-memo.ts` caches read-only checks** ("is `gh` signed in?"), because every
+  page reads live state on every render. Failures are never cached, and Re-check
+  clears it.
+- **API routes** under `app/api/` exist for streams, uploads and pictures. Route
+  handlers have no CSRF protection, so each one calls `refuseNonLocal`
+  (`lib/http/local-request.ts`) first: a local Host always, plus a matching Origin
+  and a JSON body on writes. The tool relay is called by the AI tool rather than a
+  page, so it uses `refuseNonLoopbackHost` and its own pass instead.
 
-## 2. Stack
+## Companies and agents
 
-| | |
+In this code an `Agent` is a company: `{ id, name, rootPath, kind }`
+(`lib/adapters/types.ts`).
+
+`lib/get-effective-agents.ts` is the only right way to list them. It merges:
+
+- **Registered companies,** from `~/.alacran/companies.json`
+  (`lib/companies-registry.ts`). A normal company must be a git repository.
+- **One built-in** (`lib/builtin-agents.ts`), a developer's starter repo that loads
+  only when its folder exists. `ALACRAN_DISABLE_BUILTINS=1` turns it off.
+  `lib/config.ts` holds its adapters.
+
+A registered company's `kind` is `command-set`, or `external` for a folder the user
+only wants to open in a terminal. `lib/agent-card-flags.ts` decides what each kind
+may show: every flag is keyed to `command-set`, so a new feature is off for external
+folders until someone opts it in.
+
+Ways a company comes to exist:
+
+- **From the template:** `lib/create-company-from-template-impl.ts` copies only what
+  `lib/company-template-manifest.ts` lists from `templates/company-starter/`, adds
+  the chosen pack, runs `git init`, commits and registers. It also marks the folder
+  as trusted in Claude Code. Nothing else does that, because only here are all the
+  files the app's own.
+- **From an existing folder:** `lib/adopt-folder-impl.ts` adds what is missing and
+  never overwrites. It refuses if a file it would write sits behind a link that
+  leads out of the folder.
+- **Empty,** or **restored** from a GitHub backup (`lib/github/`).
+
+## AI executors
+
+`lib/ai-executors.ts` describes the five AI tools: Claude Code, Codex, Google
+Antigravity, Kiro and Kimi Code. The differences that matter:
+
+| Question | Where it is answered |
 |---|---|
-| Framework | Next.js 15 App Router, React 19, all pages `export const dynamic = "force-dynamic"` |
-| Styling | Tailwind v4, CSS custom properties in `app/globals.css`, dark-only |
-| Server logic | Server Actions (`"use server"`) — 43 action files |
-| Tests | vitest, no DOM, no network, no real subprocesses |
-| Runtime deps | 10 total (`next`, `react`, `radix-ui`, `lucide-react`, `diff`, `yaml`, 4 css utils) |
-| Build | `output: "standalone"` → packaged by `scripts/package-{macos,linux}.sh` |
+| May it answer the chat? | `ADMITTED_CHAT_AGENTS`, asked through `canChat`: Claude Code, Codex, Antigravity |
+| Which levels does it offer? | `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts`: Full access, Auto and Ask; Codex has no Ask |
+| Does it limit what a job may touch? | `enforcesToolScope`: Claude Code and Kiro |
+| Can it be given named app tools in chat? | `supportsMcpToolAllowlist`: Claude Code |
 
-Everything else — git, diffing state, process launching — is Node stdlib or a
-shelled-out binary the user already has.
+- **Which AI a company uses** is written to `~/.alacran/ai-executors.json` by
+  `setAiExecutorImpl` (`lib/ai-executor-registry.ts`, called from
+  `lib/set-ai-executor.ts`). It accepts only an AI that can chat. A company already
+  set to Kiro or Kimi Code keeps it. An unknown id falls back to Claude Code.
+- **How the limit is passed on** differs. Claude Code gets it as arguments. Kiro reads
+  a file, `.kiro/agents/alacran.json` in the company's folder, which
+  `lib/executor-scope.ts` writes after the run lock is taken and before the process
+  starts. If that write fails, the run stops.
+- `lib/ai-executors.ts` is imported by client components, so it must never import
+  `node:fs`. That mistake passes `tsc` and the tests, and fails only the build.
 
----
+## Chat
 
-## 3. Layer map
+Each company has one assistant and many chats. The engine is `lib/chat-engine/`; the
+stored chat and its extras are `lib/chat/`.
 
-```
-                      app/*/page.tsx          (7 routes, server components)
-                             |
-                      components/*.tsx        (46, client where interactive)
-                             |
-                   ==== "use server" boundary ====
-                             |
-                      lib/<action>.ts         (public Server Action, domain params only)
-                             |
-                      lib/<action>-impl.ts    (52 files: same logic + injectable seams)
-                             |
-        +--------------------+--------------------+
-        |            |            |               |
-   path-guard   known-skill   run-lock      ai-executors
-   (containment) (membership)  (mutex)      (which CLI, what flags)
-        |            |            |               |
-        +--------------------+--------------------+
-                             |
-                    spawn / execFile / fs
-```
+**One message, start to finish**
 
-**The `-impl.ts` split is the testing seam.** A public action takes only real
-domain parameters; its `-impl` twin takes the same parameters plus
-`execFn` / `spawnFn` / `execFileFn` / `nowSeconds` / `dataDir` / `platform`
-with real defaults. Tests call the impl with fakes. This is why the suite
-never touches a real process or the real clock.
+1. `startChat` in `lib/chat-engine/sessions.ts` checks the request and saves the
+   message.
+2. Simple status questions are answered from local files, with no AI.
+3. `lib/chat/mentions.ts` writes out any `@file` or `/command`, so every AI gets the
+   same text.
+4. The chat's live session gets the message. If there is none, a new one starts,
+   seeded by `lib/chat-engine/seed.ts` with the rules, the company's facts and skills,
+   and the earlier conversation.
+5. Events stream to the page through `lib/chat-engine/routes-impl.ts`. Leaving the
+   page doesn't stop the answer; coming back gets a snapshot, then the live events.
 
----
+**Sessions.** At most one per chat and four in the app, closed after 15 idle minutes. An
+answer being written for a person is never idle, however quiet it is. Restarting,
+switching AI and summarizing are all the same move: close the session and seed a new one.
+An answer that was cut off is seeded with what it had written and its last steps, so
+**Continue** goes on instead of starting again.
 
-## 4. The agent model
+**The queue.** `lib/chat/queue.ts` keeps messages sent during an answer in a small file
+beside the chat. The next one goes when an answer finishes. After Stop or a failure they
+wait.
 
-`lib/adapters/types.ts` defines the whole domain object:
+**Drivers.** `lib/chat-engine/claude-driver.ts` runs `claude -p` with streamed JSON.
+`lib/chat-engine/acp-driver.ts` speaks the Agent Client Protocol to `codex-acp` and
+`agy acp`.
 
-```ts
-type Agent = { id, name, rootPath, kind }
-type AgentKind = "pipeline" | "command-set" | "report-log" | "external"
-```
+**Permissions.** `decide()` in `lib/chat-engine/policy.ts` is the one place that
+answers a permission request: allow, deny, or show a card.
 
-Three sources merge in `lib/get-effective-agents.ts`:
-
-| Source | File | Notes |
-|---|---|---|
-| Built-ins | `lib/config.ts`, `lib/builtin-agents.ts` | 2 agents, **existence-gated** on `~/AI-Native/*` — absent on a shipped install |
-| Registered | `lib/companies-registry.ts` → `companies.json` | Any directory with `.git`; added via UI |
-| — | | `external` kind skips even the `.git` check |
-
-`getEffectiveAgents()` / `getEffectiveAdapters()` / `getEffectiveSkillAdapters()`
-are the only correct way to enumerate. Registered companies fall back to
-`genericGitLogActivityAdapter` and `genericCommandSetSkillAdapter`.
-
-`kind` gates features in `app/page.tsx`. The convention is **every flag keys off
-`isCommandSet`**, and a new kind opts in explicitly — never the reverse.
-`lib/build-network-map.ts`'s last branch is a fall-through, not an exhaustive
-`Record`, so a new `AgentKind` must be hand-checked there; `KIND_BADGE_CLASS` is
-a real `Record` and does fail at `tsc`.
-
-### Company data vs. adapter artifact
-
-```
-<company root>/
-  definitions/   docs/   notes/     <- portable Alacrán data, agent-neutral
-  .claude/                          <- Claude Code adapter artifact
-```
-
-`.claude/` is **not** required to register (v65). ~57 references across 28 files
-touch it, nearly all a single `path.join(root, ".claude", …)` in a write path —
-which is what an adapter is supposed to look like.
-
----
-
-## 5. The executor seam
-
-`lib/ai-executors.ts` — which CLI runs a company's commands.
-
-```ts
-type AiExecutor = {
-  id, label, binaryName, installHint, installLink
-  enforcesToolScope: boolean
-  buildArgs: ({ prompt, editScopePattern, bashPatterns }) => string[]
-  buildInteractiveIntroArgs?: (introPrompt: string) => string[]   // absent = can't be seeded
-}
-```
-
-Two entries as of v102: `claude-code` and `kiro`. Assignment lives in
-`ai-executors.json`, written by `setAiExecutorImpl` and chosen in
-`components/ai-executor-picker.tsx` — **advanced-only**, since picking an AI
-engine is exactly the decision the stated audience should not face. Unknown ids
-resolve to the default rather than throwing, which is what let v99 delete three
-executors with no migration and what still covers a pre-v99 disk naming one.
-
-An executor's scope need not arrive in argv. Claude Code's does
-(`Edit(pattern)`); Kiro's lives in an agent config file, written by
-`prepareExecutorScope` in **`lib/executor-scope.ts`** after the run lock is held
-and before the spawn — a throw there aborts the run rather than spawning
-unscoped. That writer has its own module because `lib/ai-executors.ts` is
-imported by client components for labels, so a `node:fs` import there passes
-`tsc` **and** `vitest` and fails only `next build`.
-
-Two capability flags carry real weight:
-
-- **`enforcesToolScope`** — does `buildArgs` actually honour the edit/bash
-  patterns, or only pass a coarse auto-approve flag? `runCompanyCommandImpl`
-  **refuses** to run any command marked `untrustedInput` on an executor that
-  reports `false`. Pinned by a test that proves the flag against real
-  `buildArgs` output, not a hardcoded list.
-- **`buildInteractiveIntroArgs?`** — optional. Absence means "this CLI can't be
-  seeded", and callers fall back to a blank session rather than guessing a flag.
-
-The run path never names a vendor: `executor.binaryName`, `executor.buildArgs()`.
-The five remaining `=== "claude-code"` comparisons in product code are all
-install/auth detection (`lib/is-claude-code-cli.ts`, which exists because
-`which claude` also matches a Homebrew cask shim for the desktop app).
-
----
-
-## 6. The command pipeline
-
-The core loop. Six commands in `lib/company-commands/registry.ts`:
-`orientation`, `digest`, `decision`, `retro`, `define-company`, `refresh`.
-
-```
-  user fills fields
-        |
-        v
-  runCompanyCommand (Server Action)
-        |
-  [1] validate fields                      unknown key / required / 4000 char cap
-  [2] resolve executor  ---- refuse if command.untrustedInput && !enforcesToolScope
-  [3] acquireRunLock    ---- "Already running" if held  (lib/file-lock.ts)
-  [4] runPrefetch       ---- gog/notion reads; failure releases lock, no spawn
-  [5] snapshot "before" ---- written to <id>.run.json   (dir listing or file text)
-  [6] buildPrompt + executor.buildArgs
-        |
-        +--> headless:  spawn detached, stdio -> <id>.log, exit releases lock
-        +--> visible:   write args/prompt/script, launch a real Terminal window
-        |               (the script's own `trap EXIT` releases the lock)
-        v
-  getCompanyCommandResult  -- diff before vs. now  (components/diff-view.tsx)
-        |
-        v
-  user approves
-        |
-        v
-  commitCompanyCommandResult -- cheap prefix check, THEN realpath gate,
-                                then git-commit-file.ts (single-file scoped)
-```
-
-`outputKind` decides both the diff shape and the sandbox:
-
-| `outputKind` | before-snapshot | `editScopePattern` |
-|---|---|---|
-| `new-file-in-dir` | `readdir()` of the dir | `<outputPath>/**` |
-| `known-file` | file contents | `<outputPath>` |
-
-So the agent's write allowlist is **derived from the same field** that decides
-what the diff compares. They cannot drift.
-
-The spawn is detached with `unref()`, so a run survives a page navigation. Both
-`exit` **and** `error` listeners release the lock — a missing `error` listener
-would crash the server *and* wedge the lock, since `lib/file-lock.ts` has no
-staleness sweep.
-
----
-
-## 7. Security layers
-
-Five independent mechanisms. None is a subset of another.
-
-**1. Path containment** — `lib/path-guard.ts`
-`realpath()` both sides, then require the target to be inside a known agent
-root. Symlink-safe by construction (macOS `/var` → `/private/var` is the case
-that forces it).
-
-**2. Skill membership** — `lib/resolve-known-skill.ts`
-Containment alone would let any file in the repo be written. This additionally
-requires the path to match a file the skill scanners actually discovered. Used
-**together with** the guard on every write path.
-
-**3. Tool scope** — `AiExecutor.enforcesToolScope` + `CompanyCommand.untrustedInput`
-The layer that holds when a prompt-injection payload gets past the fence. Dead
-today (one executor, and it enforces); kept deliberately, pinned by a test.
-
-**4. Untrusted-input fence** — `lib/company-commands/prefetch/untrusted-fence.ts`
-Wraps attacker-authored text (an email body, a Notion page title) in a
-**per-run nonce** delimiter from `crypto.randomUUID()`. A fixed marker can be
-closed early by the content itself; a nonce its author never saw cannot be
-forged. The app emits this itself rather than trusting `gog --wrap-untrusted`
-to have done it.
-Rule: the fence belongs to the **use**, not the source. `check-notion` ships
-page titles unfenced because its prompt only *lists* them; `refresh` reuses the
-same prefetch to *edit a file* and wraps it itself.
-
-**5. Single-file git commits** — `lib/git-commit-file.ts`
-`git add -- <file> && git commit -m <msg> -- <file>`. Never a bare `git commit`,
-which would sweep unrelated working-tree changes in the user's own repo.
-
-Plus the run lock (`lib/company-commands/run-lock.ts`) — one run per company,
-so two clicks can't race on the same output file.
-
----
-
-## 8. State on disk
-
-`lib/data-dir.ts` resolves one directory. It must **not** be inside the app
-bundle — the packaged launcher `cd`s into `Contents/Resources/app`, and an
-update replaces that wholesale.
-
-```
-$ALACRAN_DATA_DIR                                  (override, any platform)
-~/.alacran/                                        (macOS and Linux, production)
-~/.alacran/companies/<slug>/                       (companies the app created)
-<repo>/.data/                                      (development — gitignored)
-```
-
-Dev and production are **separate registries by design**. A company registered
-via `next dev` is invisible in the installed app; that is not a bug, and it
-looks exactly like one. A one-time best-effort `migrateLegacyData()` rescues
-installs that wrote into the old in-bundle path. The old per-platform folders
-(`~/Library/Application Support/Alacrán`, `$XDG_DATA_HOME/Alacrán`) are the
-legacy location: copied to `~/.alacran` once, never written or deleted after.
-
-| File | Holds |
+| Level | What `decide()` answers |
 |---|---|
-| `companies.json` | registered companies (id, name, rootPath, kind?) |
-| `ai-executors.json` | per-company executor assignment (read-only since v99) |
-| `avatars.json` | per-company avatar |
-| `visible-runs.json` | per-company "run in a visible Terminal" toggle |
-| `schedules.json` / `schedules-last-run.json` | daily command schedules |
-| `update-check.json` | last update check + cached release info |
-| `company-runs/<agentId>/` | `<id>.run.json`, `<id>.log`, `run.lock`, run scripts |
+| Full access (the default) | Yes to commands, web pages and files anywhere. A connected app's step is a card. Alacrán's own saved keys are refused, and a team's planner and checker still change no file |
+| Auto (stored as `auto-edits`) | Yes to changes inside the company and to most commands. A card for AI config files, paths outside the company, web pages, connected apps, and company facts once outside text has arrived. Key files are refused. On Claude Code its own classifier decides most commands before they get here |
+| Ask | A card for every change and command. Key files are refused |
 
----
+- A turn with nobody there is denied everything it asks, at any level.
+- What the user's own Claude Code settings already allow is never asked about, so it never
+  gets here. On Codex and Antigravity `decide()` sees only what the AI chooses to ask
+  about; their own sandbox decides the rest.
+- At Full access Claude Code runs in the mode that asks (`manual`), never
+  `bypassPermissions`, so a connected app still comes to `decide()` and gets its card.
+- A chat uses its own level, else the company's default. With neither, a Claude Code chat
+  starts at Ask if the user's own settings say to ask first
+  (`lib/chat-engine/claude-default-mode.ts`), and otherwise at Full access.
 
-## 9. UI surfaces
+**The five stops.** `lib/assistant/gate.ts` puts the list (money, contracts,
+irreversible operations, publication, credentials) into the prompt, and
+`lib/chat-engine/gate.ts` turns the AI's answer into a card. It is an instruction to
+the AI, not enforcement.
 
-| Route | Shows |
+**Files**
+
+| File | What it does |
 |---|---|
-| `app/page.tsx` | company cards — run commands, Get Started, Open in Terminal, backup, ownership |
-| `app/skills/page.tsx` | skill tree, editor, history, Run tab (tree file → registry entry) |
-| `app/activity/page.tsx` | git-log-derived activity, grouped by day |
-| `app/network/page.tsx` | graph of every company and what it's plugged into |
-| `app/connect/page.tsx` | per-tool cards: AI executor, Google, GitHub, Notion, MCP |
-| `app/settings/page.tsx` | advanced mode, updates, theme |
-| `app/layout.tsx` | sidebar / mobile bottom nav |
+| `lib/chat/conversation.ts` | The transcript, one append-only file per chat |
+| `lib/chat/meta.ts` | Reactions, pins and titles, beside the transcript |
+| `lib/chat/profile.ts` | A chat's icon, focus and one-line instruction |
+| `lib/chat/picture.ts`, `lib/chat/media.ts` | Pictures from the company's folder; web media, loaded only on a click |
+| `lib/chat/agent-usage.ts`, `lib/chat/ai-limits.ts` | How much of each AI's usage limit is left |
+| `lib/chat/queue.ts` | Messages sent while an answer is being written |
+| `lib/chat/send-later.ts` | Messages set to go at a time |
+| `lib/chat/skill-draft.ts` | "Make a skill from this chat" |
 
-**Advanced mode** (`lib/advanced-mode.ts`, a localStorage boolean, default off)
-hides the terminal-literate surface: Network tab, integration cards, MCP,
-Open in Terminal, the path field. Binding rule: a new feature defaults to
-**hidden**, and opts in.
+Files the chat edits directly are changed but not committed, at every level. The app
+commits only what goes through one of its own paths below.
 
-`components/ui/*` are unmodified primitives. Styling problems get fixed at the
-**token** or the **consumer**, never in a primitive.
+**The file editor.** In Advanced mode, a file clicked in the Files panel opens as a tab in
+the toolbar (`components/os/chat/file-tabs.tsx`; the open tabs live in memory in
+`components/os/chat/open-files.ts`). `saveTextFileImpl` in `lib/file-ops-impl.ts` saves and
+commits that one file. A save carries a fingerprint of the text that was opened and writes
+nothing if the file has changed since. It opens existing text files only, never git's own
+files or a key file.
 
-`lib/exec-memo.ts` memoizes read-only probes (`which gog`, `gog auth list -j`,
-`gh api user`) process-wide with a TTL. Not for CPU — every page is
-`force-dynamic`, and `gog`'s ad-hoc code signature makes macOS re-prompt for
-keychain access on every single call. "Re-check" clears the memo.
+## Memory
 
----
+The company's memory is files in the company's folder: the company file
+(`definitions/ontology/company.yaml`), `docs/decisions/`, `docs/retros/` and `notes/`.
 
-## 10. Scheduling
+- **Save cards.** The chat proposes a fact; `lib/memory-core/proposals.ts` stores it in
+  `~/.alacran/memory-proposals/`. Keep edits only the line the fact belongs to and
+  commits only the company file. `lib/memory-core/company-file.ts` reads that file and
+  `lib/memory-core/actions.ts` is the public side.
+- **Refresh** is a job that compares the company file with newer evidence.
+- **Preferences.** `lib/os/preferences/block.ts` adds the rules in
+  `definitions/preferences.md` (in the company's folder) to the jobs marked
+  `usesPreferences`.
+- **Learn from my feedback** (`learn-preferences`) is a job that would suggest such
+  rules from change requests. Its offer is in `lib/os/preferences/offer.ts`. It has no
+  entry point in 1.14.0.
 
-`lib/schedules/schedules-impl.ts`. Per-company, per-command, `"HH:MM"` local
-time. `instrumentation.ts` starts a server-side ticker at boot that calls
-`runDueSchedulesImpl()`, which runs due commands through the *same*
-`runCompanyCommandImpl` — no second execution path.
+## Jobs
 
-- `skipDate` records the save date when the time had already passed that day,
-  so saving "07:00" at 15:00 isn't instantly due.
-- `autoCommit` is opt-in per schedule and **refused outright** for any command
-  carrying `untrustedInput`.
-- `pendingCommit` marks a run the ticker started, so the sweep never commits a
-  run the *user* started and deliberately left unapproved.
+A job is a fixed task that runs the AI once, writes to one place, and leaves a diff.
+`lib/company-commands/registry.ts` lists them, together with the department jobs in
+`lib/os/departments/commands.ts`. `lib/company-commands/types.ts` explains each field.
 
----
+`lib/company-commands/run-company-command-impl.ts` runs one:
 
-## 11. Packaging, window, updates
+1. Check the fields.
+2. Refuse if the job reads outside text (`untrustedInput`) and the company's AI
+   doesn't limit what a job may touch.
+3. Take the company's run lock (`lib/company-commands/run-lock.ts`).
+4. Gather evidence (`lib/company-commands/prefetch/index.ts`). A failure releases the
+   lock and starts nothing.
+5. Save what the output looks like now, and which files were already changed.
+6. Start the AI, detached, with a log. It outlives the page. Both `exit` and `error`
+   release the lock.
 
-Linux only, in this repo: `scripts/package-linux.sh` → `dist/alacran_*.deb`:
-`.next/standalone` + `templates/` + `webview-linux.py` (WebKitGTK),
-`Architecture: all` because the window is a script rather than a compiled
-binary and there's no bundled `node` (Linux depends on the system's).
+Then `lib/company-commands/company-command-result-impl.ts` works out the diff, and
+`lib/company-commands/commit-company-command-result-impl.ts` checks the real paths
+again and commits exactly those files.
 
-**mac packaging moved out of this repo on 2026-08-26**, to a separately maintained
-macOS desktop shell:
-an Electron shell, replacing the old compiled-Swift-WKWebView `.app`
-(`docs/native-app.md` has the full reasoning for the exception). Its
-`electron/main.js` spawns the same bundled vanilla Node binary running the
-same `server.js` the old bash launcher did, so nothing about the payload or
-`node-pty` changed — only the process that starts it and shows the window.
+- **One field sets both the diff and the limit.** `outputKind` and `outputPath` decide
+  what is compared and what the AI may edit, so the two can't drift apart.
+- **Outside text is fenced.** `lib/company-commands/prefetch/untrusted-fence.ts` wraps
+  it in a marker that is random for each run, so the text can't close it early. The
+  fence belongs to the job that uses the text, not to the code that fetched it.
+- **A dead lock is collected.** `lib/file-lock.ts` records the writer's process id and
+  clears a lock whose writer has gone.
+- **Ask for changes** (`lib/company-commands/revision.ts`) reruns a job and keeps the
+  original "before", so the diff still shows everything.
+- `lib/company-commands/risk-tier.ts` labels a result Low, Medium or High.
 
-Things the window contract depends on (`docs/native-app.md`), and which side
-owns each one now:
+## The waiting tray
 
-1. `lsof -ti tcp:PORT -sTCP:LISTEN` stale-instance clearing, escalating to
-   `kill -9` — every site is `-sTCP:LISTEN`-scoped, not a bare `tcp:PORT`
-   match, because that also matches **client** sockets (a browser tab with a
-   live connection). Both `package-linux.sh`'s launcher and
-   the macOS shell's `main.js` do this.
-2. `target="_blank"` is inert in a bare webview unless the host handles it —
-   `webview-linux.py` does; Electron's `setWindowOpenHandler` is the
-   equivalent for the mac shell.
-3. The window owns the app's lifetime both ways: closing it quits Alacrán (so
-   schedules stop — minimise instead), and the launcher/main-process closes
-   the window if the server dies, which is what an in-app update looks like
-   from inside.
+Nothing waiting for the user has a page of its own. `trayFor` in `lib/os/waiting.ts`
+fills the "Waiting for your OK" tray at the top of the chat, and
+`countWaitingApprovals` in `lib/os/pending-approvals.ts` is the one count behind every
+badge. Both cover job results, suggested facts and drafted app actions.
 
-`lib/updates/` now only handles Linux: checks GitHub releases, downloads the
-`.deb`, installs it via `pkexec`. mac updates itself independently, via
-`electron-updater` inside the macOS shell — `canAutoUpdate()`
-(`lib/updates/can-auto-update.ts`) is `false` on every platform except
-`linux`, which is what keeps this codebase's own update UI from showing on
-mac at all. Windows returns a clean "not available" rather than failing,
-same as it always has.
+When the company's level is Auto or Full access,
+`lib/schedules/auto-commit-reviews.ts` saves finished job results each minute. It calls
+`commitFinishedRun` (`lib/schedules/schedules-impl.ts`), which refuses, and leaves in the
+tray with a reason:
 
----
+- a job that reads outside text, or `digest`, which reads all the notes;
+- a change to a field or record that people own;
+- a change to company facts, or a session note that proposes one.
 
-## 12. Testing conventions
+If a job also changed files outside its own output, only its output is saved. The
+other files stay as they are, uncommitted.
 
-`npm test` → vitest, 753 tests across 102 files. No DOM, no network, no real
-subprocess, no real clock.
+## Team runs
 
-- Inject `execFn` / `spawnFn` / `nowSeconds` at the `-impl` boundary.
-- A refactor that moves shared logic must leave already-shipped test files
-  passing **unchanged**, with at most one justified additive mock line.
-- Invariants get pinned rather than commented: `ai-executors.test.ts` asserts
-  every registered executor enforces a scope; `config.test.ts` fails if
-  `AGENTS`/`ADAPTERS` drift.
+"Build with a team" is `lib/team/`. The controller is `lib/team/runner.ts`:
 
-Two standing rules the suite cannot enforce:
+1. **Plan.** A planner writes a checklist, and the user edits it and presses Start.
+2. **Build and check.** A builder changes files. A checker, in a new hidden chat, marks
+   each line. Up to 3 rounds, plus 2 more on request (`lib/team/types.ts`).
+3. **Settle.** Approve makes one commit. Undo restores the files the team changed and
+   leaves alone any that changed since.
 
-- **Never let an automated pass trigger a real headless `claude -p` to
-  completion.** Verify up to "Started," then stop.
-- **Scope every automated-test selector to the dialog under test.** A page-wide
-  `querySelector` once hit an auto-saving picker on a card *behind* an open
-  Sheet and committed a real file into a real repo.
+- `lib/team/roles.ts` holds the role instructions. A company can replace one with its
+  own skill named `team-planner`, `team-builder` or `team-checker`.
+- `lib/team/role-turn.ts` runs a role as a normal chat turn. The chat's own AI plays
+  every role. Team runs were built for Claude Code; nothing in the runner limits them
+  to it, and they haven't been checked on Codex or Antigravity.
+- `lib/team/tree-state.ts` compares the folder before and after each turn, so a change
+  made by a command is seen too. A planner that changed a file fails the run. A
+  checker that did has its check thrown away.
+- Real outside text (a web fetch, a connected app) stops the run.
+- `lib/team/live.ts` refuses ordinary chat messages in that company while a team works.
+- Runs are stored by `lib/team/store.ts`, so one cut short by a quit can still be undone.
+- This is a commit path of its own, besides `commitFinishedRun`. At Auto and Full access
+  it saves by itself only if no command ran, no outside text came in, nothing under
+  `definitions/` or `records/` changed, and every changed file was the builder's own and
+  had no unsaved work in it.
 
----
+## Skills
 
-## 13. Deliberately not abstracted
+In the company's folder, `.agents/skills/<name>/SKILL.md` is the original.
+`lib/skills/sync-agent-skills.ts` makes the copies that Claude Code (`.claude/skills/`)
+and Kiro (`.kiro/skills/`) read, and records each in `.agents/mirror.json`. A copy
+somebody edited is reported, never overwritten.
 
-Recorded so it isn't re-litigated. Each is a real seam that does **not** exist,
-and the reason it doesn't:
+| File | What it does |
+|---|---|
+| `lib/portable-skills.ts` | Moves old `.claude/commands/` files into `.agents/skills/` |
+| `lib/company-starter-packs.ts` | The packs a user can choose |
+| `lib/vendored-skills.ts` | Pack skills copied from other projects: read-only in the app, updated as a set |
+| `lib/import/scan.ts` | Finds skills from other AI apps on this computer; never changes them |
+| `lib/skills/library.ts` | The app's own library of imported skills, `~/.alacran/skills/` |
+| `lib/import/github.ts` | The only fetcher of third-party content: one public skill folder, pinned to a commit |
+| `lib/hidden-text.ts` | Refuses invisible characters in names and imported text |
+
+## Connected tools
+
+The page is called **Apps** (`/system/connectors`). Its list is
+`lib/os/connectors/integrations-catalog.ts`. There are five kinds of connection:
+
+- **The user's own command-line tools:** `gog` for Google, `gh` for GitHub, `beeper` for
+  chats. The app asks the tool; the tool holds the sign-in.
+- **Outlook:** `lib/outlook/outlook.ts` drives a small command the app ships in
+  `templates/tools/outlook-cli.mjs`. It holds its own sign-in.
+- **Remote apps** (MCP servers): the ready-made list is `lib/mcp-presets.ts`. Only
+  `https://` addresses are accepted.
+- **Composio,** with the user's own key: `lib/composio/client.ts` is the only file that
+  talks to it, and `lib/composio/settings-impl.ts` stores the key. The Social media group
+  on the Apps page is this too: `lib/composio/social.ts` lists its apps, and marks the ones
+  that also need the user's own developer app.
+- **A Notion key,** for the whole computer or one company. `resolveCredential` in
+  `lib/credentials/resolve.ts` reads the company's own first. Refresh is what uses it.
+
+In chat, for Claude Code only:
+
+1. `lib/tools/connected.ts` lists what is connected, and the company's settings say
+   which of those the assistant may use.
+2. `lib/tools/read-tools.ts` lists the calls known to be read-only. Anything not on it
+   counts as a write. Among the ready-made remote apps only Figma has any.
+3. `lib/tools/run-config.ts` writes a config for that one session and deletes it after.
+4. Composio reads go through a local relay (`lib/tools/relay-impl.ts`) with a one-run
+   pass (`lib/tools/relay-tokens.ts`), so the AI never sees the key.
+5. A write becomes a card, stored by `lib/tools/actions-store.ts`. Approve
+   (`lib/tools/approve-impl.ts`) runs that one call, once, with the arguments shown.
+
+## Sharing between companies
+
+A link lets one company's assistant read a little of another's. `lib/sharing/model.ts`
+defines it: one-way, with three switches (summary, recent decisions, definitions).
+Notes, records and keys can't be shared.
+
+`lib/sharing/links.ts` stores links in `~/.alacran/company-links.json`.
+`lib/sharing/shared-context.ts` reads the shared parts and fences them.
+`lib/sharing/shared-file.ts` writes them to `state/shared-knowledge.md` in the
+receiving company's folder, kept out of its git, and `lib/sharing/shared-sync.ts` keeps
+that current.
+
+## Records and departments
+
+Records are files under `records/<department>/` in the company's folder.
+
+- `lib/os/departments/registry.ts` builds the department list from the app's own, the
+  user's (`definitions/departments.yaml`, in the company's folder, read by
+  `lib/os/departments/definitions.ts`) and any other folder under `records/`.
+- `lib/os/departments/records.ts` lists and reads a department's records;
+  `lib/os/departments/mutations.ts` creates, edits, archives and commits.
+- `lib/os/records/read.ts` and `lib/os/records/write.ts` handle the structured YAML
+  records, such as leads and transactions.
+- `lib/os/records/human-fields.ts`: a records file can name fields that only people
+  change. An automatic save never crosses them.
+
+## Terminal
+
+Advanced mode has a real terminal in the app.
+
+- `lib/terminal/sessions.ts` runs each tab as a process on the server, so tabs outlive a
+  page reload. `components/terminal-workspace.tsx` asks the server which are running.
+- `lib/terminal/workspaces.ts` stores named groups of tabs, each with its own AI if
+  wanted. All five AI tools work here.
+- `lib/terminal/company-stream.ts` sends every tab of a company over one connection, and
+  `lib/terminal/stream-hub.ts` splits it up in the page. The page confirms what it has
+  drawn, so a very chatty process is paused instead of freezing the window.
+
+## Unattended work
+
+`instrumentation.ts` starts one timer when the server starts. Every 60 seconds, and
+once at launch:
+
+1. Save finished job results where the company is on Auto or Full access, **then** start
+   daily jobs that are due. The order matters: a new run would replace the "before" of
+   an unsaved one.
+2. Update shared knowledge files.
+3. Send chat messages that were set for a time that has come.
+4. Run routines that are due.
+
+- **Daily jobs** (`lib/schedules/schedules-impl.ts`) go through the same function as the
+  Run button. A missed one runs at the next launch that day. A schedule can be ticked
+  to save its own result, but never for a job that reads outside text.
+- **Routines** (`lib/routines/run.ts`, `lib/assistant/routine-def.ts`) are questions asked
+  in a new, unattended, read-only chat. At most five per company. A run is recorded
+  before it starts, so it can't happen twice, and one more than 180 minutes late is
+  skipped. The definition lives in the company's folder; whether it is on is stored per
+  computer.
+
+Nothing runs while the app is closed.
+
+## Security layers
+
+Each of these stands alone. [`SECURITY.md`](../SECURITY.md) says what they promise.
+
+1. **Local requests only:** `middleware.ts` and `lib/http/local-request.ts`.
+2. **Inside the company:** `lib/path-guard.ts` compares real paths, so a link can't lead
+   out.
+3. **A known skill file:** `lib/resolve-known-skill.ts`, on top of the path check.
+   `lib/file-ops-impl.ts` applies the skill rules to file operations. The chat's file
+   editor is the one recorded exception: it may save any text file in the company, with
+   the refusals above.
+4. **What a job may touch:** `enforcesToolScope` and `untrustedInput`. This refusal is
+   live: Kimi Code, Codex and Antigravity can't run a job that reads outside text.
+5. **What a chat may do:** `decide()`, plus the list of denied reads that Claude Code
+   enforces itself. At Full access the files those refuse shrink to Alacrán's own saved keys.
+6. **Small commits:** `lib/git-commit-file.ts` commits named files only, never
+   everything that happens to be changed.
+
+## State on disk
+
+`lib/data-dir.ts` chooses the app's data folder: `~/.alacran` in the installed app on
+every platform, `.data` in this repo under `npm run dev`, or `ALACRAN_DATA_DIR` when
+set. It copies data from the pre-1.0 folders once and never changes them.
+
+**The app's own data**
+
+| Path | Holds |
+|---|---|
+| `~/.alacran/companies.json` | Registered companies |
+| `~/.alacran/companies/` | Companies the app created. These are the user's own files |
+| `~/.alacran/ai-executors.json`, `~/.alacran/avatars.json`, `~/.alacran/visible-runs.json` | Per-company choices |
+| `~/.alacran/chats/` | Transcripts, chat settings, queued messages, and the default AI and level |
+| `~/.alacran/company-runs/` | Each job's log, lock and "before" |
+| `~/.alacran/team-runs/` | Team runs and their saved originals |
+| `~/.alacran/memory-proposals/`, `~/.alacran/tool-actions/` | Facts and app actions waiting for an answer |
+| `~/.alacran/company-links.json` | Sharing links |
+| `~/.alacran/schedules.json`, `~/.alacran/schedules-last-run.json` | Daily jobs, and when each last ran |
+| `~/.alacran/routines-on.json`, `~/.alacran/routines-last-run.json` | Which routines are on here, and when each last ran |
+| `~/.alacran/terminal-workspaces.json` | Terminal groups |
+| `~/.alacran/agent-runs/`, `~/.alacran/agent-worktrees/` | Background runs started from the Terminal |
+| `~/.alacran/skills/`, `~/.alacran/mcp-pool.json` | Imported skills and tools |
+| `~/.alacran/composio.json`, `~/.alacran/voice.json` | Composio key; assistant and voice settings |
+| `~/.alacran/run-tmp/`, `~/.alacran/chat-scratch/`, `~/.alacran/assistant-workspace/` | Short-lived working files |
+| `~/.alacran/trash/` | Chats and files deleted in the app |
+| `~/.alacran/update-check.json`, `~/.alacran/update/` | The last version check; a downloaded Linux update |
+| `~/.alacran/migration-1.0.json`, `~/.alacran/migration-chats-1.0.json` | One-time moves already done |
+
+Files with two writers are split so each has one. For example, the page writes
+`~/.alacran/schedules.json` and the timer writes `~/.alacran/schedules-last-run.json`.
+
+**In the company's folder**
+
+| Path | Holds |
+|---|---|
+| `definitions/ontology/company.yaml` | The company file |
+| `definitions/preferences.md`, `definitions/departments.yaml` | Standing rules; the user's own departments |
+| `definitions/integrations/assistant.yaml` | The assistant's name, granted apps and routines |
+| `docs/decisions/`, `docs/retros/`, `notes/`, `records/` | The memory itself |
+| `.agents/skills/` | Skills, with generated copies for Claude Code and Kiro |
+| `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md` | Working agreement, a pointer to it, and where things stand |
+| `state/` | Generated files and chat uploads, kept out of git |
+| `.env` | A key saved for this company only, kept out of git |
+
+**Development**
+
+| Path | Holds |
+|---|---|
+| `.data/` | The same as the first table, for `npm run dev`. Gitignored, so a company added in development doesn't appear in the installed app |
+
+## Pages and redirects
+
+`lib/os/nav.ts` is the menu. The real pages:
+
+| Address | Shows |
+|---|---|
+| `/` | All companies |
+| `/welcome` | First launch |
+| `/c/<company>/chat/<chat>` | The chat, which is the company's home. Skills, the Files panel and the tray open inside it |
+| `/c/<company>/records` | Records, by department |
+| `/c/<company>/agents` | Company profile |
+| `/c/<company>/activity` | What changed, from git |
+| `/c/<company>/files` | All files and jobs. Not in the menu |
+| `/c/<company>/terminal` | Terminal, in the menu in Advanced mode |
+| `/system/connectors` | Apps |
+| `/system/settings` | Preferences |
+
+Everything else is an old address that redirects, so no old link breaks. Some are in
+`next.config.ts` and the rest go through `legacyRedirect` in
+`lib/os/active-company.ts`. `lib/redirects.test.ts` pins them.
+
+**Advanced mode** (`lib/advanced-mode.ts`) is stored in the browser. A new install
+starts with it off. It adds the Terminal, the Files panel, daily schedules, GitHub skill
+import and Start empty. A new feature starts hidden in simple mode and is opened up on
+purpose, never the reverse.
+
+## Packaging and updates
+
+[`docs/native-app.md`](native-app.md) describes the window and what each platform needs.
+
+- **Linux:** `scripts/package-linux.sh` builds the `.deb`. It uses the system's Node. The
+  server downloads and installs updates itself (`lib/updates/update-actions.ts`), after
+  `lib/updates/verify-signature.ts` checks the release was signed with this project's
+  key.
+- **Mac:** the Mac shell bundles Node, shows the window and installs updates. The page
+  finds it through `lib/updates/desktop-updater.ts`. `canAutoUpdate`
+  (`lib/updates/can-auto-update.ts`) means "can this server install an update", so it is
+  true on Linux only.
+- **Windows:** no build exists.
+
+## Tests
+
+`npm test` runs Vitest (`vitest.config.ts`) in a plain Node environment: no browser, no
+network, no real subprocess, no real clock. [`AGENTS.md`](../AGENTS.md) has the testing
+rules. Three to know first:
+
+- Pass a fake for every exec, spawn, file and clock function. One left at its default
+  can write to your real data.
+- Read the real bundled template when testing the template.
+- Never let an automated test run a real AI to completion.
+
+## Deliberately not abstracted
 
 | Not built | Why |
 |---|---|
-| `BrowserProvider` interface | `claude --chrome` has no equivalent in any other CLI, Kiro included. One implementation. The caller gates on the executor id instead. |
-| Tool / connector registry | Four integrations exist (gog, gh, Notion, MCP presets). Build from repeated behaviour, not a catalogue. |
-| Portable skill format (`skill.yaml` + compiler) | The template's `.md` files are deliberately usable directly from a terminal. A compiler would take that away for a runtime that doesn't exist. |
-| Generic plugin/workflow packaging | Investigated; the real ecosystem was too bespoke to justify a generic format. Still on the roadmap as *named, not designed*. |
-| A unified `AgentPermissions` type | Would have to degrade to the weakest executor. The two registered executors express scope in different media (argv vs. a config file), which `prepareExecutorScope` handles without a shared vocabulary. |
-| A capability matrix UI | One `limitations?: string[]` per executor, rendered by the picker. Prose the user reads at the moment of choosing beats a grid nobody maps onto their own question. |
+| A browser-driving interface shared by all AIs | Only Claude Code has one (`claude --chrome`) |
+| One permissions type for every AI | It would have to match the weakest. Each AI takes its limits differently, and `lib/executor-scope.ts` covers the one that needs a file |
+| A general plugin or workflow format | Skills already are the portable format; a second would compete with it |
+| A stored list of which packs a company has | `lib/vendored-skills.ts` works it out from the files, so it can't be wrong |
 
-The related standing rule: **ship only what has been run end to end.** Three
-executors sat registered for ~30 slices with only `--help` verified and were
-removed rather than left shipping untested. A verified `--help` is not a
-verified capability — and v102 sharpened it: Kiro's own `agent validate` exits 0
-on malformed JSON and accepts invented fields, so even a vendor's validator is
-not a verified capability. Only a live run is.
+The related rule: **ship only what has been run end to end.** A flag seen in `--help` is
+not a verified feature.
 
----
-
-## 14. Where to look first
+## Where to look first
 
 | Question | File |
 |---|---|
-| What companies exist? | `lib/get-effective-agents.ts` |
-| What can a command do? | `lib/company-commands/types.ts` + `registry.ts` |
-| How does a run actually happen? | `lib/company-commands/run-company-command-impl.ts` |
-| Which CLI, which flags? | `lib/ai-executors.ts` (isomorphic — no `node:fs` here) |
-| How is the edit scope written? | `lib/executor-scope.ts` |
-| Can this path be written? | `lib/path-guard.ts` + `lib/resolve-known-skill.ts` |
-| Where is state? | `lib/data-dir.ts` |
-| What runs unattended? | `instrumentation.ts` → `lib/schedules/schedules-impl.ts` |
-| Why is it like this? | `CLAUDE.md`, then `CHANGELOG.md` |
+| Which companies exist? | `lib/get-effective-agents.ts` |
+| What happens when I send a message? | `lib/chat-engine/sessions.ts` |
+| Why did a card appear, or not? | `lib/chat-engine/policy.ts` |
+| What does the AI know at the start of a chat? | `lib/chat-engine/seed.ts` |
+| What can a job do? | `lib/company-commands/types.ts` and `lib/company-commands/registry.ts` |
+| How does a job run? | `lib/company-commands/run-company-command-impl.ts` |
+| Why did a result wait instead of saving? | `commitFinishedRun` in `lib/schedules/schedules-impl.ts` |
+| Which AI, with which arguments? | `lib/ai-executors.ts` |
+| Can this path be written? | `lib/path-guard.ts` and `lib/resolve-known-skill.ts` |
+| Where is this stored? | `lib/data-dir.ts` |
+| What runs with nobody there? | `instrumentation.ts` |
+| Why is it like this? | [`CHANGELOG.md`](../CHANGELOG.md) |

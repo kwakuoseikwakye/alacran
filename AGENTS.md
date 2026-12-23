@@ -488,7 +488,7 @@ Work is done one versioned slice at a time, each merged before the next starts:
 
 ## Releases
 
-Merging to `master` does not ship anything. Installed copies learn of an update
+Merging to `main` does not ship anything. Installed copies learn of an update
 only from a newly published release on the public releases repository, and
 `package.json`'s version is the only source of `APP_VERSION`
 (`lib/app-version.ts`), the number the update checker compares against. Releases

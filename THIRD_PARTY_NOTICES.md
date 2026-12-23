@@ -8,33 +8,27 @@ here; each ships its own licence in `node_modules` and is declared in
 ## Fonts
 
 Self-hosted on the marketing site in `landing/fonts/`. The copyright and licence
-lines below are read from each font file's own metadata.
+lines below are from [`landing/fonts/README.md`](landing/fonts/README.md).
 
-| File | Font | Copyright line in the font file | Licence |
+| File | Font | Copyright | Licence |
 | --- | --- | --- | --- |
-| `bigshoulders.woff2` | Big Shoulders Display | Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders) | SIL Open Font License 1.1 (https://scripts.sil.org/OFL) |
-| `franklin.woff2` | Libre Franklin | Copyright 2020 The Libre Franklin Project Authors (https://github.com/googlefonts/Libre-Franklin) | SIL Open Font License 1.1 (https://openfontlicense.org) |
-| `specialelite.woff2` | Special Elite | Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI) | Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0) |
+| `onest.woff2` | Onest | 2021 The Onest Project Authors (https://github.com/simpals/onest) | SIL Open Font License 1.1 |
+| `jetbrainsmono.woff2` | JetBrains Mono | 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
 
 The full licence text for each font sits beside the files, in `landing/fonts/` (see the
 README there).
 
 The desktop app also uses JetBrains Mono, loaded through `next/font`, which
-downloads and self-hosts it at build time. It is licensed under the SIL Open Font
-License 1.1 and is not committed to this repository.
-
-## 3D models
-
-`components/os/dashboard/office-models/*.glb` is the Furniture Kit (2.0) by
-Kenney (www.kenney.nl), released under Creative Commons Zero (CC0 1.0). Kenney's
-own `License.txt` sits beside the models. Credit is appreciated but not required.
+downloads and self-hosts it at build time, under the same licence. That copy is
+not committed to this repository; the website's copy above is.
 
 ## Brand icons
 
 `lib/brand-icons.ts` and `landing/brands.js` contain path data extracted by
 `scripts/generate-brand-icons.mjs` from [Simple Icons](https://simpleicons.org/),
 released under CC0 1.0. Each mark remains the trademark of its owner; see
-"Trademarks" in [README.md](README.md).
+"Source, licence and trademarks" in the
+[README](README.md#source-licence-and-trademarks).
 
 ## Vendored skill packs
 
@@ -57,4 +51,5 @@ is licensed separately under MIT; see `templates/company-starter/LICENSE.md`.
 ## Trademarks
 
 Third-party names and logos belong to their owners. Alacrán is not affiliated with
-or endorsed by them. See "Trademarks" in [README.md](README.md).
+or endorsed by them. See "Source, licence and trademarks" in the
+[README](README.md#source-licence-and-trademarks).
