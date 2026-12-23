@@ -134,7 +134,8 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Jobs and routines**
 
 - Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
-- A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed. At Full access or Auto a clean result saves itself, except from a digest or a job made to read outside text, which waits. At Ask it waits for you.
+- A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed.
+- At Full access or Auto a clean job result saves itself, except from a digest or a job made to read outside text, which waits. At Ask it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
 
 **Records and departments**
@@ -145,7 +146,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
 - **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
-- **Google, Outlook, GitHub and Beeper** are commands your AI runs. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names a protected file, and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
+- **Google, Outlook, GitHub and Beeper** are commands your AI runs. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
 - Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
 
 **Backup**
