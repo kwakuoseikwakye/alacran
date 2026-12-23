@@ -44,7 +44,7 @@ export function Shell({
   companyId: string | null
   pendingReviews: number
   commands: PaletteCommand[]
-  companies?: Array<{ id: string; name: string }>
+  companies?: Array<{ id: string; name: string; logo?: string }>
   /** The company's assistant and its newest chats, from the company layout; none on the root fallback. */
   assistant?: SidebarAssistant
   rootFallback?: boolean

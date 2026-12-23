@@ -54,7 +54,7 @@ export async function buildCheckNotionPrefetch(ctx: PrefetchContext): Promise<Pr
     return {
       ok: false,
       message:
-        'No Notion connection found for this company. Use the api-connect skill ("connect Notion") first — it saves NOTION_TOKEN to this repo\'s own .env, outside this app entirely.',
+        "Notion isn't connected for this company. Connect it on the Apps page, or give this company its own key on its Company profile, under More settings.",
     }
   }
 

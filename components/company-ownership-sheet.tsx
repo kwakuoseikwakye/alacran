@@ -31,8 +31,8 @@ export function CompanyOwnershipSheet({ agentId, companyName }: { agentId: strin
 
   return (
     <>
-      <Button size="sm" variant="outline" className="w-full" onClick={handleOpen} disabled={pending}>
-        {pending ? "Loading…" : "View ownership"}
+      <Button size="sm" variant="outline" onClick={handleOpen} disabled={pending}>
+        {pending ? "Loading…" : "View"}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-xl">
@@ -71,12 +71,9 @@ export function CompanyOwnershipSheet({ agentId, companyName }: { agentId: strin
               <section className="space-y-1.5">
                 <h3 className="font-medium">One thing a backup does not carry</h3>
                 <p className="text-muted-foreground">
-                  If you&apos;ve given this company its own Stripe, Slack, Notion, or other account instead of
-                  the one set up on this computer, that choice stays on this computer only — it is not part of
-                  the backup. If you ever restore this company on another computer, it will quietly go back to
-                  using whatever account is set up there, which could mean charging the wrong Stripe account or
-                  posting to the wrong Slack. After restoring somewhere else, check &quot;What this company
-                  uses&quot; and give it its own accounts again if it still needs them.
+                  If you&apos;ve connected this company to its own Notion instead of the one set up on this
+                  computer, that key stays here and is not part of the backup. After restoring this company on
+                  another computer, connect its Notion again in More settings.
                 </p>
               </section>
               <section className="space-y-1.5">

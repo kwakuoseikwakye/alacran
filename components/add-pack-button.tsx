@@ -49,7 +49,7 @@ export function AddPackButton({
   return (
     <div className="space-y-1">
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Add a starter pack
+        Choose a pack
       </Button>
       {message && <p className="text-xs text-destructive">{message}</p>}
 

@@ -2,6 +2,7 @@ import { writeFile, readFile, chmod } from "node:fs/promises"
 import path from "node:path"
 import { getEffectiveAgents } from "./get-effective-agents"
 import { ENV_KEY_PATTERN } from "./os/connectors/creds"
+import { namesFor } from "./credentials/resolve"
 import { defaultExecFile } from "./default-exec-file"
 import type { ExecFileFn } from "./terminal-launch-command"
 
@@ -127,7 +128,11 @@ export async function saveCompanyCredentialImpl(
     // file — an existing .env keeps whatever mode it already had — hence the
     // explicit chmod after, for the overwrite case. Same pattern as
     // lib/voice/settings-impl.ts's writeSettings.
-    await writeFile(target, upsertCompanyEnvText(current, key, value), { encoding: "utf-8", mode: 0o600 })
+    // One secret can sit under two names (NOTION_TOKEN, NOTION_API_KEY). All go, and the new one is saved under the
+    // name read first, so an old key can neither win over a new one nor survive being removed.
+    const names = namesFor(key)
+    const cleared = names.reduce((text, name) => upsertCompanyEnvText(text, name, ""), current)
+    await writeFile(target, value ? upsertCompanyEnvText(cleared, names[0], value) : cleared, { encoding: "utf-8", mode: 0o600 })
     await chmod(target, 0o600).catch(() => {})
   } catch (err) {
     // A bare "use server" wrapper turns any throw into Next's redacted

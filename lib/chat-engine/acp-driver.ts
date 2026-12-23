@@ -30,7 +30,7 @@ export type AcpAgentId = "codex" | "google-antigravity"
 type AcpConfig = {
   command: string
   args: string[]
-  /** The mode for Ask (and every unattended or read-only run), and for Auto. */
+  /** The mode for Ask (and every unattended or read-only run), and for Auto and Full access. */
   modes: { ask: string; auto: string }
   /**
    * Tried once when session/new answers "Authentication required", and only after `signedIn` confirms the CLI already
@@ -42,7 +42,8 @@ type AcpConfig = {
 
 export const ACP_AGENTS: Record<AcpAgentId, AcpConfig> = {
   // Modes from session/new: default ("Ask before edits and commands"), accept-edits, auto ("Approve edits and safe
-  // commands; ask before irreversible actions"), plan.
+  // commands; ask before irreversible actions"), plan. Full access runs in auto too: `decide()` says yes to the
+  // commands and files it still asks about, and a connected app stays a card.
   "google-antigravity": { command: "agy", args: ["acp"], modes: { ask: "default", auto: "auto" } },
   // Modes from session/new: read-only ("Requires approval to edit files and access the internet"), workspace-write,
   // agent ("Auto review: only ask for actions detected as potentially unsafe", Codex's own default), agent-full-access.
@@ -53,7 +54,7 @@ export const isAcpAgent = (id: string): id is AcpAgentId => id in ACP_AGENTS
 
 /** The agent's mode for a level. Unattended and read-only runs always take the mode that asks. */
 export const acpMode = (agent: AcpAgentId, level: Level, o: { unattended?: boolean; readOnly?: boolean } = {}): string =>
-  !o.unattended && !o.readOnly && (level === "auto-edits" || level === "approve-for-me") ? ACP_AGENTS[agent].modes.auto : ACP_AGENTS[agent].modes.ask
+  o.unattended || o.readOnly || level === "ask" ? ACP_AGENTS[agent].modes.ask : ACP_AGENTS[agent].modes.auto
 
 /** Whether the CLI already holds a sign-in: its status command exits 0 (`codex login status`: 0 "Logged in using ChatGPT", 1 "Not logged in", measured). */
 export type SignedInFn = (command: string, args: string[]) => Promise<boolean>

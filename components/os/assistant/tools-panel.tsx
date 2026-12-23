@@ -17,6 +17,8 @@ export { TERMINAL_ONLY_NOTE }
 export function toolRowState(tool: ConnectedTool | undefined, canUseInChat: boolean): { note: string; stale: boolean } {
   if (!tool) return { note: "No longer connected. It is ignored in chat.", stale: true }
   if (!canUseInChat) return { note: TERMINAL_ONLY_NOTE, stale: false }
+  // Pages read Composio's tool list from the cache only, so an empty one means "not read yet", never "can't read".
+  if (tool.kind === "composio" && !tool.readTools.length) return { note: "Reads in chat · Anything that sends or changes waits for your OK in the chat", stale: false }
   if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait for your OK in the chat.", stale: false }
   return { note: `Reads in chat: ${tool.readTools.length} tools · Anything that sends or changes waits for your OK in the chat`, stale: false }
 }
@@ -34,7 +36,7 @@ export function ToolsPanel({ companyId, tools, granted, canUseInChat, editable }
       setError(res.ok ? null : res.message)
       if (res.ok) router.refresh()
     })
-  if (!rows.length) return <p className="text-sm">No connected tools yet. Add one under Connected tools, then let the assistant use it here.</p>
+  if (!rows.length) return <p className="text-sm">No connected tools yet. Add one on the Apps page, then let the assistant use it here.</p>
   return (
     <div className="grid gap-3">
       <ul className="grid gap-2">

@@ -11,7 +11,6 @@ import { readMcpServers } from "./mcp-servers-config"
 import { readMcpPool } from "./mcp-pool"
 import { getAiExecutorIdForAgent } from "./ai-executor-registry"
 import { resolveCredential } from "./credentials/resolve"
-import { machineInboxOptions, readCompanyInboxSlot } from "./company-inbox"
 import type { AvailablePack } from "@/components/add-pack-button"
 import type { McpServer } from "./mcp-servers-config"
 import type { CredentialSource } from "./credentials/resolve"
@@ -21,9 +20,8 @@ import type { CredentialSource } from "./credentials/resolve"
 // current (lib/vendored-skills.ts).
 const PACKS_ROOT = path.join(process.cwd(), "templates", "packs")
 
-/** The services a company can point at its own account instead of the
- *  machine default. Stripe/Slack/Notion, per the spec — the three that cost
- *  money or post somewhere on the company's behalf if inherited silently. */
+/** Keys a company may hold for itself. Only Notion's is read (lib/notion/read-notion-token.ts); a Stripe or Slack key
+ *  saved by an earlier version is listed only so it can be removed. */
 const CREDENTIAL_ROWS: { key: string; label: string }[] = [
   { key: "STRIPE_SECRET_KEY", label: "Stripe" },
   { key: "SLACK_BOT_TOKEN", label: "Slack" },
@@ -63,10 +61,6 @@ export type AgentCardFlags = {
   googleAccounts?: string[]
   /** Stripe/Slack/Notion, resolved: machine default, this company's own, or unset. */
   credentialRows?: CredentialRowFlag[]
-  /** This machine's inboxes, by slot and address — what the picker offers. */
-  inboxOptions?: { slot: number; email: string }[]
-  /** Which slot this company has chosen, or null for "not chosen yet". */
-  inboxSlot?: number | null
 }
 
 /**
@@ -130,8 +124,6 @@ export async function getAgentCardFlags(agent: Agent): Promise<AgentCardFlags> {
         })
       )
     : undefined
-  const inboxOptions = isCommandSet ? machineInboxOptions() : undefined
-  const inboxSlot = isCommandSet ? await readCompanyInboxSlot(agent.rootPath) : undefined
 
   return {
     showVerifyButton: isAiCompanyStarterMain,
@@ -166,7 +158,5 @@ export async function getAgentCardFlags(agent: Agent): Promise<AgentCardFlags> {
     mcpPool,
     googleAccounts,
     credentialRows,
-    inboxOptions,
-    inboxSlot,
   }
 }

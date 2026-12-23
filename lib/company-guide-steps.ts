@@ -77,7 +77,7 @@ export function buildGuideSteps(flags: CompanyGuideFlags, advanced = true): Guid
     { show: true, label: "Skills", blurb: SKILLS_POINTER_BLURB },
     { show: flags.showBackupButton, label: "Back up to GitHub", blurb: BACKUP_BLURB },
     { show: flags.showOwnershipButton, label: "View ownership", blurb: OWNERSHIP_BLURB },
-    { show: flags.showGoogleAccountsPicker, label: "Inbox accounts", blurb: GOOGLE_ACCOUNTS_BLURB },
+    { show: flags.showGoogleAccountsPicker, label: "Google accounts", blurb: GOOGLE_ACCOUNTS_BLURB },
     { show: flags.removable, label: "Remove", blurb: REMOVE_BLURB },
     { show: true, label: "Avatar", blurb: AVATAR_BLURB },
   ]

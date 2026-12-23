@@ -199,8 +199,15 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
 
   // 1. Nobody is here.
   if (input.unattended) return "deny"
-  // 2. Key files: never, at any level. A `.env` anywhere counts.
-  if (any((p) => isCompanyKeyFile(path.relative(root, p)) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
+  // 2. Key files: never. A `.env` anywhere counts. At Full access only Alacrán's own saved keys do.
+  const full = input.level === "full-access"
+  if (any((p) => (!full && isCompanyKeyFile(path.relative(root, p))) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
+  // 2a. Full access (owner, 2026-12-23: "All I mean is the bash commands... accessing a certain file or folder... I
+  // don't need to be pressing allow every time"): a command, a file or folder anywhere, and a web page are never asked
+  // about. A connected app is not part of it and keeps the rules below, so it is a card: Claude Code names one "tool",
+  // Codex and Antigravity report one as "other", which is also every step the app can't name.
+  // A team's planner and checker still change no file. What was read still taints the session (sessions.ts).
+  if (full && input.kind !== "tool" && input.kind !== "other") return (input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind) ? "deny" : "allow"
   // 3. Text people outside the company wrote: never read by a file tool (it reaches the chat fenced, by the app).
   // What linked companies share (SHARED_FILE) is readable, so a long chat can re-read it as the Terminal does.
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))))) return "deny"
@@ -237,7 +244,6 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   if (input.tainted && !auto) return "card"
   // 9-11. The level.
   if (auto) return CHANGES.includes(input.kind) ? "allow" : "card"
-  if (input.level === "full-access") return CHANGES.includes(input.kind) ? "allow" : "card"
   return "card"
 }
 

@@ -43,7 +43,8 @@ import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
 import { assistantChatsDir, chatFile, listChats, MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
-import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type QueuedMessage, type UserTurn } from "@/lib/chat/thread"
+import { QUEUE_MAX, withQueue } from "@/lib/chat/queue"
 import { chatCatalogs, createAcpDriver, isAcpAgent } from "./acp-driver"
 import { createClaudeDriver, runsAuto } from "./claude-driver"
 import { gateApprovalMessage, parseGateBlocks } from "./gate"
@@ -61,8 +62,8 @@ import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
  * One live agent session per chat (spec §6.3). The session, not the page, owns
  * an answer: leaving the page or losing the stream never stops one; Stop does.
  * Every permission the agent asks for goes through `decide`, and a carded one
- * waits for the person while the session lives. A switch of agent, model,
- * effort or level, an idle timeout and a crash all close the session; the next
+ * waits for the person while the session lives, however long that takes. A switch of agent, model,
+ * effort or level, an idle timeout (never while a person's answer is being written) and a crash all close the session; the next
  * message starts a fresh one from the app's own transcript (the seed).
  *
  * `startChat` is the front door every sender uses (the chat route, send-later,
@@ -332,11 +333,11 @@ type Session = {
   d: Deps
 }
 type Listener = (e: ChatEvent) => void
-type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean }
+type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean; /** The message each chat is answering, from the moment it is saved. */ answering: Map<string, { turn: UserTurn; at: string }>; /** Chats where "Send now" was pressed: the queue goes on even though the answer was stopped. */ sendNow: Set<string>; /** Chats whose queue is being sent from; true once another answer ended meanwhile, so it looks again. */ flushing: Map<string, boolean> }
 const REGISTRY = Symbol.for("alacran.chatEngineSessions")
 function registry(): Registry {
   const g = globalThis as typeof globalThis & { [REGISTRY]?: Registry }
-  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false })
+  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false, answering: new Map(), sendNow: new Set(), flushing: new Map() })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
 const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => !s.stale && s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
@@ -355,7 +356,7 @@ function emit(key: string, event: ChatEvent): void {
 function snapshotOf(s: Session | undefined): LiveAnswer | null {
   const live = s?.live
   if (!s || !live) return null
-  return { turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], activity: live.activity, startedAt: live.startedAt, agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
+  return { turn: live.turn, turnId: live.turn.id, text: live.shown, steps: [...live.steps], cards: [...live.cards], activity: live.activity, startedAt: live.startedAt, agentId: s.selection.agentId, model: s.selection.model, ...(s.selection.effort ? { effort: s.selection.effort } : {}) }
 }
 
 const expired = (cards: ChatCard[]): ChatCard[] => cards.map((c) => (c.kind === "permission" && c.outcome === "pending" ? { ...c, outcome: "expired" as const } : c))
@@ -382,7 +383,14 @@ function upsertStep(live: Live, step: Step): void {
 
 function armIdle(s: Session): void {
   s.cancelIdle()
-  s.cancelIdle = s.d.startTimer(IDLE_MS, () => void closeSession(s))
+  // An answer in progress is never idle, however quiet: a build can print nothing for half an hour, and a card can wait
+  // for the person all morning. Closing here used to end the answer as "stopped" after 15 quiet minutes, and the work
+  // was paid for twice. A process that dies says so itself. Only an unattended turn, which nobody can press Stop on,
+  // keeps the limit.
+  s.cancelIdle = s.d.startTimer(IDLE_MS, () => {
+    if (s.live && !s.live.unattended) armIdle(s)
+    else void closeSession(s)
+  })
 }
 
 /** Records the usage the CLI printed, per AI, failed answers included. */
@@ -636,17 +644,29 @@ export async function sendMessage(
 const NO_DRIVER: Driver = { start: async () => {}, send: () => {}, answer: () => {}, stop: () => {}, close: () => {}, onEvent: () => {} }
 
 /** Live events for one chat: a snapshot first (the live answer, or null), then everything as it happens. Unsubscribing never stops an answer. */
-export function subscribe(ref: ChatRef, listener: Listener): () => void {
+export function subscribe(ref: ChatRef, listener: Listener, deps: { dataDir?: string } = {}): () => void {
   const reg = registry()
   const key = keyOf(ref)
   const set = reg.listeners.get(key) ?? new Set<Listener>()
   reg.listeners.set(key, set)
   set.add(listener)
   try {
-    listener({ type: "snapshot", live: snapshotOf(reg.sessions.get(key)) })
+    const started = reg.answering.get(key)
+    // Saved but its session isn't up yet (choosing the model, reading the company): already an answer in progress.
+    const starting: LiveAnswer | null = started ? { turn: started.turn, turnId: started.turn.id, text: "", steps: [], cards: [], agentId: "", model: "", activity: "thinking", startedAt: started.at } : null
+    listener({ type: "snapshot", live: snapshotOf(reg.sessions.get(key)) ?? starting })
   } catch {
     // Its own problem.
   }
+  // The page empties its queue on a snapshot, so only a queue with something in it is sent.
+  void withQueue(ref, deps, (q) => q, (items) => {
+    if (items.length === 0 || !set.has(listener)) return
+    try {
+      listener({ type: "queue", items })
+    } catch {
+      // As above.
+    }
+  }).catch(() => {})
   return () => {
     set.delete(listener)
     if (set.size === 0 && reg.listeners.get(key) === set) reg.listeners.delete(key)
@@ -764,6 +784,9 @@ export function _resetForTests(): void {
   reg.sessions.clear()
   reg.listeners.clear()
   reg.oneOffs.clear()
+  reg.answering.clear()
+  reg.sendNow.clear()
+  reg.flushing.clear()
 }
 
 // ---------- the front door ----------
@@ -866,7 +889,9 @@ export async function startChat(
     return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
   }
 
-  emit(keyOf(ref), { type: "start", turn })
+  const key = keyOf(ref)
+  if (!compact) registry().answering.set(key, { turn, at: d.now().toISOString() })
+  emit(key, { type: "start", turn })
   const done = (compact ? summarize(d, agent, ref, turn, saved, answerId, history) : answer(d, agent, ref, turn, answerId, input.unattended === true))
     .catch(async () => {
       const fallback: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "failed", text: "", sources: [], cards: [], failure: chatFailure("other", "The AI"), executorId: "unknown", at: d.now().toISOString() }
@@ -875,8 +900,96 @@ export async function startChat(
       emit(keyOf(ref), { type: "end", answer: fallback })
       return fallback
     })
-    .finally(() => releaseLock(lock))
+    .finally(() => {
+      registry().answering.delete(key)
+      return releaseLock(lock)
+    })
+  void done.then((a) => (a.status === "finished" || registry().sendNow.has(key) ? flushQueue(ref, deps) : undefined)).catch(() => {})
   return { ok: true, turn, done }
+}
+
+// ---------- the queue: messages typed while an answer is being written ----------
+
+const announceQueue = (ref: ChatRef) => (items: QueuedMessage[]) => emit(keyOf(ref), { type: "queue", items })
+
+/**
+ * Sends the first queued message, if the chat is free. Each finished answer calls this, so the queue empties one
+ * answer at a time. After a stopped or failed answer it waits: Stop means stop, and a failure (no usage left, signed
+ * out) would only fail again for every message in it. A refusal leaves the message where it is.
+ */
+async function flushQueue(ref: ChatRef, deps: EngineDeps): Promise<void> {
+  const reg = registry()
+  const key = keyOf(ref)
+  if (reg.flushing.has(key)) return void reg.flushing.set(key, true)
+  reg.flushing.set(key, false)
+  try {
+    const [next] = await withQueue(ref, deps, (q) => q)
+    reg.sendNow.delete(key)
+    if (!next) return
+    const started = await startChat({ companyId: ref.companyId, chatId: ref.chatId, turnId: next.id, text: next.text, ...(next.replyTo ? { replyTo: next.replyTo } : {}) }, deps)
+    if (started.ok) await withQueue(ref, deps, (q) => q.filter((m) => m.id !== next.id), announceQueue(ref))
+  } finally {
+    const again = reg.flushing.get(key)
+    reg.flushing.delete(key)
+    // An answer that ended before its own message had left the queue still sends the next one.
+    if (again) await flushQueue(ref, deps)
+  }
+}
+
+type QueueResult = { ok: true; items: QueuedMessage[] } | { ok: false; status: number; message: string }
+
+/** Adds a message to the chat's queue. If the answer ended while it was on its way, it is sent at once. */
+export async function queueMessage(ref: ChatRef, input: { id: unknown; text: unknown; replyTo?: unknown }, deps: EngineDeps = {}): Promise<QueueResult> {
+  const no = (status: number, message: string): QueueResult => ({ ok: false, status, message })
+  const text = typeof input.text === "string" ? input.text.trim() : ""
+  if (typeof input.id !== "string" || !TURN_ID.test(input.id)) return no(400, "That message couldn't be queued, so try again.")
+  if (!text) return no(400, "There's nothing to send yet.")
+  if (text.length > MAX_MESSAGE_LENGTH) return no(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
+  if (text.includes("\0")) return no(400, "That message has a character that can't be sent, so it's still in the box.")
+  if (!(await resolve(deps).agents()).some((a) => a.id === ref.companyId)) return no(404, "I can't find that company.")
+  const item: QueuedMessage = { id: input.id, text, ...(typeof input.replyTo === "string" && CARD_ID.test(input.replyTo) ? { replyTo: input.replyTo } : {}) }
+  let full = false
+  await ensureChatDir(ref, { dataDir: deps.dataDir })
+  const items = await withQueue(
+    ref,
+    deps,
+    (q) => {
+      if (q.some((m) => m.id === item.id)) return q
+      full = q.length >= QUEUE_MAX
+      return full ? q : [...q, item]
+    },
+    announceQueue(ref)
+  )
+  if (full) return no(409, `${QUEUE_MAX} messages are already waiting, so that one is still in the box.`)
+  if (!registry().answering.has(keyOf(ref))) void flushQueue(ref, deps).catch(() => {})
+  return { ok: true, items }
+}
+
+/** Takes a queued message back. One already sent is simply not there. */
+export async function unqueueMessage(ref: ChatRef, id: string, deps: EngineDeps = {}): Promise<QueueResult> {
+  return { ok: true, items: await withQueue(ref, deps, (q) => (q.some((m) => m.id === id) ? q.filter((m) => m.id !== id) : q), announceQueue(ref)) }
+}
+
+/** Send now: the message goes to the front, and the answer in progress is stopped to make room. Its session, and all it knows, stays. */
+export async function sendQueuedNow(ref: ChatRef, id: string, deps: EngineDeps = {}): Promise<QueueResult> {
+  let found = false
+  const items = await withQueue(
+    ref,
+    deps,
+    (q) => {
+      const item = q.find((m) => m.id === id)
+      found = item !== undefined
+      return item ? [item, ...q.filter((m) => m !== item)] : q
+    },
+    announceQueue(ref)
+  )
+  if (!found) return { ok: false, status: 404, message: "That message isn't waiting any more." }
+  const reg = registry()
+  if (reg.answering.has(keyOf(ref))) {
+    reg.sendNow.add(keyOf(ref))
+    stopAnswer(ref)
+  } else await flushQueue(ref, deps)
+  return { ok: true, items }
 }
 
 /**

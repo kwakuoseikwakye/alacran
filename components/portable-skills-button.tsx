@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { addPortableSkills, previewPortableSkills } from "@/lib/add-portable-skills"
 
-export function PortableSkillsButton({ agentId, companyName }: { agentId: string; companyName: string }) {
+export function PortableSkillsButton({ agentId, companyName, label = "Let any AI run these commands" }: { agentId: string; companyName: string; label?: string }) {
   const router = useRouter()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -53,7 +53,7 @@ export function PortableSkillsButton({ agentId, companyName }: { agentId: string
   return (
     <div className="space-y-1">
       <Button size="sm" variant="outline" onClick={openDialog} disabled={pending}>
-        {pending ? "Moving…" : "Let any AI run these commands"}
+        {pending ? "Moving…" : label}
       </Button>
       {message && <p className="text-xs text-destructive">{message}</p>}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

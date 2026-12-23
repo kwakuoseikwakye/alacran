@@ -40,6 +40,8 @@ async function started(over: { stopGraceMs?: number } = {}, selection: Selection
 
 afterEach(() => vi.useRealTimers())
 
+const ASKING = LEVELS.filter((l) => l !== "full-access")
+
 describe("claudeEngineArgs", () => {
   it("readOnly adds the file-changing tools to the denied list, and nothing else does", () => {
     const denied = (a: string[]) => after(a, "--disallowedTools").split(",")
@@ -61,9 +63,13 @@ describe("claudeEngineArgs", () => {
 
   // AC2 (owner, 2026-12-12): Auto is Claude Code's own auto mode, the one the owner's Terminal runs through
   // `defaultMode: "auto"`. Ask is the mode that asks.
-  it("Auto and approve-for-me use Claude Code's auto mode; Ask and full access use the mode that asks", () => {
+  it("Auto and approve-for-me use Claude Code's auto mode; Ask and Full access use the mode that asks, so every request reaches the app", () => {
     for (const level of ["auto-edits", "approve-for-me"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("auto")
-    for (const level of ["ask", "full-access"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("manual")
+    expect(after(args({ selection: { ...SELECTION, level: "ask" } }), "--permission-mode")).toBe("manual")
+    const full = args({ selection: { ...SELECTION, level: "full-access" } })
+    // Never bypassPermissions: that mode asks nobody, connected apps included. decide() says yes to commands and files.
+    expect(after(full, "--permission-mode")).toBe("manual")
+    expect(JSON.parse(after(full, "--settings"))).toEqual({})
   })
 
   it.each(LEVELS)("AC7: an unattended run uses the mode that asks and today's ask rules, at %s", (level) => {
@@ -78,7 +84,7 @@ describe("claudeEngineArgs", () => {
   it("AC2: at Auto no command is forced to the app, and every file change still is; Ask is unchanged", () => {
     expect(JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask).toEqual(["Edit", "Write", "NotebookEdit", ...bashProtectedAsks()])
     expect(after(args({ selection: { ...SELECTION, level: "auto-edits" } }), "--settings")).toBe(claudeEngineSettings({ unattended: false, level: "auto-edits" }))
-    for (const level of ["ask", "approve-for-me", "full-access"] as const) {
+    for (const level of ["ask", "approve-for-me"] as const) {
       expect(JSON.parse(claudeEngineSettings({ unattended: false, level })).permissions.ask).toEqual(["Bash", "Edit(./definitions/**)", "Write(./definitions/**)"])
     }
     expect(claudeEngineSettings({ unattended: false })).toBe(claudeEngineSettings({ unattended: false, level: "ask" }))
@@ -95,7 +101,7 @@ describe("claudeEngineArgs", () => {
   })
 
   // AC5: at Auto a command no longer comes to a card, so a command naming a floor path is refused by Claude Code.
-  it.each(LEVELS)("AC5: a command naming a key file, a .env or outside text is denied, in both shapes, at %s", (level) => {
+  it.each(ASKING)("AC5: a command naming a key file, a .env or outside text is denied, in both shapes, at %s", (level) => {
     for (const unattended of [false, true]) {
       const denied = after(args({ selection: { ...SELECTION, level }, unattended }), "--disallowedTools").split(",")
       for (const rule of ["Bash(*secrets*)", "Bash(*.env*)", "Bash(*run-tmp*)", "Bash(*composio.json*)"]) expect(denied).toContain(rule)
@@ -117,7 +123,15 @@ describe("claudeEngineArgs", () => {
     expect(after(args(), "--model")).toBe("opus")
   })
 
-  it.each(LEVELS)("key files, .env files and outside-text folders are denied, and secrets/ is never written, at %s", (level) => {
+  // Owner, 2026-12-23: Full access refuses nothing of the person's; Alacrán's own saved keys stay out of reach.
+  it("at full access only Alacrán's own key files are denied", () => {
+    const denied = after(args({ selection: { ...SELECTION, level: "full-access" } }), "--disallowedTools").split(",")
+    for (const rule of ["Read(//data/run-tmp/**)", "Read(//data/composio.json*)", "Bash(*composio.json*)"]) expect(denied).toContain(rule)
+    for (const rule of ["Read(./secrets/**)", "Read(./.env*)", "Bash(*.env*)", "Bash(*secrets*)", ...CHAT_READ_DENIES]) expect(denied).not.toContain(rule)
+    expect(after(args({ selection: { ...SELECTION, level: "full-access" }, unattended: true }), "--disallowedTools").split(",")).toContain("Bash(*.env*)")
+  })
+
+  it.each(ASKING)("key files, .env files and outside-text folders are denied, and secrets/ is never written, at %s", (level) => {
     const denied = after(args({ selection: { ...SELECTION, level } }), "--disallowedTools").split(",")
     for (const rule of ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)", ...CHAT_READ_DENIES, "Read(//data/run-tmp/**)", "Read(//data/composio.json*)"]) {
       expect(denied).toContain(rule)

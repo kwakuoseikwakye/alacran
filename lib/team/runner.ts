@@ -7,7 +7,7 @@ import { chatFailure } from "@/lib/assistant/clean-stderr"
 import { appendTurn, chatLockFile, COMPANY_ID, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, READ_ALL, type ChatRef } from "@/lib/chat/conversation"
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
 import { liveSnapshot, selectionFor, stopAnswer, type EngineDeps } from "@/lib/chat-engine/sessions"
-import { capDetail } from "@/lib/chat-engine/types"
+import { capDetail, isAutonomous } from "@/lib/chat-engine/types"
 import { expandMentions } from "@/lib/chat/mentions"
 import { newFenceNonce } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { defaultExecFile } from "@/lib/default-exec-file"
@@ -463,7 +463,7 @@ export async function runDiff(companyId: string, runId: string, deps: RunnerDeps
 
 /** Null when a finished run at Auto saves itself; otherwise why it waits for the person. Undefined: not a run that could. */
 function heldBecause(run: TeamRun): string | null | undefined {
-  if (run.status !== "done" || run.selection.level !== "auto-edits") return undefined
+  if (run.status !== "done" || !isAutonomous(run.selection.level)) return undefined
   if (run.ranCommand) return "A command ran during the run, so it waits for your OK."
   if (run.outsideText) return "The team brought in text from outside the company, so it waits for your OK."
   if (Object.keys(run.touched).some((p) => NEVER_AUTO.test(p))) return "The team changed company facts or records, so it waits for your OK."

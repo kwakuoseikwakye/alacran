@@ -3,11 +3,10 @@
 import { useState, useRef, type ChangeEvent, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { setAvatar } from "@/lib/set-avatar"
 import { removeAvatar } from "@/lib/remove-avatar"
 import { processAvatarImage } from "@/lib/process-avatar-image"
-import { Upload, Trash2, Camera, Check, Loader2, Link2 } from "lucide-react"
+import { Upload, Trash2, Camera, Check, Loader2 } from "lucide-react"
 
 export const AVATAR_BLURB = "Add a picture for this company. Just for your own dashboard, purely for fun."
 
@@ -24,8 +23,6 @@ export function AgentAvatarForm({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [previewUrl, setPreviewUrl] = useState<string>(currentUrl ?? "")
-  const [url, setUrl] = useState<string>(currentUrl ?? "")
-  const [showUrlInput, setShowUrlInput] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -46,7 +43,6 @@ export function AgentAvatarForm({
     }
 
     setPreviewUrl(processed.dataUrl)
-    setUrl(processed.dataUrl)
 
     const result = await setAvatar(agentId, processed.dataUrl)
     setPending(false)
@@ -90,24 +86,6 @@ export function AgentAvatarForm({
     }
   }
 
-  async function handleSaveUrl() {
-    if (!url.trim()) return
-    setMessage(null)
-    setSuccess(null)
-    setPending(true)
-
-    const result = await setAvatar(agentId, url.trim())
-    setPending(false)
-
-    if (result.ok) {
-      setPreviewUrl(url.trim())
-      setSuccess("Logo updated")
-      router.refresh()
-    } else {
-      setMessage(result.message)
-    }
-  }
-
   async function handleRemove() {
     setMessage(null)
     setSuccess(null)
@@ -118,7 +96,6 @@ export function AgentAvatarForm({
 
     if (result.ok) {
       setPreviewUrl("")
-      setUrl("")
       setSuccess("Logo removed")
       router.refresh()
     } else {
@@ -205,44 +182,9 @@ export function AgentAvatarForm({
                 Remove
               </Button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setShowUrlInput((prev) => !prev)}
-              className="text-[11px] text-muted-foreground transition-colors hover:text-foreground inline-flex items-center gap-1"
-            >
-              <Link2 className="size-3" />
-              {showUrlInput ? "Hide URL" : "Paste URL"}
-            </button>
           </div>
-
-          <p className="text-[11px] text-muted-foreground">
-            PNG, JPEG, WebP, or SVG. Click or drop an image here.
-          </p>
         </div>
       </div>
-
-      {showUrlInput && (
-        <div className="flex items-center gap-2 pt-1">
-          <Input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://... or data:image/..."
-            className="h-8 text-xs flex-1"
-            disabled={pending}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleSaveUrl}
-            disabled={pending || !url.trim()}
-            className="h-8 text-xs"
-          >
-            Save URL
-          </Button>
-        </div>
-      )}
 
       {success && (
         <p className="flex items-center gap-1 text-xs text-success">

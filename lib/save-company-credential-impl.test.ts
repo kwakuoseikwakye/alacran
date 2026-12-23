@@ -150,6 +150,16 @@ describe("saveCompanyCredentialImpl gitignore guard", () => {
     expect(onDisk).toContain("STRIPE_SECRET_KEY=sk_new")
   })
 
+  it("a new Notion key replaces the old one under either name, and removing it removes both", async () => {
+    const { saveCompanyCredentialImpl } = await import("./save-company-credential-impl")
+    const execFn: ExecFileFn = async () => ({ stdout: ".env\n", stderr: "" })
+    await writeFile(path.join(root, ".env"), "NOTION_TOKEN=ntn_old\nOTHER=1\nNOTION_API_KEY=ntn_older\n")
+    expect(await saveCompanyCredentialImpl("co", "NOTION_API_KEY", "ntn_new", undefined, execFn)).toEqual({ ok: true })
+    expect(await readFile(path.join(root, ".env"), "utf-8")).toBe("OTHER=1\nNOTION_TOKEN=ntn_new\n")
+    expect(await saveCompanyCredentialImpl("co", "NOTION_API_KEY", "", undefined, execFn)).toEqual({ ok: true })
+    expect(await readFile(path.join(root, ".env"), "utf-8")).toBe("OTHER=1\n")
+  })
+
   it("refuses and writes nothing when the company's .env is not gitignored", async () => {
     const { saveCompanyCredentialImpl } = await import("./save-company-credential-impl")
     const execFn: ExecFileFn = async () => {

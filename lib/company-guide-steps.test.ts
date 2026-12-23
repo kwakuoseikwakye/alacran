@@ -29,7 +29,7 @@ describe("buildGuideSteps", () => {
       "Skills",
       "Back up to GitHub",
       "View ownership",
-      "Inbox accounts",
+      "Google accounts",
       "Remove",
       "Avatar",
     ])

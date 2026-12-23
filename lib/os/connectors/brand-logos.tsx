@@ -16,6 +16,9 @@ const BRAND_KEY_MAP: Record<string, string> = {
   "telegram": "telegram",
   "signal": "signal",
   "discord": "discord",
+  // Composio's own names for these two.
+  "discordbot": "discord",
+  "twitter": "x",
   "figma": "figma",
   "vercel": "vercel",
   // Codex's own mark, traced from its app icon (2026-12-18); it showed OpenAI's before.
@@ -26,6 +29,7 @@ const BRAND_KEY_MAP: Record<string, string> = {
 // (scripts/generate-brand-icons.mjs) — a hit belongs in that script's SPEC instead.
 const LETTERMARK: Record<string, string> = {
   salesforce: "#00A1E0",
+  linkedin: "#5B9BD5",
   ledger: "#4A6CF7",
   attio: "#4A6CF7",
   zernio: "#6E56CF",

@@ -71,7 +71,8 @@ export function stepFromClaudeToolUse(id: string, name: string, input: Record<st
       return step("plan", "Planned the steps", undefined, "Planning the steps")
   }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
-  if (mcp) return step("tool", `Used ${mcp[1]}: ${mcp[2]}`, undefined, `Using ${mcp[1]}`)
+  // The target is what a permission card names: "wants to use instagram: create_post", not "use Used instagram…".
+  if (mcp) return step("tool", `Used ${mcp[1]}: ${mcp[2]}`, `${mcp[1]}: ${mcp[2]}`, `Using ${mcp[1]}`)
   return step("other", name)
 }
 

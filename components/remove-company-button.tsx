@@ -28,7 +28,9 @@ export function RemoveCompanyButton({ id, name, label = "Remove" }: { id: string
     const result = await removeCompany(id)
     setPending(false)
     if (result.ok) {
-      router.refresh()
+      // Its own pages are gone now, so refreshing one would show "not found".
+      if (`${window.location.pathname}/`.startsWith(`/c/${id}/`)) router.push("/")
+      else router.refresh()
     } else {
       setMessage(result.message)
     }

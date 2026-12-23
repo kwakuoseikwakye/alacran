@@ -17,6 +17,7 @@ import {
   buildThread,
   chatReducer,
   COMPACT_MESSAGE,
+  CONTINUE_MESSAGE,
   describeTransportFailure,
   draftKey,
   failureActions,
@@ -32,6 +33,7 @@ import {
   type ChatFailure,
   type ChatTurn,
   type LiveAnswer,
+  type QueuedMessage,
   type Reaction,
   type ThreadEntry,
   type UserTurn,
@@ -64,6 +66,7 @@ import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
 import { FAILED, refusalText, TeamRunCard } from "./team-run-card"
 import { GateCard } from "./gate-card"
+import { QueueStrip } from "./queue-strip"
 import { LevelPill } from "./level-pill"
 import { ChatAnswerText, ChatCard as MessageCard, forkOutcome, replyingLabel, replyPartLabel } from "./chat-card"
 import { goToCard, PinnedStrip, pinnedCards } from "./pinned-strip"
@@ -136,6 +139,13 @@ export type CompanyChatProps = {
 type Handlers = {
   draft: (value: string) => void
   send: (text: string) => void
+  /** While an answer is being written: the message waits its turn. */
+  queue?: (text: string) => void
+  queuedNow?: (id: string) => void
+  queuedEdit?: (item: QueuedMessage) => void
+  queuedRemove?: (id: string) => void
+  /** Picks a cut-off answer up where it stopped. */
+  carryOn?: () => void
   stop: () => void
   retry: (turnId: string, text: string) => void
   sendLater: (turnId: string) => void
@@ -185,6 +195,8 @@ export type ChatViewProps = {
   dropped: Record<string, ChatFailure>
   proposals: Record<string, ProposalView>
   queued: Record<string, QueuedSend>
+  /** Messages typed while an answer was being written, in the order they will go. */
+  upNext?: QueuedMessage[]
   tips: string[]
   actions?: Record<string, ToolActionView>
   toolsLine?: ReactNode
@@ -260,6 +272,9 @@ export function CompanyChat(props: CompanyChatProps) {
   const stoppedRef = useRef(false)
   // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
   const sendingRef = useRef(false)
+  const sendingTurnRef = useRef("")
+  // Opens the chat's events again now, for when this page's own stream broke while the answer went on.
+  const reattachRef = useRef<() => void>(() => {})
   const logRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
   const readOptions: ReadOptions = { speaker: props.speaker ?? "system", voiceURI: props.voiceURI, language: props.replyLanguage ?? DEFAULT_ASSISTANT_LANGUAGE }
@@ -299,21 +314,58 @@ export function CompanyChat(props: CompanyChatProps) {
   // A new chat has no events until its first send moves it to its own address.
   useEffect(() => {
     if (isNew) return
-    const controller = new AbortController()
-    void readEvents(`${chatPath(companyId, props.chatId)}/events`, { signal: controller.signal }, (event) => {
-      if (sendingRef.current) return
+    let left = false
+    let controller = new AbortController()
+    let wake = () => {}
+    const onEvent = (reattached: boolean) => (event: ChatEvent) => {
+      if (sendingRef.current) {
+        // Anything but the next queued message starting is this page's own answer, which its own stream carries.
+        if (event.type !== "start" || event.turn.id === sendingTurnRef.current) return
+        sendingRef.current = false
+      }
+      // It ended while the page was out of touch: the saved answer comes with a fresh read.
+      if (reattached && event.type === "snapshot" && !event.live) router.refresh()
       if (event.type === "start") dispatch({ type: "send", turn: event.turn })
       else if (event.type === "end") {
         dispatch({ type: "end", answer: event.answer })
         setAnnouncement(event.answer.failure?.message ?? event.answer.text)
       } else applyLive(event)
-    }).catch(() => {})
-    return () => controller.abort()
+    }
+    // The answer lives on the server, so a dropped connection (sleep, a restart) is only a page that stopped
+    // listening: it listens again, and the snapshot shows where the answer has got to.
+    const follow = async () => {
+      for (let tries = 0; !left; tries++) {
+        controller = new AbortController()
+        const opened = Date.now()
+        await readEvents(`${chatPath(companyId, props.chatId)}/events`, { signal: controller.signal }, onEvent(tries > 0)).catch(() => {})
+        if (left) return
+        if (controller.signal.aborted) continue
+        if (Date.now() - opened > 30_000) tries = 0
+        await new Promise<void>((r) => {
+          wake = r
+          setTimeout(r, Math.min(1_000 * 2 ** tries, 15_000))
+        })
+      }
+    }
+    reattachRef.current = () => {
+      controller.abort()
+      wake()
+    }
+    void follow()
+    return () => {
+      left = true
+      controller.abort()
+      wake()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the router is stable; the stream is per chat.
   }, [companyId, props.chatId, isNew])
 
   /** The events every stream shares: the live answer's snapshot, text, steps and cards. */
   function applyLive(event: ChatEvent) {
-    if (event.type === "snapshot") dispatch({ type: "snapshot", live: event.live })
+    if (event.type === "snapshot") {
+      dispatch({ type: "snapshot", live: event.live })
+      setUpNext([])
+    } else if (event.type === "queue") setUpNext(event.items)
     else if (event.type === "text") dispatch({ type: "text", text: event.text })
     else if (event.type === "step") dispatch({ type: "step", step: event.step })
     else if (event.type === "card") dispatch({ type: "card", card: event.card })
@@ -336,6 +388,18 @@ export function CompanyChat(props: CompanyChatProps) {
     const el = logRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [state.turns, state.live?.text])
+
+  // The same when the log gets its size back: a file's tab hides the chat (file-tabs.tsx), and nothing scrolls while
+  // hidden, so an answer written meanwhile would be left below the fold.
+  useEffect(() => {
+    const el = logRef.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const sized = new ResizeObserver(() => {
+      if (stickRef.current) el.scrollTop = el.scrollHeight
+    })
+    sized.observe(el)
+    return () => sized.disconnect()
+  }, [])
 
   function storeDraft(value: string) {
     setDraft(value)
@@ -369,6 +433,7 @@ export function CompanyChat(props: CompanyChatProps) {
 
   async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     sendingRef.current = true
+    sendingTurnRef.current = turnId
     try {
       await runStream(text, turnId, isRetry, request, reply)
     } finally {
@@ -407,7 +472,7 @@ export function CompanyChat(props: CompanyChatProps) {
         dispatch({ type: "refused", turnId, unsaved: !isRetry })
         setNotice(body.message)
         setAnnouncement(body.message)
-        if (!isRetry && !request) {
+        if (!isRetry && !request && text !== CONTINUE_MESSAGE) {
           storeDraft(text)
           if (reply?.label) setReplyTo({ cardId: reply.cardId, label: reply.label })
         }
@@ -451,6 +516,11 @@ export function CompanyChat(props: CompanyChatProps) {
       // The connection dropped; handled below.
     }
     if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
+    // Only the connection broke: the answer goes on, so follow it again instead of asking for it twice.
+    if (!ended && !unmountedRef.current) {
+      sendingRef.current = false
+      reattachRef.current()
+    }
     settle()
   }
 
@@ -470,6 +540,37 @@ export function CompanyChat(props: CompanyChatProps) {
       storeDraft("")
       setReplyTo(null)
       void run(trimmed, turn.id, false, undefined, replyTo ?? undefined)
+    },
+    queue(text) {
+      const trimmed = text.trim()
+      if (!trimmed) return
+      if (boxMode === "team") return setNotice("The team can start once this answer is done.")
+      cancelDictation()
+      storeDraft("")
+      const reply = replyTo
+      setReplyTo(null)
+      void changeQueue({ action: "add", id: crypto.randomUUID(), text: trimmed, ...(reply ? { replyTo: reply.cardId } : {}) }).then((ok) => {
+        if (ok) return
+        // Back in the box, ahead of anything typed since.
+        setDraft((now) => (now ? `${trimmed}\n${now}` : trimmed))
+        if (reply) setReplyTo(reply)
+      })
+    },
+    queuedNow: (id) => void changeQueue({ action: "send-now", id }),
+    queuedRemove: (id) => void changeQueue({ action: "remove", id }),
+    queuedEdit(item) {
+      void changeQueue({ action: "remove", id: item.id }).then((ok) => {
+        if (ok) storeDraft(draft ? `${item.text}\n${draft}` : item.text)
+      })
+    },
+    carryOn() {
+      if (state.live) return
+      const turn: UserTurn = { v: 1, id: crypto.randomUUID(), role: "user", text: CONTINUE_MESSAGE, at: new Date().toISOString() }
+      setSends((n) => n + 1)
+      stickRef.current = true
+      stopReading()
+      dispatch({ type: "send", turn })
+      void run(CONTINUE_MESSAGE, turn.id, false)
     },
     stop() {
       stopReading()
@@ -659,6 +760,23 @@ export function CompanyChat(props: CompanyChatProps) {
     setAnnouncement(message)
   }
 
+  /** What waits behind the answer being written, as the server holds it. */
+  const [upNext, setUpNext] = useState<QueuedMessage[]>([])
+  async function changeQueue(body: object): Promise<boolean> {
+    try {
+      const res = await fetch(`${chatPath(companyId, chatId())}/queue`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      const out = (await res.json().catch(() => null)) as { items?: QueuedMessage[]; message?: unknown } | null
+      if (res.ok && Array.isArray(out?.items)) {
+        setUpNext(out.items)
+        return true
+      }
+      setNotice(typeof out?.message === "string" ? out.message : NOT_THROUGH)
+    } catch {
+      setNotice(NOT_THROUGH)
+    }
+    return false
+  }
+
   // The approval level, in the message box, once the chat's choice has loaded.
   const loaded = menu?.loaded
   const selection = loaded?.selection
@@ -701,6 +819,8 @@ export function CompanyChat(props: CompanyChatProps) {
     dropped: state.dropped,
     proposals: Object.fromEntries(props.proposals.map((p) => [p.id, p])),
     queued: Object.fromEntries(props.queued.map((q) => [q.turnId, q])),
+    // One already in the conversation is no longer waiting.
+    upNext: upNext.filter((m) => !state.turns.some((t) => t.id === m.id)),
     tips: props.tips,
     actions: props.actions,
     toolsLine: props.toolsLine,
@@ -880,13 +1000,17 @@ export function ChatView(v: ChatViewProps) {
           </Tip>
         </div>
       ) : null}
+      {v.upNext?.length ? (
+        <QueueStrip items={v.upNext} busy={Boolean(v.live)} onSendNow={(id) => v.on.queuedNow?.(id)} onEdit={(m) => v.on.queuedEdit?.(m)} onRemove={(id) => v.on.queuedRemove?.(id)} />
+      ) : null}
       <Composer
         value={v.draft}
         onChange={v.on.draft}
         onSend={() => v.on.send(v.draft)}
+        onQueue={v.on.queue ? () => v.on.queue?.(v.draft) : undefined}
         onStop={v.on.stop}
         busy={Boolean(v.live)}
-        placeholder={v.teamOn ? "Describe the work for the team" : `Message ${v.assistantName}…`}
+        placeholder={v.teamOn ? "Describe the work for the team" : v.live && v.on.queue ? "Add a message. It goes when this answer is done" : `Message ${v.assistantName}…`}
         label={`Message ${v.assistantName}`}
         onStopReading={v.reading ? v.onStopReading : undefined}
         level={v.level}
@@ -898,7 +1022,7 @@ export function ChatView(v: ChatViewProps) {
           v.filesHref ? (
             // Advanced only (a new surface starts hidden in the simple mode): the company's folder, beside the chat.
             <AdvancedOnly>
-              <Tip text={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat. Click a file to mention it"}>
+              <Tip text={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat. Click a file to open and edit it"}>
                 <Link
                   href={v.filesHref}
                   scroll={false}
@@ -1050,6 +1174,7 @@ function Reply({ entry, v }: { entry: ThreadEntry; v: ChatViewProps }) {
       {answer.status === "stopped" ? (
         <p className="chat-stopped">
           Stopped.{" "}
+          <ContinueButton entry={entry} v={v} />
           {/* The server can't tell Stop from leaving the page or a quit, so every stopped answer can be asked again. */}
           <button type="button" onClick={() => v.on.retry(entry.user.id, entry.user.text)} disabled={Boolean(v.live)} title="Sends the same message again for a full answer.">
             Try again
@@ -1150,6 +1275,19 @@ function AnsweredBy({ executorId, model }: { executorId: string; model?: string 
   return <span className="chat-by">{model ? `Answered by ${label} · ${modelLabel(agents, executorId, model)}` : `Answered by ${label}`}</span>
 }
 
+/** After an answer that was cut off with work done: go on from there instead of asking for all of it again. Only on the chat's last message. */
+function ContinueButton({ entry, v }: { entry: ThreadEntry | undefined; v: ChatViewProps }) {
+  const a = entry?.answer
+  if (!v.on.carryOn || !a || a.status === "finished" || !(a.text || a.steps?.length) || v.thread[v.thread.length - 1]?.user.id !== entry.user.id) return null
+  return (
+    <>
+      <button type="button" onClick={v.on.carryOn} disabled={Boolean(v.live)} title="Goes on from where it stopped, without redoing the work.">
+        Continue
+      </button>{" "}
+    </>
+  )
+}
+
 function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; user: UserTurn; executorId: string; v: ChatViewProps }) {
   const queued = v.queued[user.id]
   return (
@@ -1158,6 +1296,15 @@ function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; us
       <div className="chat-failure-actions">
         {failureActions(failure).map((button) => {
           switch (button) {
+            case "try-again":
+              return (
+                <span key={button} className="contents">
+                  <ContinueButton entry={v.thread.find((e) => e.user.id === user.id)} v={v} />
+                  <button type="button" onClick={() => v.on.retry(user.id, user.text)} disabled={Boolean(v.live)}>
+                    Try again
+                  </button>
+                </span>
+              )
             case "send-later":
               return queued ? (
                 <span key={button} className="chat-queued">
@@ -1169,12 +1316,6 @@ function FailureRow({ failure, user, executorId, v }: { failure: ChatFailure; us
               ) : (
                 <button key={button} type="button" onClick={() => v.on.sendLater(user.id)}>
                   Send it at {failure.resetLabel}
-                </button>
-              )
-            case "try-again":
-              return (
-                <button key={button} type="button" onClick={() => v.on.retry(user.id, user.text)} disabled={Boolean(v.live)}>
-                  Try again
                 </button>
               )
             case "switch-ai":

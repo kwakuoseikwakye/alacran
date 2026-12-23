@@ -96,6 +96,9 @@ export function resolveTopbarBreadcrumbs(
   }
 }
 
+/** Where a page puts tabs in the toolbar, in line with Back and Forward: the chat's open files (file-tabs.tsx). */
+export const TOOLBAR_TABS_ID = "toolbar-tabs"
+
 /** Whether the page has scrolled under the toolbar: the moment it turns to
  *  glass and takes over the page's name from the heading that just left. */
 function useScrolledUnder(): boolean {
@@ -147,6 +150,9 @@ export function Topbar({
           </button>
         </Tip>
       </div>
+      {/* Empty unless a page fills it. Not a scroller itself: on a Mac it is cut out of the window's drag handle, and
+          Electron ignores that on anything inside a scrolling element. */}
+      <div id={TOOLBAR_TABS_ID} className="app-toolbar-tabs" />
       <span className="app-toolbar-title">{sectionLabel}</span>
     </header>
   )

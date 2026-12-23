@@ -15,6 +15,9 @@ import {
   endSession,
   refreshSession,
   liveSnapshot,
+  queueMessage,
+  sendQueuedNow,
+  unqueueMessage,
   MAX_SESSIONS,
   sendMessage,
   settleGate,
@@ -197,17 +200,29 @@ describe("sessions", () => {
     expect(drivers).toHaveLength(MAX_SESSIONS)
   })
 
-  it("idle for IDLE_MS closes the session and expires pending cards", async () => {
+  // 2026-12-23: a card nobody had pressed yet, or a long quiet command, ended the answer after 15 minutes and the
+  // whole job had to be asked for, and paid for, again.
+  it("a quiet answer is never ended by the idle timer: a card can wait, and the answer goes on once it is pressed", async () => {
     const { events } = listen()
     const { driver, done } = await send()
     driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
     await until(() => events.some((e) => e.type === "card"))
+    for (let i = 0; i < 3; i++) idleTimer().fire()
+    expect(driver.closed).toBe(false)
+    expect(answers()).toEqual([])
+    expect(answerPermission(REF, "r1", true)).toEqual({ ok: true })
+    finished(driver)
+    expect(await done).toMatchObject({ status: "finished", cards: [{ requestId: "r1", outcome: "allowed" }] })
     idleTimer().fire()
-    const answer = await done
-    expect(answer).toMatchObject({ status: "stopped", cards: [{ kind: "permission", requestId: "r1", outcome: "expired" }] })
-    expect(answers()).toEqual([answer])
     expect(driver.closed).toBe(true)
     await until(() => closes === 1)
+  })
+
+  it("an unattended answer, which nobody can press Stop on, still ends after IDLE_MS of quiet", async () => {
+    const { driver, done } = await send({ unattended: true })
+    idleTimer().fire()
+    expect(await done).toMatchObject({ status: "stopped" })
+    expect(driver.closed).toBe(true)
   })
 
   it("driver crash saves a failed turn, expires pending cards, and the next message starts a fresh driver with a seed", async () => {
@@ -418,7 +433,7 @@ describe("sessions", () => {
     expect(late).toEqual([
       {
         type: "snapshot",
-        live: { turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high", activity: "waiting", startedAt: "2026-12-03T10:00:00.000Z" },
+        live: { turn: expect.objectContaining({ id: "u1", text: "Tidy the notes" }), turnId: "u1", text: "Hel", steps: [step("s-r1", "edit")], cards: [expect.objectContaining({ requestId: "r1", outcome: "pending" })], agentId: "claude-code", model: "opus", effort: "high", activity: "waiting", startedAt: "2026-12-03T10:00:00.000Z" },
       },
     ])
     const idle: ChatEvent[] = []
@@ -810,5 +825,99 @@ describe("final review fixes", () => {
       off()
       await rm(dataDir, { recursive: true, force: true })
     }
+  })
+})
+
+// Owner, 2026-12-23: "allow users to queue messages midway while the AI is answering, just like the terminal".
+describe("messages queued while an answer is being written", () => {
+  const U = (n: number) => `bbbbbbbb-2222-4333-8444-55555555555${n}`
+  const Q = { companyId: "acme", chatId: CHAT(5) }
+  let dataDir: string
+  beforeEach(async () => void (dataDir = await mkdtemp(path.join(os.tmpdir(), "queue-"))))
+  afterEach(() => rm(dataDir, { recursive: true, force: true }))
+  const d = () =>
+    deps({ dataDir, agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never], answerLocally: async () => null, readPersona: async () => null, catalogs: async () => [] })
+  const sent = () => drivers.flatMap((x) => x.sent)
+  const asked = () => saved.filter((t) => t.role === "user").map((t) => t.text)
+  const queues = (events: ChatEvent[]) => events.flatMap((e) => (e.type === "queue" ? [e.items.map((m) => m.text)] : []))
+  async function first() {
+    const r = await startChat({ ...Q, turnId: U(1), text: "one" }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => sent().length === 1)
+    return r
+  }
+
+  it("each goes in order, one per finished answer, in the same session", async () => {
+    const { events } = listen(Q)
+    await first()
+    expect(await queueMessage(Q, { id: U(2), text: " two " }, d())).toMatchObject({ ok: true, items: [{ id: U(2), text: "two" }] })
+    await queueMessage(Q, { id: U(3), text: "three" }, d())
+    expect(sent()).toHaveLength(1)
+    finished(drivers[0])
+    await until(() => sent().length === 2)
+    expect(sent()[1]).toBe("two")
+    finished(drivers[0])
+    await until(() => sent().length === 3)
+    finished(drivers[0])
+    await until(() => answers().length === 3 && queues(events).at(-1)?.length === 0)
+    expect(asked()).toEqual(["one", "two", "three"])
+    expect(drivers).toHaveLength(1)
+    expect(queues(events)).toEqual([["two"], ["two", "three"], ["three"], []])
+  })
+
+  it("Stop holds the queue; a page opened later still shows it; Send now sends it", async () => {
+    await first()
+    await queueMessage(Q, { id: U(2), text: "two" }, d())
+    stopAnswer(Q)
+    drivers[0].emit({ type: "done", stop: "stopped" } as EngineEvent)
+    await until(() => answers().length === 1)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(asked()).toEqual(["one"])
+    const late: ChatEvent[] = []
+    subscribe(Q, (e) => late.push(e), { dataDir })
+    await until(() => queues(late).length === 1)
+    expect(late[0]).toEqual({ type: "snapshot", live: null })
+    expect(queues(late)).toEqual([["two"]])
+    expect((await sendQueuedNow(Q, U(2), d())).ok).toBe(true)
+    await until(() => sent().length === 2)
+    expect(asked()).toEqual(["one", "two"])
+  })
+
+  it("Send now stops the answer in progress and jumps the line", async () => {
+    await first()
+    await queueMessage(Q, { id: U(2), text: "two" }, d())
+    await queueMessage(Q, { id: U(3), text: "three" }, d())
+    await sendQueuedNow(Q, U(3), d())
+    expect(drivers[0].stops).toBe(1)
+    drivers[0].emit({ type: "done", stop: "stopped" } as EngineEvent)
+    await until(() => sent().length === 2)
+    expect(asked()).toEqual(["one", "three"])
+    expect(await sendQueuedNow(Q, U(3), d())).toMatchObject({ ok: false, status: 404 })
+  })
+
+  it("a removed message never goes, one queued after the answer ended goes at once, and nonsense is refused", async () => {
+    await first()
+    await queueMessage(Q, { id: U(2), text: "two" }, d())
+    expect(await unqueueMessage(Q, U(2), d())).toEqual({ ok: true, items: [] })
+    finished(drivers[0])
+    await until(() => answers().length === 1)
+    await queueMessage(Q, { id: U(3), text: "three" }, d())
+    await until(() => asked().length === 2)
+    expect(asked()).toEqual(["one", "three"])
+    for (const bad of [{ id: "x", text: "a" }, { id: U(4), text: "  " }, { id: U(4), text: "a".repeat(1_000_000) }]) expect(await queueMessage(Q, bad, d())).toMatchObject({ ok: false, status: 400 })
+    expect(await queueMessage({ ...Q, companyId: "ghost" }, { id: U(4), text: "a" }, d())).toMatchObject({ ok: false, status: 404 })
+  })
+
+  it("a page opened before the session is up already sees the message being answered", async () => {
+    let release = () => {}
+    const slow = { ...d(), setup: () => new Promise<never>((_, no) => (release = () => no(new Error("x")))) }
+    const r = await startChat({ ...Q, turnId: U(1), text: "one" }, slow)
+    if (!r.ok) throw new Error(r.message)
+    const late: ChatEvent[] = []
+    subscribe(Q, (e) => late.push(e), { dataDir })
+    expect(late[0]).toMatchObject({ type: "snapshot", live: { turnId: U(1), turn: { text: "one" }, activity: "thinking" } })
+    await until(() => release.toString().includes("no("))
+    release()
+    await r.done
   })
 })

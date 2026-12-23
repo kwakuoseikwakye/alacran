@@ -29,6 +29,7 @@ import {
   type ChatRef,
 } from "./conversation"
 import { readMeta, writeMeta } from "./meta"
+import { chatQueueFile } from "./queue"
 import { isSetUp, profileFrom } from "./profile"
 import { TURN_ID } from "./thread"
 
@@ -114,6 +115,8 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
       })
       await clearChatUnread(ref, convo)
       await clearChatArchived(ref, convo)
+      // Queued messages go with the conversation they were meant for.
+      await unlink(chatQueueFile(ref, convo)).catch(() => {})
       if (kept) {
         await writeFile(chatFile(ref, convo), "", { flag: "a", mode: 0o600 })
         await writeMeta(ref, { v: 1, ...(title && title !== UNTITLED ? { title } : {}), ...profileFrom(meta), reactions: {}, pins: [], reactedSince: [] }, convo)

@@ -179,6 +179,16 @@ describe("client", () => {
     expect(calls[1].body).toEqual({ toolkit: { slug: "gmail" }, auth_config: { type: "use_composio_managed_auth" } })
     expect(calls[2].body).toMatchObject({ auth_config_id: "ac_new" })
   })
+  it("uses the developer app the person added when Composio has no sign-in of its own, and prefers Composio's when it does", async () => {
+    const run = async (items: unknown[]) => {
+      const { fetch, calls } = fakeComposio({ "GET /auth_configs": () => json({ items }), "POST /connected_accounts/link": () => json({ redirect_url: "https://c.example/x" }, 201) })
+      expect((await createConnectLink(fetch, KEY, "u", "twitter")).ok).toBe(true)
+      return (calls[1].body as { auth_config_id: string }).auth_config_id
+    }
+    const own = { id: "ac_own", is_composio_managed: false, toolkit: { slug: "twitter" } }
+    expect(await run([{ ...own, id: "ac_off", status: "DISABLED" }, own])).toBe("ac_own")
+    expect(await run([own, { id: "ac_theirs", is_composio_managed: true, toolkit: { slug: "twitter" } }])).toBe("ac_theirs")
+  })
   it("a tool's own failure is a result, with the account and version sent", async () => {
     const { fetch, calls } = fakeComposio({ "POST /tools/execute/GMAIL_FETCH_EMAILS": () => json({ data: {}, error: "no access", successful: false }) })
     const r = await executeTool(fetch, KEY, { slug: "GMAIL_FETCH_EMAILS", userId: "u", accountId: "ca_1", version: "v1", arguments: { q: "x" } })

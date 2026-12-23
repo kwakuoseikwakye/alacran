@@ -476,9 +476,9 @@ export function MachineSetupModal({
 
             {/* Secret key in .env.local */}
             <div className="space-y-2 rounded-xl border border-os-border bg-os-surface2/60 p-3.5">
-              <span className="font-semibold text-os-text">Method 1: Global API Key (.env.local)</span>
+              <span className="font-semibold text-os-text">For every company on this computer</span>
               <p className="text-[11px] text-os-dim">
-                Internal Integration Token created at notion.so/profile/integrations:
+                Create an internal integration at notion.so/profile/integrations, share the pages you want read with it, and paste its key here:
               </p>
               <div className="flex gap-2 pt-1">
                 <input
@@ -503,16 +503,16 @@ export function MachineSetupModal({
 
             {/* Company Secret Files */}
             <div className="space-y-2 rounded-xl border border-os-border bg-os-surface2/60 p-3.5">
-              <span className="font-semibold text-os-text">Method 2: Per-Company Secret File</span>
+              <span className="font-semibold text-os-text">For one company only</span>
               <p className="text-[11px] text-os-dim">
-                Place token in <code className="font-mono text-os-text">secrets/notion.txt</code> inside each company repository:
+                Open that company&apos;s Company profile, then More settings, and give it its own Notion key.
               </p>
               <div className="space-y-1.5 pt-1 font-mono text-[11px]">
                 {connectStatus?.notion.companies.map((c) => (
                   <div key={c.agentId} className="flex items-center justify-between text-os-text">
                     <span>{c.companyName}</span>
                     <span className={c.connected ? "text-os-ok" : "text-os-dim"}>
-                      {c.connected ? "Connected" : "No token"}
+                      {c.connected ? "Connected" : "Not connected"}
                     </span>
                   </div>
                 ))}

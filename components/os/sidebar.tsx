@@ -167,7 +167,7 @@ export function Sidebar({
 }: {
   companyId: string | null
   pendingReviews?: number
-  companies?: Array<{ id: string; name: string }>
+  companies?: Array<{ id: string; name: string; logo?: string }>
   /** The company's assistant and its newest chats; none on the root fallback. */
   assistant?: SidebarAssistant
   /** Phone only: the sidebar is open as a drawer over the page. */

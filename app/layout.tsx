@@ -12,6 +12,7 @@ import { ChangelogModal } from "@/components/changelog-modal"
 import { THEME_INIT_SCRIPT } from "@/lib/theme"
 import { SIDEBAR_WIDTH_KEY, SIDEBAR_COLLAPSED_KEY } from "@/components/os/sidebar"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { savedLogos } from "@/lib/avatars-registry"
 import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { ACTIVE_COMPANY_COOKIE, resolveActiveCompany } from "@/lib/os/active-company"
 import { buildCommands } from "@/lib/os/palette-sources"
@@ -69,7 +70,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Cheap (a readdir plus a few file reads per company, no subprocess), and it
   // has to be here rather than on one page: a result left by a scheduled run
   // is the one thing the user didn't ask for and so isn't already looking at.
-  const agents = await getEffectiveAgents()
+  const [agents, logos] = await Promise.all([getEffectiveAgents(), savedLogos()])
   // The active company for the rail on non-company routes (`/`, `/system/*`).
   // A `/c/[companyId]` route mounts its own <Shell> keyed off the URL instead —
   // see app/c/[companyId]/layout.tsx — and this instance steps aside there.
@@ -157,7 +158,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           companyId={active}
           pendingReviews={pendingReviews}
           commands={commands}
-          companies={agents.map((a) => ({ id: a.id, name: a.name }))}
+          companies={agents.map((a) => ({ id: a.id, name: a.name, logo: logos[a.id] }))}
           rootFallback
         />
 

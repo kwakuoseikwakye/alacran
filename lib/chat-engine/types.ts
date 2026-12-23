@@ -9,7 +9,13 @@ export type Level = "ask" | "auto-edits" | "approve-for-me" | "full-access"
 export const LEVELS: readonly Level[] = ["ask", "auto-edits", "approve-for-me", "full-access"]
 
 /** A chat's level until someone picks one, where the agent offers it (else Ask). */
-export const DEFAULT_LEVEL: Level = "auto-edits"
+export const DEFAULT_LEVEL: Level = "full-access"
+
+/** What a chat runs at when nobody chose: the default, else Auto, else Ask, whichever its agent offers first. */
+export const defaultLevelFor = (offered: readonly Level[]): Level => ([DEFAULT_LEVEL, "auto-edits"] as const).find((l) => offered.includes(l)) ?? "ask"
+
+/** The levels at which nobody is asked to look: a finished job, or a team run, may save itself. */
+export const isAutonomous = (level: Level): boolean => level === "auto-edits" || level === "full-access"
 
 export const LEVEL_LABEL: Record<Level, string> = {
   ask: "Ask",

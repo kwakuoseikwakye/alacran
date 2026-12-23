@@ -16,15 +16,16 @@ export function composerHeight(scrollHeight: number): number {
 /**
  * What a key does in the box. Enter sends (not with Shift, which is a new
  * line, and not while an input method is composing — that Enter picks a
- * candidate); Escape stops an answer being written. Nothing sends while one is.
+ * candidate); Escape stops an answer being written. While one is, Enter sends only where messages can queue.
  */
 export function composerKeyAction(
   e: { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number },
-  busy: boolean
+  busy: boolean,
+  queues = false
 ): "send" | "stop" | null {
   if (e.key === "Escape") return busy ? "stop" : null
   if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return null
-  return busy ? null : "send"
+  return busy && !queues ? null : "send"
 }
 
 /** An `@` or `/` being typed at the caret: `start` is where it begins, `query` what follows it. */
@@ -91,6 +92,7 @@ export function Composer({
   onChange,
   onSend,
   onStop,
+  onQueue,
   busy,
   placeholder,
   label,
@@ -108,6 +110,8 @@ export function Composer({
   onChange: (value: string) => void
   onSend: () => void
   onStop: () => void
+  /** While an answer is being written, Send queues the message instead. Without it, nothing sends until the answer is done. */
+  onQueue?: () => void
   busy: boolean
   placeholder: string
   label: string
@@ -185,8 +189,9 @@ export function Composer({
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (busy || !value.trim()) return
-    onSend()
+    if (!value.trim() || (busy && !onQueue)) return
+    if (busy) onQueue?.()
+    else onSend()
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -210,7 +215,8 @@ export function Composer({
     }
     const action = composerKeyAction(
       { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode },
-      busy
+      busy,
+      Boolean(onQueue)
     )
     if (action === "send") {
       event.preventDefault()
@@ -281,13 +287,14 @@ export function Composer({
             <Square aria-hidden />
           </button>
         </Tip>
-      ) : (
-        <Tip text="Send your message (Enter). Shift+Enter starts a new line">
-          <button type="submit" disabled={!value.trim()} aria-label="Send">
+      ) : null}
+      {!busy || (onQueue && value.trim()) ? (
+        <Tip text={busy ? "Queue your message (Enter). It goes when this answer is done" : "Send your message (Enter). Shift+Enter starts a new line"}>
+          <button type="submit" disabled={!value.trim()} aria-label={busy ? "Queue message" : "Send"}>
             <ArrowUp aria-hidden />
           </button>
         </Tip>
-      )}
+      ) : null}
     </form>
   )
 }

@@ -17,7 +17,7 @@
  *      (https://docs.composio.dev/reference/v3/api-reference/tools).
  *  - GET    /connected_accounts?user_ids=&statuses=ACTIVE&limit=&cursor=   list a user's accounts
  *      https://docs.composio.dev/reference/v3/api-reference/connected-accounts/getConnectedAccounts
- *  - GET    /auth_configs?toolkit_slug=&is_composio_managed=true  find the auth config a link needs
+ *  - GET    /auth_configs?toolkit_slug=                find the auth config a link needs
  *      https://docs.composio.dev/reference/v3/api-reference/auth-configs/getAuthConfigs
  *  - POST   /auth_configs {toolkit:{slug}, auth_config:{type:"use_composio_managed_auth"}}  when none
  *      https://docs.composio.dev/reference/v3/api-reference/auth-configs/postAuthConfigs
@@ -152,14 +152,19 @@ export async function listConnectedAccounts(fetchFn: FetchFn, key: string, userI
   return { ok: true, data: out }
 }
 
-/** Composio's own sign-in for this toolkit: reuse a Composio-managed auth config, else create one. */
+/**
+ * The sign-in for this toolkit: Composio's own when there is one, else the developer app the person added to their
+ * Composio account (X and Threads have no Composio sign-in of their own), else create Composio's.
+ */
 export async function createConnectLink(fetchFn: FetchFn, key: string, userId: string, toolkit: string): Promise<Result<{ url: string; accountId: string | null }>> {
-  const list = await call(fetchFn, key, "GET", "/auth_configs", { query: { toolkit_slug: toolkit, is_composio_managed: "true" } })
+  const list = await call(fetchFn, key, "GET", "/auth_configs", { query: { toolkit_slug: toolkit } })
   if (!list.ok) return list
   if (!isObj(list.data) || !Array.isArray(list.data.items)) return SHAPE
-  let authConfigId = list.data.items.find(
-    (it): it is { id: string } => isObj(it) && typeof it.id === "string" && (!isObj(it.toolkit) || it.toolkit.slug === toolkit)
-  )?.id
+  const usable = list.data.items.filter(
+    (it): it is { id: string; is_composio_managed?: unknown } =>
+      isObj(it) && typeof it.id === "string" && it.status !== "DISABLED" && (!isObj(it.toolkit) || it.toolkit.slug === toolkit)
+  )
+  let authConfigId = (usable.find((it) => it.is_composio_managed === true) ?? usable[0])?.id
   if (!authConfigId) {
     const made = await call(fetchFn, key, "POST", "/auth_configs", { body: { toolkit: { slug: toolkit }, auth_config: { type: "use_composio_managed_auth" } } })
     if (!made.ok) return made

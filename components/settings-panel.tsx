@@ -217,8 +217,8 @@ function AdvancedModeSection() {
     // Old links to #local still land here.
     <Section id="advanced" alias="local" title="Advanced">
       <p className="text-sm text-muted-foreground">
-        Shows the extra controls: a company&apos;s More settings (its own keys, the Google account and inbox it
-        reads, and packs), where each company&apos;s folder is, and the command behind a suggested job. It is on
+        Shows the extra controls: a company&apos;s More settings (the Google accounts it reads,
+        its own Notion, and packs), where each company&apos;s folder is, and the command behind a suggested job. It is on
         unless you turn it off, and a new install that goes through the welcome screens starts with it off.
         Nothing here is needed for day-to-day use, and switching it never changes what your companies can do.
       </p>

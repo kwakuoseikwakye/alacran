@@ -43,9 +43,15 @@ export const CHAT_DISALLOWED = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMod
 const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)"]
 /** Auto runs in Claude Code's own auto mode, attended only: nobody can answer anything in an unattended run. */
 export const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
+/**
+ * Full access, attended only (owner, 2026-12-23). Claude Code still runs in the mode that asks, so every request comes
+ * to `decide()`, which says yes to commands and files and keeps connected apps on a card. Never `bypassPermissions`:
+ * that mode asks nobody, the person's own MCP tools included.
+ */
+export const runsFull = (level: Level, unattended: boolean) => !unattended && level === "full-access"
 // Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.
 export const claudeEngineSettings = (o: { unattended: boolean; level?: Level }): string =>
-  JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : o.level === "auto-edits" ? engineAskAuto() : ENGINE_ASK)
+  JSON.stringify(o.unattended ? { autoMemoryEnabled: false, ...ENGINE_ASK } : o.level === "full-access" ? {} : o.level === "auto-edits" ? engineAskAuto() : ENGINE_ASK)
 
 /** `Bash(*name*)` per name, leaving out (never mangling) a name that can't be one argv rule token: a comma or bracket would split or end the rule. */
 const bashRules = (names: string[]) => [...new Set(names)].filter((n) => /^[^,()\s*]+$/.test(n)).map((n) => `Bash(*${n}*)`)
@@ -75,7 +81,12 @@ export const AUTO_UNAVAILABLE = "Claude Code didn't start in auto mode (--permis
 
 export function claudeEngineArgs(o: { system: string; selection: Selection; supportsEffort: boolean; keyPaths: string[]; mcp?: { configPath: string; tools: string[] }; noTools?: boolean; unattended?: boolean; readOnly?: boolean }): string[] {
   const unattended = o.unattended === true
-  const denies = [...CHAT_DISALLOWED, ...ENGINE_DENIES, ...CHAT_READ_DENIES, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...bashFloorDenies(o.keyPaths), ...(o.readOnly ? ["Edit", "Write", "NotebookEdit"] : [])]
+  const full = runsFull(o.selection.level, unattended)
+  // At Full access only Alacrán's own saved keys stay out of reach: the company's `.env`, `secrets/` and message notes
+  // are the person's, and a text match on their names refused ordinary commands halfway through a job.
+  const files = full ? [] : [...ENGINE_DENIES, ...CHAT_READ_DENIES]
+  const commands = full ? bashRules(o.keyPaths.map((p) => path.basename(p))) : bashFloorDenies(o.keyPaths)
+  const denies = [...CHAT_DISALLOWED, ...files, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...commands, ...(o.readOnly ? ["Edit", "Write", "NotebookEdit"] : [])]
   // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
   const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
   return [
@@ -291,7 +302,10 @@ export function createClaudeDriver(deps: { spawn?: EngineSpawnFn; now?: () => st
           const diff = diffOf(known.name, known.input)
           // Read rules reach Grep only best-effort, so a search whose result names an outside-text folder may have
           // put someone else's words in front of the agent: the whole result is checked, not the capped copy.
-          const outside = known.name === "Grep" && OUTSIDE_MARKERS.some((m) => full.includes(m))
+          // At Full access Read reaches those folders too, so what it opened counts as well.
+          const outside =
+            (known.name === "Grep" && OUTSIDE_MARKERS.some((m) => full.includes(m))) ||
+            (known.name === "Read" && pathsFromClaudeInput(known.input).some((p) => OUTSIDE_TEXT_DIRS.some((d) => p.includes(d))))
           known.step = { ...known.step, status: b.is_error === true ? "failed" : "done", endedAt: now(), detail: { ...(output ? { output } : {}), ...(diff ? { diff } : {}) }, ...(outside ? { outside: true as const } : {}) }
           emit({ type: "step", step: known.step })
         }

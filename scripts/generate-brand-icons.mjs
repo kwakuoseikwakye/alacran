@@ -206,6 +206,14 @@ const SPEC = [
   ["meta", "siMeta", "#0467df", "#6da7ec"],
   ["obsidian", "siObsidian", "#7c3aed", "#b691f5"],
   ["miro", "siMiro", "#050038", "#a3a1b5"],
+  /* The Social media group on the Apps page (2026-12-23). LinkedIn is not in the dataset: it stays a lettermark. */
+  ["facebook", "siFacebook", "#0866ff", "#68a2ff"],
+  ["youtube", "siYoutube", "#ff0000", "#ff7070"],
+  ["tiktok", "siTiktok", "#000000", "#e6e8eb"],
+  ["reddit", "siReddit", "#ff4500", "#ff7a4a"],
+  ["pinterest", "siPinterest", "#bd081c", "#f0808b"],
+  ["x", "siX", "#000000", "#e6e8eb"],
+  ["threads", "siThreads", "#000000", "#e6e8eb"],
 ]
 
 // SPEC's `hex` and the dataset's own hex do two different jobs, and they were

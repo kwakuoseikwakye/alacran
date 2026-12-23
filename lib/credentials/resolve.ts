@@ -22,7 +22,7 @@ export const CREDENTIAL_ALIASES: Record<string, string[]> = {
   NOTION_API_KEY: ["NOTION_TOKEN", "NOTION_API_KEY"],
 }
 
-function namesFor(key: string): string[] {
+export function namesFor(key: string): string[] {
   return CREDENTIAL_ALIASES[key] ?? [key]
 }
 

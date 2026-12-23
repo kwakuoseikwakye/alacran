@@ -31,12 +31,12 @@ const agents = async () => [{ id: "acme" }]
 // v99: a guard outlives the configuration that makes it unreachable. This one array is what keeps the floors the
 // higher levels still lack out of reach, so widening it fails here first.
 describe("VERIFIED_LEVELS", () => {
-  it("offers Ask and Auto on Claude Code and Antigravity, and Auto only on Codex", () => {
+  it("offers Full access and Auto on every agent, and Ask on Claude Code and Antigravity", () => {
     expect(
       VERIFIED_LEVELS,
       "Auto (`auto-edits`) is Claude Code's own auto mode, like the owner's Terminal (2026-12-12): the floors, protected config and " +
-        "memory-after-outside-text still hold in decide(). Before Approve for me or Full access is added, the owner's live check must pass for that level."
-    ).toEqual({ "claude-code": ["ask", "auto-edits"], codex: ["auto-edits"], "google-antigravity": ["ask", "auto-edits"] })
+        "memory-after-outside-text still hold in decide(). Full access asks nothing (owner, 2026-12-23). Before Approve for me is added, its live check must pass."
+    ).toEqual({ "claude-code": ["ask", "auto-edits", "full-access"], codex: ["auto-edits", "full-access"], "google-antigravity": ["ask", "auto-edits", "full-access"] })
   })
 })
 
@@ -96,14 +96,29 @@ describe("readSelection and saveSelectionImpl", () => {
   })
 
   it("refuses an unverified level, an unknown agent, a flag-shaped model and an unknown company", async () => {
-    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "full-access" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "That approval level isn't available for this AI yet." })
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "approve-for-me" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "That approval level isn't available for this AI yet." })
     expect((await saveSelectionImpl(REF, { agentId: "nope", model: "opus", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
     expect((await saveSelectionImpl(REF, { agentId: "claude-code", model: "--dangerously-skip-permissions", level: "ask" }, "chat", { dataDir, agents })).ok).toBe(false)
     expect(await saveSelectionImpl({ ...REF, companyId: "ghost" }, { agentId: "claude-code", model: "opus", level: "ask" }, "chat", { dataDir, agents })).toEqual({ ok: false, message: "I can't find that company." })
   })
 })
 
-describe("Auto-accept edits is the default (2026-12-11)", () => {
+describe("Full access is the default (2026-12-23)", () => {
+  const FULL: AgentChoice = { ...CLAUDE, levels: ["ask", "auto-edits", "full-access"] }
+  it("a chat nobody chose a level for runs at Full access", async () => {
+    expect(await readSelection(REF, [FULL], { dataDir })).toMatchObject({ selection: { level: "full-access" }, source: "fallback" })
+  })
+  it("an Auto stored before it was the default's choice moves to Full access; an Auto chosen now is kept", async () => {
+    const meta = chatFile(REF, { dataDir }).replace(/\.jsonl$/, ".meta.json")
+    await mkdir(path.dirname(meta), { recursive: true })
+    await writeFile(meta, JSON.stringify({ v: 1, selection: { agentId: "claude-code", model: "opus", level: "auto-edits" } }))
+    expect(await readSelection(REF, [FULL], { dataDir })).toMatchObject({ selection: { model: "opus", level: "full-access" }, source: "chat" })
+    expect(await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "auto-edits" }, "chat", { dataDir, agents })).toEqual({ ok: true })
+    expect(await readSelection(REF, [FULL], { dataDir })).toMatchObject({ selection: { level: "auto-edits" }, source: "chat" })
+  })
+})
+
+describe("an agent without Full access defaults to Auto", () => {
   const AUTO: AgentChoice = { ...CLAUDE, levels: ["ask", "auto-edits"] }
   it("a chat nobody chose a level for runs at Auto-accept edits", async () => {
     expect(resolveSelection(null, [AUTO])?.level).toBe("auto-edits")
@@ -181,7 +196,7 @@ describe("companyLevel", () => {
   }
   it("equals a fresh chat's level: fallback, Claude Code's default mode, and the company default", async () => {
     await same(async () => null)
-    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => null })).toBe("auto-edits")
+    expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => null })).toBe("full-access")
     await same(async () => "ask")
     expect(await companyLevel("acme", "/co", { dataDir, readClaudeDefaultLevel: async () => "ask" })).toBe("ask")
     await saveSelectionImpl(REF, { agentId: "claude-code", model: "opus", level: "ask" }, "chat+company", { dataDir, agents })

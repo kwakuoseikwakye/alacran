@@ -14,7 +14,7 @@ import { getAiReadiness } from "@/lib/ai-readiness"
 import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import type { AgentCatalog, ModelOption } from "@/lib/chat-engine/catalog"
 import { splitEffort } from "@/lib/chat-engine/efforts"
-import { DEFAULT_LEVEL, type Level, type Selection } from "@/lib/chat-engine/types"
+import { defaultLevelFor, type Level, type Selection } from "@/lib/chat-engine/types"
 import type { ChatRef } from "@/lib/chat/conversation"
 import { Tip } from "@/components/os/tip"
 
@@ -308,7 +308,7 @@ export function AgentPickerContent(p: AgentPickerContentProps) {
   const model = current ? agent?.models.find((m) => m.id === current.model) : undefined
   const executor = getAiExecutor(chosen?.agentId ?? "claude-code")
   const level = (a: PickerAgent): Level =>
-    p.selection && a.levels.includes(p.selection.level) ? p.selection.level : a.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : "ask"
+    p.selection && a.levels.includes(p.selection.level) ? p.selection.level : defaultLevelFor(a.levels)
   const pickModel = (m: ModelOption) => p.onPick({ selection: { agentId: agent!.agentId, model: m.id, ...(effortFor(m, p.selection?.effort) ? { effort: effortFor(m, p.selection?.effort) } : {}), level: level(agent!) }, how: p.scope })
   const mark = chosen ? markOf(chosen.agentId) : undefined
   const bars = p.limits.flatMap((w) => {

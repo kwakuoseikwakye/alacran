@@ -24,6 +24,7 @@ describe("ToolsPanel", () => {
   })
   it("custom tool wording", () => {
     expect(toolRowState({ ...figma, readTools: [], inChat: "custom" }, true).note).toContain("Custom tool")
+    expect(toolRowState({ ...figma, kind: "composio", readTools: [], inChat: "custom" }, true).note).toMatch(/^Reads in chat ·/)
     expect(toolRowState({ ...figma, readTools: [], inChat: "custom" }, false).note).toBe(TERMINAL_ONLY_NOTE)
   })
 })
