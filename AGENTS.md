@@ -435,7 +435,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   own, files in the job's `alsoWrites` such as company facts, proposed facts,
   `untrustedInput`, and at Auto
   `readsOutsideNotes`) are what make "nobody looked" safe (strays and can't tell
-  refuse at Ask only: the commit is pathspec-scoped, owner 2026-12-14), and a
+  refuse only a ticked schedule's save, not the Auto sweep's: the commit is
+  pathspec-scoped, owner 2026-12-14), and a
   refused review carries its sentence into the tray and is looked at again on
   every sweep. Approve on a document already committed by hand clears it. The sweep's commit runs git with
   `withoutRepoHooks` (hooks off for that commit's own git calls only; other

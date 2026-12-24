@@ -264,8 +264,8 @@ tray with a reason:
 `define-company`, and `apply-session-facts` without a decision, have the company file as
 their own result, so they save themselves. The last two refusals count only files that
 were clean before the run and that no other pending review claims (`splitRunChanges`).
-If a job also changed files outside its own output, company facts included, or that
-couldn't be told, only its output is saved. The other files stay as they are,
+If any other job also changed files outside its own output, company facts included, or
+that couldn't be told, only its output is saved. The other files stay as they are,
 uncommitted.
 
 A daily schedule ticked to commit its own result is a second caller of
@@ -370,7 +370,8 @@ Records are files under `records/<department>/` in the company's folder.
 - `lib/os/records/read.ts` and `lib/os/records/write.ts` handle the structured YAML
   records, such as leads and transactions.
 - `lib/os/records/human-fields.ts`: a records file can name fields that only people
-  change. An automatic save never crosses them.
+  change. An automatic save refuses a result that changes one. It doesn't notice a
+  deleted record unless that record says `owner: human`.
 
 ## Terminal
 

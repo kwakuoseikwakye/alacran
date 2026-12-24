@@ -135,7 +135,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
 - A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed.
-- At Full access or Auto a clean job result saves itself, except from a digest or a job made to read outside text, which waits. At Ask it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
+- At Full access or Auto a clean job result saves itself, except from a digest or a job marked as reading outside text, which waits. At Ask it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
 
 **Records and departments**
@@ -157,7 +157,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - A built-in Terminal.
 - A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
-- **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set.
+- **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. Answer one result before the next run.
 - Skills from a public GitHub address, and companies that start empty.
 
 ## Which AI can do what
@@ -174,7 +174,7 @@ Claude Code and Google Antigravity offer Full access, Auto and Ask. Codex offers
 
 Team runs were built for Claude Code. The switch also shows in Codex and Google Antigravity chats, but we haven't checked team runs there.
 
-Jobs made to read other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch. The digest job runs on any AI, and the notes it reads can include messages other people wrote.
+Jobs marked as reading other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch. The digest job runs on any AI, and the notes it reads can include messages other people wrote.
 
 To chat with Codex, also run `npm install -g @agentclientprotocol/codex-acp`.
 
@@ -218,7 +218,7 @@ flowchart TD
 - **Plain files in your own folders.** The app's own data (settings, chats, things waiting for you) is in `~/.alacran`. If you stop using Alacrán, every company folder still opens and reads like any other.
 - **Small, separate commits.** Keep, jobs, skill edits, team runs and files you save yourself become commits of exactly the files involved. Files the chat edits directly are changed but not committed, and so are files you save that git is set to ignore.
 - **Two path checks.** When the app itself reads or saves a skill file, [`lib/path-guard.ts`](lib/path-guard.ts) checks it is inside the company, and [`lib/resolve-known-skill.ts`](lib/resolve-known-skill.ts) checks it is a known skill or command.
-- **Alacrán works out the diff itself.** It compares the files before and after a job rather than taking the AI's word for it. A job made to read outside text always waits for you.
+- **Alacrán works out the diff itself.** It compares the files before and after a job rather than taking the AI's word for it. A job marked as reading outside text never saves itself.
 
 ## Privacy
 
