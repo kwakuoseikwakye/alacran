@@ -8,11 +8,11 @@ This document supplies replacement copy for all 13 public pages identified in th
 
 Text under **Website copy** is intended for publication. Metadata, placement directions, release checks, and this introduction are implementation guidance. Preserve the distinction in code. Do not display internal notes to visitors.
 
-### Status for 1.0.0 (10 November 2026) — read before publishing
+### Status for 1.14.0 (23 December 2026) — read before publishing
 
-This copy was written for the 0.x app. Alacrán 1.0.0 is built around bots you chat with: each company has bots, each bot has chats, its own instructions, its own AI, optional routines and the tools granted to it; changes come back for approval. 1.0.0 **removed** the department pages (Customers, Finances, Content & social, Messages), personas, automations, analytics, the roadmap, diagnostics, the network map, the separate assistant page and its voice orb, and Deepgram. Data lives in a hidden `.alacran` folder in the home folder on every platform.
+The page text below describes an older app and is not true of 1.14.0. It still describes screens that were removed: the department pages (Customers, Finances, Content & social, Messages), the Approvals page, the knowledge graph, diagnostics (System Doctor) and the voice assistant. Today each company has one chat assistant, results wait in a tray in the chat, and dictation and reading aloud stay on the computer.
 
-Under the publication rule "hide unsupported feature blocks", these sections describe removed screens and must be cut or rewritten around bots before this copy is published: the `/departments/*` rows of the page inventory and the Departments navigation line; Home's "One workspace for the work around your business" department cards and "Four ordinary situations" links; How to use's "Choose a department and a concrete task" and "Check the system when something looks wrong"; Documentation's "Departments and structured records" and "Diagnostics and maintenance"; Use cases' department links; and pages 07–10 (Customers, Finances, Content & social, Messages). Rewriting them is the owner's decision, like the landing site.
+It needs a rewrite the owner approves before any of it is published. Until then, treat [README.md](../README.md) as the description of the app.
 
 ### Positioning
 

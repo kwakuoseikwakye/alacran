@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/kwakuoseikwakye/alacran/security/advisories/new
     about: Report privately. Please do not open a public issue for a security problem.
   - name: Installation help
-    url: https://github.com/kwakuoseikwakye/alacran#prerequisites
-    about: Prerequisites, the macOS Gatekeeper warning, and the Linux .deb install.
+    url: https://github.com/kwakuoseikwakye/alacran#install
+    about: The downloads, the macOS Gatekeeper warning, and the Linux .deb install.

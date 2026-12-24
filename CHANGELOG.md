@@ -17795,3 +17795,50 @@ quitting it; a leave-page warning was rejected because in the Mac window it sile
 delete here (the Files page has them). The Files list is still Advanced-only, so the tabs are too. Not checked in the Mac
 or Linux app's own window: in the Mac one, that the tabs take clicks and the bar beside them still drags the window is
 read off the styles only, and needs a real click to be sure.
+
+## v299 (2026-12-23): Public docs describe the app as it is at 1.14.0
+
+Documentation only: no app code, test or template changed, and no version bump.
+Written from the code, so a visitor to this repository reads about the app they
+would install.
+
+**What was corrected.**
+- `README.md` is rewritten for someone who has never heard of Alacrán: what it
+  is, who it's for, what it costs and which systems it runs on come first. It
+  gains a table of what each of the five AIs can do, a list of known limits and
+  a list of the other documents. It says what Full access, the default, costs in
+  plain words, and that the five stops are an instruction to the AI rather than a
+  lock. It no longer says every change is shown before it is saved (clean job
+  results save themselves at Full access and Auto), that every write is a commit
+  (files the chat edits directly aren't), or that closing the window stops the app
+  on every system (on a Mac it keeps running until Quit).
+- `docs/architecture.md` is rewritten. It described 0.29.1. It now covers the
+  chat engine and its three levels, the message queue, the file editor, team runs,
+  the waiting tray, routines, skills and their copies, connected apps and sharing,
+  and it keeps no totals that go stale.
+- `SECURITY.md` lists every key the app stores and every case where data leaves
+  the machine, in the same order as the README. It says which level each refusal
+  holds at, that the file editor is the one exception to the membership check, and
+  that a job's own result is saved when it also changed other files, which stay
+  uncommitted. It also said Claude Code's own `auto` and `acceptEdits` settings
+  start a chat at Auto; since v295 they start it at Full access.
+- `README.md` and `SECURITY.md` say which apps wait for Approve: online apps and
+  Composio, switched on for the chat. Google, Outlook, GitHub and Beeper are
+  command-line tools, so at Full access nothing asks before they send or change
+  something. Both also say that a command the AI runs can reach further than the
+  listed cases. `SECURITY.md` also says that a `digest` whose daily schedule is
+  ticked to commit saves itself at every level.
+- `PRODUCT.md`, `CONTRIBUTING.md`, `docs/native-app.md`,
+  `THIRD_PARTY_NOTICES.md`, `AGENTS.md`, the pull request template and the issue
+  templates had statements about removed screens, files, fonts and AI tools.
+  Those are corrected or gone.
+
+**Decided.** The README's three screenshots are captioned as an earlier version,
+naming what has changed, rather than retaken. A retake would show the real AI
+accounts of the computer it was made on. "Build with a team" is listed as built
+for Claude Code and not checked on Codex or Google Antigravity: the chat offers
+it there, but no run on either is recorded.
+
+**Left open.** The website's text still describes screens that were removed.
+`docs/website-copy.md` now says so at the top; the rewrite needs the
+maintainer's approval first.

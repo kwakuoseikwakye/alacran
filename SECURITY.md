@@ -17,8 +17,8 @@ Please include:
 
 - What an attacker can do, concretely.
 - The steps to reproduce it, or a proof of concept.
-- The version (`Alacrán → the version in the update banner`, or the commit
-  SHA if you built from source) and your OS.
+- The version (Preferences › Help & about shows it, or the commit SHA if you
+  built from source) and your OS.
 
 ## Supported versions
 
@@ -37,7 +37,10 @@ Within that model, the things that count as vulnerabilities are:
   land outside a registered company's directory. Both
   `lib/path-guard.ts` (containment, via resolved real paths) and
   `lib/resolve-known-skill.ts` (membership) must be defeated for this to be
-  benign; defeating either one alone is a finding. That includes a link
+  benign; defeating either one alone is a finding. (The file tabs beside the
+  chat use containment only, on purpose: there you may save any text file in
+  your company, except git's own files, key files and the skills the app
+  ships.) That includes a link
   inside the company folder: Add company memory, using an existing folder as a
   company, and adding a starter pack refuse before writing anything when a
   file they would add (or the folder's `.git`) sits behind a link that leads
@@ -46,11 +49,16 @@ Within that model, the things that count as vulnerabilities are:
   attacker-controllable HTTP input. Anything that reaches an argv token,
   a shell, or a git ref without shape validation is a finding — a real one of
   these shipped and was fixed in v6.
-- **Escaping a spawned agent's scope.** Spawned agent sessions are confined
-  with `--allowedTools Read,Grep,Glob,Edit(<one directory>)` plus, where
-  needed, narrowly pattern-matched `Bash(...)`. A way to make a session write
-  outside its declared output directory, or run a command outside its
-  allowlist, is a finding.
+- **Escaping a spawned agent's scope.** On Claude Code and Kiro, a job is
+  confined to what it declares: on Claude Code with
+  `--allowedTools Read,Grep,Glob,Edit(<one directory>)` plus, where needed,
+  narrowly pattern-matched `Bash(...)`, and on Kiro with an agent file that sets
+  the same limits. A way to make such a job write outside its declared output
+  directory, or run a command outside its allowlist, is a finding. Kimi Code,
+  Codex and Google Antigravity can't be held to one folder, so a job made to
+  read outside text is refused there, and other jobs run without this limit.
+  What a chat may do is set by its level, under
+  [The chat acts behind cards](#the-chat-acts-behind-cards).
 - **Committing to the wrong place.** Writes go through single-file-scoped
   commits into a specific company's own repository. Anything that causes a
   commit in a different repository, or sweeps unrelated files into one, is a
@@ -63,21 +71,41 @@ Within that model, the things that count as vulnerabilities are:
   sending a credential or anything identifying, fetching anything before Show
   files, writing anything before Install, or installing anything other than
   the listed commit's files are each a finding.
-- **Anything that transmits user data off the machine** beyond the four
-  documented cases (prompts to the configured AI CLI, an anonymous version
-  check, an explicit Back up to your own private repo, and a GitHub import you
-  start) and the opt-in cases below (voice, Composio).
+- **Anything in Alacrán that sends data off the machine** beyond these documented
+  cases:
+  1. Your prompts, to the AI you picked. They carry the chat so far, facts about
+     your company, what linked companies share, and files the AI reads, plus
+     whatever its own tools fetch. Some jobs add messages, unread-mail senders
+     and subjects, or Notion titles. If Google Antigravity is installed, its
+     tool also checks how much of your allowance is left (`agy usage`), whichever
+     AI the chat uses.
+  2. A daily, anonymous version check, and the download when you update.
+  3. Your company's files, to GitHub, only when you press the backup button: to
+     a private repository Alacrán creates, or the one the folder already uses.
+     Restoring copies them back.
+  4. A GitHub skill import you start.
+  5. Requests to services you connect: Composio, remote apps, Microsoft for
+     Outlook, Google and GitHub through their own tools, Beeper, and Notion.
+  6. A web picture or video in a chat, when you click it.
+  7. An Install button you press, which fetches from that tool's own site, npm
+     or Homebrew.
+
+  These are what Alacrán itself sends, or has your AI tool send. A command your
+  AI runs can reach further, to any website or service, and at Full access
+  nobody is asked first: see
+  [The chat acts behind cards](#the-chat-acts-behind-cards).
 
 Explicitly **not** vulnerabilities:
 
 - Another local process on the same machine reading the app's data directory
   or talking to `127.0.0.1`. Local processes running as you are already inside
   the trust boundary.
-- The agent CLI doing something you asked it to do, within its granted scope.
-  At Ask, Alacrán shows you the diff before anything is committed; approving a
-  bad diff is a user decision, not a bypass. At Auto a job's diff saves itself
-  unless one of the refusals in "The chat acts behind cards" holds; choosing
-  Auto is the same kind of decision.
+- The agent CLI doing something you asked it to do, within its granted scope. At
+  Ask, Alacrán shows you the diff before a job's result is committed, unless you
+  ticked its daily schedule to commit it; approving a bad diff is a user
+  decision, not a bypass. At Auto and Full access (the default) a job's diff
+  saves itself unless one of the refusals in "The chat acts behind cards" holds;
+  working at either level is the same kind of decision.
 - macOS Gatekeeper warnings from unnotarized builds. Known, documented, and
   tracked in the README.
 - Findings from automated scanners with no demonstrated impact.
@@ -101,11 +129,12 @@ you save your own key and switch it on; then the apps you connect there send
 their data through Composio, under your account. Disconnecting asks Composio
 to revoke the app's credentials.
 
-- **The key** lives in `~/.alacran/composio.json`, mode 0600, beside the
-  ElevenLabs key in `voice.json`. There is no keychain in 1.0.0. It is written
+- **The key** lives in `~/.alacran/composio.json`, mode 0600 (every key
+  Alacrán stores is in the table under
+  [What Alacrán never does](#what-alacrán-never-does)). It is written
   and read only by the local server, never shown back, and never put in an
   agent's arguments, environment or tool config. Every chat's file tools are
-  denied reading both files (and their temporary copies), the per-run temp
+  denied reading `composio.json` and `voice.json` (and their temporary copies), the per-run temp
   directory and, except at Full access, `secrets/` and any `.env` file, by Claude Code's own rules and by
   Alacrán's permission check. A command that names one is refused too, but that
   is a match on the command's text, not a guarantee: at Auto a command that
@@ -120,9 +149,12 @@ to revoke the app's credentials.
   send-later turn) uses `--setting-sources ""`, so no settings file can
   widen what the agent may call; an attended chat loads the person's own
   Claude Code setup (see "The chat acts behind cards").
-- **Writes** are only drafted in chat. They run after you press Approve, one
+- **Writes** through an online app you switched on for the chat, or through
+  Composio, are only drafted in chat. They run after you press Approve, one
   call each, with the arguments shown to you (including the warning that they
-  contain text from outside), and a second press does nothing.
+  contain text from outside), and a second press does nothing. Google, Outlook,
+  GitHub and Beeper don't go this way: they are commands, as described under
+  [The chat acts behind cards](#the-chat-acts-behind-cards).
 - **Skills drafted in chat** are held in Alacrán's own data as a pending
   action until you press Approve; nothing is written to the company before
   then, and Not now writes nothing. Alacrán writes the skill's frontmatter
@@ -132,13 +164,13 @@ to revoke the app's credentials.
   approve, under the company's lock, and the card warns when the chat held
   text from outside the company.
 
-The chat runs on Claude Code, Codex or Google Antigravity, picked in the chat's
-header. On Codex and Antigravity, Alacrán answers only the permission requests
+The chat runs on Claude Code, Codex or Google Antigravity, picked in the message
+box. On Codex and Antigravity, Alacrán answers only the permission requests
 the agent itself sends. Antigravity at Ask runs in its mode that asks before
 edits and commands; at Auto each runs in its own auto mode, as in its Terminal.
 Codex has no Ask. At Full
 access each runs in that same auto mode, with Alacrán saying yes to the commands
-and files it still asks about and keeping a connected app on a card (Codex's own
+and files it still asks about and keeping an MCP app it asks about on a card (Codex's own
 "full access" mode is never used: it asks nobody). Their own
 sandbox decides everything else, including what they read: either can read any
 file you can read on this Mac, including Alacrán's saved keys, and neither gets
@@ -155,19 +187,27 @@ about. Claude Code still runs in the mode that sends every request to Alacrán
 (`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
 to commands, web pages, and reading or changing files anywhere you can reach:
 files that configure an agent, `.env` files, `secrets/` and the outside-message
-folders included. Only Alacrán's own saved keys (and, on Claude Code, commands
-that name them) are still refused, and a command that reaches one indirectly
-isn't caught. **This is a real trade.** Text written by someone else (a web
-page, an email, a chat message) can try to steer the agent, and at this level
+folders included. Only `composio.json`, `voice.json` and the per-run temp
+directory in Alacrán's own data (and, on Claude Code, commands that name them)
+are still refused, and a command that reaches one indirectly isn't caught.
+**This is a real trade.** Text written by someone else (a web page, an email, a
+chat message) can try to steer the agent, and at this level
 nobody is asked before it runs a command or changes a file. Choose Auto or Ask
 for a chat that reads text from people you don't trust.
-What Full access does not cover is a connected app. A tool you set up in Claude
-Code yourself (an MCP server) still asks with Allow and Deny each time, and
-posting, sending or changing something through an app you connected in Alacrán
-is still a draft that waits for your Approve. A command can still reach a
-website or an app's API on its own (`curl`, for one), which is part of the
-trade above. Runs with nobody there still refuse every request, and a team's
-planner and checker still change no file.
+What Full access does not cover is an app the AI reaches as a tool. A tool you
+set up in Claude Code yourself (an MCP server) still asks with Allow and Deny
+each time, unless your own Claude Code settings already allow it, and
+posting, sending or changing something through an online app or Composio that
+you switched on for the chat is still a draft that waits for your Approve.
+**Google, Outlook, GitHub and Beeper are not in that group.** They are
+command-line tools, so to the chat they are commands: at Full access nothing
+asks before one sends or changes something. At Auto Alacrán shows no card for
+these, unless the command names a protected file (listed under Auto below), and
+only the AI tool's own check might stop one. The assistant is told to stop
+before sending, which is an instruction and not a lock. Choose Ask (Claude Code
+and Google Antigravity) to be asked first. A command can also reach a website or an app's API on its own (`curl`,
+for one), which is part of the trade above. Runs with nobody there still refuse
+every request, and a team's planner and checker still change no file.
 
 At **Auto**, the chat works like your Terminal: Claude Code
 runs in its own auto mode (`--permission-mode auto`, the mode a Terminal with
@@ -204,28 +244,50 @@ at Ask, and at Auto once the session has read text from outside the company (a
 command's or tool's output, a fetch, a search whose results come from the
 outside-message folders, or another chat); at Ask every change after that is a card. Routines
 and send-later turns run with nobody there, so every request is refused and
-they never run at Auto.
+they never run at Auto or Full access.
 
-**At Auto and Full access, a finished job's changes save themselves.** A Run-tab job, the first
-draft, a schedule, or a session note or task typed into the Terminal leaves a
-diff; when the company's chat level is Auto or Full access, Alacrán commits it once the job has
-finished (its run lock has dropped, or for a Terminal-typed note, the diff has
-not changed for a minute), through the same commit Approve makes. It never
-saves, and leaves in the "Waiting for your OK" tray with the reason: a job
-that also changed files outside its own folder (or where that couldn't be
-told), one that changed a field people own, one that changed company facts or
-whose note proposes fact changes, any job that reads text written by people
-outside the company (`refresh`, `learn-preferences`, `check-messages`,
-`check-inbox`), and `digest`, which reads all the notes, the outside-message
-folders included. Git hooks are off for that commit's own git calls, so a hook planted in
-`.git/hooks` doesn't run; other `.git/config` settings still apply, which is why
-a change under `.git/` is a card. A session note or task typed into the Terminal
-after the AI searched chats or the web still saves itself at Auto: nothing
-tracks a Terminal session's outside reading, and that is accepted for now.
-At Ask every diff waits for Approve. Approve for me exists in the code but is
-not offered until it passes a live check. The permission, gate and
-stop routes are local-only (loopback Host, Origin matching Host, JSON only)
-and tied to their chat.
+**At Auto and Full access, a finished job's changes save themselves.** A Run-tab
+job, the first draft, a schedule, or a session note or task typed into the
+Terminal leaves a diff; when the company's chat level is Auto or Full access,
+Alacrán commits it once the job has finished (its run lock has dropped, or for a
+Terminal-typed note, the diff has not changed for a minute), through the same
+commit Approve makes. It doesn't save, and leaves in the "Waiting for your OK"
+tray with the reason: a job that changed the value of a field people own, a
+session note that also changed company facts or a decision, or that proposes
+fact changes, ticked facts applied together with a decision, any job marked as
+reading text written by people outside the company (including `refresh`,
+`learn-preferences`, `check-messages`, `check-inbox`, `make-posts`,
+`research-prospects`, `audit-finances` and `find-replies`), and `digest`, which
+reads all the notes, the outside-message folders included (its one exception, a
+daily schedule, is below). Answer a waiting result before you run that job
+again, or another that writes the same file: a newer run can push it out of the
+tray, or save it along with its own. Two jobs whose own result is the company
+file do save themselves: the company profile write-up you start, and facts you
+ticked in a session note when no decision was ticked with them. A company fact
+or decision file that already had unsaved changes, or that another job still has
+a claim on, isn't counted as changed by a note or by ticked facts, so it doesn't
+hold them back. If any other job also changed files outside its own folder,
+company facts included, or that couldn't be told, only its own result is saved;
+the other files stay changed and uncommitted. Git hooks are off for that
+commit's own git calls (not for a ticked schedule's, below), so a hook planted
+in `.git/hooks` doesn't run; other `.git/config` settings still apply, which is
+why a change under `.git/` is a card. A session note or task typed into the
+Terminal after the AI searched chats or the web still saves itself at Auto and
+Full access: nothing tracks a Terminal session's outside reading, and that is
+accepted for now. At Ask every diff waits for Approve, except from a daily
+schedule you ticked to commit its own result, which saves at every level. That
+can't be ticked for the jobs listed above that read text written by people
+outside the company, but it can be for `digest`: ticked, a digest saves itself
+with nobody reading it, even though the notes it reads can hold such text. Leave
+it unticked to read it first. A ticked schedule still waits if the job changed
+the value of a field people own, and at Ask (for `digest`, at every level) if it
+changed files outside its own folder, company facts included, or that couldn't
+be told. These rules are safeguards with the limits above, not a guarantee. To
+be asked about every job's result, set the company's default to Ask and leave
+daily schedules unticked. Approve for me exists in the code but is not offered
+until it passes a live check. The permission, gate and stop routes are
+local-only (loopback Host, Origin matching Host, JSON only) and tied to their
+chat.
 
 **An attended chat loads your whole Claude Code setup.** Like the terminal, it
 reads your settings, skills, agents, plugins, MCP servers and auto memory.
@@ -244,12 +306,14 @@ so it has no card even outside the folder, and folders you add with
 are relative to this company's folder). A request to start a subagent,
 run a skill or plan is allowed when someone is there and refused when not; the
 subagent's own tool calls are asked about one by one like any other. Text that
-arrives from the web (a finished fetch or search) counts as outside text, so
-requests that reach Alacrán after it become cards.
+arrives from the web (a finished fetch or search) counts as outside text: at
+Ask, every change that reaches Alacrán after it is a card, and at Auto a change
+to the company memory is.
 
 **Claude Code's memory folder** (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<the
 company's path, encoded>/memory`) is readable, and writable until outside text
-has arrived, after which a write is a card. If that folder resolves inside the
+has arrived, after which a write is a card (at Full access it is never asked
+about). If that folder resolves inside the
 company there is no exemption. The path is computed from the company's real
 path, so a company reached through a symlink fails safe to a card.
 
@@ -260,8 +324,8 @@ the built-in tools `Read, Edit, Write, Glob, Grep, Bash` (summaries get none),
 so no user setting, plugin or MCP server reaches them.
 
 A new chat starts at the level you chose for it, else the company's default,
-else the one your Claude Code `permissions.defaultMode` implies (`auto` and
-`acceptEdits` are Auto, `default` is Ask, anything else the app's default),
+else the one your Claude Code `permissions.defaultMode` implies (`default` is
+Ask, anything else the app's default, Full access),
 read from the company's `settings.local.json`, `settings.json`, then your user
 `settings.json`, the first that sets it. This applies to Claude Code only.
 
@@ -378,11 +442,33 @@ repository on github.com. It is the app's only fetcher of third-party content
 
 ## What Alacrán never does
 
-It never proxies a request to a model provider and never holds an OAuth
-credential. The only secret it stores is the optional Composio key above, in a
-0600 file on your computer (plus an ElevenLabs key an earlier version may have
-saved, which is no longer used).
-Every other external service is reached through a CLI **you** installed and
-authenticated yourself. The two exceptions are anonymous reads of public
-GitHub data: the version check, and a skill import you start. If you find code doing otherwise, that itself is the
-bug — report it.
+It never proxies a request to a model provider, and your AI tool's own sign-in
+is never stored by Alacrán. A key you paste is. What it does store, only when
+you save a key or sign in to Outlook:
+
+| Stored | Where | File mode |
+| --- | --- | --- |
+| Composio key | `~/.alacran/composio.json` | 0600 |
+| An ElevenLabs or Deepgram key saved by an earlier version, no longer used (a Deepgram key goes the next time you save Preferences › Profile & language) | `~/.alacran/voice.json` | 0600 |
+| A Notion key you save for one company (a Stripe or Slack key saved there by an earlier version isn't used, and its Company profile can remove it) | That company's own `.env`. Never committed, and refused if the company's git would track the file | 0600 |
+| A key you paste on the Apps page: an Anthropic, Gemini, Notion, Slack or Stripe key, or a GitHub token | The app's own local environment file, never committed | 0600 when Alacrán creates it |
+| Outlook sign-in (Microsoft access and refresh tokens) | `~/.config/alacran/outlook/token.json`. Sign out deletes it | 0600, in a 0700 folder |
+
+These are plain files, readable by anything running as you. A chat's file tools
+are refused `composio.json` and `voice.json` at every level, and any `.env` file
+at Auto and Ask only, as described under
+[Connected tools and Composio](#connected-tools-and-composio); on Codex and
+Google Antigravity, the limits described there apply.
+
+If you used Alacrán before 1.0, it copied your data into `~/.alacran` and left
+the original where it was: `~/Library/Application Support/Alacrán` on a Mac,
+`~/.local/share/Alacrán` on Linux (or under `$XDG_DATA_HOME`, if you set it). An
+old voice key may still be in there. Once your companies and settings show up in
+the current version, you can delete that folder.
+
+The app itself contacts GitHub (the version check, updates, and a skill import
+you start), and Composio, Microsoft and Notion only once you connect them. Apart from
+a web picture you click and an Install button you press, every other external
+service is reached through a tool **you** installed and signed in to yourself,
+or by a command your AI runs. If you find code doing otherwise, that itself is
+the bug — report it.
