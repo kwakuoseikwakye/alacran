@@ -280,13 +280,14 @@ can't be ticked for the jobs listed above that read text written by people
 outside the company, but it can be for `digest`: ticked, a digest saves itself
 with nobody reading it, even though the notes it reads can hold such text. Leave
 it unticked to read it first. A ticked schedule still waits if the job changed
-what people own, and at Ask (for `digest`, at every level) if it changed files
-outside its own folder, company facts included, or that couldn't be told. These
-rules are safeguards with the limits above, not a guarantee. To be asked about
-every job's result, use Ask and leave daily schedules unticked. Approve for me
-exists in the code but is not offered until it passes a live check. The
-permission, gate and stop routes are local-only (loopback Host, Origin matching
-Host, JSON only) and tied to their chat.
+the value of a field people own, and at Ask (for `digest`, at every level) if it
+changed files outside its own folder, company facts included, or that couldn't
+be told. These rules are safeguards with the limits above, not a guarantee. To
+be asked about every job's result, set the company's default to Ask and leave
+daily schedules unticked. Approve for me exists in the code but is not offered
+until it passes a live check. The permission, gate and stop routes are
+local-only (loopback Host, Origin matching Host, JSON only) and tied to their
+chat.
 
 **An attended chat loads your whole Claude Code setup.** Like the terminal, it
 reads your settings, skills, agents, plugins, MCP servers and auto memory.

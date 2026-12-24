@@ -135,7 +135,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
 - A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed.
-- At Full access or Auto a clean job result saves itself, except from a digest or a job marked as reading outside text, which waits. At Ask it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
+- At Full access or Auto a clean job result saves itself, except from a digest or a job marked as reading outside text, which waits. When the company's default is Ask, it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
 
 **Records and departments**
