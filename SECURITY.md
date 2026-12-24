@@ -253,7 +253,7 @@ not changed for a minute), through the same commit Approve makes. It never
 saves, and leaves in the "Waiting for your OK" tray with the reason: a job that
 changed a field people own, a session note that also changed company facts or a
 decision, or that proposes fact changes, ticked facts applied together with a
-decision, any job that reads text written by people outside the company
+decision, any job marked as reading text written by people outside the company
 (including `refresh`, `learn-preferences`, `check-messages`, `check-inbox`,
 `make-posts`, `research-prospects`, `audit-finances` and `find-replies`), and
 `digest`, which reads all the notes, the outside-message folders included (its
