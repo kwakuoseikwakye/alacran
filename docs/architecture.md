@@ -257,10 +257,16 @@ tray with a reason:
 
 - a job marked `untrustedInput`, or `digest`, which reads all the notes;
 - a change to a field or record that people own;
-- a change to company facts, or a session note that proposes one.
+- a session note that also changed company facts or a decision, or that proposes a fact
+  change;
+- an `apply-session-facts` run that also wrote a decision.
 
-If a job also changed files outside its own output, or that couldn't be told, only its
-output is saved. The other files stay as they are, uncommitted.
+`define-company`, and `apply-session-facts` without a decision, have the company file as
+their own result, so they save themselves. The last two refusals count only files that
+were clean before the run and that no other pending review claims (`splitRunChanges`).
+If a job also changed files outside its own output, company facts included, or that
+couldn't be told, only its output is saved. The other files stay as they are,
+uncommitted.
 
 A daily schedule ticked to commit its own result is a second caller of
 `commitFinishedRun`, at every level including Ask. Through it `digest` does save itself,

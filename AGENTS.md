@@ -432,7 +432,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   (`lib/schedules/auto-commit-reviews.ts`, swept before schedules fire). Never
   add another commit path (the one recorded exception is a team run's
   `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people
-  own, company facts, proposed facts, `untrustedInput`, and at Auto
+  own, files in the job's `alsoWrites` such as company facts, proposed facts,
+  `untrustedInput`, and at Auto
   `readsOutsideNotes`) are what make "nobody looked" safe (strays and can't tell
   refuse at Ask only: the commit is pathspec-scoped, owner 2026-12-14), and a
   refused review carries its sentence into the tray and is looked at again on

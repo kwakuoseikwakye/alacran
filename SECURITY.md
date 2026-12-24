@@ -250,28 +250,34 @@ draft, a schedule, or a session note or task typed into the Terminal leaves a
 diff; when the company's chat level is Auto or Full access, Alacrán commits it once the job has
 finished (its run lock has dropped, or for a Terminal-typed note, the diff has
 not changed for a minute), through the same commit Approve makes. It never
-saves, and leaves in the "Waiting for your OK" tray with the reason: a job
-that changed a field people own, one that changed company facts or
-whose note proposes fact changes, any job that reads text written by people
-outside the company (including `refresh`, `learn-preferences`,
-`check-messages`, `check-inbox`, `make-posts`, `research-prospects`,
-`audit-finances` and `find-replies`), and `digest`, which reads all the notes,
-the outside-message folders included (its one exception, a daily schedule, is
-below). If a job also changed files outside its own folder, or that couldn't be
-told, only its own result is saved; the other files stay changed and
-uncommitted. Git hooks are off for that commit's own git calls, so a hook planted in
-`.git/hooks` doesn't run; other `.git/config` settings still apply, which is why
-a change under `.git/` is a card. A session note or task typed into the Terminal
-after the AI searched chats or the web still saves itself at Auto and Full access: nothing
-tracks a Terminal session's outside reading, and that is accepted for now.
+saves, and leaves in the "Waiting for your OK" tray with the reason: a job that
+changed a field people own, a session note that also changed company facts or a
+decision, or that proposes fact changes, ticked facts applied together with a
+decision, any job that reads text written by people outside the company
+(including `refresh`, `learn-preferences`, `check-messages`, `check-inbox`,
+`make-posts`, `research-prospects`, `audit-finances` and `find-replies`), and
+`digest`, which reads all the notes, the outside-message folders included (its
+one exception, a daily schedule, is below). Two jobs whose own result is the
+company file do save themselves: the company profile write-up you start, and
+facts you ticked in a session note when no decision was ticked with them. A
+company fact or decision file that already had unsaved changes, or that another
+job still has a claim on, isn't counted as changed by a note or by ticked facts,
+so it doesn't hold them back. If a job also changed files outside its own
+folder, company facts included, or that couldn't be told, only its own result is
+saved; the other files stay changed and uncommitted. Git hooks are off for that
+commit's own git calls, so a hook planted in `.git/hooks` doesn't run; other
+`.git/config` settings still apply, which is why a change under `.git/` is a
+card. A session note or task typed into the Terminal after the AI searched chats
+or the web still saves itself at Auto and Full access: nothing tracks a Terminal
+session's outside reading, and that is accepted for now.
 At Ask every diff waits for Approve, except from a daily schedule you ticked to
 commit its own result, which saves at every level. That can't be ticked for the
 jobs listed above that read text written by people outside the company, but it
 can be for `digest`: ticked, a digest saves itself with nobody reading it, even
 though the notes it reads can hold such text. Leave it unticked to read it
-first. A ticked schedule still waits if the job changed what people own or
-company facts, and at Ask (for `digest`, at every level) if it changed files
-outside its own folder or that couldn't be told. Approve for me exists in the
+first. A ticked schedule still waits if the job changed what people own, and at
+Ask (for `digest`, at every level) if it changed files outside its own folder,
+company facts included, or that couldn't be told. Approve for me exists in the
 code but is not offered until it passes a live check. The permission, gate and
 stop routes are local-only (loopback Host, Origin matching Host, JSON only)
 and tied to their chat.
