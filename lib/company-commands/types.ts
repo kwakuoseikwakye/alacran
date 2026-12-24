@@ -62,6 +62,11 @@ export type CompanyCommand = {
    */
   readsOutsideNotes?: true
   /**
+   * The screen that starts this command says nothing is saved until the person approves it, so at Auto and Full access
+   * its result waits for them too (commitFinishedRun, `atAuto`).
+   */
+  promisesReview?: true
+  /**
    * Append the owner's approved preferences (definitions/preferences.md) to this command's prompt.
    * Drafting commands only; never the fact pipeline or learn-preferences itself.
    */

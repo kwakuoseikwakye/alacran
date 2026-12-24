@@ -24,7 +24,7 @@ import { commitCompanyCommandResult } from "@/lib/company-commands/commit-compan
 import { discardCompanyCommandResult } from "@/lib/company-commands/discard-company-command-result"
 import { ChangeSummaryView } from "@/components/change-summary-view"
 import type { CompanyCommand } from "@/lib/company-commands/types"
-import { isSchedulableCommand } from "@/lib/company-commands/registry"
+import { isSchedulableCommand, waitsAtAuto } from "@/lib/company-commands/registry"
 import { getScheduleStatus, setSchedule } from "@/lib/schedules/schedule-actions"
 // Type-only: schedules-impl imports node:fs/promises, so a value import here
 // would pull it into the client bundle and fail the build (v61's lesson).
@@ -245,7 +245,9 @@ export function CompanyCommandRunner({ command, agentId }: { command: CompanyCom
             <p className="text-xs text-muted-foreground">
               {autoCommit
                 ? "Alacrán runs it while you're away and commits the result itself. You'll find it as a real commit in this company's git history rather than a diff waiting here — so you can still read it after the fact, and still undo it."
-                : "Alacrán runs it while you're away and leaves the result right here, as a diff waiting for you — nothing is committed without you approving it."}{" "}
+                : waitsAtAuto(command)
+                  ? "Alacrán runs it while you're away and leaves the result right here, as a diff waiting for you — nothing is committed without you approving it."
+                  : "Alacrán runs it while you're away. At Full access or Auto a clean result saves itself; at Ask it waits right here for you to approve it."}{" "}
               Alacrán has to be running for this to happen.
             </p>
             {command.untrustedInput && (

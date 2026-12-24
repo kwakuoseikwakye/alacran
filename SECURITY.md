@@ -247,25 +247,29 @@ and send-later turns run with nobody there, so every request is refused and
 they never run at Auto or Full access.
 
 **At Auto and Full access, a finished job's changes save themselves.** A Run-tab
-job, the first draft, a schedule, or a session note or task typed into the
-Terminal leaves a diff; when the company's chat level is Auto or Full access,
-Alacrán commits it once the job has finished (its run lock has dropped, or for a
-Terminal-typed note, the diff has not changed for a minute), through the same
-commit Approve makes. It doesn't save, and leaves in the "Waiting for your OK"
-tray with the reason: a job that changed the value of a field people own, a
-session note that also changed company facts or a decision, or that proposes
-fact changes, ticked facts applied together with a decision, any job marked as
-reading text written by people outside the company (including `refresh`,
-`learn-preferences`, `check-messages`, `check-inbox`, `make-posts`,
-`research-prospects`, `audit-finances` and `find-replies`), and `digest`, which
-reads all the notes, the outside-message folders included (its one exception, a
-daily schedule, is below). Answer a waiting result before you run that job
-again, or another that writes the same file: a newer run can push it out of the
-tray, or save it along with its own. Two jobs whose own result is the company
-file do save themselves: the company profile write-up you start, and facts you
-ticked in a session note when no decision was ticked with them. A company fact
-or decision file that already had unsaved changes, or that another job still has
-a claim on, isn't counted as changed by a note or by ticked facts, so it doesn't
+job, a schedule, or a session note or task typed into the Terminal leaves a
+diff; when the company's chat level is Auto or Full access, Alacrán commits it
+once the job has finished (its run lock has dropped, or for a Terminal-typed
+note, the diff has not changed for a minute), through the same commit Approve
+makes. It doesn't save, and leaves in the "Waiting for your OK" tray with the
+reason: a job that changed the value of a field people own, a session note that
+also changed company facts or a decision, or that proposes fact changes, ticked
+facts applied together with a decision, any job marked as reading text written
+by people outside the company (including `refresh`, `learn-preferences`,
+`check-messages`, `check-inbox`, `make-posts`, `research-prospects`,
+`audit-finances` and `find-replies`), `digest`, `sync-funnel`, `sync-finances`
+and `sync-content`, which are told to scan the notes, the outside-message
+folders included, and the two jobs whose screens say nothing is saved until you
+approve it: the company profile write-up (`define-company`) and the first note
+about a new company (`orientation`). A daily schedule is the one exception,
+below. A job that rewrites one file, such as `refresh`, won't start while an
+earlier change to that file is waiting, whichever job or session note made it,
+so a newer run can't save a change nobody read. It does start if you saved that
+file yourself with git, and a session note's change isn't counted if the file
+already had unsaved changes before the note. Facts you ticked in a session note
+do save themselves, when no decision was ticked with them. A company fact or
+decision file that already had unsaved changes, or that another job still has a
+claim on, isn't counted as changed by a note or by ticked facts, so it doesn't
 hold them back. If any other job also changed files outside its own folder,
 company facts included, or that couldn't be told, only its own result is saved;
 the other files stay changed and uncommitted. Git hooks are off for that
@@ -276,18 +280,19 @@ Terminal after the AI searched chats or the web still saves itself at Auto and
 Full access: nothing tracks a Terminal session's outside reading, and that is
 accepted for now. At Ask every diff waits for Approve, except from a daily
 schedule you ticked to commit its own result, which saves at every level. That
-can't be ticked for the jobs listed above that read text written by people
-outside the company, but it can be for `digest`: ticked, a digest saves itself
-with nobody reading it, even though the notes it reads can hold such text. Leave
-it unticked to read it first. A ticked schedule still waits if the job changed
-the value of a field people own, and at Ask (for `digest`, at every level) if it
-changed files outside its own folder, company facts included, or that couldn't
-be told. These rules are safeguards with the limits above, not a guarantee. To
-be asked about every job's result, set the company's default to Ask and leave
-daily schedules unticked. Approve for me exists in the code but is not offered
-until it passes a live check. The permission, gate and stop routes are
-local-only (loopback Host, Origin matching Host, JSON only) and tied to their
-chat.
+can't be ticked for the jobs listed above that are marked as reading text
+written by people outside the company, but it can be for `digest`,
+`sync-funnel`, `sync-finances`, `sync-content` and `orientation`: ticked, the
+result saves itself with nobody reading it, even though the notes the first four
+read can hold such text. Leave it unticked to read it first. A ticked schedule
+still waits if the job changed the value of a field people own, and at Ask (for
+those five, at every level) if it changed files outside its own folder, company
+facts included, or that couldn't be told. These rules are safeguards with the
+limits above, not a guarantee. To be asked about every job's result, set the
+company's default to Ask and leave daily schedules unticked. Approve for me
+exists in the code but is not offered until it passes a live check. The
+permission, gate and stop routes are local-only (loopback Host, Origin matching
+Host, JSON only) and tied to their chat.
 
 **An attended chat loads your whole Claude Code setup.** Like the terminal, it
 reads your settings, skills, agents, plugins, MCP servers and auto memory.
