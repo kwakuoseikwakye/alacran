@@ -2,6 +2,7 @@ import { spawn as nodeSpawn } from "node:child_process"
 import path from "node:path"
 import { absRule, CHAT_READ_DENIES } from "@/lib/ai-executors"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { SCRIPT_COMMAND } from "@/lib/scripting/command"
 import { SHARED_FILE } from "@/lib/sharing/shared-file"
 import { PROTECTED_CONFIG } from "./policy"
 import { capDetail, pathsFromClaudeInput, permissionVerb, STEP_DETAIL_MAX, stepFromClaudeToolUse } from "./steps"
@@ -58,10 +59,10 @@ const bashRules = (names: string[]) => [...new Set(names)].filter((n) => /^[^,()
 
 /**
  * At Auto, the commands that still come back as a card: any whose text names one of `decide()`'s protected config
- * entries. Same text match, same ceiling, as `bashFloorDenies` below; a harmless `cat AGENTS.md` asks too, which is
+ * entries, or the script command. Same text match, same ceiling, as `bashFloorDenies` below; a harmless `cat AGENTS.md` asks too, which is
  * the safe direction.
  */
-export const bashProtectedAsks = (): string[] => bashRules(PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")))
+export const bashProtectedAsks = (): string[] => bashRules([...PROTECTED_CONFIG.map((e) => e.replace(/\/$/, "")), SCRIPT_COMMAND])
 
 /**
  * The floor for commands. `Read(...)` denies don't reach Bash, and at Auto a command no longer comes to a card, so a

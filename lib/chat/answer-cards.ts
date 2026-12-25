@@ -6,6 +6,7 @@ import { proposeFactChange, type MemoryCoreDeps } from "@/lib/memory-core/propos
 import { addToolAction, type ActionStoreDeps } from "@/lib/tools/actions-store"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
+import { scriptKeyFile } from "@/lib/scripting/access"
 import { chatHadOutsideText, parseSkillDraft, SKILL_DRAFT_TOOL } from "./skill-draft"
 import { resolveSourceChips } from "./chips"
 import type { ChatCard, ChatTurn, SourceChip, UserTurn } from "./thread"
@@ -23,7 +24,7 @@ import type { ChatCard, ChatTurn, SourceChip, UserTurn } from "./thread"
  * file, so a key file's atomic-write temp copy `composio.json.<uuid>.tmp` is covered too).
  */
 export function chatKeyPaths(runTmpDir: string): string[] {
-  return [`${path.resolve(runTmpDir)}/`, path.resolve(dataPath("composio.json")), path.resolve(dataPath("voice.json"))]
+  return [`${path.resolve(runTmpDir)}/`, path.resolve(dataPath("composio.json")), path.resolve(dataPath("voice.json")), path.resolve(scriptKeyFile())]
 }
 
 const fold = (s: string) => s.toLowerCase().replace(/["“”'‘’]/g, "").replace(/\s+/g, " ").trim()

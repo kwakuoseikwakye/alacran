@@ -94,10 +94,10 @@ describe("claudeEngineArgs", () => {
   // card), so `echo >> CLAUDE.md` or `printf > .git/hooks/pre-commit` isn't left to the classifier alone.
   it("AC6: at Auto a command naming an instruction file, .claude/, .git/ or .mcp.json is asked about; no bare Bash rule", () => {
     const ask: string[] = JSON.parse(claudeEngineSettings({ unattended: false, level: "auto-edits" })).permissions.ask
-    for (const rule of ["Bash(*AGENTS.md*)", "Bash(*CLAUDE.md*)", "Bash(*.claude*)", "Bash(*.git*)", "Bash(*.mcp.json*)"]) expect(ask).toContain(rule)
+    for (const rule of ["Bash(*AGENTS.md*)", "Bash(*CLAUDE.md*)", "Bash(*.claude*)", "Bash(*.git*)", "Bash(*.mcp.json*)", "Bash(*alacran-chat*)"]) expect(ask).toContain(rule)
     expect(ask).not.toContain("Bash")
     for (const r of bashProtectedAsks()) expect(r.slice(5, -1)).not.toMatch(/[,() ]/)
-    expect(bashProtectedAsks()).toHaveLength(PROTECTED_CONFIG.length)
+    expect(bashProtectedAsks()).toHaveLength(PROTECTED_CONFIG.length + 1)
   })
 
   // AC5: at Auto a command no longer comes to a card, so a command naming a floor path is refused by Claude Code.

@@ -830,6 +830,9 @@ export async function refreshSession(ref: ChatRef): Promise<void> {
   else if (s) await closeSession(s)
 }
 
+/** Is an answer being written here, from the moment its message is saved until the answer is? */
+export const isAnswering = (ref: ChatRef): boolean => registry().answering.has(keyOf(ref))
+
 /** What the chat is saying right now, or null. */
 export const liveSnapshot = (ref: ChatRef): LiveAnswer | null => snapshotOf(registry().sessions.get(keyOf(ref)))
 

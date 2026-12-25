@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process"
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
+import { ensureLauncher, type LauncherDeps } from "../launcher"
 import { resolveTemplatesDir } from "../template-paths"
 
 /**
@@ -29,46 +28,8 @@ const defaultRunCli: RunCli = (args) =>
     })
   })
 
-type LauncherDeps = {
-  binDir?: string
-  node?: string
-  script?: string
-  read?: (file: string) => Promise<string>
-  write?: (file: string, text: string) => Promise<void>
-  makeDir?: (dir: string) => Promise<void>
-}
-
-/**
- * Puts `alacran-outlook` on the PATH so any AI that can run a shell command can
- * use it, the way `gog` is for Google. `~/.local/bin` is already on the PATH the
- * packaged apps hand to every AI (COMMON_BINS). The launcher only names this
- * machine's node and the script, so it is rewritten whenever either moves (an
- * app update, a new location) and left alone when nothing changed. A file by
- * that name that is not ours is never overwritten.
- */
-export async function ensureOutlookLauncher(deps: LauncherDeps = {}): Promise<"written" | "unchanged" | "skipped"> {
-  const binDir = deps.binDir ?? path.join(os.homedir(), ".local", "bin")
-  const read = deps.read ?? ((file) => readFile(file, "utf-8"))
-  const write =
-    deps.write ??
-    (async (file, text) => {
-      await writeFile(file, text, "utf-8")
-      await chmod(file, 0o755)
-    })
-  const makeDir = deps.makeDir ?? ((dir) => mkdir(dir, { recursive: true }).then(() => undefined))
-  try {
-    const file = path.join(binDir, OUTLOOK_COMMAND)
-    const text = `#!/bin/sh\n${LAUNCHER_MARKER} (written by Alacrán; rewritten when the app moves)\nexec "${deps.node ?? process.execPath}" "${deps.script ?? outlookScriptPath()}" "$@"\n`
-    const existing = await read(file).catch(() => null)
-    if (existing === text) return "unchanged"
-    if (existing !== null && !existing.includes(LAUNCHER_MARKER)) return "skipped"
-    await makeDir(binDir)
-    await write(file, text)
-    return "written"
-  } catch {
-    return "skipped"
-  }
-}
+/** Puts `alacran-outlook` on the PATH so any AI that can run a shell command can use it, the way `gog` is for Google. */
+export const ensureOutlookLauncher = (deps: LauncherDeps = {}) => ensureLauncher({ command: OUTLOOK_COMMAND, script: outlookScriptPath() }, deps)
 
 export type OutlookAccount = { name: string; email: string }
 export type OutlookStatus = { connected: boolean; account?: OutlookAccount | null }

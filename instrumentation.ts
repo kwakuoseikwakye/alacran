@@ -26,6 +26,7 @@ export async function register(): Promise<void> {
     const { autoCommitReviews } = await import("./lib/schedules/auto-commit-reviews")
     const { syncAllSharedKnowledge } = await import("./lib/sharing/shared-sync")
     const { ensureOutlookLauncher } = await import("./lib/outlook/outlook")
+    const { refreshScriptAccess } = await import("./lib/scripting/access")
     const { runDueChatSends } = await import("./lib/chat/send-later")
     const { runDueRoutines } = await import("./lib/routines/run")
     // Once per launch: points `alacran-outlook` at THIS install's node and
@@ -33,6 +34,8 @@ export async function register(): Promise<void> {
     // Writes nothing when it is already right, and never replaces a file that
     // is not ours (lib/outlook/outlook.ts).
     void ensureOutlookLauncher().catch(() => {})
+    // The same for `alacran-chat`, with a new key for this launch. Nothing while "Scripts can open chats" is off.
+    void refreshScriptAccess().catch(() => {})
     // Never let a bad tick take the server down: this runs unattended, forever.
     const tick = () => {
       // At Auto a finished run's diff saves itself (lib/schedules/auto-commit-reviews.ts). Swept BEFORE schedules

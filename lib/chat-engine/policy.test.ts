@@ -148,6 +148,9 @@ describe("decide: the named cases", () => {
   it("auto-edits allows a command", async () => {
     expect(await run({ level: "auto-edits", kind: "command", paths: [], command: "npm test && git log -3" })).toBe("allow")
     expect(await run({ level: "auto-edits", tainted: true, kind: "command", paths: [], command: "ls -la notes" })).toBe("allow")
+    // A chat it opens may run at Full access, so at Auto opening one is asked first.
+    expect(await run({ level: "auto-edits", kind: "command", paths: [], command: '~/.local/bin/alacran-chat new co "hi"' })).toBe("card")
+    expect(await run({ level: "full-access", kind: "command", paths: [], command: "alacran-chat companies" })).toBe("allow")
   })
   it("auto-edits still cards a command naming agent config, a key file, .env or outside text", async () => {
     for (const command of ["echo x >> AGENTS.md", "cat .git/config", "cat secrets/token", "cat .env.local", "ls notes/company/email-checks", "cat /data/composio.json"]) {
