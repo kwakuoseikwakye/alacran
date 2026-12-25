@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { PolicyInput } from "./policy"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
@@ -798,6 +799,26 @@ describe("reference lines in the prompt", () => {
     finished(driver)
     await r.done
   }
+  // A script opens many chats in the same instant: a place is held when it is checked, or each sees all the others and gives up.
+  it("thirteen chats started at the same instant: twelve work, and the last is refused before its message is saved", async () => {
+    const id = (i: number) => ({ companyId: "acme", chatId: CHAT(100 + i) })
+    const starts = await Promise.all(Array.from({ length: MAX_WORKING + 1 }, (_, i) => startChat({ ...id(i), turnId: randomUUID(), text: `task ${i}` }, d())))
+    const refused = starts.filter((r) => !r.ok)
+    expect(refused).toEqual([{ ok: false, status: 429, message: FULL_MESSAGE }])
+    await until(() => drivers.length === MAX_WORKING && drivers.every((x) => x.sent.length === 1))
+    const last = id(starts.findIndex((r) => !r.ok))
+    expect(hasRoom(last)).toBe(false)
+    drivers.forEach((x) => finished(x))
+    const answers = await Promise.all(starts.map((r) => (r.ok ? r.done : null)))
+    expect(answers.filter((x) => x?.status === "finished")).toHaveLength(MAX_WORKING)
+    expect(hasRoom(last)).toBe(true)
+  })
+  it("a refused message gives its place back", async () => {
+    for (let i = 0; i <= MAX_WORKING; i++) expect(await startChat({ companyId: "acme", chatId: CHAT(200 + i), turnId: randomUUID(), text: "Summarize", request: "compact" }, { ...d(), readTurns: async () => [] })).toMatchObject({ ok: false, status: 400 })
+    expect(hasRoom(REFC)).toBe(true)
+    for (let i = 0; i <= MAX_WORKING; i++) await expect(startChat({ companyId: "acme", chatId: CHAT(300 + i), turnId: randomUUID(), text: "hi" }, { ...d(), appendTurn: async () => Promise.reject(new Error("disk full")) })).resolves.toMatchObject({ ok: false, status: 500 })
+    expect(hasRoom(REFC)).toBe(true)
+  })
   it("the summary run starts unattended", async () => {
     const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId: U3, text: "Summarize", request: "compact" }, d())
     if (!r.ok) throw new Error(r.message)

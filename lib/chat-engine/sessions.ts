@@ -351,11 +351,11 @@ type Session = {
   d: Deps
 }
 type Listener = (e: ChatEvent) => void
-type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean; /** The message each chat is answering, from the moment it is saved. */ answering: Map<string, { turn: UserTurn; at: string }>; /** Chats where "Send now" was pressed: the queue goes on even though the answer was stopped. */ sendNow: Set<string>; /** Chats whose queue is being sent from; true once another answer ended meanwhile, so it looks again. */ flushing: Map<string, boolean> }
+type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean; /** Chats that hold one of the MAX_WORKING places, from the moment it was checked. */ places: Set<string>; /** The message each chat is answering, from the moment it is saved. */ answering: Map<string, { turn: UserTurn; at: string }>; /** Chats where "Send now" was pressed: the queue goes on even though the answer was stopped. */ sendNow: Set<string>; /** Chats whose queue is being sent from; true once another answer ended meanwhile, so it looks again. */ flushing: Map<string, boolean> }
 const REGISTRY = Symbol.for("alacran.chatEngineSessions")
 function registry(): Registry {
   const g = globalThis as typeof globalThis & { [REGISTRY]?: Registry }
-  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false, answering: new Map(), sendNow: new Set(), flushing: new Map() })
+  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false, places: new Set(), answering: new Map(), sendNow: new Set(), flushing: new Map() })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
 const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => !s.stale && s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
@@ -573,7 +573,7 @@ type SendResult = { ok: true; done: Promise<AssistantTurn> } | { ok: false; stat
 /** True when this chat could start answering now: fewer than MAX_WORKING others are, one whose AI is still starting included. */
 export function hasRoom(ref: ChatRef): boolean {
   const reg = registry()
-  const others = new Set([...reg.answering.keys(), ...[...reg.sessions.values()].filter((s) => s.live).map((s) => s.key)])
+  const others = new Set([...reg.places, ...[...reg.sessions.values()].filter((s) => s.live).map((s) => s.key)])
   others.delete(keyOf(ref))
   return others.size < MAX_WORKING
 }
@@ -596,7 +596,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
-  if (!hasRoom(ref)) return { ok: false, status: 429, message: FULL_MESSAGE }
+  if (!reg.places.has(key) && !hasRoom(ref)) return { ok: false, status: 429, message: FULL_MESSAGE }
   if (s && !reusable(s, opts.selection, opts.unattended, d, opts.team)) {
     await closeSession(s)
     s = undefined
@@ -804,6 +804,7 @@ export function _resetForTests(): void {
   reg.sessions.clear()
   reg.listeners.clear()
   reg.oneOffs.clear()
+  reg.places.clear()
   reg.answering.clear()
   reg.sendNow.clear()
   reg.flushing.clear()
@@ -871,13 +872,36 @@ export async function startChat(
   if (!input.unattended && teamWorkingIn(agent.id)) return refuse(409, TEAM_WORKING)
   const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
   if (!hasRoom(ref)) return refuse(429, FULL_MESSAGE)
+  // Held in the same breath as the check: chats started together would otherwise each count all the others and give up.
+  const { places } = registry()
+  const key = keyOf(ref)
+  const held = !places.has(key)
+  places.add(key)
+  const leave = () => void (held && places.delete(key))
+  const started = await begin(d, agent, ref, { ...input, turnId: input.turnId, text, answerId }, deps, leave).catch((): ChatStart => refuse(500, UNSAVED))
+  if (!started.ok) leave()
+  return started
+}
+
+const UNSAVED = "Couldn't save your message, so nothing was sent. Try again."
+
+/** The rest of startChat, with a place held. `leave` gives it back once the answer is saved; a refusal's is given back above. */
+async function begin(
+  d: Deps,
+  agent: Agent,
+  ref: ChatRef,
+  input: { turnId: string; text: string; answerId: string; request?: unknown; replyTo?: unknown; resend?: boolean; unattended?: boolean },
+  deps: EngineDeps,
+  leave: () => void
+): Promise<ChatStart> {
+  const { text, answerId } = input
   const convo = { dataDir: d.dataDir }
   const lock = chatLockFile(ref, convo)
   try {
     await ensureChatDir(ref, convo)
     if (!(await acquireLock(lock))) return refuse(409, LOCK_MESSAGE)
   } catch {
-    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+    return refuse(500, UNSAVED)
   }
 
   let turn: UserTurn
@@ -909,7 +933,7 @@ export async function startChat(
     history = withoutTurn(earlier, turn.id)
   } catch {
     await releaseLock(lock)
-    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+    return refuse(500, UNSAVED)
   }
 
   const key = keyOf(ref)
@@ -925,6 +949,7 @@ export async function startChat(
     })
     .finally(() => {
       registry().answering.delete(key)
+      leave()
       return releaseLock(lock)
     })
   void done.then((a) => (a.status === "finished" || registry().sendNow.has(key) ? flushQueue(ref, deps) : undefined)).catch(() => {})

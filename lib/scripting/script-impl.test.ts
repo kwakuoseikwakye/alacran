@@ -88,6 +88,12 @@ describe("what a script can do", () => {
     expect(start).not.toHaveBeenCalled()
   })
 
+  it("says which chat was made when its copy is there but the message was refused", async () => {
+    start.mockResolvedValue({ ok: false, status: 429, message: "Twelve chats are already working." })
+    const res = await call({ action: "new", company: "bakery", text: "hi", copy: true })
+    expect(res).toEqual({ status: 429, body: { ok: false, message: expect.stringMatching(/^Twelve chats are already working\. .*[0-9a-f-]{36}/) } })
+  })
+
   it("passes a refusal on in the app's own words", async () => {
     start.mockResolvedValue({ ok: false, status: 409, message: "A team is working in this company." })
     expect(await call({ action: "new", company: "bakery", text: "hi" })).toEqual({ status: 409, body: { ok: false, message: "A team is working in this company." } })

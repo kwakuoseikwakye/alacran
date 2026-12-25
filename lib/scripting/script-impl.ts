@@ -79,6 +79,7 @@ async function open(companyId: string, body: Record<string, unknown>, deps: Scri
     if (made.note) notes.push(made.note)
   }
   const sent = await say(ref, body.text, deps)
+  if (sent.status !== 200 && body.copy === true) return no(sent.status, `${sent.body.message} The chat and its copy are there, so you can send to it later: ${ref.chatId}`)
   if (sent.status === 200 && typeof body.name === "string" && body.name.trim()) {
     const named = await renameChat(ref, body.name, { dataDir: deps.dataDir })
     if (!named.ok) notes.push(named.message ?? "The chat kept its own name.")
