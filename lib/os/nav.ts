@@ -19,7 +19,7 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
 /**
  * `advancedOnly` hides an item in simple mode. What stays in simple mode is
  * what a business owner has a word for. Terminal assumes terminal literacy, so
- * only advanced mode lists it. Skills is in both modes: it opens the skills list
+ * only advanced mode lists it, and Side by side with it. Skills is in both modes: it opens the skills list
  * beside the chat (`/c/<c>/skills` redirects to `chat?skills=1`).
  *
  * The sidebar renders the assistant's chats from data and then only the foot;
@@ -44,6 +44,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // Back in the sidebar, on top of Apps (owner, 2026-12-18); still in the switcher and name menu too.
       { slug: "agents", label: "Company profile", icon: "Building2", scope: "company" },
       { slug: "connectors", label: "Apps", icon: "Plug", scope: "system" }, // was "Connected tools" (owner, 2026-12-18)
+      { slug: "side-by-side", advancedOnly: true, label: "Side by side", icon: "Columns2", scope: "company" },
       { slug: "terminal", advancedOnly: true, label: "Terminal", icon: "Terminal", scope: "company" },
       { slug: "settings", label: "Preferences", icon: "Settings", scope: "system" },
     ],

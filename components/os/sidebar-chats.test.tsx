@@ -97,6 +97,9 @@ describe("AC1: each chat row's menu", () => {
     expect(buttons).toHaveLength(1)
     expect(buttons[0].props).toMatchObject({ type: "button", "aria-label": "More for Plan the dinner" })
     expect(items(tree).map(text)).toEqual(["Pin to top", "Set up…", "Rename…", "Archive", "Delete…"])
+    // Where the sidebar offers it (advanced mode), one more.
+    const beside = named(menu(props({ besideHref: "/c/acme/side-by-side?add=x" })), /^Open side by side$/)
+    expect(find(beside, (el) => "href" in el.props)[0].props.href).toBe("/c/acme/side-by-side?add=x")
     expect(deleteItem(tree).props["data-destructive"]).toBe("")
     expect(archiveItem(tree).props["data-destructive"]).toBeUndefined()
     // The row's link is a sibling of the menu, never wrapped by the button (both ride the swipe's sliding layer).

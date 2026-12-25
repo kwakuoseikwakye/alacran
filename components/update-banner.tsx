@@ -68,7 +68,7 @@ export function UpdateBanner({
   return (
     <div
       role="status"
-      className="flex flex-col gap-1.5 border-b border-border bg-muted/40 px-4 py-2 text-sm"
+      className="update-banner flex flex-col gap-1.5 border-b border-border bg-muted/40 px-4 py-2 text-sm"
     >
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <ArrowUpCircle className="size-4 shrink-0 text-primary" aria-hidden />

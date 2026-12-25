@@ -447,6 +447,7 @@ export function Sidebar({
       onScreen={open?.chat === chat.chatId}
       onChanged={chatChanged}
       focusElsewhere={focusNewChat}
+      besideHref={advanced && !archived ? `/c/${effectiveCompanyId}/side-by-side?add=${chat.chatId}` : undefined}
     >
       <SidebarRow
         {...shared}

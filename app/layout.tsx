@@ -116,12 +116,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             the other two — reserving 34px after hydration would visibly drop
             the whole page.
 
-            The fourth is the launch: the first document a window loads at
+            data-pane is a chat inside Side by side's frame: its sidebar and
+            toolbar are the outer page's, so they never paint.
+
+            The last is the launch: the first document a window loads at
             `/` goes on to the chat that was open when the app quit
             (lib/chat/chat-files.ts). Pre-paint, so the picker never flashes. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `${THEME_INIT_SCRIPT}try{var d=document.documentElement;var sw=Number(localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_KEY)}));if(Number.isFinite(sw)&&sw>=190&&sw<=420)d.style.setProperty('--sidebar-w',sw+'px');if(localStorage.getItem(${JSON.stringify(SIDEBAR_COLLAPSED_KEY)})==='1'){d.setAttribute('data-sidebar','collapsed');d.style.setProperty('--sidebar-w','56px');}}catch(e){}try{if(window.alacran&&window.alacran.shell)document.documentElement.setAttribute('data-shell',window.alacran.shell);if(window.alacran&&window.alacran.appearance)document.documentElement.setAttribute('data-vibrancy','')}catch(e){}${launchResumeScript(launch)}`,
+            __html: `${THEME_INIT_SCRIPT}try{var d=document.documentElement;var sw=Number(localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_KEY)}));if(Number.isFinite(sw)&&sw>=190&&sw<=420)d.style.setProperty('--sidebar-w',sw+'px');if(localStorage.getItem(${JSON.stringify(SIDEBAR_COLLAPSED_KEY)})==='1'){d.setAttribute('data-sidebar','collapsed');d.style.setProperty('--sidebar-w','56px');}}catch(e){}try{if(window.alacran&&window.alacran.shell)document.documentElement.setAttribute('data-shell',window.alacran.shell);if(window.alacran&&window.alacran.appearance)document.documentElement.setAttribute('data-vibrancy','')}catch(e){}try{if(window.self!==window.top)document.documentElement.setAttribute('data-pane','')}catch(e){}${launchResumeScript(launch)}`,
           }}
         />
       </head>

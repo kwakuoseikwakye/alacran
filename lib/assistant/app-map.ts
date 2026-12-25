@@ -19,6 +19,7 @@ const PAGE_PURPOSE: Record<string, string> = {
   settings: "Preferences, in four groups. You: profile and language. AI: AI agents (which are ready, installing one, signing in), the skills library (bring skills in from this computer or remove one), and a link to Connected tools. Your data: where Alacrán keeps its files, the list of companies (open one or remove it from Alacrán, which never deletes its folder), and backup to GitHub. App: updates, help and about (with dictation, which works in the Mac app and turns speech into text on this Mac, and the microphone reset), advanced mode.",
   files: "Files: the company's folder, browsable.",
   terminal: "Terminal: live AI assistant and command-line sessions in the company's folder, in a grid or one at a time. 'Save what we learned' asks an assistant session to write itself up as a note for approval.",
+  "side-by-side": "Side by side (in the sidebar in advanced mode): up to four of the company's chats on one screen, each a whole chat of its own. Up to twelve chats can be answering at once, on screen or not. Closing a pane doesn't stop its answer. A chat's menu in the sidebar has Open side by side too.",
   skills: "Skills: the commands and skills the company's AI agent can use.",
   activity: "Activity: what happened recently, across jobs and commits.",
 }

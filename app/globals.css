@@ -2325,6 +2325,34 @@ select option {
   min-height: 0;
 }
 
+/* Side by side: up to four chats, each its own page in a frame. The pane's bar lies over the framed chat's header, whose
+   name it replaces, so a pane spends one row on chrome rather than two. */
+.side-by-side { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 0 10px 10px; container-type: inline-size; }
+.side-by-side-top { display: flex; flex: none; align-items: center; gap: 12px; min-height: 32px; }
+.side-by-side-top h1 { font-size: 15px; font-weight: 600; }
+.side-by-side-top select { height: 30px; max-width: 220px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: 13px; }
+.side-by-side-top p, .side-by-side-empty { color: var(--text-2); font-size: 13px; }
+.side-by-side-grid { display: grid; flex: 1; min-height: 0; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.side-by-side-grid[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.side-by-side-grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 1500px) { .side-by-side-grid[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 1000px) { .side-by-side-grid[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 640px) { .side-by-side-grid[data-count] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 75dvh; overflow-y: auto; } }
+.side-by-side-pane { position: relative; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; }
+.side-by-side-pane:focus-within { border-color: var(--border-strong); }
+.side-by-side-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.side-by-side-bar { position: absolute; top: 8px; left: 14px; z-index: 1; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 120px); height: 32px; }
+.side-by-side-bar span { min-width: 0; margin-right: 4px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.side-by-side-bar button { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: var(--r-control); color: var(--text-2); }
+.side-by-side-bar button:hover { background: var(--accent-soft); color: var(--text); }
+.side-by-side-bar svg { width: 14px; height: 14px; }
+/* Inside the frame (data-pane, stamped before paint): the outer page has the sidebar, the toolbar and any update notice. */
+:root[data-pane] :is(.app-sidebar, .app-bottom-nav, .app-toolbar, .update-banner) { display: none; }
+:root[data-pane] .app-shell-main { margin-left: 0; padding-bottom: 0; }
+:root[data-pane] #app-scroll { padding-top: 0; }
+:root[data-pane] .home-chat-page { padding: 8px 14px 12px; }
+:root[data-pane] .home-chat-top h1 { visibility: hidden; }
+
 /* The sidebar's Terminal item: a green ring turning while a session runs. */
 .terminal-live-spinner {
   width: 12px; height: 12px; flex: none;

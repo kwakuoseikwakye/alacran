@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { clearChat, rememberOpenChat } from "@/lib/chat/chat-actions"
+import { inPane, PANE_MESSAGE } from "@/lib/os/side-by-side"
 import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 import { Tip } from "@/components/os/tip"
 
@@ -91,7 +92,9 @@ export function ChatControls(p: ChatControlsProps) {
     if (started.current) return // Strict Mode runs effects twice in dev
     started.current = true
     // Only from a mounted chat: never at render, never on a hover prefetch.
-    void rememberOpenChat(companyId, chatId).catch(() => {})
+    // A pane of Side by side tells the page around it which chat it shows; the next launch opens one chat, not a pane's.
+    if (inPane()) window.parent.postMessage({ type: PANE_MESSAGE, chatId }, window.location.origin)
+    else void rememberOpenChat(companyId, chatId).catch(() => {})
     try {
       const note = sessionStorage.getItem(CLEARED_NOTE_KEY)
       if (note) {

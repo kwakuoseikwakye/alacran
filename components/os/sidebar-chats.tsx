@@ -50,6 +50,8 @@ export type ChatRowMenuProps = {
   onChanged: (message: string, changed: boolean) => void
   /** Where keyboard focus goes after Archive, Unarchive or Delete, since this row is about to vanish (New chat). */
   focusElsewhere: () => void
+  /** Opens this chat beside others; the sidebar gives it only where that screen is offered. */
+  besideHref?: string
   /** The row's link. */
   children: ReactNode
 }
@@ -187,7 +189,7 @@ function useChatSwipe(startAllowed: boolean, act: (side: "start" | "end") => Pro
  * A chat row with its ⋯ menu, opened by the button or by a right-click (the context-menu key and Shift+F10 fire
  * the same event). The button sits beside the link, never inside it, so opening the menu never navigates.
  */
-export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, focusElsewhere, children }: ChatRowMenuProps) {
+export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, focusElsewhere, besideHref, children }: ChatRowMenuProps) {
   const [open, setOpen] = useState(false)
   // Delete's confirmation opens from a menu item, which closes the menu: so it is controlled, not a trigger.
   const [confirming, setConfirming] = useState(false)
@@ -313,6 +315,13 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
                 {chat.pinned ? "Unpin" : "Pin to top"}
               </DropdownMenu.Item>
             )}
+            {besideHref ? (
+              <DropdownMenu.Item asChild className="glass-menu-item">
+                <Link href={besideHref} prefetch={false}>
+                  Open side by side
+                </Link>
+              </DropdownMenu.Item>
+            ) : null}
             <DropdownMenu.Item className="glass-menu-item" onSelect={() => setSettingUp(true)}>
               Set up…
             </DropdownMenu.Item>

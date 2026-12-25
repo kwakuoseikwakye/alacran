@@ -182,6 +182,17 @@ describe("AC13: accessible, and each outcome said once", () => {
     expect(actions.rememberOpenChat).toHaveBeenCalledWith("acme", "new")
   })
 
+  // Side by side (2026-12-25): four panes would fight over which chat the next launch opens.
+  it("in a pane it tells the page around it which chat it is, and is not remembered for the next launch", () => {
+    const parent = { postMessage: vi.fn() }
+    vi.stubGlobal("window", { self: 1, top: 2, parent, location: { origin: "http://127.0.0.1:3000" } })
+    render(props())
+    h.effects[0]()
+    expect(parent.postMessage).toHaveBeenCalledWith({ type: "alacran:pane-chat", chatId: props().chatId }, "http://127.0.0.1:3000")
+    expect(actions.rememberOpenChat).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
   it("a refused Clear is said once and nothing else happens", async () => {
     const refusal = "I'm still answering in this chat, so nothing was cleared. Try again when the answer is done."
     actions.clearChat.mockResolvedValue({ ok: false, message: refusal })
