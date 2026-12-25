@@ -74,8 +74,9 @@ Within that model, the things that count as vulnerabilities are:
 - **Anything in Alacrán that sends data off the machine** beyond these documented
   cases:
   1. Your prompts, to the AI you picked. They carry the chat so far, facts about
-     your company, what linked companies share, and files the AI reads, plus
-     whatever its own tools fetch. Some jobs add messages, unread-mail senders
+     your company, which apps are connected and the account addresses you use
+     there (never a key or a token), what linked companies share, and files the AI
+     reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders
      and subjects, or Notion titles. If Google Antigravity is installed, its
      tool also checks how much of your allowance is left (`agy usage`), whichever
      AI the chat uses.
@@ -86,6 +87,7 @@ Within that model, the things that count as vulnerabilities are:
   4. A GitHub skill import you start.
   5. Requests to services you connect: Composio, remote apps, Microsoft for
      Outlook, Google and GitHub through their own tools, Beeper, and Notion.
+     Opening the Apps page or a chat asks each tool whether it is signed in.
   6. A web picture or video in a chat, when you click it.
   7. An Install button you press, which fetches from that tool's own site, npm
      or Homebrew.

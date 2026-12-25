@@ -136,8 +136,12 @@ An answer that was cut off is seeded with what it had written and its last steps
 
 **Side by side.** `app/c/[companyId]/side-by-side` shows up to four chats, each the real
 chat page in a frame, so one can't disturb another (`lib/os/side-by-side.ts`). Closing a
-pane only stops looking. Files and Skills belong to the company, so they open once, beside
-all the panes; a file mentioned there goes to the chat used last.
+pane only stops looking.
+
+**Files and Skills** belong to the company, not to one chat. Their buttons are in the toolbar
+(`components/os/company-panel-buttons.tsx`), and what is open is in the address (`?files=1`,
+`?skills=1`, `lib/os/company-panel.ts`), which the sidebar's chat links carry on. Side by side
+opens them once, beside all the panes; a file mentioned there goes to the chat used last.
 
 **A chat's own copy of the files.** `lib/chat/own-copy.ts` makes a git worktree in the
 app's data, on its own branch, from the company's last commit. The chat's session starts
@@ -356,7 +360,14 @@ The page is called **Apps** (`/system/connectors`). Its list is
 - **A Notion key,** for the whole computer or one company. `resolveCredential` in
   `lib/credentials/resolve.ts` reads the company's own first. Refresh is what uses it.
 
-In chat, for Claude Code only:
+**What a chat knows about them.** `lib/connect/connected-apps.ts` asks Google, GitHub, Outlook and
+Beeper the same questions the Apps page does and writes the answer into the session's
+standing rules: which are signed in, as whom, and the command to use. This works on every AI
+that can chat. A routine, Send later and a team's turn are told of none. An app connected
+later is found by the next session; switching an online app on or off closes the company's
+open sessions so the next message starts from the new list.
+
+Online apps and Composio in chat, for Claude Code only:
 
 1. `lib/tools/connected.ts` lists what is connected, and the company's settings say
    which of those the assistant may use.

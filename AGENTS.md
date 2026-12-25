@@ -75,11 +75,17 @@ specific promises about what leaves a user's machine.
   trash and never deletes it.**
 - **Side by side and own copies are Advanced-only; a copy that exists always shows** (owner,
   2026-12-25). Side by side (`lib/os/side-by-side.ts`) is up to four frames of the real chat page, never a
-  second chat UI. Files and Skills are the company's, not a chat's: they open once, beside all the frames, and a
-  frame has no button for either. An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
+  second chat UI. Files and Skills are the company's, not a chat's: their two buttons are in the
+  toolbar for one chat and for several (`company-panel-buttons.tsx`), never in the message box, a frame has neither,
+  and a drawer stays open from one chat to the next (`lib/os/company-panel.ts`). An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
   chat's session runs there, and only Keep brings its changes in, as one commit, refusing files the person
   was not shown. Clear and Delete refuse while a copy holds changes, and a team can't run in such a chat.
   At Full access the agent is told to stay in its copy, not made to: never write that it can't leave.
+- **A chat is told what is connected on the Apps page** (owner, 2026-12-25; `lib/connect/connected-apps.ts`), by
+  the same checks that page makes, so the two can't disagree. Only a chat with a person in it: never a routine, Send
+  later or a team's turn. A company that chose a Google account is offered that one and no other. Names and account
+  addresses go in, never a key. Switching an online app on or off restarts the company's open chats. The checks are
+  CLI calls: ask them from the chat once it is on screen, never while a page renders.
 - **Scripts are off until the person turns them on** (`lib/scripting/`, Preferences, Advanced). `alacran-chat`
   (never `alacran`, the Linux package's own command) reaches `POST /api/script` with a key that is new at
   every launch. It opens, writes in and reads chats, and nothing else: never give it an approve, a delete or a

@@ -93,6 +93,7 @@ Made-up sample company. Both are from an earlier version, with the same differen
 - Up to twelve chats can work at once, and each one stays ready for two quiet hours. After that it picks up from the saved conversation: about the last 120,000 characters, and it can look up anything older.
 - Keep typing while it answers: your messages wait their turn. If an answer is cut off, **Continue** picks it up where it stopped.
 - Attach pictures, PDFs and text files. Pictures from the company's folder show up in answers.
+- **Skills**, at the top right, opens beside the chat and stays open when you switch chats. In a long chat, the round arrow takes you straight to the latest message.
 - Search, pin, rename, archive or delete chats. `⌘K` (Ctrl+K on Linux) jumps to any page, company or chat action.
 - Dictate on a Mac, or have an answer read aloud in your computer's own voice.
 
@@ -148,7 +149,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
 - **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
-- **Google, Outlook, GitHub and Beeper** are commands your AI runs. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
+- **Google, Outlook, GitHub and Beeper** are commands your AI runs. Once one is connected, every chat knows it is there, and the line under the message box names it. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
 - Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
 
 **Backup**
@@ -158,7 +159,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Advanced mode adds** (switch it on in Preferences › Advanced)
 
 - A built-in Terminal.
-- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
+- A Files panel beside the chat, opened next to **Skills**. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
 - **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. Answer one result before the next run.
 - **Side by side:** up to four chats on one screen, each working on its own thing, with the company's files and skills beside them.
 - **A chat's own copy of the files.** Nothing the chat changes in its copy reaches the company until you look and press **Keep**. The copy starts from the last saved version. At Full access the AI is told to stay in its copy: an instruction, not a lock.
@@ -229,11 +230,11 @@ flowchart TD
 
 No analytics, telemetry or crash reporting. This is what Alacrán itself sends, or has your AI tool send:
 
-1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, what linked companies share, and files the AI reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders and subjects, or Notion titles. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
+1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, which apps are connected and the account addresses you use there, what linked companies share, and files the AI reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders and subjects, or Notion titles. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
 2. **A daily, anonymous version check,** and the download when you update.
 3. **Your company's files, to GitHub,** only when you press the backup button: to a private repository Alacrán creates, or the one the folder already uses. Restoring copies them back.
 4. **A GitHub skill import** you start.
-5. **Requests to services you connect:** Composio, remote apps, Microsoft for Outlook, Google and GitHub through their own tools, Beeper, and Notion.
+5. **Requests to services you connect:** Composio, remote apps, Microsoft for Outlook, Google and GitHub through their own tools, Beeper, and Notion. Opening the Apps page or a chat checks which of them are signed in.
 6. **A web picture or video** in a chat, when you click it.
 7. **An Install button** you press. It fetches from that tool's own site, npm or Homebrew.
 

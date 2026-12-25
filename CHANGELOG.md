@@ -17923,3 +17923,31 @@ The launcher code Outlook's command already had is shared (`lib/launcher.ts`); i
 
 **Checked** with a stand-in for Claude Code in a throwaway company: opening, waiting, three at once, queueing, reading back, a
 message from a pipe, and an own copy. No real AI was run, and neither packaged app has been tried with any of v301 to v304.
+
+## v305 (2026-12-25): chats know your connected apps, and Files and Skills moved to the top
+
+### What's new for you (feature)
+Your chats now know which apps you have connected, and use them.
+- Once Google, Outlook, GitHub or Beeper is connected on the Apps page, every chat can look things up there. The line under the message box names the ones it can use.
+- If something is missing, that line has the link to fix it: sign in, or switch an app on.
+- Files and Skills are now at the top right, for one chat or several side by side. What you open stays open when you go to another chat.
+- Scrolled up in a long chat? A round arrow takes you straight back to the latest message.
+
+**Why chats said nothing was connected.** The Apps page's own checks never reached the chat. An AI only uses a command it has
+been told about, so `gog`, `gh`, `beeper` and Outlook's command sat there signed in while the assistant asked for a paste.
+`connectedApps` now makes the same checks and the standing rules name each one with its read-only flags. A company that chose
+a Google account is offered that account and never another company's. A check that fails or takes over four seconds costs that
+app only. Notion is named as something a chat can't read, because it can't.
+
+**What it is not:** a lock. These apps are commands, so "show a draft before sending" is an instruction, as SECURITY.md already
+said; the chip's words say "is told to". Routines, Send later and team turns are told of no app. **New in what the AI is sent:**
+the names of the connected apps and the account addresses, which README.md and SECURITY.md now list.
+
+**One memory for the checks.** Each route is its own bundle, so `lib/exec-memo.ts` was one cache per page; a chat would have
+asked macOS for the keychain again and missed the Apps page's Re-check. It is on `globalThis` now.
+
+**A chat lost its place when a drawer opened.** The browser scrolls by itself when the text rewraps, and that scroll was read
+as the person's, so a chat at its end was left above it. `resizing` in `jump-to-latest.tsx` tells the two apart.
+
+**Checked** on the production build in a throwaway company, with stand-ins for `gog` and `gh`: one chat, three side by side and
+a phone's width. No real AI was run, no real account was read, and neither packaged app has been tried.
