@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addPane, MAX_PANES, paneChatFrom, PANE_MESSAGE, startLayout } from "./side-by-side"
+import { addPane, MAX_PANES, MENTION_MESSAGE, mentionFrom, paneChatFrom, PANE_MESSAGE, startLayout } from "./side-by-side"
 
 const id = (n: number) => `${String(n).padStart(8, "0")}-2222-4333-8444-555555555555`
 let made = 0
@@ -47,5 +47,16 @@ describe("paneChatFrom: what a pane says it is showing", () => {
     expect(paneChatFrom({ ...ok, origin: "https://evil.test" }, "http://127.0.0.1:3000")).toBeNull()
     expect(paneChatFrom({ ...ok, data: { type: PANE_MESSAGE, chatId: "new" } }, "http://127.0.0.1:3000")).toBeNull()
     expect(paneChatFrom({ ...ok, data: null }, "http://127.0.0.1:3000")).toBeNull()
+  })
+})
+
+describe("mentionFrom: a file the page around a pane asks its chat to mention", () => {
+  const ok = { origin: "http://127.0.0.1:3000", data: { type: MENTION_MESSAGE, rel: "notes/plan.md" } }
+  it("only a path, only from this app", () => {
+    expect(mentionFrom(ok, "http://127.0.0.1:3000")).toBe("notes/plan.md")
+    expect(mentionFrom({ ...ok, origin: "https://evil.test" }, "http://127.0.0.1:3000")).toBeNull()
+    expect(mentionFrom({ ...ok, data: { type: PANE_MESSAGE, rel: "notes/plan.md" } }, "http://127.0.0.1:3000")).toBeNull()
+    expect(mentionFrom({ ...ok, data: { type: MENTION_MESSAGE, rel: 7 } }, "http://127.0.0.1:3000")).toBeNull()
+    expect(mentionFrom({ ...ok, data: null }, "http://127.0.0.1:3000")).toBeNull()
   })
 })

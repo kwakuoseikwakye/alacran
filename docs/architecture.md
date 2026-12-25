@@ -136,7 +136,8 @@ An answer that was cut off is seeded with what it had written and its last steps
 
 **Side by side.** `app/c/[companyId]/side-by-side` shows up to four chats, each the real
 chat page in a frame, so one can't disturb another (`lib/os/side-by-side.ts`). Closing a
-pane only stops looking.
+pane only stops looking. Files and Skills belong to the company, so they open once, beside
+all the panes; a file mentioned there goes to the chat used last.
 
 **A chat's own copy of the files.** `lib/chat/own-copy.ts` makes a git worktree in the
 app's data, on its own branch, from the company's last commit. The chat's session starts

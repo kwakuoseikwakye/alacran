@@ -75,7 +75,8 @@ specific promises about what leaves a user's machine.
   trash and never deletes it.**
 - **Side by side and own copies are Advanced-only; a copy that exists always shows** (owner,
   2026-12-25). Side by side (`lib/os/side-by-side.ts`) is up to four frames of the real chat page, never a
-  second chat UI. An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
+  second chat UI. Files and Skills are the company's, not a chat's: they open once, beside all the frames, and a
+  frame has no button for either. An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
   chat's session runs there, and only Keep brings its changes in, as one commit, refusing files the person
   was not shown. Clear and Delete refuse while a copy holds changes, and a team can't run in such a chat.
   At Full access the agent is told to stay in its copy, not made to: never write that it can't leave.

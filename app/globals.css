@@ -2328,20 +2328,27 @@ select option {
 /* Side by side: up to four chats, each its own page in a frame. The pane's bar lies over the framed chat's header, whose
    name it replaces, so a pane spends one row on chrome rather than two. */
 .side-by-side { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 0 10px 10px; container-type: inline-size; }
-.side-by-side-top { display: flex; flex: none; align-items: center; gap: 12px; min-height: 32px; }
-.side-by-side-top h1 { font-size: 15px; font-weight: 600; }
+.side-by-side-top { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 32px; }
+.side-by-side-top h1 { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.side-by-side-top p { flex: 1 1 0; min-width: 0; }
 .side-by-side-top select { height: 30px; max-width: 220px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: 13px; }
+.side-by-side-top > nav { display: flex; flex: none; gap: 4px; margin-left: auto; }
+.side-by-side-top a { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-control); color: var(--text-2); font-size: 13px; }
+.side-by-side-top a:hover, .side-by-side-top a[aria-current] { background: var(--surface-2); color: var(--text); }
+.side-by-side-top a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.side-by-side-top a svg { width: 16px; height: 16px; }
 .side-by-side-top p, .side-by-side-empty { color: var(--text-2); font-size: 13px; }
 .side-by-side-grid { display: grid; flex: 1; min-height: 0; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
 .side-by-side-grid[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
 .side-by-side-grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @container (min-width: 1500px) { .side-by-side-grid[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 1000px) { .side-by-side-grid[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 640px) { .side-by-side-top p { order: 1; flex-basis: 100%; } }
 @container (max-width: 640px) { .side-by-side-grid[data-count] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 75dvh; overflow-y: auto; } }
 .side-by-side-pane { position: relative; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; }
-.side-by-side-pane:focus-within { border-color: var(--border-strong); }
+.side-by-side-pane:is(:focus-within, [data-current]) { border-color: var(--border-strong); }
 .side-by-side-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
-.side-by-side-bar { position: absolute; top: 8px; left: 14px; z-index: 1; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 120px); height: 32px; }
+.side-by-side-bar { position: absolute; top: 8px; left: 14px; z-index: 1; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 178px); height: 32px; }
 .side-by-side-bar span { min-width: 0; margin-right: 4px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .side-by-side-bar button { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: var(--r-control); color: var(--text-2); }
 .side-by-side-bar button:hover { background: var(--accent-soft); color: var(--text); }
@@ -2352,6 +2359,8 @@ select option {
 :root[data-pane] #app-scroll { padding-top: 0; }
 :root[data-pane] .home-chat-page { padding: 8px 14px 12px; }
 :root[data-pane] .home-chat-top h1 { visibility: hidden; }
+/* Files and Skills are the company's: Side by side opens them once, beside every pane. */
+:root[data-pane] .composer .composer-skills { display: none; }
 
 /* The sidebar's Terminal item: a green ring turning while a session runs. */
 .terminal-live-spinner {
@@ -2831,8 +2840,8 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .file-tab-close svg { width: 13px; height: 13px; }
 .file-tab-close:hover { background: var(--border-strong); color: var(--text); }
 .file-tab:focus-visible, .file-tab-close:focus-visible, .file-editor-btn:focus-visible, .files-panel-at:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.home-chat-page:has(> .file-editor) > :not(.file-editor, .file-tabs) { display: none; }
-.home-chat-page > .file-editor { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; }
+:is(.home-chat-page, .side-by-side):has(> .file-editor) > :not(.file-editor, .file-tabs) { display: none; }
+:is(.home-chat-page, .side-by-side) > .file-editor { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; }
 .file-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
 .file-editor-path { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font: 12px var(--typeface-mono); }
 .file-editor-status { color: var(--text-2); font-size: 12px; }
@@ -2972,6 +2981,9 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   /* scrollIntoView stops at the panel's edge, under the 72px bottom strip: keep the GitHub result above it. */
   .skills-panel-import-status { scroll-margin-bottom: 96px; }
 }
+/* Side by side fills whatever a panel leaves it, and its panel is narrower: the chats need the room more. */
+.chat-split > main.side-by-side { flex: 1 1 0; margin-inline: 0; }
+.chat-split > .side-by-side ~ .skills-panel { flex-basis: min(340px, 40%); }
 .brand-logo path { fill: var(--logo-dark); }
 /* "Waiting for your OK": pinned above the conversation, folded to one line. */
 .waiting-tray { position: relative; z-index: 5; border: 1px solid var(--border); border-left: 3px solid var(--marker); border-radius: 12px; background: var(--surface); }

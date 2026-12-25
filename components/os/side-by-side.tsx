@@ -1,20 +1,39 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Maximize2, X } from "lucide-react"
+import { BookOpen, FolderTree, Maximize2, X } from "lucide-react"
+import { AdvancedOnly } from "@/components/advanced-only"
+import { FileTabs } from "@/components/os/chat/file-tabs"
+import { onMention } from "@/components/os/chat/files-panel"
 import { Tip } from "@/components/os/tip"
-import { addPane, layoutKey, MAX_PANES, paneChatFrom, startLayout, type Pane } from "@/lib/os/side-by-side"
+import { addPane, layoutKey, MAX_PANES, MENTION_MESSAGE, paneChatFrom, startLayout, type Pane } from "@/lib/os/side-by-side"
 
 const FULL = "Four chats fit side by side. Close one to open another."
 
-/** The company's chats side by side: each pane is that chat's own page in a frame (lib/os/side-by-side.ts). */
-export function SideBySide({ companyId, chats }: { companyId: string; chats: Array<{ chatId: string; title: string }> }) {
+/**
+ * The company's chats side by side: each pane is that chat's own page in a frame (lib/os/side-by-side.ts). `panel` is
+ * what is open beside all of them; the page renders it, and the files opened from it are tabs in the toolbar.
+ */
+export function SideBySide({
+  companyId,
+  companyRoot,
+  chats,
+  panel,
+}: {
+  companyId: string
+  companyRoot: string
+  chats: Array<{ chatId: string; title: string }>
+  panel: "files" | "skills" | null
+}) {
   const router = useRouter()
   const wanted = useSearchParams().get("add")
   const [panes, setPanes] = useState<Pane[] | null>(null)
   const [notice, setNotice] = useState("")
   const frames = useRef(new Map<string, HTMLIFrameElement>())
+  // The pane used last, by key: where a file mentioned from the shared Files panel goes.
+  const [last, setLast] = useState<string | null>(null)
   const company = `/c/${encodeURIComponent(companyId)}`
 
   const open = (chatId: string, now: Pane[]) => {
@@ -66,8 +85,25 @@ export function SideBySide({ companyId, chats }: { companyId: string; chats: Arr
   const title = (chatId: string) => chats.find((c) => c.chatId === chatId)?.title ?? "New chat"
   const shown = panes ?? []
   const full = shown.length >= MAX_PANES
+  const current = shown.find((p) => p.key === last) ?? shown[0]
+
+  useEffect(() =>
+    onMention((rel) => {
+      const pane = current ? frames.current.get(current.key)?.contentWindow : null
+      if (!pane) return setNotice("Add a chat first, then mention the file in it.")
+      pane.postMessage({ type: MENTION_MESSAGE, rel }, window.location.origin)
+      setNotice(`Added to your message in “${title(current.chatId)}”.`)
+    })
+  )
+
+  const panelLink = (which: "files" | "skills") => ({
+    href: panel === which ? `${company}/side-by-side` : `${company}/side-by-side?${which}=1`,
+    scroll: false,
+    "aria-current": panel === which ? ("true" as const) : undefined,
+  })
   return (
     <main className="side-by-side" aria-labelledby="side-by-side-title">
+      <FileTabs companyRoot={companyRoot} chatId="side-by-side" chatName="Side by side" />
       <header className="side-by-side-top">
         <h1 id="side-by-side-title">Side by side</h1>
         <select
@@ -89,11 +125,25 @@ export function SideBySide({ companyId, chats }: { companyId: string; chats: Arr
             ))}
         </select>
         <p role="status">{notice}</p>
+        <nav aria-label="This company">
+          <AdvancedOnly>
+            <Tip text={panel === "files" ? "Close the company's files" : "The company's files, for every chat here"} side="bottom">
+              <Link {...panelLink("files")}>
+                <FolderTree aria-hidden /> Files
+              </Link>
+            </Tip>
+          </AdvancedOnly>
+          <Tip text={panel === "skills" ? "Close the skills list" : "The company's skills, for every chat here"} side="bottom">
+            <Link {...panelLink("skills")}>
+              <BookOpen aria-hidden /> Skills
+            </Link>
+          </Tip>
+        </nav>
       </header>
       {panes?.length === 0 ? <p className="side-by-side-empty">No chats open here. Add one above.</p> : null}
       <div className="side-by-side-grid" data-count={shown.length}>
         {shown.map((p) => (
-          <section key={p.key} className="side-by-side-pane" aria-label={title(p.chatId)}>
+          <section key={p.key} className="side-by-side-pane" data-current={p === current && shown.length > 1 ? "" : undefined} aria-label={title(p.chatId)}>
             <div className="side-by-side-bar">
               <span>{title(p.chatId)}</span>
               <Tip text="Open this chat on its own" side="bottom">
@@ -118,6 +168,8 @@ export function SideBySide({ companyId, chats }: { companyId: string; chats: Arr
               ref={(el) => void (el ? frames.current.set(p.key, el) : frames.current.delete(p.key))}
               title={title(p.chatId)}
               src={`${company}/chat/${p.key.slice(0, 36)}`}
+              // This page hears nothing when a frame takes the focus, so the frame's own window is asked, on every load.
+              onLoad={(e) => e.currentTarget.contentWindow?.addEventListener("focus", () => setLast(p.key))}
             />
           </section>
         ))}

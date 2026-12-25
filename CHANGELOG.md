@@ -17880,12 +17880,19 @@ gives it back however the message ends: twelve run, and the thirteenth is refuse
 ### What's new for you (feature)
 Watch up to four chats working at once, without them getting in each other's way.
 - Side by side, in the sidebar with advanced mode on, shows up to four chats on one screen. Closing one doesn't stop its answer.
+- Your company's files and skills open once, beside all the chats. Open a file to edit it, or press the @ next to it to put it in the message of the chat you used last.
 - Give a chat its own copy of the company's files with the button at the top of the chat. Nothing it changes there reaches your company until you look and press Keep.
 - Don't like what it did? Discard throws the copy away, and your company stays as it was.
 - A copy starts from your last saved version, so changes you haven't saved yet aren't in it. The app tells you when that is the case.
 
 **Side by side is frames, on purpose.** Each pane is the real chat page. A second chat UI would have been a second place for
 every permission card, queue and draft to go wrong. The price is that the Mac's dictation isn't offered inside a pane.
+
+**Files and Skills are the company's, not a chat's** (owner, 2026-12-25). Each pane first had its own buttons for them. The
+panel covered that pane's chat, and a file opened from it was a dead end: its tabs went to the pane's toolbar, which a pane
+hides, so nothing led back to the chat. They now open once, beside all the panes, through the same `?files=1` and `?skills=1`
+as the chat page, and opened files are tabs in the window's own toolbar. The page passes a mentioned file to the pane used
+last (`mentionFrom`), marks that pane, and says which chat got it. Opening a panel or a file never reloads a pane.
 
 **The own copy is a git worktree** in app data, on a branch of its own. The agent's folder, the permission rules and the seed
 follow it; if its record can't be read the answer fails rather than falling back to the company. Keep makes one merge commit

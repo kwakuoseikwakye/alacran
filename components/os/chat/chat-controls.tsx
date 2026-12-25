@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { clearChat, rememberOpenChat } from "@/lib/chat/chat-actions"
-import { inPane, PANE_MESSAGE } from "@/lib/os/side-by-side"
+import { emitMention } from "@/components/os/chat/files-panel"
+import { inPane, mentionFrom, PANE_MESSAGE } from "@/lib/os/side-by-side"
 import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 import { Tip } from "@/components/os/tip"
 
@@ -106,6 +107,17 @@ export function ChatControls(p: ChatControlsProps) {
       // Storage can be off; there is just no note.
     }
   }, [companyId, chatId, onAnnounce, onNotice])
+
+  // In a pane, the Files panel is the page around it: a file mentioned there arrives as a message, only from that page.
+  useEffect(() => {
+    if (!inPane()) return
+    const onMessage = (event: MessageEvent) => {
+      const rel = event.source === window.parent ? mentionFrom(event, window.location.origin) : null
+      if (rel) emitMention(rel)
+    }
+    window.addEventListener("message", onMessage)
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
 
   async function confirmClear() {
     setClearing(true)

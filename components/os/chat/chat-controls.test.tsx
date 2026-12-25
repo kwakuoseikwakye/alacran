@@ -35,6 +35,8 @@ vi.mock("@/lib/chat/chat-actions", () => actions)
 import { DropdownMenu } from "radix-ui"
 import { ChatControls, CLEAR_TITLE, CLEARED_KEPT_NOTE, CLEARED_NOTE, CLEARED_NOTE_KEY, InTopBar, MAKE_SKILL_TITLE, clearCopy, type ChatControlsProps } from "./chat-controls"
 import { ChatView, type ChatViewProps } from "./company-chat"
+import { onMention } from "./files-panel"
+import { MENTION_MESSAGE } from "@/lib/os/side-by-side"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { buildThread, draftKey, type ChatTurn } from "@/lib/chat/thread"
 
@@ -173,8 +175,9 @@ describe("AC13: accessible, and each outcome said once", () => {
     const p = props({ chatId: "new", count: 0 })
     render(p)
     h.effects[0]()
+    const second = h.effects.length
     render(p)
-    h.effects[1]()
+    h.effects[second]()
     expect(p.onAnnounce).toHaveBeenCalledTimes(1)
     expect(p.onAnnounce).toHaveBeenCalledWith(CLEARED_NOTE)
     expect(session.has(CLEARED_NOTE_KEY)).toBe(false)
@@ -190,6 +193,24 @@ describe("AC13: accessible, and each outcome said once", () => {
     h.effects[0]()
     expect(parent.postMessage).toHaveBeenCalledWith({ type: "alacran:pane-chat", chatId: props().chatId }, "http://127.0.0.1:3000")
     expect(actions.rememberOpenChat).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it("in a pane, a file mentioned in the Files panel around it reaches this chat, and only from there", () => {
+    const parent = { postMessage: vi.fn() }
+    let hear: (event: unknown) => void = () => {}
+    vi.stubGlobal("window", { self: 1, top: 2, parent, location: { origin: "http://127.0.0.1:3000" }, addEventListener: (_: string, fn: typeof hear) => void (hear = fn), removeEventListener: () => {} })
+    const got: string[] = []
+    const stop = onMention((rel) => got.push(rel))
+    render(props())
+    h.effects[1]()
+    const event = { origin: "http://127.0.0.1:3000", source: parent as unknown, data: { type: MENTION_MESSAGE, rel: "notes/plan.md" } }
+    hear({ ...event, source: {} })
+    hear({ ...event, origin: "https://evil.test" })
+    expect(got).toEqual([])
+    hear(event)
+    expect(got).toEqual(["notes/plan.md"])
+    stop()
     vi.unstubAllGlobals()
   })
 

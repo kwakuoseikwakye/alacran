@@ -160,7 +160,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 - A built-in Terminal.
 - A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
 - **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. Answer one result before the next run.
-- **Side by side:** up to four chats on one screen, each working on its own thing.
+- **Side by side:** up to four chats on one screen, each working on its own thing, with the company's files and skills beside them.
 - **A chat's own copy of the files.** Nothing the chat changes in its copy reaches the company until you look and press **Keep**. The copy starts from the last saved version. At Full access the AI is told to stay in its copy: an instruction, not a lock.
 - **Scripts.** Switch on **Scripts can open chats** in Preferences › Advanced to use `alacran-chat` from your own scripts, while Alacrán is open. It opens chats, writes in them and reads the answers. It is off until you switch it on, and while it is on any program running as you can use it. For example: `~/.local/bin/alacran-chat new "My Company" "Draft this week's plan" --wait`
 - Skills from a public GitHub address, and companies that start empty.
