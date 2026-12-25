@@ -19,7 +19,9 @@ import {
   queueMessage,
   sendQueuedNow,
   unqueueMessage,
-  MAX_SESSIONS,
+  hasRoom,
+  MAX_IDLE,
+  MAX_WORKING,
   sendMessage,
   settleGate,
   startChat,
@@ -64,7 +66,7 @@ class FakeDriver implements Driver {
   }
 }
 
-const CHAT = (n: number) => `cccccccc-2222-4333-8444-55555555555${n}`
+const CHAT = (n: number) => `cccccccc-2222-4333-8444-${String(n).padStart(12, "0")}`
 const REF = { companyId: "acme", chatId: CHAT(0) }
 const SEL: Selection = { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }
 const user = (id: string, text = "Tidy the notes"): UserTurn => ({ v: 1, id, role: "user", text, at: "2026-12-03T10:00:00Z" })
@@ -185,21 +187,32 @@ describe("sessions", () => {
     expect(await sendMessage(REF, user("u2"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 409, message: BUSY_MESSAGE })
   })
 
-  it("a fifth live session evicts the oldest idle one", async () => {
-    for (let i = 0; i < MAX_SESSIONS; i++) {
-      const { driver, done } = await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+  // Owner, 2026-12-25: "run several tasks side by side".
+  it("a dozen chats can work at once; one more is refused with FULL_MESSAGE, a chat that is only open included", async () => {
+    expect(MAX_WORKING).toBe(12)
+    const open = { companyId: "acme", chatId: CHAT(99) }
+    const { driver, done } = await send({ ref: open })
+    finished(driver)
+    await done
+    for (let i = 0; i < MAX_WORKING; i++) await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+    const full = { ok: false, status: 429, message: FULL_MESSAGE }
+    expect(await sendMessage({ companyId: "acme", chatId: CHAT(50) }, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual(full)
+    expect(hasRoom(open)).toBe(false)
+    expect(await sendMessage(open, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual(full)
+    expect(drivers).toHaveLength(MAX_WORKING + 1)
+    finished(drivers[3])
+    await until(() => hasRoom(open))
+  })
+
+  it("only the newest few finished chats keep their AI open; the oldest is closed, and a working one never is", async () => {
+    await send({ ref: { companyId: "acme", chatId: CHAT(90) } })
+    for (let i = 0; i <= MAX_IDLE; i++) {
+      const { driver, done } = await send({ ref: { companyId: "acme", chatId: CHAT(i) }, d: deps({ now: () => new Date(Date.UTC(2026, 11, 3, 10, i)) }) })
       finished(driver)
       await done
     }
-    await send({ ref: { companyId: "acme", chatId: CHAT(4) } })
-    expect(drivers.map((d) => d.closed)).toEqual([true, false, false, false, false])
-    expect(closes).toBe(1)
-  })
-
-  it("with four working and none idle, a fifth is refused with FULL_MESSAGE", async () => {
-    for (let i = 0; i < MAX_SESSIONS; i++) await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
-    expect(await sendMessage({ companyId: "acme", chatId: CHAT(4) }, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 429, message: FULL_MESSAGE })
-    expect(drivers).toHaveLength(MAX_SESSIONS)
+    await until(() => closes === 1)
+    expect(drivers.map((d) => d.closed)).toEqual([false, true, ...Array(MAX_IDLE).fill(false)])
   })
 
   // 2026-12-23: a card nobody had pressed yet, or a long quiet command, ended the answer after 15 minutes and the

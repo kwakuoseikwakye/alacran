@@ -77,11 +77,17 @@ import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
 export const IDLE_MS = 2 * 60 * 60_000
 /** Nobody can press Stop on an unattended answer, so a quiet one is ended sooner. */
 export const UNATTENDED_QUIET_MS = 15 * 60_000
-export const MAX_SESSIONS = 4
+/**
+ * How many chats answer at once (owner, 2026-12-25: "run several tasks side by side"). Each is a whole AI process.
+ * ponytail: one number for every computer; read the memory it has if a dozen ever proves too many for a small one.
+ */
+export const MAX_WORKING = 12
+/** Finished chats whose AI stays open for the next message. The oldest beyond this is closed and reseeds when it is used. */
+export const MAX_IDLE = 6
 /** A session's tools and relay pass are issued for this long; an older session is reseeded at its next message. */
 export const SESSION_MAX_MS = 24 * 60 * 60_000
 export const BUSY_MESSAGE = "Your assistant is still answering. Wait for it, or press Stop."
-export const FULL_MESSAGE = "Four chats are already working. Wait for one to finish, or press Stop in one of them."
+export const FULL_MESSAGE = "Twelve chats are already working. Wait for one to finish, or press Stop in one of them."
 export { MAX_MESSAGE_LENGTH }
 const MAX_ANSWER_CHARS = 100_000
 const LOCK_MESSAGE = "I'm still answering your last message, so wait for that to finish first."
@@ -472,7 +478,11 @@ async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }
   emit(s.key, { type: "end", answer })
   live.resolve(answer)
   if (e.exited || e.stop === "failed" || live.closeAfter) await closeSession(s)
-  else if (!s.closed) armIdle(s)
+  else if (!s.closed) {
+    armIdle(s)
+    const idle = [...registry().sessions.values()].filter((x) => !x.live).sort((a, b) => b.lastUsed - a.lastUsed)
+    for (const old of idle.slice(MAX_IDLE)) await closeSession(old)
+  }
 }
 
 async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
@@ -554,11 +564,12 @@ async function closeSession(s: Session): Promise<void> {
 
 type SendResult = { ok: true; done: Promise<AssistantTurn> } | { ok: false; status: 409 | 429 | 500; message: string }
 
-/** True when a new session could start in this chat now: one already lives here, or a slot is free or idle. */
+/** True when this chat could start answering now: fewer than MAX_WORKING others are, one whose AI is still starting included. */
 export function hasRoom(ref: ChatRef): boolean {
   const reg = registry()
-  if (reg.sessions.has(keyOf(ref)) || reg.sessions.size < MAX_SESSIONS) return true
-  return [...reg.sessions.values()].some((s) => !s.live)
+  const others = new Set([...reg.answering.keys(), ...[...reg.sessions.values()].filter((s) => s.live).map((s) => s.key)])
+  others.delete(keyOf(ref))
+  return others.size < MAX_WORKING
 }
 
 /**
@@ -579,6 +590,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
+  if (!hasRoom(ref)) return { ok: false, status: 429, message: FULL_MESSAGE }
   if (s && !reusable(s, opts.selection, opts.unattended, d, opts.team)) {
     await closeSession(s)
     s = undefined
@@ -598,11 +610,6 @@ export async function sendMessage(
     return { ok: true, done }
   }
 
-  if (reg.sessions.size >= MAX_SESSIONS) {
-    const idle = [...reg.sessions.values()].filter((x) => !x.live).sort((a, b) => a.lastUsed - b.lastUsed)[0]
-    if (!idle) return { ok: false, status: 429, message: FULL_MESSAGE }
-    await closeSession(idle)
-  }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
   const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
