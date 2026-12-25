@@ -25,6 +25,7 @@ vi.mock("@/components/os/dashboard/ai-setup-card", () => ({ AiSetupCard: () => n
 vi.mock("@/components/os/dashboard/first-run-hero", () => ({ FirstRunHero: () => null }))
 vi.mock("@/components/os/dashboard/migration-notice", () => ({ MigrationNotice: () => null }))
 vi.mock("@/lib/chat/conversation", () => ({ MAX_TURN_TEXT: 40_000, readRecentTurns: vi.fn(async () => []) }))
+vi.mock("@/lib/chat/own-copy", () => ({ hasOwnCopy: vi.fn(async () => false) }))
 vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
 vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))
