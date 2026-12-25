@@ -12,6 +12,7 @@ import {
   BUSY_MESSAGE,
   FULL_MESSAGE,
   IDLE_MS,
+  UNATTENDED_QUIET_MS,
   endSession,
   refreshSession,
   liveSnapshot,
@@ -131,7 +132,8 @@ const finished = (driver: FakeDriver, text = "Done.") => {
   driver.emit({ type: "text", delta: text })
   driver.emit({ type: "done", stop: "finished", usage: [] })
 }
-const idleTimer = () => [...timers].reverse().find((t) => t.ms === IDLE_MS && !t.cancelled)!
+const timerOf = (ms: number) => [...timers].reverse().find((t) => t.ms === ms && !t.cancelled)
+const idleTimer = () => timerOf(IDLE_MS)!
 
 beforeEach(() => {
   _resetForTests()
@@ -218,9 +220,21 @@ describe("sessions", () => {
     await until(() => closes === 1)
   })
 
-  it("an unattended answer, which nobody can press Stop on, still ends after IDLE_MS of quiet", async () => {
+  // Owner, 2026-12-25: "longer sessions".
+  it("a chat someone is using stays open for two quiet hours, and is reused all day", async () => {
+    expect(IDLE_MS).toBe(2 * 60 * 60_000)
+    const { driver, done } = await send()
+    finished(driver)
+    await done
+    const later = new Date("2026-12-04T06:00:00Z")
+    const again = await send({ turnId: "u2", d: deps({ now: () => later }) })
+    expect(again.driver).toBe(driver)
+  })
+
+  it("an unattended answer, which nobody can press Stop on, still ends after 15 quiet minutes", async () => {
     const { driver, done } = await send({ unattended: true })
-    idleTimer().fire()
+    expect(UNATTENDED_QUIET_MS).toBe(15 * 60_000)
+    timerOf(UNATTENDED_QUIET_MS)!.fire()
     expect(await done).toMatchObject({ status: "stopped" })
     expect(driver.closed).toBe(true)
   })

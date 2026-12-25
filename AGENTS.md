@@ -61,12 +61,13 @@ specific promises about what leaves a user's machine.
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
 - **Each chat has at most one live agent session** (four at once, closed after
-  15 idle minutes, but never while a person's answer is being written: a quiet build or a waiting
+  two idle hours, but never while a person's answer is being written: a quiet build or a waiting
   card is not idle). A message sent meanwhile joins the chat's queue (`lib/chat/queue.ts`), which
   goes on after a finished answer and holds after Stop or a failure. An answer cut off mid-work is
   carried into the next session with its last steps, so Continue never starts the job again. A fresh session is seeded from the transcript, so a
   restart, an AI or model switch and Summarize are one mechanism: close and
-  reseed. Sessions run with `-p` and `--no-session-persistence`, so the
+  reseed (`HISTORY_MAX_CHARS`, then a pointer to the chat's own file for the rest). Never an
+  agent's native resume: it would write into that agent's own session store. Sessions run with `-p` and `--no-session-persistence`, so the
   session-notes ticker never sees them. Leaving the page never stops an
   answer; `/events` reattaches with a snapshot first. A summary is the
   finished answer to a `request: "compact"` turn, fenced like the rest of the

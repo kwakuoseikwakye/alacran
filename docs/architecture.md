@@ -125,9 +125,11 @@ stored chat and its extras are `lib/chat/`.
 5. Events stream to the page through `lib/chat-engine/routes-impl.ts`. Leaving the
    page doesn't stop the answer; coming back gets a snapshot, then the live events.
 
-**Sessions.** At most one per chat and four in the app, closed after 15 idle minutes. An
+**Sessions.** At most one per chat and four in the app, closed after two idle hours. An
 answer being written for a person is never idle, however quiet it is. Restarting,
 switching AI and summarizing are all the same move: close the session and seed a new one.
+A new one is given about 120,000 characters of the conversation, newest kept, and the
+path of the chat's own file for anything older.
 An answer that was cut off is seeded with what it had written and its last steps, so
 **Continue** goes on instead of starting again.
 

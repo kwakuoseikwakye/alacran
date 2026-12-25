@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { claudeMemoryDir } from "./claude-memory"
+import { existsSync } from "node:fs"
 import { realpath } from "node:fs/promises"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -72,10 +73,13 @@ import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
  * question from the records with no AI, and runs Summarize earlier messages
  * as a one-off run with no tools.
  */
-export const IDLE_MS = 15 * 60_000
+/** Two quiet hours: a lunch or a meeting no longer ends the session (owner, 2026-12-25). */
+export const IDLE_MS = 2 * 60 * 60_000
+/** Nobody can press Stop on an unattended answer, so a quiet one is ended sooner. */
+export const UNATTENDED_QUIET_MS = 15 * 60_000
 export const MAX_SESSIONS = 4
 /** A session's tools and relay pass are issued for this long; an older session is reseeded at its next message. */
-export const SESSION_MAX_MS = 6 * 60 * 60_000
+export const SESSION_MAX_MS = 24 * 60 * 60_000
 export const BUSY_MESSAGE = "Your assistant is still answering. Wait for it, or press Stop."
 export const FULL_MESSAGE = "Four chats are already working. Wait for one to finish, or press Stop in one of them."
 export { MAX_MESSAGE_LENGTH }
@@ -268,6 +272,8 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     profile: profileForSeed(meta, agent.rootPath, skills),
     ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
     history,
+    // A team's hidden chat is kept elsewhere, so there is no file here to point at.
+    ...(existsSync(chatFile(ref, { dataDir: d.dataDir })) ? { chatPath: chatFile(ref, { dataDir: d.dataDir }) } : {}),
     message,
   })
   return {
@@ -387,7 +393,7 @@ function armIdle(s: Session): void {
   // for the person all morning. Closing here used to end the answer as "stopped" after 15 quiet minutes, and the work
   // was paid for twice. A process that dies says so itself. Only an unattended turn, which nobody can press Stop on,
   // keeps the limit.
-  s.cancelIdle = s.d.startTimer(IDLE_MS, () => {
+  s.cancelIdle = s.d.startTimer(s.unattended ? UNATTENDED_QUIET_MS : IDLE_MS, () => {
     if (s.live && !s.live.unattended) armIdle(s)
     else void closeSession(s)
   })

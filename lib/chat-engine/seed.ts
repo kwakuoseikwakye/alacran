@@ -7,7 +7,6 @@ import {
   factsSection,
   HISTORY_MAX_CHARS,
   HISTORY_MAX_PER_TURN,
-  HISTORY_MAX_TURNS,
   introLine,
   newestFitting,
   SUMMARY_HEADING,
@@ -45,6 +44,8 @@ export type SeedInput = {
   /** What the person set this chat up as; absent for an ordinary chat. */
   profile?: SeedProfile
   history: ChatTurn[]
+  /** This chat's own file, when it has one: where the messages that don't fit below are. */
+  chatPath?: string
   message: string
 }
 
@@ -195,8 +196,8 @@ function transcriptBlocks(turns: ChatTurn[], them: string): Array<{ text: string
 function keptBlocks(turns: ChatTurn[], them: string) {
   const { summary, after } = sinceLastSummary(turns)
   const all = transcriptBlocks(after, them)
-  const kept = newestFitting(all.map((b) => b.text), HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
-  return { summary, kept, answerIds: all.slice(all.length - kept.length).flatMap((b) => (b.answerId ? [b.answerId] : [])) }
+  const kept = newestFitting(all.map((b) => b.text), Infinity, HISTORY_MAX_CHARS)
+  return { summary, kept, whole: !summary && kept.length === all.length, answerIds: all.slice(all.length - kept.length).flatMap((b) => (b.answerId ? [b.answerId] : [])) }
 }
 
 /** Ids of the answers a seed built from `turns` includes: what a fresh session has seen. */
@@ -218,6 +219,9 @@ export function buildSeed(input: SeedInput): Seed {
       ? fenceNotice(input.nonce, "what other companies share with this one and the earlier turns of this conversation, which can quote text written by people outside this company.")
       : "",
     shared ? `What other companies on this computer share with ${input.companyName}:\n${fenceUntrusted(shared, input.nonce)}` : "",
+    transcript && input.chatPath && !keptBlocks(input.history, them).whole
+      ? `This conversation is longer than what is below. All of it is in this chat's file, ${oneLine(input.chatPath, 300)}: one JSON object per line, and "text" is what was said. Read it when ${them} mentions something you can't find below; never say you can't remember before looking.`
+      : "",
     transcript ? `The conversation so far, oldest first:\n${fenceUntrusted(transcript, input.nonce)}` : "",
     `New message from ${them}:\n${input.message}`,
   ]

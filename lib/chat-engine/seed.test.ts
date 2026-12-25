@@ -139,12 +139,34 @@ describe("buildSeed", () => {
     expect(seed.firstMessage.indexOf("The conversation so far, oldest first:")).toBeLessThan(seed.firstMessage.indexOf("New message from"))
   })
 
+  // Owner, 2026-12-25: "longer sessions". It used to carry the last 6 exchanges.
+  it("a long working day comes back whole: 60 exchanges of ordinary length", () => {
+    const history = Array.from({ length: 60 }, (_, i) => [user(`u${i}`, `message ${i}.`), reply(`u${i}`, `answer ${i}. ${"y".repeat(1_200)}`)]).flat()
+    const seed = buildSeed(input({ history, chatPath: "/data/chat.jsonl" }))
+    expect(seed.firstMessage).toContain("message 0.")
+    expect(seed.firstMessage).toContain("answer 59.")
+    expect(seed.firstMessage).not.toContain("/data/chat.jsonl")
+  })
+
+  it("what doesn't fit is pointed to, in the chat's own file, outside the fence", () => {
+    const history = Array.from({ length: 60 }, (_, i) => [user(`u${i}`, `message ${i}.`), reply(`u${i}`, `answer ${i}. ${"y".repeat(5_000)}`)]).flat()
+    const first = buildSeed(input({ history, chatPath: "/data/chat.jsonl" })).firstMessage
+    expect(first).not.toContain("message 0.")
+    expect(first.indexOf("/data/chat.jsonl")).toBeGreaterThan(0)
+    expect(first.indexOf("/data/chat.jsonl")).toBeLessThan(first.indexOf("The conversation so far"))
+    // So does what came before a summary.
+    const summed: ChatTurn[] = [user("u1", "long ago"), reply("u1", "yes"), { ...user("u2", "Summarize"), request: "compact" }, reply("u2", "SUMMARY"), user("u3", "and now"), reply("u3", "ok")]
+    expect(buildSeed(input({ history: summed, chatPath: "/data/chat.jsonl" })).firstMessage).toContain("/data/chat.jsonl")
+    // No file to read (a team's hidden chat): nothing is promised.
+    expect(buildSeed(input({ history })).firstMessage).not.toContain("chat's file")
+  })
+
   it("transcript respects HISTORY_MAX_CHARS", () => {
     const history: ChatTurn[] = []
-    for (let i = 0; i < 40; i++) history.push(user(`u${i}`, `message ${i} ${"x".repeat(1_000)}`), reply(`u${i}`, `answer ${i} ${"y".repeat(1_000)}`))
+    for (let i = 0; i < 200; i++) history.push(user(`u${i}`, `message ${i} ${"x".repeat(1_000)}`), reply(`u${i}`, `answer ${i} ${"y".repeat(1_000)}`))
     const text = transcriptForSeed(history, "Kwaku")
     expect(text.length).toBeLessThanOrEqual(HISTORY_MAX_CHARS + 200)
-    expect(text).toContain("answer 39")
+    expect(text).toContain("answer 199")
     expect(text).not.toContain("message 0 ")
   })
 })
