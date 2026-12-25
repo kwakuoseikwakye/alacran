@@ -14,6 +14,7 @@ import { blendablePath, blendArrived, blendTo, shouldBlend } from "@/components/
 import { ChatIcon } from "@/components/os/chat/chat-icon"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
 import { Tip } from "@/components/os/tip"
+import { panelQuery } from "@/lib/os/company-panel"
 
 export const DEFAULT_SIDEBAR_W = 232
 export const MIN_SIDEBAR_W = 190
@@ -175,7 +176,8 @@ export function Sidebar({
   onCloseDrawer?: () => void
 }) {
   const pathname = usePathname() || "/"
-  const search = useSearchParams().toString()
+  const searchParams = useSearchParams()
+  const search = searchParams.toString()
   const router = useRouter()
   const advanced = useAdvancedMode()
   const [collapsed, setCollapsed] = useState(false)
@@ -371,6 +373,9 @@ export function Sidebar({
   const navProps = { ...shared, companyId: effectiveCompanyId }
   const waiting = effectiveCompanyId ? pendingReviews : 0
   const chatHref = (rest = "") => `/c/${effectiveCompanyId}/chat${rest}`
+  // Files or Skills open beside this chat stay open beside the next. Not from the phone's drawer: there they are the
+  // whole screen, and would cover the chat that was picked.
+  const panel = drawerOpen ? "" : panelQuery(searchParams)
   const highlightSpan = (region: "main" | "foot") =>
     highlight?.region === region ? (
       <span className="app-sidebar-highlight" aria-hidden style={{ transform: `translateY(${highlight.y}px)`, height: highlight.h }} />
@@ -447,11 +452,11 @@ export function Sidebar({
       onScreen={open?.chat === chat.chatId}
       onChanged={chatChanged}
       focusElsewhere={focusNewChat}
-      besideHref={advanced && !archived ? `/c/${effectiveCompanyId}/side-by-side?add=${chat.chatId}` : undefined}
+      besideHref={advanced && !archived ? `/c/${effectiveCompanyId}/side-by-side?add=${chat.chatId}${panel.replace("?", "&")}` : undefined}
     >
       <SidebarRow
         {...shared}
-        href={chatHref(`/${chat.chatId}`)}
+        href={chatHref(`/${chat.chatId}${panel}`)}
         slug={`chat:${chat.chatId}`}
         label={chat.title}
         icon={chat.icon ? <ChatIcon id={chat.icon} /> : null}
@@ -562,12 +567,12 @@ export function Sidebar({
                 </SidebarRow>
               ) : (
                 <>
-                  {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} /> : null}
+                  {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} panel={panel} /> : null}
                   <div className="app-sidebar-chats" role="group" aria-label={`${assistant.name} chats`} hidden={searching}>
                     {openChats.map((chat) => chatRow(chat, false))}
                     <SidebarRow
                       {...shared}
-                      href={chatHref("/new")}
+                      href={chatHref(`/new${panel}`)}
                       slug="new"
                       label="New chat"
                       icon={<Plus aria-hidden strokeWidth={1.8} />}

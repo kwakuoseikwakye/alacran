@@ -26,6 +26,7 @@ import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
 import { prefersReducedMotion } from "@/components/os/motion"
 import { Tip } from "@/components/os/tip"
+import { panelQuery } from "@/lib/os/company-panel"
 
 /**
  * The sidebar's chat actions: each chat row's menu (Pin to top, Set up…, Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
@@ -255,7 +256,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
         // The new chat just won't say so.
       }
       // A full load, as Clear does: it rebuilds the sidebar's lists too.
-      window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/new`)
+      window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/new${panelQuery(new URLSearchParams(window.location.search))}`)
       return
     }
     deleted.current = true
@@ -481,7 +482,7 @@ export function ChatSearchField({ value, onChange }: { value: string; onChange: 
 export const SEARCH_DELAY_MS = 200
 
 /** The matches for `query`, read after a short pause; the last ones stay up while the next search runs. */
-export function ChatSearchResults({ companyId, query }: { companyId: string; query: string }) {
+export function ChatSearchResults({ companyId, query, panel = "" }: { companyId: string; query: string; /** The drawer to keep open (panelQuery). */ panel?: string }) {
   const [found, setFound] = useState<{ results: ChatSearchResult[] } | { message: string } | null>(null)
   const [searching, setSearching] = useState(true)
 
@@ -520,7 +521,7 @@ export function ChatSearchResults({ companyId, query }: { companyId: string; que
     <div className="app-sidebar-results" role="group" aria-label="Search results">
       {results.map((r) => (
         // Plain text children only: a title or snippet is never read as markdown or HTML.
-        <Link key={r.chatId} href={`/c/${companyId}/chat/${r.chatId}`} prefetch={false} className="app-sidebar-result">
+        <Link key={r.chatId} href={`/c/${companyId}/chat/${r.chatId}${panel}`} prefetch={false} className="app-sidebar-result">
           <span className="app-sidebar-result-title">
             <span className="app-sidebar-label">{r.title}</span>
           </span>

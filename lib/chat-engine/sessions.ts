@@ -23,6 +23,7 @@ import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
+import { connectedApps, NO_APPS, waitingTools, type ChatApps } from "@/lib/connect/connected-apps"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import type { ActionStoreDeps } from "@/lib/tools/actions-store"
@@ -114,7 +115,8 @@ export type EngineDeps = {
   driverFor?: (agentId: string) => Driver | null
   /** The default Claude driver's spawn. */
   spawn?: EngineSpawnFn
-  setup?: (ref: ChatRef, turnId: string, message: string, selection: Selection) => Promise<SessionSetup>
+  /** `alone`: a routine, Send later or a team's turn, where no connected app is offered. */
+  setup?: (ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean) => Promise<SessionSetup>
   catalogs?: () => Promise<AgentChoice[]>
   cards?: typeof cardsFromAnswer
   policy?: typeof decide
@@ -137,6 +139,9 @@ export type EngineDeps = {
   sharedKnowledge?: (agentId: string) => Promise<string>
   readSkills?: (rootPath: string) => Promise<EnabledSkill[]>
   listTools?: (rootPath: string) => Promise<ConnectedTool[]>
+  /** What is connected on the Apps page, and the online apps still to be switched on. */
+  connectedApps?: (rootPath: string) => Promise<ChatApps>
+  waitingTools?: (rootPath: string, granted: readonly string[]) => Promise<string[]>
   /** Where a session's temporary MCP config is written. */
   runTmpDir?: string
   issueRelayToken?: RelayIssuer | null
@@ -193,12 +198,14 @@ function resolve(deps: EngineDeps) {
     sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeForTerminal,
     readSkills: deps.readSkills ?? readCompanySkills,
     listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
+    connectedApps: deps.connectedApps ?? ((root: string) => connectedApps(root)),
+    waitingTools: deps.waitingTools ?? ((root: string, granted: readonly string[]) => waitingTools(root, granted)),
     runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
     issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
     actions: deps.actions ?? {},
     readClaudeDefaultLevel: deps.readClaudeDefaultLevel ?? defaultReadLevel,
   }
-  return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection) => realSetup(r, ref, turnId, message, selection)) }
+  return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean) => realSetup(r, ref, turnId, message, selection, alone)) }
 }
 type Deps = ReturnType<typeof resolve>
 
@@ -227,14 +234,14 @@ const readsOtherChat = (step: Step, chatsDir: string): boolean =>
   (step.kind === "read" || step.kind === "search") && step.status === "done" && (step.target ?? "").includes(chatsDir)
 
 /** The real session setup: everything the seed needs, read once when a session starts, and the session's tools. */
-type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "issueRelayToken" | "runTmpDir" | "newNonce" | "dataDir">
-async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection): Promise<SessionSetup> {
+type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "connectedApps" | "waitingTools" | "issueRelayToken" | "runTmpDir" | "newNonce" | "dataDir">
+async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean): Promise<SessionSetup> {
   const agent = (await d.agents()).find((a) => a.id === ref.companyId)
   if (!agent) throw new Error("I can't find that company.")
   // Throws when the chat has a copy that can't be used: the answer fails with that sentence, never in the company's folder.
   const copyPath = await copyFolderFor(ref, { dataDir: d.dataDir })
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [history, memory, persona, shared, skills, settings, chats, meta] = await Promise.all([
+  const [history, memory, persona, shared, skills, settings, chats, meta, apps] = await Promise.all([
     d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
     readMemory(agent.id, memDeps),
     d.readPersona(agent.rootPath).catch(() => null),
@@ -243,6 +250,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
     listChats(agent.id, { dataDir: d.dataDir }, OTHER_CHATS_MAX + 1),
     readMeta(ref, { dataDir: d.dataDir }),
+    alone ? null : d.connectedApps(agent.rootPath).catch(() => NO_APPS),
   ])
   const otherChats = chats
     .filter((c) => c.chatId !== ref.chatId)
@@ -256,6 +264,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     toolsCapable && settings.tools.length > 0
       ? planChatTools({ companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: SESSION_MAX_MS + IDLE_MS }, d.issueRelayToken)
       : NO_TOOLS
+  const waiting = apps && toolsCapable ? await d.waitingTools(agent.rootPath, settings.tools).catch(() => []) : []
   let cleanup = async () => {}
   let mcp: SessionSetup["mcp"]
   try {
@@ -279,6 +288,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     skills,
     otherChats,
     profile: profileForSeed(meta, agent.rootPath, skills),
+    ...(apps ? { apps: { ...apps, waiting, ...(canSave ? { switchOnHref: `/c/${encodeURIComponent(agent.id)}/agents#tools` } : {}) } } : {}),
     ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
     history,
     // A team's hidden chat is kept elsewhere, so there is no file here to point at.
@@ -637,7 +647,7 @@ export async function sendMessage(
   driver.onEvent((e) => void onEngineEvent(session, e))
   armIdle(session)
   try {
-    const setup = await d.setup(ref, turn.id, message, opts.selection)
+    const setup = await d.setup(ref, turn.id, message, opts.selection, opts.unattended || opts.team !== undefined)
     session.setup = setup
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
     session.companyRoot = await realpath(setup.agent.rootPath).catch(() => setup.agent.rootPath)
@@ -829,6 +839,12 @@ export async function refreshSession(ref: ChatRef): Promise<void> {
   const s = registry().sessions.get(keyOf(ref))
   if (s?.live) s.stale = true
   else if (s) await closeSession(s)
+}
+
+/** Something every chat of this company was told has changed (an app was switched on or off for its assistant). */
+export async function refreshCompany(companyId: string): Promise<void> {
+  const open = [...registry().sessions.values()].filter((s) => s.ref.companyId === companyId)
+  await Promise.all(open.map((s) => refreshSession(s.ref)))
 }
 
 /** Is an answer being written here, from the moment its message is saved until the answer is? */

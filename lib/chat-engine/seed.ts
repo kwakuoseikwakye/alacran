@@ -16,6 +16,7 @@ import {
   toolsSection,
 } from "@/lib/chat/prompt"
 import { chatHadOutsideText } from "@/lib/chat/skill-draft"
+import { connectedAppsSection } from "@/lib/connect/connected-apps"
 import { answerTime } from "@/lib/chat/references"
 import { cardsOf, sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
 import { GATE_ROW_LABEL, GATE_RULES } from "./gate"
@@ -39,6 +40,8 @@ export type SeedInput = {
   nonce: string
   skills?: Array<{ name: string; description: string; path: string }>
   tools?: { reads: Array<{ label: string; names: string[] }>; grants: Array<{ id: string; label: string }> }
+  /** What is connected on the Apps page; absent where no command may run (a routine, Send later, a team's turn). */
+  apps?: Parameters<typeof connectedAppsSection>[0]
   /** The company's other chats, newest first: where each one's file is, so this chat can read what was said there. */
   otherChats?: Array<{ title: string; updatedAt: string; path: string }>
   /** What the person set this chat up as; absent for an ordinary chat. */
@@ -143,6 +146,7 @@ export function buildStandingRules(input: SeedInput): string {
     `What ${input.companyName}'s company file says (definitions/ontology/company.yaml, read when this conversation started):\n${factsSection(input.memory)}`,
     skillsSection(input.skills, "this company's folder"),
     otherChatsSection(input.otherChats, them),
+    connectedAppsSection(input.apps, them),
     toolsSection(input.tools),
     personaIdentity(input.persona ? { ...input.persona, assistantName: "" } : null),
     chatRules(them),

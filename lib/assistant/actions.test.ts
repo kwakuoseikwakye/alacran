@@ -26,6 +26,8 @@ vi.mock("./mutations", () => ({
 vi.mock("@/lib/get-effective-agents", () => ({ getEffectiveAgents: async () => [{ id: "acme", name: "Acme", rootPath: "/x", kind: "command-set" }] }))
 const listChats = vi.fn(async () => [{ chatId: "c", title: "t", updatedAt: "u" }])
 vi.mock("@/lib/chat/conversation", () => ({ listChats: (...a: unknown[]) => listChats(...(a as [])) }))
+const refreshCompany = vi.fn(async (_companyId: string) => {})
+vi.mock("@/lib/chat-engine/sessions", () => ({ refreshCompany: (id: string) => refreshCompany(id) }))
 
 import { addLibrarySkill, addPackSkill, copySkill, createSkill, installGithubSkill, listAssistantChats, previewGithubSkill, saveRoutine, setAssistantTool } from "./actions"
 
@@ -36,6 +38,16 @@ beforeEach(() => {
 })
 
 describe("assistant actions", () => {
+  it("switching an app on or off reaches the chats already open; a refused switch changes nothing", async () => {
+    refreshCompany.mockClear()
+    setAssistantToolImpl.mockResolvedValueOnce({ ok: false, message: "no" })
+    await setAssistantTool("acme", "mcp:figma", true)
+    expect(refreshCompany).not.toHaveBeenCalled()
+    setAssistantToolImpl.mockResolvedValueOnce({ ok: true })
+    expect(await setAssistantTool("acme", "mcp:figma", false)).toEqual({ ok: true })
+    expect(refreshCompany).toHaveBeenCalledWith("acme")
+  })
+
   it("setAssistantTool passes only domain parameters and turns a throw into a sentence", async () => {
     setAssistantToolImpl.mockRejectedValueOnce(new Error("boom"))
     expect(await setAssistantTool("acme", "mcp:figma", true)).toEqual({ ok: false, message: "boom" })

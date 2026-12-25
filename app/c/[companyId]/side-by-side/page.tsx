@@ -29,7 +29,7 @@ export default async function SideBySidePage({
   const beside = { companyRoot: agent.rootPath, companyName: agent.name, closeHref: `/c/${encodeURIComponent(agent.id)}/side-by-side` }
   return (
     <div className="chat-split">
-      <SideBySide key={agent.id} companyId={agent.id} companyRoot={agent.rootPath} chats={chats.map(({ chatId, title }) => ({ chatId, title }))} panel={panel} />
+      <SideBySide key={agent.id} companyId={agent.id} companyRoot={agent.rootPath} chats={chats.map(({ chatId, title }) => ({ chatId, title }))} />
       {skillsData ? <SkillsPanel companyId={agent.id} canWrite={agent.kind === "command-set"} {...beside} {...skillsData} /> : panel === "files" ? <FilesPanel {...beside} /> : null}
     </div>
   )

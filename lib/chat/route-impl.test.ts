@@ -82,6 +82,8 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     answerLocally: async () => null,
     newNonce: () => "0123456789abcdef",
     sharedKnowledge: async () => "",
+    connectedApps: async () => ({ apps: [] }),
+    waitingTools: async () => [],
     issueRelayToken: null,
     actions: { dir: path.join(base, "data", "tool-actions") },
     ...over,

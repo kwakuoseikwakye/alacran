@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { CHAT_ITEM, NAV_GROUPS, type SidebarAssistant } from "@/lib/os/nav"
 import { useAssistantNav } from "@/components/os/assistant-nav-store"
+import { CompanyPanelButtons } from "@/components/os/company-panel-buttons"
 import { Tip } from "@/components/os/tip"
 
 export type BreadcrumbResult = {
@@ -117,7 +118,7 @@ function useScrolledUnder(): boolean {
 /**
  * The toolbar: one slim row at the top of the content, sticky inside the
  * scroll container so the page slides under it. Back and forward, the page's
- * name once its own heading has scrolled away. Destinations and the company
+ * name once its own heading has scrolled away, and beside a chat the company's Files and Skills. Destinations and the company
  * switcher live in the sidebar; the jump list is ⌘K (CommandPalette).
  * On a Mac it is also the window's drag handle.
  */
@@ -154,6 +155,7 @@ export function Topbar({
           Electron ignores that on anything inside a scrolling element. */}
       <div id={TOOLBAR_TABS_ID} className="app-toolbar-tabs" />
       <span className="app-toolbar-title">{sectionLabel}</span>
+      <CompanyPanelButtons />
     </header>
   )
 }

@@ -64,7 +64,8 @@ type Params = { companyId: string; chatId: string }
  * drafted, and the rest in the "Waiting for your OK" tray above the
  * conversation (open with `?waiting=1`, where the old Approvals page lands).
  *
- * `?skills=1` opens the company's skills beside the chat. The page's shape is
+ * `?skills=1` opens the company's skills beside the chat, and `?files=1` its folder; their buttons are in the
+ * toolbar (company-panel-buttons.tsx), and the sidebar's chat links keep what is open. The page's shape is
  * the same either way — `<main>` and the chat in it stay first, at the same
  * key — so opening or closing Skills never remounts the chat: a typed draft,
  * a live answer and the scroll position all survive. The list is read only
@@ -217,16 +218,13 @@ export default async function ChatPage({
             // React then checks it like a list item ("Each child in a list should have a unique key", 2026-12-21).
             toolsLine={
               <ToolsLine key="tools"
+                companyId={agent.id}
                 tools={tools}
                 granted={settings?.tools ?? []}
                 canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
                 toolsHref={guided ? `${companyPath}/agents#tools` : null}
               />
             }
-            skillsHref={skillsOpen ? chatPath : `${chatPath}?skills=1`}
-            skillsOpen={skillsOpen}
-            filesHref={filesOpen ? chatPath : `${chatPath}?files=1`}
-            filesOpen={filesOpen}
             limitsLine={<UsageStrip key="limits" />}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}

@@ -1,3 +1,4 @@
+import { COMMAND_APPS } from "@/lib/connect/connect-status-impl"
 import { describe, expect, test } from "vitest"
 import {
   INTEGRATIONS,
@@ -75,7 +76,16 @@ describe("integrations-catalog.ts", () => {
     expect(assistantUse("codex", [], "claude-code", ["claude-code", "codex"])).toBe("pick-in-chat")
     expect(assistantUse("kiro", [], "claude-code", ["claude-code", "codex"])).toBe("not-in-chat")
     expect(assistantUse("stripe", ["stripe"], "claude-code")).toBe("not-in-chat")
+    expect(assistantUse("notion", [], "claude-code", [], true)).toBe("not-in-chat")
     expect(ASSISTANT_USE_LABEL["not-yet"]).toBe("Your assistant may not use it yet")
+  })
+
+  // Owner, 2026-12-25: a chat can use an app connected on the Apps page, and the page said "Not used in chat".
+  test("assistantUse: an app reached by a command is every chat's once it is connected", () => {
+    for (const id of Object.keys(COMMAND_APPS)) {
+      expect(assistantUse(id, [], "claude-code", [], true), id).toBe("every-chat")
+      expect(assistantUse(id, [], "claude-code", [], false), id).toBe("once-connected")
+    }
   })
 
   test("connectionCatalog merges real connector statuses and stored keys honestly", () => {

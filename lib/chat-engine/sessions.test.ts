@@ -16,6 +16,7 @@ import {
   IDLE_MS,
   UNATTENDED_QUIET_MS,
   endSession,
+  refreshCompany,
   refreshSession,
   liveSnapshot,
   queueMessage,
@@ -103,6 +104,8 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     }),
     appendTurn: async (_ref, turn) => void saved.push(turn),
     readTurns: async () => saved,
+    connectedApps: async () => ({ apps: [] }),
+    waitingTools: async () => [],
     cards: cards as unknown as EngineDeps["cards"],
     startTimer: (ms, fire) => {
       const t = { ms, fire, cancelled: false }
@@ -449,6 +452,61 @@ describe("sessions", () => {
     await refreshSession(REF)
     expect(second.driver.closed).toBe(true)
     await refreshSession(REF)
+  })
+
+  it("refreshCompany starts every chat of that company afresh, and no other company's", async () => {
+    const other = { companyId: "beta", chatId: REF.chatId }
+    const mine = await send()
+    const theirs = await send({ ref: other })
+    for (const chat of [mine, theirs]) finished(chat.driver)
+    await Promise.all([mine.done, theirs.done])
+    await refreshCompany(REF.companyId)
+    expect(mine.driver.closed).toBe(true)
+    expect(theirs.driver.closed).toBe(false)
+  })
+
+  // Owner, 2026-12-25: "make sure chats are able to see connected apps in apps".
+  describe("the apps connected on the Apps page (the real setup)", () => {
+    let dir: string
+    const real = (over: Partial<EngineDeps> = {}) =>
+      deps({
+        setup: undefined, dataDir: dir, runTmpDir: path.join(dir, "run"), sharedKnowledge: async () => "",
+        agents: async () => [{ id: "acme", name: "Acme", rootPath: path.join(dir, "co"), kind: "command-set" } as never],
+        connectedApps: async () => ({ apps: [{ id: "github", label: "GitHub" }] }),
+        waitingTools: async () => ["Canva"],
+        ...over,
+      })
+    beforeEach(async () => void (dir = await mkdtemp(path.join(os.tmpdir(), "alacran-apps-"))))
+    afterEach(() => rm(dir, { recursive: true, force: true }))
+
+    it("a chat is told what is connected, and what is only waiting to be switched on", async () => {
+      const { driver } = await send({ d: real() })
+      expect(driver.started?.system).toContain("- GitHub: the `gh` command")
+      expect(driver.started?.system).toContain("not switched on for you: Canva")
+      finished(driver)
+    })
+
+    it("a routine, Send later or a team's turn asks for none and is told of none", async () => {
+      const connectedApps = vi.fn(async () => ({ apps: [{ id: "github" as const, label: "GitHub" }] }))
+      const waitingTools = vi.fn(async () => ["Canva"])
+      const routine = await send({ unattended: true, d: real({ connectedApps, waitingTools }) })
+      const team = await sendMessage({ ...REF, chatId: randomUUID() }, user("u2"), { selection: SEL, unattended: false, team: "build" }, real({ connectedApps, waitingTools }))
+      expect(team.ok).toBe(true)
+      for (const d of drivers) {
+        expect(d.started?.system).not.toContain("`gh`")
+        expect(d.started?.system).not.toContain("Canva")
+      }
+      expect(connectedApps).not.toHaveBeenCalled()
+      expect(waitingTools).not.toHaveBeenCalled()
+      for (const d of drivers) finished(d)
+      await routine.done
+    })
+
+    it("a check that fails doesn't stop the chat", async () => {
+      const { driver } = await send({ d: real({ connectedApps: async () => Promise.reject(new Error("no")), waitingTools: async () => Promise.reject(new Error("no")) }) })
+      expect(driver.started?.system).toContain("isn't named in this message")
+      finished(driver)
+    })
   })
 
   it("a team session is not reused for a message with no team", async () => {

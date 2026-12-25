@@ -14,7 +14,7 @@ vi.mock("@/components/connect-panel", () => ({ InstallButton: () => null, SignIn
 vi.mock("@/lib/chat/send-later-actions", () => ({ sendChatLater: vi.fn(), cancelChatLater: vi.fn() }))
 vi.mock("@/lib/memory-core/actions", () => ({ keepMemoryProposal: vi.fn(), discardMemoryProposal: vi.fn() }))
 
-import { ChatAnswerText, ChatView, CompanyChat, afterRun, keptQuery, restoresDraft, type ChatViewProps } from "./company-chat"
+import { ChatAnswerText, ChatView, CompanyChat, afterRun, restoresDraft, type ChatViewProps } from "./company-chat"
 import { ChatControls } from "./chat-controls"
 import { SourceChip } from "./source-chip"
 import { Composer } from "@/components/os/composer"
@@ -326,16 +326,6 @@ describe("after an answer (C6 fix round 1)", () => {
   })
 })
 
-// AC21: a new chat moving to its own address keeps an open Skills list open, and carries nothing else.
-describe("keptQuery", () => {
-  it("keeps ?skills=1 and drops everything else", () => {
-    expect(keptQuery("?draft=x&skills=1")).toBe("?skills=1")
-    expect(keptQuery("?waiting=1")).toBe("")
-    expect(keptQuery("?skills=yes")).toBe("")
-    expect(keptQuery("")).toBe("")
-  })
-})
-
 describe("the opening line (Ruling 8)", () => {
   it("an empty chat with an opening line shows the bot asking it, in place of the greeting", () => {
     const out = html(view({ openingLine: "Hi! I don't know anything about Acme yet. What do you sell, and who to?" }))
@@ -375,31 +365,11 @@ describe("Make a skill from this chat", () => {
   })
 })
 
-// Item 9: Skills is a button in the message box, beside the mic; it opens the list, and closes it once open.
-describe("the Skills button", () => {
-  type Tipped = React.ReactElement<{ text: string; children: React.ReactElement<Record<string, unknown>> }>
-  const composer = (v: ChatViewProps) => findAll(ChatView(v), (el) => el.type === Composer)[0].props as { skills?: Tipped }
-  it("sits in the message box as a link kept in place, named for what it does", () => {
-    // The link sits inside its tooltip, which says what it does.
-    const skills = composer(view({ skillsHref: "/c/acme/chat/x?skills=1" })).skills!
-    expect(skills.props.text).toBe("Pick one of the company's skills for this message")
-    expect(skills.props.children.props).toMatchObject({ href: "/c/acme/chat/x?skills=1", scroll: false, "aria-label": "Skills" })
-    const open = composer(view({ skillsHref: "/c/acme/chat/x", skillsOpen: true })).skills!
-    expect(open.props.text).toBe("Close the skills list")
-    expect(open.props.children.props).toMatchObject({ href: "/c/acme/chat/x", "aria-label": "Close skills", "aria-current": "true" })
-  })
-  it("is absent without an address", () => {
-    expect(composer(view({})).skills).toBeUndefined()
-  })
-  it("renders just before the mic", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(Composer, {
-        value: "", onChange: () => {}, onSend: () => {}, onStop: () => {}, busy: false, placeholder: "", label: "m",
-        skills: React.createElement("a", { className: "composer-skills" }), dictation: React.createElement("i", { className: "mic" }),
-      })
-    )
-    expect(html).toMatch(/class="composer-skills"><\/a><i class="mic"><\/i>/)
-  })
+// Files and Skills are the company's, not one chat's (owner, 2026-12-25): their buttons are in the toolbar.
+it("the message box has no Files or Skills button", () => {
+  const box = findAll(ChatView(view({})), (el) => el.type === Composer)[0].props as object
+  expect(Object.keys(box)).not.toEqual(expect.arrayContaining(["skills"]))
+  expect(Object.keys(box)).not.toEqual(expect.arrayContaining(["files"]))
 })
 
 describe("message cards (cards, reactions, pins, reply)", () => {

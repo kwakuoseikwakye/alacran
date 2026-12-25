@@ -27,7 +27,7 @@ export const NO_COMPANY_USE_LINE =
   "Whether your assistant may use each tool is set per company. Pick a company in the switcher to see it here."
 
 export const CONNECTED_TOOLS_SENTENCE =
-  "Apps and accounts Alacrán can reach from this computer. Your assistant only uses the ones you switch on for it."
+  "Apps and accounts Alacrán can reach from this computer. Once connected, your chats can use Google, Outlook, GitHub and Beeper. You switch the others on for each company."
 
 /** Composio's row leads the tools under the AI agents: one key there reaches the apps this page doesn't list. */
 export const COMPOSIO_GROUP = "More apps, through Composio"
@@ -108,8 +108,8 @@ export function UnifiedConnectionsBoard({
   const byId = new Map(catalog.map((c) => [c.slug, c]))
   const activeMachineTool = activeMachineSlug ? byId.get(activeMachineSlug) : undefined
   const executorSlug = company ? EXECUTOR_SLUGS[company.executorId] ?? null : null
-  const rowUse = (id: string): RowUse | undefined =>
-    company ? { kind: assistantUse(id, company.granted, executorSlug, CHAT_SLUGS), switchOnHref: `/c/${company.id}/agents#tools` } : undefined
+  const rowUse = (id: string, connected = false): RowUse | undefined =>
+    company ? { kind: assistantUse(id, company.granted, executorSlug, CHAT_SLUGS, connected), switchOnHref: `/c/${company.id}/agents#tools` } : undefined
 
   const labelOf = (name: string) =>
     company?.tools.find((t) => t.kind === "mcp" && t.name === name)?.label ?? offers.find((o) => o.name === name)?.label ?? name
@@ -132,7 +132,7 @@ export function UnifiedConnectionsBoard({
       connectStatus={connectStatus}
       onRecheck={handleRecheck}
       onOpenMachineSetup={setActiveMachineSlug}
-      use={rowUse(entry.slug)}
+      use={rowUse(entry.slug, entry.connected)}
     />
   )
 

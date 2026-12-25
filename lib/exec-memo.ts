@@ -68,7 +68,12 @@ function ttlFor(command: string, args: string[]): number {
   return slow ? SLOW_TTL_MS : TTL_MS
 }
 
-const cache = new Map<string, { at: number; value: Promise<ExecResult> }>()
+/** On globalThis, because each route is its own bundle with its own copy of this module: a chat asks what is connected
+ *  too, and must neither ask again what the Apps page just asked nor miss that page's Re-check. */
+type Cache = Map<string, { at: number; value: Promise<ExecResult> }>
+const CACHE = Symbol.for("alacran.execMemo")
+const holder = globalThis as typeof globalThis & { [CACHE]?: Cache }
+const cache: Cache = (holder[CACHE] ??= new Map())
 
 /** Drop every memoized probe, so the next call really re-runs it. */
 export function clearExecMemo(): void {

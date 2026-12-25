@@ -12,6 +12,7 @@ import { ImportButton } from "@/components/os/import/import-button"
 import { SkillFileView, type OpenSkillItem } from "@/components/os/skills/skill-file-view"
 import { GithubImport } from "@/components/os/skills/github-import"
 import { useAdvancedMode } from "@/components/advanced-only"
+import { useDrawer } from "@/components/os/drawer"
 import { prefersReducedMotion, shouldBlend } from "@/components/os/motion"
 import { addLibrarySkill, addPackSkill, copySkill, createSkill } from "@/lib/assistant/actions"
 import { DEPARTMENT_ORDER } from "@/lib/company-starter-packs"
@@ -22,6 +23,8 @@ import type { PanelSkill, PanelSources, SkillFileNode } from "@/lib/os/skills/ty
 const DESCRIPTION_MAX = 160
 /** The slide out; the same .22s as .skills-panel[data-closing] in globals.css. */
 const PANEL_CLOSE_MS = 220
+/** The skill last open in the panel, so the drawer goes on there when another chat opens. */
+let last: OpenSkillItem | null = null
 
 type Props = PanelSources & {
   companyId: string
@@ -45,7 +48,12 @@ export function SkillsPanel(props: Props) {
   const { companyId, companyRoot, companyName, skills, needsMove, closeHref, canWrite } = props
   const router = useRouter()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const [open, setOpen] = useState<OpenSkillItem | null>(null)
+  // The panel is where focus goes when it opens, once: never again, so typing elsewhere isn't stolen.
+  const kept = useDrawer(`skills:${companyId}`, headingRef)
+  const [open, setOpen] = useState<OpenSkillItem | null>(kept ? last : null)
+  useEffect(() => {
+    last = open
+  }, [open])
   const [overrides, setOverrides] = useState<DepartmentOverrides>({})
   const [message, setMessage] = useState<string | null>(null)
   // A status line answers the last thing done: any new view or new action replaces or clears it.
@@ -55,7 +63,7 @@ export function SkillsPanel(props: Props) {
   }
 
   // Closing slides the panel out before the page drops it. Any plain click on a link to the chat without the
-  // panel (its own Close and the composer's Skills button) waits for the slide (CSS: .skills-panel[data-closing]),
+  // panel (its own Close and the toolbar's Skills button) waits for the slide (CSS: .skills-panel[data-closing]),
   // then goes. Capture phase, so it runs before Next's Link handler, which then sees the click handled.
   const panelRef = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -73,8 +81,6 @@ export function SkillsPanel(props: Props) {
     return () => window.removeEventListener("click", onClick, true)
   }, [closeHref, router])
 
-  // Once, on mount: the panel is where focus goes when it opens. Never again, so typing elsewhere isn't stolen.
-  useEffect(() => headingRef.current?.focus(), [])
   // The answer to what was just done can be far above the button pressed (the library is at the bottom).
   const statusRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -98,7 +104,7 @@ export function SkillsPanel(props: Props) {
 
   const owned = new Set(skills.map((s) => s.name))
   return (
-    <aside ref={panelRef} className="skills-panel" aria-labelledby="skills-panel-title">
+    <aside ref={panelRef} className="skills-panel" data-kept={kept ? "" : undefined} aria-labelledby="skills-panel-title">
       <header className="skills-panel-top">
         <h2 id="skills-panel-title" ref={headingRef} tabIndex={-1}>
           Skills

@@ -20,6 +20,7 @@ import { emitMention } from "@/components/os/chat/files-panel"
 import { inPane, mentionFrom, PANE_MESSAGE } from "@/lib/os/side-by-side"
 import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 import { Tip } from "@/components/os/tip"
+import { panelQuery } from "@/lib/os/company-panel"
 
 /** Carried across the full navigation Clear makes, and announced once by the new chat. */
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
@@ -139,7 +140,7 @@ export function ChatControls(p: ChatControlsProps) {
       // The new chat just won't say so.
     }
     // A full load: it rebuilds the sidebar's chat list too, which a router refresh on this page can stall on.
-    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/${res.kept ? chatId : "new"}`)
+    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/${res.kept ? chatId : "new"}${panelQuery(new URLSearchParams(window.location.search))}`)
   }
 
   const canClear = chatId !== "new" && p.count > 0

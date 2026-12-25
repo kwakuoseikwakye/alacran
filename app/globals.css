@@ -2120,6 +2120,16 @@ select option {
   transition: opacity .18s var(--ease), transform .26s var(--spring);
 }
 .app-toolbar[data-scrolled] .app-toolbar-title { opacity: 1; transform: none; }
+/* The company's Files and Skills, for whatever chats are on screen (company-panel-buttons.tsx). */
+.app-toolbar-company { display: flex; flex: none; gap: 4px; margin-left: auto; }
+.app-toolbar-company a {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+  border-radius: var(--r-control); color: var(--text-2); font-size: 13px;
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.app-toolbar-company a:hover, .app-toolbar-company a[aria-current] { background: var(--surface-2); color: var(--text); }
+.app-toolbar-company a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 640px) { .app-toolbar-company a > span { display: none; } }
 /* Mac: the toolbar is the window's drag handle, and the 34px strip keeps to
    the sidebar's top, where the traffic lights sit. The collapsed rail is
    narrower than the lights, so the toolbar steps out of their way. */
@@ -2266,6 +2276,10 @@ select option {
 :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] { --tw-duration: .36s; }
 /* The skills list beside the chat slides in when it opens (it mounts with the page, so this runs once per open). */
 @keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
+/* The same drawer beside another chat stays put (drawer.ts), and still while the page behind it blends. */
+.skills-panel[data-kept]:not([data-closing]) { animation: none; }
+::view-transition-old(company-panel) { display: none; }
+::view-transition-new(company-panel) { animation: none; }
 /* …and slides out before the page drops it (SkillsPanel waits for this, PANEL_CLOSE_MS). */
 .skills-panel[data-closing] { pointer-events: none; animation: panel-out .22s cubic-bezier(.4, 0, 1, 1) both; }
 @keyframes panel-out { to { opacity: 0; transform: translateX(24px); } }
@@ -2332,11 +2346,6 @@ select option {
 .side-by-side-top h1 { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .side-by-side-top p { flex: 1 1 0; min-width: 0; }
 .side-by-side-top select { height: 30px; max-width: 220px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: 13px; }
-.side-by-side-top > nav { display: flex; flex: none; gap: 4px; margin-left: auto; }
-.side-by-side-top a { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-control); color: var(--text-2); font-size: 13px; }
-.side-by-side-top a:hover, .side-by-side-top a[aria-current] { background: var(--surface-2); color: var(--text); }
-.side-by-side-top a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.side-by-side-top a svg { width: 16px; height: 16px; }
 .side-by-side-top p, .side-by-side-empty { color: var(--text-2); font-size: 13px; }
 .side-by-side-grid { display: grid; flex: 1; min-height: 0; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
 .side-by-side-grid[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
@@ -2359,8 +2368,6 @@ select option {
 :root[data-pane] #app-scroll { padding-top: 0; }
 :root[data-pane] .home-chat-page { padding: 8px 14px 12px; }
 :root[data-pane] .home-chat-top h1 { visibility: hidden; }
-/* Files and Skills are the company's: Side by side opens them once, beside every pane. */
-:root[data-pane] .composer .composer-skills { display: none; }
 
 /* The sidebar's Terminal item: a green ring turning while a session runs. */
 .terminal-live-spinner {
@@ -2727,6 +2734,19 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .home-chat > .composer { flex: none; }
 /* No box any more, but still its own scroller: the scroll-stick reads it. */
 .home-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* The arrow back to the latest message (jump-to-latest.tsx): over the end of the log, and no height of its own, so
+   showing it moves nothing (the -10px takes back the column's gap). */
+.chat-jump { position: relative; z-index: 4; flex: none; height: 0; margin-top: -10px; animation: fade-in .18s var(--ease); }
+.chat-jump button {
+  position: absolute; bottom: 10px; left: 50%; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -18px;
+  border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .4);
+  transition: background-color .18s var(--ease), scale .32s var(--spring);
+}
+.chat-jump button:hover { background: var(--surface-3); }
+.chat-jump button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-jump svg { width: 18px; height: 18px; }
+@media (prefers-reduced-motion: reduce) { .chat-jump { animation: none; } }
 .home-chat-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 100%; padding: 28px 8px; text-align: center; }
 .home-chat-empty h2 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .home-chat-empty p { max-width: 52ch; margin: 0 auto; color: var(--text-2); font-size: 15px; line-height: 1.55; }
@@ -2736,16 +2756,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .composer .composer-attach { background: transparent; color: var(--text-2); }
 .composer .composer-attach:not(:disabled):hover { color: var(--text); background: var(--surface-3); }
 .composer .composer-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Skills, beside the mic and as quiet: a link, so it gets the button's shape here. */
-.composer .composer-skills {
-  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
-  border-radius: var(--r-pill); color: var(--text-2);
-  transition: background-color .18s var(--ease), color .18s var(--ease);
-}
-.composer .composer-skills:hover, .composer .composer-skills[aria-current] { color: var(--text); background: var(--surface-3); }
-.composer .composer-skills:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.composer .composer-skills svg { width: 16px; height: 16px; }
-/* The approval level, beside Skills: words, so a quiet pill rather than a round icon button. */
+/* The approval level, beside the mic: words, so a quiet pill rather than a round icon button. */
 .composer .level-pill {
   display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 0; height: 32px; padding: 0 10px;
   background: transparent; color: var(--text-2); font-size: 12px; white-space: nowrap;
@@ -2919,6 +2930,7 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
   flex: 0 0 min(440px, 45%); min-width: 0; height: 100%; overflow-y: auto; scrollbar-gutter: stable;
   display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 24px;
   border-left: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px;
+  view-transition-name: company-panel;
 }
 .skills-panel-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .skills-panel-top h2 { font-size: 15px; font-weight: 600; }

@@ -3,52 +3,81 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 globalThis.React = React
 
-vi.mock("next/link", () => ({
-  default: ({ href, children, scroll }: { href: string; children: React.ReactNode; scroll?: boolean }) =>
-    React.createElement("a", { href, "data-scroll": scroll === false ? "false" : undefined }, children),
-}))
+vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement("a", { href }, children) }))
+vi.mock("@/lib/connect/connected-apps-action", () => ({ getChatApps: vi.fn() }))
 
-import { ToolsLine } from "./tools-line"
-import { TERMINAL_ONLY_NOTE, TOOLS_IN_CHAT_RULE } from "@/lib/assistant/basics"
+import { ToolsChip, ToolsLine } from "./tools-line"
+import { getChatApps } from "@/lib/connect/connected-apps-action"
+import { APPS_IN_CHAT_RULE, TOOLS_IN_CHAT_RULE } from "@/lib/assistant/basics"
 import type { ConnectedTool } from "@/lib/tools/connected"
 
 const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: ["x"], inChat: "reads" }
-const render = (p: Partial<React.ComponentProps<typeof ToolsLine>> = {}) =>
-  renderToStaticMarkup(React.createElement(ToolsLine, { tools: [figma], granted: ["mcp:figma"], canUseInChat: true, toolsHref: "/c/acme/agents#tools", ...p }))
+const canva: ConnectedTool = { ...figma, id: "mcp:canva", name: "canva", label: "Canva" }
+const github = { id: "github", label: "GitHub" } as const
+const render = (p: Partial<React.ComponentProps<typeof ToolsChip>> = {}) => {
+  const html = renderToStaticMarkup(<ToolsChip tools={[figma]} granted={["mcp:figma"]} canUseInChat toolsHref="/c/acme/agents#tools" apps={{ apps: [] }} {...p} />)
+  const words = (s: string | undefined) => s?.replace(/<[^>]+>/g, "")
+  return {
+    html,
+    chip: words(html.match(/<button[^>]*>(.*?)<\/button>/)?.[1]),
+    link: html.match(/<a href="([^"]+)">([^<]+)<\/a>/)?.slice(1),
+    sentence: words(html.match(/<p id="[^"]+" class="chat-tools-sentence" hidden="">(.*?)<\/p>/)?.[1]),
+  }
+}
 
-// AC14, then item 9 (2026-12-10): one small chip for what the assistant may use; the sentence on how opens on tap.
-describe("ToolsLine", () => {
-  it("names a granted, connected tool in the chip and keeps the rule inside it", () => {
-    const html = render()
-    expect(html).toMatch(/<button type="button" class="chat-tools-chip" aria-expanded="false"[^>]*>Tools: <span class="chat-tools-names"><span>.*Figma<\/span><\/span><\/button>/)
-    expect(html).toMatch(new RegExp(`<p id="[^"]+" class="chat-tools-sentence" hidden="">${TOOLS_IN_CHAT_RULE}</p>`))
-    expect(html).not.toContain("Switch on")
+// Owner, 2026-12-25: "make sure chats are able to see connected apps in apps".
+describe("the apps chip under the message box", () => {
+  it("names the apps connected on the Apps page together with the online tools switched on", () => {
+    const { chip, link, sentence } = render({ apps: { apps: [github] } })
+    expect(chip).toBe("Apps: GitHubFigma")
+    expect(link).toBeUndefined()
+    // An app reached by a command is held to the draft by its instructions only, so the sentence doesn't promise more.
+    expect(sentence).toBe(APPS_IN_CHAT_RULE)
+    expect(render().sentence).toBe(TOOLS_IN_CHAT_RULE)
   })
 
-  it("says none for a grant whose tool isn't connected", () => {
-    const html = render({ tools: [], granted: ["mcp:figma"] })
-    expect(html).not.toContain("Figma")
-    expect(html).toMatch(/>Tools: none<\/button>/)
+  it("the sentence is closed until the chip is tapped, and the chip says what it opens", () => {
+    const { html } = render()
+    expect(html).toMatch(/aria-expanded="false"/)
+    expect(html).toContain(`<p id="${html.match(/aria-controls="([^"]+)"/)![1]}"`)
   })
 
-  it("with no grants: Tools: none · Switch on, and the full sentence only inside the chip", () => {
-    const html = render({ granted: [] })
-    expect(html).toMatch(/>Tools: none<\/button><span aria-hidden="true">·<\/span><a href="\/c\/acme\/agents#tools">Switch on<\/a>/)
-    // Closed by default: the sentence shows only when someone taps the chip, which says what it opens.
-    expect(html).toMatch(/<p id="([^"]+)" class="chat-tools-sentence" hidden="">No tools switched on for your assistant\. /)
-    const controls = html.match(/aria-controls="([^"]+)"/)![1]
-    expect(html).toContain(`<p id="${controls}"`)
+  it("offers the switch for an online tool that is connected but not on, by name when there is one", () => {
+    const one = render({ granted: [] })
+    expect(one.chip).toBe("Apps: none")
+    expect(one.link).toEqual(["/c/acme/agents#tools", "Switch on Figma"])
+    expect(one.sentence).toContain("Connected but not switched on for it: Figma.")
+    expect(render({ tools: [figma, canva], granted: [] }).link?.[1]).toBe("Switch on more")
+    expect(render({ granted: [], toolsHref: null }).link?.[0]).not.toBe("/c/acme/agents#tools")
   })
 
-  it("offers no link where nothing may be edited", () => {
-    expect(render({ granted: [], toolsHref: null })).not.toContain("<a")
+  it("nothing connected: none, and where to connect one", () => {
+    expect(render({ tools: [], granted: [] })).toMatchObject({ chip: "Apps: none", link: ["/system/connectors", "Connect an app"] })
+    // A tool still switched on but no longer connected isn't named.
+    expect(render({ tools: [] }).chip).toBe("Apps: none")
   })
 
-  it("says tools work from Terminal only where the AI doesn't enforce a scope", () => {
-    const html = render({ canUseInChat: false })
-    expect(html).toMatch(/>Tools: Terminal only<\/button>/)
-    expect(html).toContain(TERMINAL_ONLY_NOTE)
-    expect(html).not.toContain(TOOLS_IN_CHAT_RULE)
-    expect(html).not.toContain("<a")
+  it("says so when the company's Google account isn't signed in here", () => {
+    const { chip, link, sentence } = render({ apps: { apps: [github], googleMissing: ["ops@acme.test"] } })
+    expect(chip).not.toContain("Google")
+    expect(link).toEqual(["/system/connectors", "Sign in to Google"])
+    expect(sentence).toContain("ops@acme.test, which isn’t signed in on this computer")
+  })
+
+  it("an AI that can't use online tools in a chat still has the apps reached by a command", () => {
+    const { chip, link, sentence } = render({ canUseInChat: false, apps: { apps: [github] } })
+    expect(chip).toBe("Apps: GitHub")
+    expect(link).toBeUndefined()
+    expect(sentence).toContain("can use Figma from Terminal only")
+  })
+
+  it("doesn't name Notion, which only the company's jobs can read", () => {
+    expect(render({ tools: [], apps: { apps: [{ id: "notion", label: "Notion" }] } }).chip).toBe("Apps: none")
+  })
+
+  it("claims nothing while it is still asking, and asks only once it is on screen", () => {
+    expect(render({ tools: [], apps: undefined })).toMatchObject({ chip: "Apps", link: undefined, sentence: "Checking which apps are connected." })
+    renderToStaticMarkup(<ToolsLine companyId="acme" tools={[]} granted={[]} canUseInChat toolsHref={null} />)
+    expect(getChatApps).not.toHaveBeenCalled()
   })
 })

@@ -48,6 +48,14 @@ describe("buildAppMapBlock", () => {
     expect(block).toContain("~/.local/bin/alacran-chat help")
   })
 
+  // Owner, 2026-12-25: the buttons moved out of the message box, and a chat can use what is connected.
+  it("says where Files and Skills are, and which apps every chat can use", () => {
+    const block = buildAppMapBlock()
+    expect(block).toContain("Skills, at the top right, opens the company's skills beside the chat")
+    expect(block).not.toContain("Files under the message box")
+    expect(block).toContain("every chat can use Google, Outlook, GitHub and Beeper")
+  })
+
   it("says which page the person asked from", () => {
     expect(buildAppMapBlock("/c/acme/records", "Acme")).toContain("on the Records page of Acme")
     expect(buildAppMapBlock()).not.toContain("Right now")
