@@ -229,6 +229,33 @@ describe("the chat page on the engine (Task 13)", () => {
     expect(h.setters[2]).toHaveBeenCalledWith("Sent.")
   })
 
+  // A window has six connections to share, and side by side four chats answer in one: two each would freeze it.
+  it("while its own send streams, the chat's events are closed; they open again when it ends", async () => {
+    const answer: AssistantTurn = { v: 1, id: "a2", role: "assistant", replyTo: "u2", status: "finished", text: "Done.", sources: [], cards: [], executorId: "claude-code", at: "2026-12-10T10:02:00Z" }
+    const events: AbortSignal[] = []
+    let openAtPost = -1
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/events")) {
+        const signal = init!.signal!
+        events.push(signal)
+        return new Response(new ReadableStream({ start: (c) => signal.addEventListener("abort", () => c.error(new Error("aborted"))) }), { status: 200 })
+      }
+      openAtPost = events.filter((s) => !s.aborted).length
+      return new Response(sse({ type: "end", answer }), { status: 200 })
+    }))
+    h.states = ["Tidy the plan"]
+    const composer = find(mount(), (el) => el.type === Composer)[0]
+    const cleanups = h.effects.map((fn) => fn())
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    ;(composer.props.onSend as () => void)()
+    await vi.waitFor(() => expect(h.dispatch).toHaveBeenCalledWith({ type: "end", answer }))
+    expect(openAtPost).toBe(0)
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    expect(events[1].aborted).toBe(false)
+    cleanups.forEach((c) => typeof c === "function" && c())
+    expect(events[1].aborted).toBe(true)
+  })
+
   it("Stop posts to stop, and nothing is ended on the page until the server says so", async () => {
     const fetched = vi.fn(async () => Response.json({ ok: true }))
     vi.stubGlobal("fetch", fetched)

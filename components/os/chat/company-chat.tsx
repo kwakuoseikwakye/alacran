@@ -273,7 +273,9 @@ export function CompanyChat(props: CompanyChatProps) {
   // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
   const sendingRef = useRef(false)
   const sendingTurnRef = useRef("")
-  // Opens the chat's events again now, for when this page's own stream broke while the answer went on.
+  // Closes the chat's events while this page's own send streams the same things, and opens them again after. A window
+  // shares six connections between everything in it, so side by side each chat may hold only one.
+  const pauseRef = useRef<() => void>(() => {})
   const reattachRef = useRef<() => void>(() => {})
   const logRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
@@ -317,6 +319,7 @@ export function CompanyChat(props: CompanyChatProps) {
     let left = false
     let controller = new AbortController()
     let wake = () => {}
+    let paused = false
     const onEvent = (reattached: boolean) => (event: ChatEvent) => {
       if (sendingRef.current) {
         // Anything but the next queued message starting is this page's own answer, which its own stream carries.
@@ -339,6 +342,7 @@ export function CompanyChat(props: CompanyChatProps) {
         const opened = Date.now()
         await readEvents(`${chatPath(companyId, props.chatId)}/events`, { signal: controller.signal }, onEvent(tries > 0)).catch(() => {})
         if (left) return
+        if (paused) await new Promise<void>((r) => (wake = r))
         if (controller.signal.aborted) continue
         if (Date.now() - opened > 30_000) tries = 0
         await new Promise<void>((r) => {
@@ -347,7 +351,12 @@ export function CompanyChat(props: CompanyChatProps) {
         })
       }
     }
+    pauseRef.current = () => {
+      paused = true
+      controller.abort()
+    }
     reattachRef.current = () => {
+      paused = false
       controller.abort()
       wake()
     }
@@ -434,10 +443,12 @@ export function CompanyChat(props: CompanyChatProps) {
   async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     sendingRef.current = true
     sendingTurnRef.current = turnId
+    pauseRef.current()
     try {
       await runStream(text, turnId, isRetry, request, reply)
     } finally {
       sendingRef.current = false
+      reattachRef.current()
     }
   }
 
@@ -516,11 +527,7 @@ export function CompanyChat(props: CompanyChatProps) {
       // The connection dropped; handled below.
     }
     if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
-    // Only the connection broke: the answer goes on, so follow it again instead of asking for it twice.
-    if (!ended && !unmountedRef.current) {
-      sendingRef.current = false
-      reattachRef.current()
-    }
+    // If only the connection broke, the answer goes on: run() opens the chat's events again and follows it there.
     settle()
   }
 
