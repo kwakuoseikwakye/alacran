@@ -134,14 +134,15 @@ to revoke the app's credentials.
   [What Alacrán never does](#what-alacrán-never-does)). It is written
   and read only by the local server, never shown back, and never put in an
   agent's arguments, environment or tool config. Every chat's file tools are
-  denied reading `composio.json` and `voice.json` (and their temporary copies), the per-run temp
+  denied reading `composio.json`, `voice.json` and `script-key.json` (and their temporary copies), the per-run temp
   directory and, except at Full access, `secrets/` and any `.env` file, by Claude Code's own rules and by
   Alacrán's permission check. A command that names one is refused too, but that
   is a match on the command's text, not a guarantee: at Auto a command that
   reaches one indirectly is Claude Code's classifier's call.
 - **The relay.** Reading through Composio goes via a local endpoint on
   `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
-  pass that is revoked when the run ends. It lists and runs only the granted
+  pass that is revoked when the chat's session closes, and stops working after
+  26 hours whatever happens. It lists and runs only the granted
   read tools, rechecks read-only on every call, and caps sizes.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
@@ -187,7 +188,7 @@ about. Claude Code still runs in the mode that sends every request to Alacrán
 (`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
 to commands, web pages, and reading or changing files anywhere you can reach:
 files that configure an agent, `.env` files, `secrets/` and the outside-message
-folders included. Only `composio.json`, `voice.json` and the per-run temp
+folders included. Only `composio.json`, `voice.json`, `script-key.json` and the per-run temp
 directory in Alacrán's own data (and, on Claude Code, commands that name them)
 are still refused, and a command that reaches one indirectly isn't caught.
 **This is a real trade.** Text written by someone else (a web page, an email, a
@@ -220,8 +221,8 @@ own MCP tools are the classifier's call, as in your Terminal. When Claude Code
 would stop to ask you about a command, Alacrán answers yes for you at Auto, so a
 command never waits on a card there, with one exception: a command whose text
 names a file that configures an agent (`AGENTS.md`, `CLAUDE.md`, `.claude/`,
-`.git/`, `.mcp.json` and the like), a key file, `secrets/`, a `.env` file or an
-outside-message folder still comes back as a card. Web fetches and MCP tools
+`.git/`, `.mcp.json` and the like), a key file, `secrets/`, a `.env` file, an
+outside-message folder or `alacran-chat` (below) still comes back as a card. Web fetches and MCP tools
 Claude Code asks about are still a card. If Claude Code would not start in
 auto mode (an old version, or a setting that turns it off), the chat stops
 before doing anything and says to switch to Ask. At **Ask**, Claude Code runs in
@@ -372,6 +373,38 @@ link plays in the `youtube-nocookie.com` player in a sandboxed frame; YouTube
 refuses an embed that names no page, so that frame sends only the app's own
 loopback origin.
 
+## Scripts that open chats
+
+**Off by default.** Switching on "Scripts can open chats" (Preferences ›
+Advanced) puts one command, `alacran-chat`, in `~/.local/bin` and writes the
+app's local address and a random key to `~/.alacran/script-key.json`, mode 0600.
+Switching it off deletes both. A program of yours that already has that name is
+never replaced or removed.
+
+- **What it can do:** list companies and chats, open a chat, write in one, and
+  read one back. It can't answer a card, change a setting, or delete anything.
+- **What that means:** a chat it opens is an ordinary one at the company's
+  default level, so at Full access it runs commands with nobody asked. While the
+  switch is on, any program running as you can start one. Such a program could
+  already run commands itself, so this is a convenience and not a new boundary.
+- **An AI can use it too.** On Claude Code, a chat at Ask or Auto that wants to
+  run `alacran-chat` shows a card first; at Auto that is a match on the command's
+  text, not a guarantee. On the other AIs it is that tool's own check. At Full
+  access nothing asks. Runs with nobody there are refused it.
+- **The door** is `POST /api/script` on `127.0.0.1`: other Hosts refused, anything
+  a web page sends refused, the key checked before the request is read, and
+  requests over 64 KB refused. The key is new each time Alacrán starts. The
+  command sends it only to `127.0.0.1` and never prints it.
+
+## A chat's own copy of the files
+
+A chat given its own copy starts in that copy (a git worktree in Alacrán's own
+data), and its changes reach the company only when you press Keep, which refuses
+if a file changed that you haven't been shown. **This protects your files from
+mix-ups, not from an agent that ignores its instructions:** at Full access the AI
+is told to stay in its copy, and nothing stops a command that names the company's
+own folder.
+
 ## Importing a skill from GitHub
 
 In Advanced mode, Add a skill can read one skill folder from a public
@@ -444,7 +477,7 @@ repository on github.com. It is the app's only fetcher of third-party content
 
 It never proxies a request to a model provider, and your AI tool's own sign-in
 is never stored by Alacrán. A key you paste is. What it does store, only when
-you save a key or sign in to Outlook:
+you save a key, sign in to Outlook or switch scripts on:
 
 | Stored | Where | File mode |
 | --- | --- | --- |
@@ -452,10 +485,11 @@ you save a key or sign in to Outlook:
 | An ElevenLabs or Deepgram key saved by an earlier version, no longer used (a Deepgram key goes the next time you save Preferences › Profile & language) | `~/.alacran/voice.json` | 0600 |
 | A Notion key you save for one company (a Stripe or Slack key saved there by an earlier version isn't used, and its Company profile can remove it) | That company's own `.env`. Never committed, and refused if the company's git would track the file | 0600 |
 | A key you paste on the Apps page: an Anthropic, Gemini, Notion, Slack or Stripe key, or a GitHub token | The app's own local environment file, never committed | 0600 when Alacrán creates it |
+| The key `alacran-chat` uses, only while scripts are switched on. New at every launch | `~/.alacran/script-key.json` | 0600 |
 | Outlook sign-in (Microsoft access and refresh tokens) | `~/.config/alacran/outlook/token.json`. Sign out deletes it | 0600, in a 0700 folder |
 
 These are plain files, readable by anything running as you. A chat's file tools
-are refused `composio.json` and `voice.json` at every level, and any `.env` file
+are refused `composio.json`, `voice.json` and `script-key.json` at every level, and any `.env` file
 at Auto and Ask only, as described under
 [Connected tools and Composio](#connected-tools-and-composio); on Codex and
 Google Antigravity, the limits described there apply.

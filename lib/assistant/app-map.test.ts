@@ -41,6 +41,13 @@ describe("buildAppMapBlock", () => {
     expect(buildAppMapBlock("/c/acme", "Acme")).toContain("on the Chat page of Acme")
   })
 
+  it("knows how to run chats beside each other, in their own copies, and from a script", () => {
+    const block = buildAppMapBlock()
+    expect(block).toContain("separate files to work on")
+    expect(block).toContain("Scripts can open chats")
+    expect(block).toContain("~/.local/bin/alacran-chat help")
+  })
+
   it("says which page the person asked from", () => {
     expect(buildAppMapBlock("/c/acme/records", "Acme")).toContain("on the Records page of Acme")
     expect(buildAppMapBlock()).not.toContain("Right now")

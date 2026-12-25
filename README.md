@@ -62,6 +62,7 @@ Then open **Alacrán** from your applications menu.
 
 - **Updating:** Alacrán looks for a new version once a day and offers **Update and restart**. Set `ALACRAN_NO_UPDATE_CHECK=1` to turn the check off.
 - **Before uninstalling:** if you signed in to Outlook, press **Sign out of Outlook** on the Apps page. That sign-in is kept outside `~/.alacran`, so uninstalling leaves it on disk.
+- **Before uninstalling, too:** if a chat has its own copy of the files with changes you want, press **Keep** in it. Those copies are in Alacrán's own data and go with it. If you switched on scripts, switch them off, which removes the `alacran-chat` command.
 - **Uninstalling on a Mac:** move `/Applications/Alacran.app` to the Trash, then delete what you don't want from `~/.alacran`. Your companies are in `~/.alacran/companies`, so keep that folder if you want them. From a copy of this repo, `bash scripts/uninstall-macos.sh` does it for you.
 - **Uninstalling on Linux:** `sudo apt remove alacran` keeps your data. `sudo apt purge alacran` also removes the app's own data in `~/.alacran`, but keeps `~/.alacran/companies`.
 
@@ -89,6 +90,7 @@ Made-up sample company. Both are from an earlier version, with the same differen
 
 - Each company has one assistant and as many chats as you like. Pick the AI, model and effort in the message box.
 - Type `@` to point at one of the company's files, or `/` to run a command or skill. Both work on every AI that can chat.
+- Up to twelve chats can work at once, and each one stays ready for two quiet hours. After that it picks up from the saved conversation: about the last 120,000 characters, and it can look up anything older.
 - Keep typing while it answers: your messages wait their turn. If an answer is cut off, **Continue** picks it up where it stopped.
 - Attach pictures, PDFs and text files. Pictures from the company's folder show up in answers.
 - Search, pin, rename, archive or delete chats. `⌘K` (Ctrl+K on Linux) jumps to any page, company or chat action.
@@ -158,6 +160,9 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 - A built-in Terminal.
 - A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
 - **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. Answer one result before the next run.
+- **Side by side:** up to four chats on one screen, each working on its own thing.
+- **A chat's own copy of the files.** Nothing the chat changes in its copy reaches the company until you look and press **Keep**. The copy starts from the last saved version. At Full access the AI is told to stay in its copy: an instruction, not a lock.
+- **Scripts.** Switch on **Scripts can open chats** in Preferences › Advanced to use `alacran-chat` from your own scripts, while Alacrán is open. It opens chats, writes in them and reads the answers. It is off until you switch it on, and while it is on any program running as you can use it. For example: `~/.local/bin/alacran-chat new "My Company" "Draft this week's plan" --wait`
 - Skills from a public GitHub address, and companies that start empty.
 
 ## Which AI can do what

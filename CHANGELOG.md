@@ -17842,3 +17842,77 @@ it there, but no run on either is recorded.
 **Left open.** The website's text still describes screens that were removed.
 `docs/website-copy.md` now says so at the top; the rewrite needs the
 maintainer's approval first.
+
+## v301 (2026-12-25): routines have no limit
+
+### What's new for you (feature)
+Give your assistant as many routines as you like.
+- The limit of five for each company is gone.
+- Three are answered at a time. If more come due together, the rest wait their turn, and waiting never counts as missed.
+
+A routine that found every chat busy used to be recorded as failed for the day. It is now left unstamped until there is
+room, and one slow answer no longer holds up the others: `MAX_ROUTINES_AT_ONCE` run beside each other. The number is about
+the person's AI allowance and this computer, not about how many they may own.
+
+## v302 (2026-12-25): longer sessions, and a dozen chats at once
+
+### What's new for you (improvement)
+Chats remember much more, and many more of them can work at the same time.
+- A chat stays ready for two quiet hours instead of fifteen minutes.
+- When you come back after that, it still has about twenty times more of your conversation than before, and it can look up anything older.
+- Up to twelve chats can be working at once, instead of four.
+
+**Rejected: the agent's own resume.** It would keep everything, but it writes the conversation into that agent's own session
+store, where it shows up among the person's terminal sessions. The app carries the conversation instead: 120,000 characters (was 6,000), newest kept, then the path of the chat's own file. An unattended turn
+still stops after 15 quiet minutes. **The cost:** a chat reopened after two hours sends more text to the AI with its first
+message.
+
+`MAX_WORKING` counts only chats that are answering. Finished ones never block a new one: the six newest stay open and older
+ones close. A chat page also held two connections while its own message streamed, and a browser allows six to one address, so
+four chats on one screen would have stalled; the page now drops its second one while it streams.
+
+**Found by starting thirteen chats in the same instant:** five ran and eight failed with their message already saved, because a
+place was checked but not held, so each one counted all the others. `startChat` now takes its place as it checks (`places`) and
+gives it back however the message ends: twelve run, and the thirteenth is refused before anything is saved.
+
+## v303 (2026-12-25): chats side by side, each with its own copy of the files if you want
+
+### What's new for you (feature)
+Watch up to four chats working at once, without them getting in each other's way.
+- Side by side, in the sidebar with advanced mode on, shows up to four chats on one screen. Closing one doesn't stop its answer.
+- Give a chat its own copy of the company's files with the button at the top of the chat. Nothing it changes there reaches your company until you look and press Keep.
+- Don't like what it did? Discard throws the copy away, and your company stays as it was.
+- A copy starts from your last saved version, so changes you haven't saved yet aren't in it. The app tells you when that is the case.
+
+**Side by side is frames, on purpose.** Each pane is the real chat page. A second chat UI would have been a second place for
+every permission card, queue and draft to go wrong. The price is that the Mac's dictation isn't offered inside a pane.
+
+**The own copy is a git worktree** in app data, on a branch of its own. The agent's folder, the permission rules and the seed
+follow it; if its record can't be read the answer fails rather than falling back to the company. Keep makes one merge commit
+and refuses when a file changed that the person hasn't been shown, when the company has unsaved edits to the same files, when
+the two don't fit, or while a team is working there. Clear and Delete refuse while the copy holds changes.
+
+**Left open.** At Full access the agent is told to stay in its copy, and nothing technically stops a command that names the
+company's folder. The Files panel in such a chat still shows the company's own folder.
+
+## v304 (2026-12-25): scripts can open chats
+
+### What's new for you (feature)
+Start chats from your own scripts, several at once if you like.
+- Turn on "Scripts can open chats" in Preferences, under Advanced. It is off until you do.
+- That adds one command that opens chats, writes in them, and can wait and hand your script the answer.
+- The chats are ordinary ones. They show up in the app, and anything that needs your OK waits for you there.
+- Alacrán has to be open, and while this is on any program running as you can use it.
+
+`alacran-chat` (`templates/tools/chat-cli.mjs`) calls `POST /api/script`, which can list, open, write and read and nothing
+else. **Not called `alacran`:** that is the Linux package's own command, and running it restarts the app. Being off by default,
+the key made again at every launch and the refusal of anything sent by a web page are about not leaving a standing door on
+machines whose owner never asked for one.
+
+**Why an AI at Auto is asked first.** A chat it opens runs at the company's default level, which may be Full access, so an
+Auto chat could have used the command to step up. The command's name is now one of the words that bring a card back at Auto.
+
+The launcher code Outlook's command already had is shared (`lib/launcher.ts`); its own tests pass unchanged.
+
+**Checked** with a stand-in for Claude Code in a throwaway company: opening, waiting, three at once, queueing, reading back, a
+message from a pipe, and an own copy. No real AI was run, and neither packaged app has been tried with any of v301 to v304.

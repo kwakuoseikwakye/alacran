@@ -125,13 +125,32 @@ stored chat and its extras are `lib/chat/`.
 5. Events stream to the page through `lib/chat-engine/routes-impl.ts`. Leaving the
    page doesn't stop the answer; coming back gets a snapshot, then the live events.
 
-**Sessions.** At most one per chat and four in the app, closed after two idle hours. An
+**Sessions.** At most one per chat. Twelve can be answering at once, and the six newest
+finished ones stay open; each closes after two idle hours. An
 answer being written for a person is never idle, however quiet it is. Restarting,
 switching AI and summarizing are all the same move: close the session and seed a new one.
 A new one is given about 120,000 characters of the conversation, newest kept, and the
 path of the chat's own file for anything older.
 An answer that was cut off is seeded with what it had written and its last steps, so
 **Continue** goes on instead of starting again.
+
+**Side by side.** `app/c/[companyId]/side-by-side` shows up to four chats, each the real
+chat page in a frame, so one can't disturb another (`lib/os/side-by-side.ts`). Closing a
+pane only stops looking.
+
+**A chat's own copy of the files.** `lib/chat/own-copy.ts` makes a git worktree in the
+app's data, on its own branch, from the company's last commit. The chat's session starts
+there instead of in the company. **Keep** merges it back as one commit and removes the
+copy; it refuses when a file changed that the person hasn't been shown, when the company
+has unsaved edits to the same files, and when the two don't fit together. Throwing the
+copy away leaves the company as it was.
+
+**Scripts.** With "Scripts can open chats" on, `lib/scripting/access.ts` puts
+`alacran-chat` (`templates/tools/chat-cli.mjs`) in `~/.local/bin` and writes the app's
+address and a new key to `script-key.json` at each launch. The command calls
+`POST /api/script`, which can list companies and chats, open a chat, write in one and read
+it (`lib/scripting/script-impl.ts`). Those chats go through the same `startChat` and queue
+as the page's.
 
 **The queue.** `lib/chat/queue.ts` keeps messages sent during an answer in a small file
 beside the chat. The next one goes when an answer finishes. After Stop or a failure they
@@ -146,8 +165,8 @@ answers a permission request: allow, deny, or show a card.
 
 | Level | What `decide()` answers |
 |---|---|
-| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
-| Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, and any web page or MCP tool Claude Code asks about. Key files are refused |
+| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
+| Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, a command naming `alacran-chat`, and any web page or MCP tool Claude Code asks about. Key files are refused |
 | Ask | A card for every change and command. Key files are refused |
 
 - A turn with nobody there is denied everything it asks, at any level.
@@ -428,7 +447,7 @@ Each of these stands alone. [`SECURITY.md`](../SECURITY.md) says what they promi
    live: Kimi Code, Codex and Antigravity can't run a job marked `untrustedInput`.
 5. **What a chat may do:** `decide()`, plus the list of denied reads that Claude Code
    enforces itself. At Full access the files those refuse shrink to
-   `composio.json`, `voice.json` and the per-run temp folder.
+   `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder.
 6. **Small commits:** `lib/git-commit-file.ts` commits named files only, never
    everything that happens to be changed.
 
@@ -445,7 +464,7 @@ set. It copies data from the pre-1.0 folders once and never changes them.
 | `~/.alacran/companies.json` | Registered companies |
 | `~/.alacran/companies/` | Companies the app created. These are the user's own files |
 | `~/.alacran/ai-executors.json`, `~/.alacran/avatars.json`, `~/.alacran/visible-runs.json` | Per-company choices |
-| `~/.alacran/chats/` | Transcripts, chat settings, queued messages, and the default AI and level |
+| `~/.alacran/chats/` | Transcripts, chat settings, queued messages, chats' own copies of the files, and the default AI and level |
 | `~/.alacran/company-runs/` | Each job's log, lock and "before" |
 | `~/.alacran/team-runs/` | Team runs and their saved originals |
 | `~/.alacran/memory-proposals/`, `~/.alacran/tool-actions/` | Facts and app actions waiting for an answer |
@@ -456,6 +475,7 @@ set. It copies data from the pre-1.0 folders once and never changes them.
 | `~/.alacran/agent-runs/`, `~/.alacran/agent-worktrees/` | Background runs started from the Terminal |
 | `~/.alacran/skills/`, `~/.alacran/mcp-pool.json` | Imported skills and tools |
 | `~/.alacran/composio.json`, `~/.alacran/voice.json` | Composio key; assistant and voice settings |
+| `~/.alacran/script-key.json` | The address and key `alacran-chat` uses. Only there while scripts are switched on |
 | `~/.alacran/run-tmp/`, `~/.alacran/chat-scratch/`, `~/.alacran/assistant-workspace/` | Short-lived working files |
 | `~/.alacran/trash/` | Chats and files deleted in the app |
 | `~/.alacran/update-check.json`, `~/.alacran/update/` | The last version check; a downloaded Linux update |

@@ -60,8 +60,8 @@ specific promises about what leaves a user's machine.
   unreleased bots is never read, changed or deleted. Chats are app data in
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
-- **Each chat has at most one live agent session** (four at once, closed after
-  two idle hours, but never while a person's answer is being written: a quiet build or a waiting
+- **Each chat has at most one live agent session** (twelve working at once, plus the six newest
+  finished ones kept open; closed after two idle hours, but never while a person's answer is being written: a quiet build or a waiting
   card is not idle). A message sent meanwhile joins the chat's queue (`lib/chat/queue.ts`), which
   goes on after a finished answer and holds after Stop or a failure. An answer cut off mid-work is
   carried into the next session with its last steps, so Continue never starts the job again. A fresh session is seeded from the transcript, so a
@@ -73,6 +73,17 @@ specific promises about what leaves a user's machine.
   finished answer to a `request: "compact"` turn, fenced like the rest of the
   history and carrying the taint of what it summarized. **Clear moves the chat file to the app
   trash and never deletes it.**
+- **Side by side and own copies are Advanced-only; a copy that exists always shows** (owner,
+  2026-12-25). Side by side (`lib/os/side-by-side.ts`) is up to four frames of the real chat page, never a
+  second chat UI. An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
+  chat's session runs there, and only Keep brings its changes in, as one commit, refusing files the person
+  was not shown. Clear and Delete refuse while a copy holds changes, and a team can't run in such a chat.
+  At Full access the agent is told to stay in its copy, not made to: never write that it can't leave.
+- **Scripts are off until the person turns them on** (`lib/scripting/`, Preferences, Advanced). `alacran-chat`
+  (never `alacran`, the Linux package's own command) reaches `POST /api/script` with a key that is new at
+  every launch. It opens, writes in and reads chats, and nothing else: never give it an approve, a delete or a
+  setting. Its key file is in `chatKeyPaths`, and at Auto a command naming `alacran-chat` is a card, because
+  the chat it opens may run at Full access.
 - **A chat can be set up like a bot, and is still only a chat** (owner,
   2026-12-14). Its icon, focus (a department or a skill) and one-line standing
   instruction sit in its marks file (`lib/chat/profile.ts`) and reach the agent
@@ -272,7 +283,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Ask what that costs at 50 renders an hour.
 - **Route handlers have no CSRF protection; server actions do.** Every handler
   under `app/api` calls `refuseNonLocal` first: Host pinned to loopback on every
-  method, Origin and JSON content-type on writes.
+  method, Origin and JSON content-type on writes. The two a program calls (the tool
+  relay and `/api/script`) call `refuseNonLoopbackHost` and check a bearer key before
+  the body is read instead.
 - **Platform and capability detection belongs in an effect.** Reading
   `navigator` during render causes hydration mismatches.
 - **A git call made while rendering must pass `--no-optional-locks`.** Plain
