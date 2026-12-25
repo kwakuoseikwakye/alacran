@@ -26,6 +26,10 @@ describe("Routines tab", () => {
     expect(html).toContain('aria-checked="false"')
     for (const label of ["Run now", "Edit", "Delete", "Add routine"]) expect(html).toContain(label)
   })
+  it("offers Add routine however many there are", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...R[0], id: `r${i}` }))
+    expect(renderToStaticMarkup(<RoutinesPanel companyId="acme" routines={many} onIds={[]} editable />)).toContain("Add routine")
+  })
   it("says plainly that runs count toward the plan and start paused", () => {
     expect(render(true)).toMatch(/counts toward your plan’s usage/)
     expect(render(true)).toMatch(/paused by default/)

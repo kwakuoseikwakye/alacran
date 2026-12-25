@@ -3,7 +3,6 @@ import { isSlug, stripControl } from "./basics"
 
 /** A message the assistant sends itself on a schedule. Saved in the assistant-settings file; whether it runs is per computer. */
 export type Routine = { id: string; name: string; prompt: string; time: string; days: number[] }
-export const MAX_ROUTINES = 5
 export const ROUTINE_NAME_MAX = 60
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -43,7 +42,7 @@ export function parseRoutines(raw: unknown): { routines: Routine[]; skipped: num
   for (const entry of raw) {
     const id = entry && typeof entry === "object" ? (entry as { id?: unknown }).id : undefined
     const v = checkRoutineFields(entry)
-    if (!v.ok || !isSlug(id) || routines.some((r) => r.id === id) || routines.length >= MAX_ROUTINES) skipped++
+    if (!v.ok || !isSlug(id) || routines.some((r) => r.id === id)) skipped++
     else routines.push({ id, ...v.value })
   }
   return { routines, skipped }

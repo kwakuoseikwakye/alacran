@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { readRoutineState, routineKey, setRoutineOnImpl, isRoutineOn } from "./routines"
-import { parseRoutines, MAX_ROUTINES } from "./routine-def"
+import { parseRoutines } from "./routine-def"
 import { readAssistantSettings } from "./settings"
 
 const dirs: string[] = []
@@ -44,10 +44,10 @@ describe("parseRoutines", () => {
   it("never throws on anything that isn't a list", () => {
     for (const raw of [undefined, null, "x", 3, { a: 1 }]) expect(parseRoutines(raw)).toEqual({ routines: [], skipped: 0 })
   })
-  it(`reads at most ${MAX_ROUTINES}; extras are counted as skipped`, () => {
-    const { routines, skipped } = parseRoutines(Array.from({ length: 7 }, (_, i) => good({ id: `r${i}` })))
-    expect(routines).toHaveLength(MAX_ROUTINES)
-    expect(skipped).toBe(2)
+  it("reads every routine, however many", () => {
+    const { routines, skipped } = parseRoutines(Array.from({ length: 40 }, (_, i) => good({ id: `r${i}` })))
+    expect(routines).toHaveLength(40)
+    expect(skipped).toBe(0)
   })
 })
 

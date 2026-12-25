@@ -3,11 +3,11 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
-import type { ChatStart, startChat } from "@/lib/chat-engine/sessions"
+import { FULL_MESSAGE, type ChatStart, type startChat } from "@/lib/chat-engine/sessions"
 import { listChats, readRecentTurns } from "@/lib/chat/conversation"
 import type { AssistantTurn, UserTurn } from "@/lib/chat/thread"
 import { ROUTINES_LAST_RUN_FILE, ROUTINES_ON_FILE, setRoutineOnImpl } from "@/lib/assistant/routines"
-import { MAX_ROUTINE_RUNS_PER_TICK, runDueRoutines, runRoutineNow, type RoutineRunDeps } from "./run"
+import { _resetRoutinesForTests, MAX_ROUTINES_AT_ONCE, runDueRoutines, runRoutineNow, type RoutineRunDeps } from "./run"
 import { claudeLines, makeHarness, until } from "@/lib/chat/test-chat-harness"
 import { DENY_MESSAGE } from "@/lib/chat-engine/policy"
 
@@ -18,6 +18,7 @@ const tmp = (p: string) => {
   return d
 }
 afterEach(() => {
+  _resetRoutinesForTests()
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
@@ -189,18 +190,38 @@ describe("runDueRoutines", () => {
     expect(f.calls).toHaveLength(1)
   })
 
-  it(`runs at most ${MAX_ROUTINE_RUNS_PER_TICK} routines per tick; the rest go on the next`, async () => {
-    // 5 routines per company max, so three companies' worth, all reading the same settings file.
-    const s = setup([1, 2, 3, 4, 5].map((i) => ({ id: `r${i}` })))
-    const companies = ["acme", "beta", "gamma"]
-    const keys = companies.flatMap((c) => [1, 2, 3, 4, 5].map((i) => `${c}:r${i}`))
-    fs.writeFileSync(path.join(s.dataDir, ROUTINES_ON_FILE), JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
-    s.agents = async () => companies.map((id) => ({ id, name: id, rootPath: s.root, kind: "command-set" }) as Agent)
+  // Owner, 2026-12-25: "routines should be unlimited".
+  it(`starts ${MAX_ROUTINES_AT_ONCE} at once and the rest as those finish, until every one has run`, async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `r${i}`)
+    const s = setup(ids.map((id) => ({ id })))
     const f = fakeStart(s.dataDir)
-    await runDueRoutines(deps(s, at(7, 0), autoEnd(f)))
-    expect(f.calls).toHaveLength(MAX_ROUTINE_RUNS_PER_TICK)
-    await runDueRoutines(deps(s, at(7, 1), autoEnd(f)))
-    expect(f.calls).toHaveLength(15)
+    const first = runDueRoutines(deps(s, at(7, 0), f.start))
+    // The runner lock goes once this tick has looked at every routine, while those answers are still being written.
+    await settle(() => f.calls.length === MAX_ROUTINES_AT_ONCE && !fs.existsSync(path.join(s.dataDir, "routines.lock")))
+    // A tick while they are all still going adds none.
+    await runDueRoutines(deps(s, at(7, 1), f.start))
+    expect(f.calls).toHaveLength(MAX_ROUTINES_AT_ONCE)
+    f.calls.forEach((c) => c.end())
+    await first
+    for (let m = 2; m < 12; m++) await runDueRoutines(deps(s, at(7, m), autoEnd(f)))
+    expect(f.calls.map((c) => c.input.text).sort()).toEqual(ids.map((id) => `Check the ${id} numbers`).sort())
+  })
+
+  it("waits for a free chat instead of failing for the day", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    let room = false
+    const d = (h: number, m: number) => ({ ...deps(s, at(h, m), autoEnd(f)), hasRoom: () => room })
+    await runDueRoutines(d(7, 0))
+    expect(f.calls).toHaveLength(0)
+    expect(lastRun(s.dataDir)).toEqual({})
+    // Past the "missed" limit, but the app was open and it was waiting its turn.
+    await runDueRoutines(d(11, 0))
+    expect(lastRun(s.dataDir)).toEqual({})
+    room = true
+    await runDueRoutines(d(11, 1))
+    expect(f.calls).toHaveLength(1)
+    expect(lastRun(s.dataDir)["acme:morning"].outcome).toBe("done")
   })
 })
 
@@ -285,6 +306,24 @@ describe("runRoutineNow", () => {
     const f = fakeStart(s.dataDir, "refuse")
     const r = await runRoutineNow("acme", "morning", deps(s, at(9, 0), f.start))
     expect(r).toMatchObject({ ok: false, message: expect.stringContaining("couldn't run"), chatId: f.calls[0].input.chatId })
+  })
+
+  it("with no free chat it says so, and today's scheduled run still happens", async () => {
+    const s = setup()
+    const f = fakeStart(s.dataDir)
+    const r = await runRoutineNow("acme", "morning", { ...deps(s, at(6, 0), f.start), hasRoom: () => false })
+    expect(r).toEqual({ ok: false, message: FULL_MESSAGE })
+    expect(f.calls).toHaveLength(0)
+    expect(lastRun(s.dataDir)).toEqual({})
+  })
+
+  it("runs beside another routine, but never beside itself", async () => {
+    const s = setup([{ id: "morning", time: "18:00" }, { id: "evening", time: "18:00" }])
+    const f = fakeStart(s.dataDir)
+    expect((await runRoutineNow("acme", "morning", deps(s, at(9, 0), f.start))).ok).toBe(true)
+    expect((await runRoutineNow("acme", "evening", deps(s, at(9, 0), f.start))).ok).toBe(true)
+    expect(await runRoutineNow("acme", "morning", deps(s, at(9, 1), f.start))).toMatchObject({ ok: false, message: expect.stringContaining("running right now") })
+    expect(f.calls).toHaveLength(2)
   })
 
   it("refuses a routine that isn't there, or a bad key, without stamping", async () => {

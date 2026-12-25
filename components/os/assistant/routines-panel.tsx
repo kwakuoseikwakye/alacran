@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { deleteRoutine, runRoutine, saveRoutine, setRoutineOn } from "@/lib/assistant/actions"
-import { EVERY_DAY, MAX_ROUTINES, ROUTINE_NAME_MAX, checkRoutineFields, type Routine, type RoutineLastRun } from "@/lib/assistant/routine-def"
+import { EVERY_DAY, ROUTINE_NAME_MAX, checkRoutineFields, type Routine, type RoutineLastRun } from "@/lib/assistant/routine-def"
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat/limits"
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -189,8 +189,6 @@ export function RoutinesPanel({ companyId, routines, onIds, tomorrowIds = [], la
       {editable ? (
         adding ? (
           <RoutineForm initial={BLANK} companyId={companyId} onDone={() => setAdding(false)} />
-        ) : routines.length >= MAX_ROUTINES ? (
-          <p className="text-muted-foreground">The assistant can have up to {MAX_ROUTINES} routines.</p>
         ) : (
           <div><Button type="button" onClick={() => setAdding(true)}>Add routine</Button></div>
         )

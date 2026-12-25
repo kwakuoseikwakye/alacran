@@ -186,12 +186,10 @@ describe("routines", () => {
     expect((await readAssistantSettings(r.dir)).routines).toEqual([{ id: "morning-brief", ...routine }])
     expect(await saveRoutineImpl("acme", routine, r.deps)).toEqual({ ok: true, id: "morning-brief-2" })
   })
-  it("refuses a sixth routine", async () => {
+  it("adds a sixth routine, and more: there is no limit", async () => {
     const r = makeRepo()
-    for (let i = 0; i < 5; i++) expect(await saveRoutineImpl("acme", routine, r.deps)).toMatchObject({ ok: true })
-    const before = r.commits()
-    expect(await saveRoutineImpl("acme", routine, r.deps)).toMatchObject({ ok: false, message: expect.stringContaining("at most 5") })
-    expect(r.commits()).toBe(before)
+    for (let i = 0; i < 8; i++) expect(await saveRoutineImpl("acme", routine, r.deps)).toMatchObject({ ok: true })
+    expect((await readAssistantSettings(r.dir)).routines).toHaveLength(8)
   })
   it("edit by id keeps the id and the entry's own unknown keys", async () => {
     const r = makeRepo()
@@ -208,11 +206,6 @@ describe("routines", () => {
     expect((await readAssistantSettings(r.dir)).routines[0]).toMatchObject({ name: "Renamed", days: [1, 2, 3, 4, 5] })
     await saveRoutineImpl("acme", { id: "morning-brief", ...routine, days: [0, 6] }, r.deps)
     expect((await readAssistantSettings(r.dir)).routines[0].days).toEqual([0, 6])
-  })
-  it("the cap counts raw entries, so unreadable hand-edited ones can't grow the file past five", async () => {
-    const r = makeRepo()
-    r.put(FILE, `routines:\n${Array.from({ length: 5 }, (_, i) => `  - { id: bad${i}, time: nope }\n`).join("")}`); r.commit()
-    expect(await saveRoutineImpl("acme", routine, r.deps)).toMatchObject({ ok: false })
   })
   it("refuses editing an id that isn't there, or that two entries share", async () => {
     const r = makeRepo()

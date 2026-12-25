@@ -104,7 +104,7 @@ export async function markChatRead(companyId: string, chatId: string): Promise<{
 
 /**
  * The sidebar's "All chats" (archived ones left out, pinned ones first), or with `archived` its "Archived" list: newest first, at most
- * 50, on demand. Plain reads; never throws.
+ * LIST_MAX_CHATS, on demand. Plain reads; never throws.
  */
 export async function listAssistantChats(companyId: string, archived?: boolean): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; message: string }> {
   try {

@@ -85,6 +85,9 @@ specific promises about what leaves a user's machine.
   `<company>:<routine>`, absent = paused, on every computer). The runner stamps
   a due routine as claimed in `routines-last-run.json` before its answer
   starts, so a tick never fires it twice and a failure is not retried that day.
+  There is no limit on how many a company has (owner, 2026-12-25): `MAX_ROUTINES_AT_ONCE`
+  are answered at a time, and one that has to wait is never stamped, so waiting is
+  never "missed" and never a failure.
 - **The gate rows the assistant stops at live in `lib/assistant/gate.ts`**, in
   the app's own prompt, so an empty company with no `AGENTS.md` is gated too.
   A test keeps them word-for-word equal to the starter template's §6.

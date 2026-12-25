@@ -401,7 +401,9 @@ once at launch:
   Run button. A missed one runs at the next launch that day. A schedule can be ticked
   to save its own result, but never for a job marked `untrustedInput`. `digest` can be.
 - **Routines** (`lib/routines/run.ts`, `lib/assistant/routine-def.ts`) are questions asked
-  in a new, unattended, read-only chat. At most five per company. A run is recorded
+  in a new, unattended, read-only chat. There is no limit on how many a company has: at
+  most three are answered at once, and one that is due waits, unstamped, for a free chat
+  (a wait never counts as late). A run is recorded
   before it starts, so it can't happen twice, and one more than 180 minutes late is
   skipped. The definition lives in the company's folder; whether it is on is stored per
   computer.
