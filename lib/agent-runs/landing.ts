@@ -108,7 +108,8 @@ export async function conflictsWith(rootPath: string, branch: string, exec: Exec
  */
 export async function mergeRunBranch(
   rootPath: string,
-  run: { branch: string; title: string; baseSha: string },
+  /** `what`: whose work it is, for the saved change's title. */
+  run: { branch: string; title: string; baseSha: string; what?: string },
   exec: ExecFileFn
 ): Promise<KeepOutcome> {
   const git = (args: string[]) => exec("git", ["-C", rootPath, "-c", "core.hooksPath=/dev/null", ...args])
@@ -134,7 +135,7 @@ export async function mergeRunBranch(
     const commit = (
       await gitCommit(
         rootPath,
-        ["commit-tree", tree, "-p", head, "-p", run.branch, "-m", `Keep agent run: ${run.title}`],
+        ["commit-tree", tree, "-p", head, "-p", run.branch, "-m", `Keep ${run.what ?? "agent run"}: ${run.title}`],
         exec
       )
     ).trim()

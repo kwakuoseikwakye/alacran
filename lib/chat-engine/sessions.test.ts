@@ -1,10 +1,11 @@
 import type { PolicyInput } from "./policy"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { appendTurn } from "@/lib/chat/conversation"
 import { setChatProfile, toggleReaction } from "@/lib/chat/meta"
+import { copyFolder, writeOwnCopy } from "@/lib/chat/own-copy"
 import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
@@ -396,6 +397,41 @@ describe("sessions", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  describe("a chat with its own copy of the files (the real setup)", () => {
+    let dir: string
+    const real = (over: Partial<EngineDeps> = {}) => deps({ setup: undefined, dataDir: dir, runTmpDir: path.join(dir, "run"), agents: async () => [{ id: "acme", name: "Acme", rootPath: path.join(dir, "co"), kind: "command-set" } as never], sharedKnowledge: async () => "", ...over })
+    beforeEach(async () => {
+      dir = await mkdtemp(path.join(os.tmpdir(), "alacran-own-copy-"))
+      await mkdir(path.join(dir, "co"))
+      await writeOwnCopy(REF, { v: 1, id: "0a1b2c3d", gitDir: "/repo/.git/worktrees/x", baseSha: "a".repeat(40) }, { dataDir: dir })
+    })
+    afterEach(() => rm(dir, { recursive: true, force: true }))
+
+    it("its agent runs in the copy, is told so, and is held to the copy and the company's memory", async () => {
+      const folder = copyFolder(REF, "0a1b2c3d", { dataDir: dir })
+      await mkdir(folder, { recursive: true })
+      await writeFile(path.join(folder, ".git"), "gitdir: x")
+      const asked: PolicyInput[] = []
+      const { driver } = await send({ d: real({ policy: async (i) => (asked.push(i), "allow" as const) }) })
+      expect(driver.started?.cwd).toBe(folder)
+      expect(driver.started?.system).toContain(`own copy of the company's files, at ${folder}`)
+      driver.emit(ask("r1", "edit", ["notes.md"]))
+      await until(() => asked.length === 1)
+      expect(asked[0].root).toBe(await realpath(folder))
+      expect(asked[0].memoryDir).toContain((await realpath(path.join(dir, "co"))).replace(/[^a-zA-Z0-9]/g, "-"))
+      finished(driver)
+    })
+
+    it("a copy whose folder is gone fails the answer, and never starts in the company's folder", async () => {
+      const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false }, real())
+      if (!r.ok) throw new Error(r.message)
+      const answer = await r.done
+      expect(answer.status).toBe("failed")
+      expect(JSON.stringify(answer.failure)).toContain("own copy")
+      expect(drivers.every((d) => d.started === null)).toBe(true)
+    })
   })
 
   it("refreshSession closes an idle session now, and lets a live answer finish before the next message reseeds", async () => {

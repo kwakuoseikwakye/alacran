@@ -15,6 +15,7 @@ import { MAX_TURN_TEXT, READ_ALL, readRecentTurns } from "@/lib/chat/conversatio
 import { chatFilesView } from "@/lib/chat/chat-files"
 import { assistantDisplayName } from "@/lib/assistant/basics"
 import { listQueuedSends } from "@/lib/chat/send-later"
+import { hasOwnCopy } from "@/lib/chat/own-copy"
 import { getChatMeta } from "@/lib/chat/meta-actions"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
 import { TURN_ID, chatStarters, chatTips } from "@/lib/chat/thread"
@@ -30,6 +31,7 @@ import { readAssistantSettings } from "@/lib/assistant/settings"
 import { actionViews, trayFor } from "@/lib/os/waiting"
 import { ChatHeader } from "@/components/os/chat/chat-header"
 import { ChatSetupButton } from "@/components/os/chat/chat-setup"
+import { OwnCopyBar, OwnCopyButton } from "@/components/os/chat/own-copy"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
@@ -90,6 +92,7 @@ export default async function ChatPage({
   const { draft, waiting, skills, files: filesParam, earlier } = await searchParams
   const all = earlier === "1"
 
+  const ownCopy = !isNew && (await hasOwnCopy(ref))
   const [turns, queued, marks, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
     isNew ? Promise.resolve([]) : all ? readRecentTurns(ref, READ_ALL) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
@@ -167,8 +170,10 @@ export default async function ChatPage({
         {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
         <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={marks?.title ?? name} icon={marks?.icon} companyId={agent.id}>
+            <OwnCopyButton companyId={agent.id} companyName={agent.name} chatId={chatId} has={ownCopy} />
             <ChatSetupButton companyId={agent.id} chatId={chatId} />
           </ChatHeader>
+          {isNew ? null : <OwnCopyBar companyId={agent.id} companyName={agent.name} chatId={chatId} has={ownCopy} stamp={turns.at(-1)?.id ?? ""} />}
 
           {migration && <MigrationNotice lines={noticeLines(migration)} />}
           {!ai.connected && <AiSetupCard status={ai} />}

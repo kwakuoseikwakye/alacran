@@ -3,9 +3,11 @@ import { lstat, readFile, realpath, rm } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
 import { AI_EXECUTORS, canChat, type AiExecutorId } from "@/lib/ai-executors"
+import { ownsRepo } from "@/lib/agent-runs/worktree"
 import { chatFailure } from "@/lib/assistant/clean-stderr"
 import { appendTurn, chatLockFile, COMPANY_ID, ensureChatDir, MAX_MESSAGE_LENGTH, readRecentTurns, READ_ALL, type ChatRef } from "@/lib/chat/conversation"
 import { TURN_ID, type AssistantTurn, type ChatCard, type ChatTurn, type LiveAnswer, type UserTurn } from "@/lib/chat/thread"
+import { hasOwnCopy } from "@/lib/chat/own-copy"
 import { liveSnapshot, selectionFor, stopAnswer, type EngineDeps } from "@/lib/chat-engine/sessions"
 import { capDetail, isAutonomous } from "@/lib/chat-engine/types"
 import { expandMentions } from "@/lib/chat/mentions"
@@ -96,16 +98,6 @@ const companyAgent = async (r: R, companyId: string) => (COMPANY_ID.test(company
 const save = (r: R, run: TeamRun) => writeRun({ ...run, updatedAt: r.now().toISOString() }, r.store)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
-/** The company folder is the top of its own git work tree: git reports paths from there, and so does every run file. */
-async function ownsRepo(root: string, exec: ExecFileFn): Promise<boolean> {
-  try {
-    const top = (await exec("git", ["-C", root, "rev-parse", "--show-toplevel"])).stdout.trim()
-    return (await realpath(top)) === (await realpath(root))
-  } catch {
-    return false
-  }
-}
-
 function track(p: Promise<unknown>) {
   const pending = registry().pending
   pending.add(p)
@@ -133,6 +125,8 @@ export async function createRun(input: { companyId: string; chatId: string; requ
     return refuse(400, `That's too long to send in one message (${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters at most), so it's still in the box.`)
   }
   const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
+  // The team builds, checks and saves in the company's own folder, which is not where this chat works.
+  if (await hasOwnCopy(ref, r.chats)) return refuse(400, "The team works in the company's own folder, and this chat has its own copy. Keep or discard the copy first, or use another chat.")
   // The chat's own agent answers every role, so one that can't chat can't run a team either: the chat's sentence.
   const selection = await selectionFor(ref, r.engine)
   if (!(Object.hasOwn(AI_EXECUTORS, selection.agentId) && canChat(AI_EXECUTORS[selection.agentId as AiExecutorId]))) {

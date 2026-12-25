@@ -46,6 +46,8 @@ export type SeedInput = {
   history: ChatTurn[]
   /** This chat's own file, when it has one: where the messages that don't fit below are. */
   chatPath?: string
+  /** Where this chat's own copy of the files is, when it has one (lib/chat/own-copy.ts). */
+  copyPath?: string
   message: string
 }
 
@@ -118,6 +120,12 @@ export function otherChatsSection(chats: SeedInput["otherChats"], them: string):
   ].join("\n")
 }
 
+/** Said last, after "you can edit files in this company's folder", because for this chat that folder is the copy. */
+const copySection = (copyPath: string | undefined, them: string) =>
+  copyPath
+    ? `This chat works in its own copy of the company's files, at ${oneLine(copyPath, 300)}, on its own git branch. Wherever this message says the company's folder, work in the copy, with paths relative to it. Never change the company's own folder, with any tool or command, and never switch the copy to another branch. Nothing you change reaches the company until ${them} presses Keep at the top of this chat, so say your changes are in this chat's copy, never that they are saved in the company. Files git ignores, and edits nobody had saved to the company's history, aren't in the copy.`
+    : ""
+
 /** A turn's steps beyond this read as one "and N more" line, so one busy answer can't push the rest of the conversation out. */
 const STEPS_PER_TURN = 20
 /** The newest answer, when it was cut off, keeps its last steps instead: they say where to pick the work up. */
@@ -143,6 +151,7 @@ export function buildStandingRules(input: SeedInput): string {
     sourcesSection(input.companyName),
     buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),
     CAN_ACT_LINE,
+    copySection(input.copyPath, them),
   ]
     .filter(Boolean)
     .join("\n\n")

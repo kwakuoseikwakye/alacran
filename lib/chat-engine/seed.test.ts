@@ -51,6 +51,16 @@ describe("numbered parts in the history", () => {
   })
 })
 
+describe("a chat with its own copy of the files", () => {
+  it("is told where it works, that nothing reaches the company until Keep, and not to go round it", () => {
+    const s = buildSeed(input({ copyPath: "/data/copies/0a1b2c3d" })).system
+    expect(s).toContain("own copy of the company's files, at /data/copies/0a1b2c3d")
+    expect(s).toContain("until the person presses Keep")
+    expect(s).toContain("Never change the company's own folder")
+  })
+  it("an ordinary chat is told nothing about one", () => expect(buildSeed(input()).system).not.toContain("own copy of the company"))
+})
+
 describe("a chat the person set up", () => {
   const system = (profile: SeedInput["profile"]) => buildSeed(input({ profile })).system
   it("is told its name, focus and standing instruction, and that its memory is the company's", () => {

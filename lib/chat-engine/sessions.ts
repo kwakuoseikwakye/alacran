@@ -52,6 +52,7 @@ import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
 import { buildSeed, seededAnswerIds } from "./seed"
 import { referenceLines } from "@/lib/chat/references"
+import { copyFolderFor } from "@/lib/chat/own-copy"
 import { CARD_ID, readMeta, takeReactedSince } from "@/lib/chat/meta"
 import { profileForSeed } from "@/lib/chat/seed-profile"
 import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
@@ -230,6 +231,8 @@ type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "me
 async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection): Promise<SessionSetup> {
   const agent = (await d.agents()).find((a) => a.id === ref.companyId)
   if (!agent) throw new Error("I can't find that company.")
+  // Throws when the chat has a copy that can't be used: the answer fails with that sentence, never in the company's folder.
+  const copyPath = await copyFolderFor(ref, { dataDir: d.dataDir })
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
   const [history, memory, persona, shared, skills, settings, chats, meta] = await Promise.all([
     d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
@@ -280,12 +283,13 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     history,
     // A team's hidden chat is kept elsewhere, so there is no file here to point at.
     ...(existsSync(chatFile(ref, { dataDir: d.dataDir })) ? { chatPath: chatFile(ref, { dataDir: d.dataDir }) } : {}),
+    ...(copyPath ? { copyPath } : {}),
     message,
   })
   return {
     seed,
     contextIds: seededAnswerIds(history, persona?.userName || "The person"),
-    cwd: agent.rootPath,
+    cwd: copyPath ?? agent.rootPath,
     keyPaths: chatKeyPaths(d.runTmpDir),
     ...(mcp ? { mcp } : {}),
     agent: { id: agent.id, rootPath: agent.rootPath, canSave },
@@ -324,8 +328,10 @@ type Session = {
   selection: Selection
   driver: Driver
   setup: SessionSetup | null
-  /** The real path of the company root, for the policy. */
+  /** The real path of the folder it works in, for the policy: the company's, or the chat's own copy of it. */
   root: string
+  /** The company's own real path: Claude Code keeps one memory for a repository, whichever copy of it is worked in. */
+  companyRoot: string
   tainted: boolean
   /** Answers this session has seen: its seed's history, then each answer it wrote. */
   contextIds: Set<string>
@@ -530,7 +536,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.companyRoot, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {
@@ -612,7 +618,7 @@ export async function sendMessage(
 
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", companyRoot: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -634,6 +640,7 @@ export async function sendMessage(
     const setup = await d.setup(ref, turn.id, message, opts.selection)
     session.setup = setup
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
+    session.companyRoot = await realpath(setup.agent.rootPath).catch(() => setup.agent.rootPath)
     session.tainted = setup.seed.tainted
     session.contextIds = new Set(setup.contextIds ?? [])
     // Closed while it was starting (stopped, evicted, or the app moved on): nothing ran, and its tools go too.

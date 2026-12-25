@@ -3224,6 +3224,12 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .team-plan button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .team-card-live { display: grid; gap: 8px; }
 .team-card-resolution { font-size: 14px; }
+.own-copy { display: grid; gap: 8px; max-height: 45dvh; padding: 10px 14px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); color: var(--text-2); font-size: 13px; }
+.own-copy strong { color: var(--text); font-weight: 600; }
+.own-copy-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.own-copy-line > p { flex: 1 1 220px; }
+.own-copy-files > summary { width: fit-content; cursor: pointer; }
+.own-copy-files > .team-card-diff { margin-top: 6px; }
 .team-card-diff { display: grid; gap: 4px; }
 .team-card-diff > details > summary { width: fit-content; color: var(--text-2); font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
 .team-card-diff > details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

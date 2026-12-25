@@ -482,8 +482,8 @@ describe("team mode in the message box", () => {
     expect(JSON.parse(fetched.mock.calls[0][1]!.body as string)).toEqual({ chatId: CHAT, request: "Write the guide" })
     expect(h.setters[0]).toHaveBeenCalledWith("")
     expect(h.setters[slot]).toHaveBeenCalledWith(null)
-    // No message went to the assistant.
-    expect(fetched.mock.calls.some(([url]) => String(url).startsWith("/api/chat/"))).toBe(false)
+    // No message went to the assistant. (An earlier test's page may still be listening, with a GET.)
+    expect(fetched.mock.calls.some(([url, init]) => String(url).startsWith("/api/chat/") && init?.method === "POST")).toBe(false)
   })
 
   it("a refusal puts the words back and says why; the local gate's error is shown too", async () => {
