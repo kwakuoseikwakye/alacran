@@ -138,7 +138,8 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Type a command such as `/digest` or `/decision` in the chat, and your assistant does that task there.
 - A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed.
-- At Full access or Auto a clean job result saves itself, except from a digest or a job marked as reading outside text, which waits. When the company's default is Ask, it waits for you. The exception is a daily job where you ticked **Commit the result for me**: it can save itself at any level, a digest included.
+- At Full access or Auto a clean job result saves itself. These wait for you instead: the write-up of your company, the first note about a new company, a digest, the leads, finances and content jobs, and any job marked as reading outside text.
+- When the company's default is Ask, every result waits. The one exception, at any level, is a daily job where you ticked **Commit the result for me**: it can save itself, a digest included.
 - A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Have as many as you like: three are answered at a time and the rest wait their turn. Each is switched on separately on each computer.
 
 **Records and departments**
@@ -160,7 +161,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - A built-in Terminal.
 - A Files panel beside the chat, opened next to **Skills**. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
-- **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. Answer one result before the next run.
+- **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. It won't start while an earlier change to the same file is waiting for you.
 - **Side by side:** up to four chats on one screen, each working on its own thing, with the company's files and skills beside them.
 - **A chat's own copy of the files.** Nothing the chat changes in its copy reaches the company until you look and press **Keep**. The copy starts from the last saved version. At Full access the AI is told to stay in its copy: an instruction, not a lock.
 - **Scripts.** Switch on **Scripts can open chats** in Preferences › Advanced to use `alacran-chat` from your own scripts, while Alacrán is open. It opens chats, writes in them and reads the answers. It is off until you switch it on, and while it is on any program running as you can use it. For example: `~/.local/bin/alacran-chat new "My Company" "Draft this week's plan" --wait`
@@ -180,7 +181,7 @@ Claude Code and Google Antigravity offer Full access, Auto and Ask. Codex offers
 
 Team runs were built for Claude Code. The switch also shows in Codex and Google Antigravity chats, but we haven't checked team runs there.
 
-Jobs marked as reading other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch. The digest job runs on any AI, and the notes it reads can include messages other people wrote.
+Jobs marked as reading other people's words (messages, email, web pages) run only on Claude Code or Kiro, because only those two limit what a job may touch. The digest, leads, finances and content jobs run on any AI, and the notes they read can include messages other people wrote.
 
 To chat with Codex, also run `npm install -g @agentclientprotocol/codex-acp`.
 

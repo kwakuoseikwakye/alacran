@@ -17843,6 +17843,48 @@ it there, but no run on either is recorded.
 `docs/website-copy.md` now says so at the top; the rewrite needs the
 maintainer's approval first.
 
+## v300 (2026-12-24): A change you haven't read can't be saved behind your back
+
+### What's new for you (fix)
+
+More of the changes you'd want to read first now wait for you.
+
+- Refresh no longer starts over a change you haven't answered. Approve or discard the earlier one first, then run it again.
+- The write-up of your company and the first note about it now wait for your OK, as their screens always said.
+- Updates to your leads, finances and content also wait when Alacrán saves clean results by itself, because they read notes that can hold messages from other people.
+- A daily job you ticked to save its own result still does, and the daily-run panel now says which jobs save by themselves.
+
+Three gaps, all found by reading the code against the v299 docs. No version bump.
+
+**A second run hid the first one's change.** A run records what its file looked like before it started. For a job that
+rewrites one file, `runCompanyCommandImpl` took that snapshot again on every run, so a second `refresh` started from the
+first one's unapproved text: its diff left the first change out, and Approve saved both. The same happened across jobs,
+since `refresh`, `define-company` and `apply-session-facts` all write the company file, and with a waiting session note
+that had edited it. `hasWaitingChange` now refuses the start, after the lock and before the evidence is gathered, when
+an earlier result on that file differs from its own "before" and git says the file is unsaved. No AI starts, and the
+earlier record is not touched. A file saved by hand counts as answered; git failing to answer counts as waiting. A
+rerun after Ask for changes is let through, because it edits the waiting change itself.
+
+**Rejected: keep the first run's "before" instead**, as `make-posts` does for new files. A run that changed nothing also
+leaves a record, so edits made since would have been counted as the next run's, and Discard would have undone them.
+
+**Two screens promised a review that didn't happen.** `define-company` and `orientation` tell the person nothing is saved
+until they approve it, and at Auto and Full access both saved themselves. They are now marked `promisesReview`, which
+`commitFinishedRun` refuses for the Auto sweep. The code was changed rather than the wording: the first is the file every
+other job relies on, and the second is the first result a new user sees.
+
+The daily-run panel said the same to every job, "nothing is committed without you approving it", which is false for
+`handoff` and `sync-social` at Auto and Full access. There the wording changed instead: `waitsAtAuto` picks the sentence,
+and a test checks it against what `commitFinishedRun` does to every registered job.
+
+**Three jobs read outside text without being marked.** `sync-funnel`, `sync-finances` and `sync-content` are told to scan
+the notes, where messages and emails from other people are kept, just as `digest` is. They now carry `readsOutsideNotes`
+too. `sync-social` reads only its own records and doesn't. A test reads every job's prompt and fails when one that scans
+the notes has no mark.
+
+**Unchanged on purpose.** A daily schedule ticked to commit its own result still saves for all of these except a job
+marked `untrustedInput`, because that tick is the person's own choice.
+
 ## v301 (2026-12-25): routines have no limit
 
 ### What's new for you (feature)

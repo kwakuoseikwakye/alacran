@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { COMPANY_COMMANDS, applyFactsPrompt, getCompanyCommand, isSchedulableCommand } from "./registry"
 import { CANVA_DESIGN_TOOLS } from "../content-social/canva-tools"
+import { DEPARTMENT_COMMANDS } from "../os/departments/commands"
 
 describe("COMPANY_COMMANDS registry", () => {
   // alsoWrites widens a run's edit scope. A command that reads attacker-authored
@@ -92,6 +93,16 @@ describe("COMPANY_COMMANDS registry", () => {
     for (const command of reachesOutsideContent) {
       expect(command.untrustedInput, `${command.id} must declare untrustedInput`).toBe(true)
     }
+  })
+
+  // The notes hold messages, emails and Notion text written by outsiders. A job told to scan them that forgets the
+  // flag saves itself at Auto and Full access with nobody having read what that text did to it.
+  it("marks every job told to scan the company's notes, so its result waits at Auto", () => {
+    const scansNotes = [...COMPANY_COMMANDS, ...DEPARTMENT_COMMANDS].filter((c) =>
+      /\bscan notes\/(company\/)?(\s|\*)/i.test(c.buildPrompt(Object.fromEntries(c.fields.map((f) => [f.key, "x"])), "2026-12-24", ""))
+    )
+    expect(scansNotes.map((c) => c.id).sort()).toEqual(["digest", "sync-content", "sync-finances", "sync-funnel"])
+    for (const c of scansNotes) expect(c.untrustedInput || c.readsOutsideNotes, c.id).toBe(true)
   })
 
   it("does not mark commands whose prompt is only user input and the company's own repo", () => {

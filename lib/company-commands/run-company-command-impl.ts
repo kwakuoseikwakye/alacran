@@ -8,7 +8,7 @@ import { getCompanyCommand } from "./registry"
 import { prepareRevision, type RevisionRequest } from "./revision"
 import type { CompanyCommand } from "./types"
 import { COMPANY_COMMANDS_DATA_DIR } from "./paths"
-import { listChangedPaths } from "./repo-changes"
+import { listChangedPaths, ownedOf } from "./repo-changes"
 import { getCompanyCommandResultImpl } from "./company-command-result-impl"
 import { acquireRunLock, releaseRunLock, runLockPath } from "./run-lock"
 import { runPrefetch } from "./prefetch"
@@ -138,6 +138,29 @@ async function hasPendingNewFiles(recordPath: string, agentRootPath: string, com
   }
 }
 
+/**
+ * True when a change to this command's own file is still unapproved. It may be another command's: `refresh`,
+ * `define-company` and `apply-session-facts` all write the company file, and a session note can edit it beside its
+ * note. A fresh snapshot would fold that change into `before`, and approving the next diff would then save it without
+ * anyone having read it. A file git calls clean was saved by hand, so nothing is waiting; git not answering counts as
+ * unsaved.
+ */
+async function hasWaitingChange(dataDir: string, agentRootPath: string, command: CompanyCommand, execFn: ExecFileFn): Promise<boolean> {
+  if (command.outputKind !== "known-file") return false
+  const names = (await readdir(dataDir)).filter((name) => name.endsWith(".run.json"))
+  if (names.length === 0) return false
+  const unsaved = await listChangedPaths(agentRootPath, execFn).catch(() => null)
+  if (unsaved && !unsaved.includes(command.outputPath)) return false
+  const current = (await takeBeforeSnapshot(agentRootPath, command)) ?? ""
+  for (const name of names) {
+    const record = await readFile(path.join(dataDir, name), "utf-8").then(JSON.parse).catch(() => null)
+    if (!record) continue
+    if (record.outputKind === "known-file" && record.outputPath === command.outputPath && (record.before ?? "") !== current) return true
+    if (ownedOf(record, getCompanyCommand(record.commandId), unsaved ?? [], () => false).includes(command.outputPath)) return true
+  }
+  return false
+}
+
 export async function runCompanyCommandImpl(
   commandId: string,
   fieldValues: Record<string, string>,
@@ -217,6 +240,11 @@ export async function runCompanyCommandImpl(
 
   let outFd: number | undefined
   try {
+    // Before the prefetch, so a refusal costs nothing. A revision edits the waiting change itself.
+    if (!revision && (await hasWaitingChange(dataDir, agent.rootPath, command, execFn))) {
+      await releaseRunLock(dataDir).catch(() => {})
+      return { started: false, message: "An earlier change to this file is still waiting for your OK. Approve or discard it first, then run this again." }
+    }
     const today = new Date().toISOString().slice(0, 10)
     const preparedRevision = revision ? await prepareRevision(command, revision, dataDir, agent.rootPath) : null
     const prefetchResult = preparedRevision ? { ok: true as const, text: "" } : await runPrefetch(command.prefetchKind, {

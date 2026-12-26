@@ -63,6 +63,7 @@ export const COMPANY_COMMANDS: CompanyCommand[] = [
     fields: [],
     outputKind: "new-file-in-dir",
     outputPath: "notes/company/orientation",
+    promisesReview: true,
     // No bashPatterns and no untrustedInput: the prompt is ours and reads
     // only this company's own repo.
     buildPrompt: (_fields, today) => `Write a plain-language orientation note for someone who set this company up and now wants to know what they can actually do with it.
@@ -211,6 +212,7 @@ Be honest in Problem — don't varnish over what didn't work. Write exactly one 
     ],
     outputKind: "known-file",
     outputPath: "definitions/ontology/company.yaml",
+    promisesReview: true,
     buildPrompt: (fields, today) => `Run this repository's /define-company command as described in ${commandDoc("define-company")}.
 
 Read docs/templates/ontology-starter.yaml first for the customer/org/product 3-domain structure this file should follow. Do not edit that template — only write definitions/ontology/company.yaml.
@@ -523,4 +525,9 @@ export function isSchedulableCommand(command: CompanyCommand): boolean {
   if (command.manualOnly) return false
   if (command.requiresLiveSession) return false
   return command.fields.every((field) => !field.required)
+}
+
+/** A job whose result waits for the person even at Auto and Full access. `commitFinishedRun` does the refusing; a test keeps the two in step. */
+export function waitsAtAuto(command: CompanyCommand): boolean {
+  return Boolean(command.untrustedInput || command.readsOutsideNotes || command.promisesReview)
 }
