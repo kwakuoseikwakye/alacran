@@ -17993,3 +17993,18 @@ as the person's, so a chat at its end was left above it. `resizing` in `jump-to-
 
 **Checked** on the production build in a throwaway company, with stand-ins for `gog` and `gh`: one chat, three side by side and
 a phone's width. No real AI was run, no real account was read, and neither packaged app has been tried.
+
+## v306 (2026-12-27): a page inside the window can't take the whole window with it (Mac)
+
+### What's new for you (fix)
+On a Mac, closing a chat in Side by side while it is still loading leaves you where you were.
+- A video in an answer that can't be loaded doesn't send you back to the start page any more either.
+
+The Mac window reloads its start page when a page fails to load, so that it recovers when the server restarts. Electron
+reports a failed frame on the same event, and the handler never looked at which one failed. Until v303 the only frame was a
+video in an answer. Now `onMainPageFailure` in the Mac shell (`alacran-desktop-mac`, `electron/window-options.js`) counts
+the window's own page only.
+
+**Found before release**, by running the handler in a separate Electron window: a pane closed halfway, a dropped connection
+and an address that can't be reached each reloaded the whole window. With the fix none of them does. The Linux app wasn't
+tested for this.
