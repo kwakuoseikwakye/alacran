@@ -16,8 +16,11 @@ import {
 } from "@/components/ui/alert-dialog"
 import { PureMarkdown } from "@/components/os/pure-markdown"
 import { clearChat, rememberOpenChat } from "@/lib/chat/chat-actions"
+import { emitMention } from "@/components/os/chat/files-panel"
+import { inPane, mentionFrom, PANE_MESSAGE } from "@/lib/os/side-by-side"
 import { draftKey, SUMMARIZED_NOTE } from "@/lib/chat/thread"
 import { Tip } from "@/components/os/tip"
+import { panelQuery } from "@/lib/os/company-panel"
 
 /** Carried across the full navigation Clear makes, and announced once by the new chat. */
 export const CLEARED_NOTE_KEY = "alacran.chat.cleared"
@@ -91,7 +94,9 @@ export function ChatControls(p: ChatControlsProps) {
     if (started.current) return // Strict Mode runs effects twice in dev
     started.current = true
     // Only from a mounted chat: never at render, never on a hover prefetch.
-    void rememberOpenChat(companyId, chatId).catch(() => {})
+    // A pane of Side by side tells the page around it which chat it shows; the next launch opens one chat, not a pane's.
+    if (inPane()) window.parent.postMessage({ type: PANE_MESSAGE, chatId }, window.location.origin)
+    else void rememberOpenChat(companyId, chatId).catch(() => {})
     try {
       const note = sessionStorage.getItem(CLEARED_NOTE_KEY)
       if (note) {
@@ -103,6 +108,17 @@ export function ChatControls(p: ChatControlsProps) {
       // Storage can be off; there is just no note.
     }
   }, [companyId, chatId, onAnnounce, onNotice])
+
+  // In a pane, the Files panel is the page around it: a file mentioned there arrives as a message, only from that page.
+  useEffect(() => {
+    if (!inPane()) return
+    const onMessage = (event: MessageEvent) => {
+      const rel = event.source === window.parent ? mentionFrom(event, window.location.origin) : null
+      if (rel) emitMention(rel)
+    }
+    window.addEventListener("message", onMessage)
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
 
   async function confirmClear() {
     setClearing(true)
@@ -124,7 +140,7 @@ export function ChatControls(p: ChatControlsProps) {
       // The new chat just won't say so.
     }
     // A full load: it rebuilds the sidebar's chat list too, which a router refresh on this page can stall on.
-    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/${res.kept ? chatId : "new"}`)
+    window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/${res.kept ? chatId : "new"}${panelQuery(new URLSearchParams(window.location.search))}`)
   }
 
   const canClear = chatId !== "new" && p.count > 0

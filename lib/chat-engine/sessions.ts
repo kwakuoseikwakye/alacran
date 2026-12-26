@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { claudeMemoryDir } from "./claude-memory"
+import { existsSync } from "node:fs"
 import { realpath } from "node:fs/promises"
 import type { Agent } from "@/lib/adapters/types"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
@@ -22,6 +23,7 @@ import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
+import { connectedApps, NO_APPS, waitingTools, type ChatApps } from "@/lib/connect/connected-apps"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
 import { NO_TOOLS, planChatTools, writeRunMcpConfig, type RelayIssuer } from "@/lib/tools/run-config"
 import type { ActionStoreDeps } from "@/lib/tools/actions-store"
@@ -51,6 +53,7 @@ import { gateApprovalMessage, parseGateBlocks } from "./gate"
 import { decide, DENY_MESSAGE, taints } from "./policy"
 import { buildSeed, seededAnswerIds } from "./seed"
 import { referenceLines } from "@/lib/chat/references"
+import { copyFolderFor } from "@/lib/chat/own-copy"
 import { CARD_ID, readMeta, takeReactedSince } from "@/lib/chat/meta"
 import { profileForSeed } from "@/lib/chat/seed-profile"
 import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
@@ -72,12 +75,21 @@ import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
  * question from the records with no AI, and runs Summarize earlier messages
  * as a one-off run with no tools.
  */
-export const IDLE_MS = 15 * 60_000
-export const MAX_SESSIONS = 4
+/** Two quiet hours: a lunch or a meeting no longer ends the session (owner, 2026-12-25). */
+export const IDLE_MS = 2 * 60 * 60_000
+/** Nobody can press Stop on an unattended answer, so a quiet one is ended sooner. */
+export const UNATTENDED_QUIET_MS = 15 * 60_000
+/**
+ * How many chats answer at once (owner, 2026-12-25: "run several tasks side by side"). Each is a whole AI process.
+ * ponytail: one number for every computer; read the memory it has if a dozen ever proves too many for a small one.
+ */
+export const MAX_WORKING = 12
+/** Finished chats whose AI stays open for the next message. The oldest beyond this is closed and reseeds when it is used. */
+export const MAX_IDLE = 6
 /** A session's tools and relay pass are issued for this long; an older session is reseeded at its next message. */
-export const SESSION_MAX_MS = 6 * 60 * 60_000
+export const SESSION_MAX_MS = 24 * 60 * 60_000
 export const BUSY_MESSAGE = "Your assistant is still answering. Wait for it, or press Stop."
-export const FULL_MESSAGE = "Four chats are already working. Wait for one to finish, or press Stop in one of them."
+export const FULL_MESSAGE = "Twelve chats are already working. Wait for one to finish, or press Stop in one of them."
 export { MAX_MESSAGE_LENGTH }
 const MAX_ANSWER_CHARS = 100_000
 const LOCK_MESSAGE = "I'm still answering your last message, so wait for that to finish first."
@@ -103,7 +115,8 @@ export type EngineDeps = {
   driverFor?: (agentId: string) => Driver | null
   /** The default Claude driver's spawn. */
   spawn?: EngineSpawnFn
-  setup?: (ref: ChatRef, turnId: string, message: string, selection: Selection) => Promise<SessionSetup>
+  /** `alone`: a routine, Send later or a team's turn, where no connected app is offered. */
+  setup?: (ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean) => Promise<SessionSetup>
   catalogs?: () => Promise<AgentChoice[]>
   cards?: typeof cardsFromAnswer
   policy?: typeof decide
@@ -126,6 +139,9 @@ export type EngineDeps = {
   sharedKnowledge?: (agentId: string) => Promise<string>
   readSkills?: (rootPath: string) => Promise<EnabledSkill[]>
   listTools?: (rootPath: string) => Promise<ConnectedTool[]>
+  /** What is connected on the Apps page, and the online apps still to be switched on. */
+  connectedApps?: (rootPath: string) => Promise<ChatApps>
+  waitingTools?: (rootPath: string, granted: readonly string[]) => Promise<string[]>
   /** Where a session's temporary MCP config is written. */
   runTmpDir?: string
   issueRelayToken?: RelayIssuer | null
@@ -182,12 +198,14 @@ function resolve(deps: EngineDeps) {
     sharedKnowledge: deps.sharedKnowledge ?? sharedKnowledgeForTerminal,
     readSkills: deps.readSkills ?? readCompanySkills,
     listTools: deps.listTools ?? ((root: string) => listConnectedTools(root)),
+    connectedApps: deps.connectedApps ?? ((root: string) => connectedApps(root)),
+    waitingTools: deps.waitingTools ?? ((root: string, granted: readonly string[]) => waitingTools(root, granted)),
     runTmpDir: deps.runTmpDir ?? dataPath("run-tmp"),
     issueRelayToken: deps.issueRelayToken === undefined ? issueRelayToken : deps.issueRelayToken,
     actions: deps.actions ?? {},
     readClaudeDefaultLevel: deps.readClaudeDefaultLevel ?? defaultReadLevel,
   }
-  return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection) => realSetup(r, ref, turnId, message, selection)) }
+  return { ...r, setup: deps.setup ?? ((ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean) => realSetup(r, ref, turnId, message, selection, alone)) }
 }
 type Deps = ReturnType<typeof resolve>
 
@@ -216,12 +234,14 @@ const readsOtherChat = (step: Step, chatsDir: string): boolean =>
   (step.kind === "read" || step.kind === "search") && step.status === "done" && (step.target ?? "").includes(chatsDir)
 
 /** The real session setup: everything the seed needs, read once when a session starts, and the session's tools. */
-type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "issueRelayToken" | "runTmpDir" | "newNonce" | "dataDir">
-async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection): Promise<SessionSetup> {
+type SetupDeps = Pick<Required<EngineDeps>, "agents" | "readTurns" | "now" | "memory" | "readPersona" | "sharedKnowledge" | "readSkills" | "readSettings" | "listTools" | "connectedApps" | "waitingTools" | "issueRelayToken" | "runTmpDir" | "newNonce" | "dataDir">
+async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: string, selection: Selection, alone: boolean): Promise<SessionSetup> {
   const agent = (await d.agents()).find((a) => a.id === ref.companyId)
   if (!agent) throw new Error("I can't find that company.")
+  // Throws when the chat has a copy that can't be used: the answer fails with that sentence, never in the company's folder.
+  const copyPath = await copyFolderFor(ref, { dataDir: d.dataDir })
   const memDeps: MemoryCoreDeps = { agents: d.agents, now: d.now, ...d.memory }
-  const [history, memory, persona, shared, skills, settings, chats, meta] = await Promise.all([
+  const [history, memory, persona, shared, skills, settings, chats, meta, apps] = await Promise.all([
     d.readTurns(ref).then((turns) => withoutTurn(turns, turnId)),
     readMemory(agent.id, memDeps),
     d.readPersona(agent.rootPath).catch(() => null),
@@ -230,6 +250,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     d.readSettings(agent.rootPath).catch((): AssistantSettings => ({ tools: [], routines: [] })),
     listChats(agent.id, { dataDir: d.dataDir }, OTHER_CHATS_MAX + 1),
     readMeta(ref, { dataDir: d.dataDir }),
+    alone ? null : d.connectedApps(agent.rootPath).catch(() => NO_APPS),
   ])
   const otherChats = chats
     .filter((c) => c.chatId !== ref.chatId)
@@ -243,6 +264,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     toolsCapable && settings.tools.length > 0
       ? planChatTools({ companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: SESSION_MAX_MS + IDLE_MS }, d.issueRelayToken)
       : NO_TOOLS
+  const waiting = apps && toolsCapable ? await d.waitingTools(agent.rootPath, settings.tools).catch(() => []) : []
   let cleanup = async () => {}
   let mcp: SessionSetup["mcp"]
   try {
@@ -266,14 +288,18 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     skills,
     otherChats,
     profile: profileForSeed(meta, agent.rootPath, skills),
+    ...(apps ? { apps: { ...apps, waiting, ...(canSave ? { switchOnHref: `/c/${encodeURIComponent(agent.id)}/agents#tools` } : {}) } } : {}),
     ...(plan.grants.length > 0 ? { tools: { reads: plan.reads, grants: plan.grants } } : {}),
     history,
+    // A team's hidden chat is kept elsewhere, so there is no file here to point at.
+    ...(existsSync(chatFile(ref, { dataDir: d.dataDir })) ? { chatPath: chatFile(ref, { dataDir: d.dataDir }) } : {}),
+    ...(copyPath ? { copyPath } : {}),
     message,
   })
   return {
     seed,
     contextIds: seededAnswerIds(history, persona?.userName || "The person"),
-    cwd: agent.rootPath,
+    cwd: copyPath ?? agent.rootPath,
     keyPaths: chatKeyPaths(d.runTmpDir),
     ...(mcp ? { mcp } : {}),
     agent: { id: agent.id, rootPath: agent.rootPath, canSave },
@@ -312,8 +338,10 @@ type Session = {
   selection: Selection
   driver: Driver
   setup: SessionSetup | null
-  /** The real path of the company root, for the policy. */
+  /** The real path of the folder it works in, for the policy: the company's, or the chat's own copy of it. */
   root: string
+  /** The company's own real path: Claude Code keeps one memory for a repository, whichever copy of it is worked in. */
+  companyRoot: string
   tainted: boolean
   /** Answers this session has seen: its seed's history, then each answer it wrote. */
   contextIds: Set<string>
@@ -333,11 +361,11 @@ type Session = {
   d: Deps
 }
 type Listener = (e: ChatEvent) => void
-type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean; /** The message each chat is answering, from the moment it is saved. */ answering: Map<string, { turn: UserTurn; at: string }>; /** Chats where "Send now" was pressed: the queue goes on even though the answer was stopped. */ sendNow: Set<string>; /** Chats whose queue is being sent from; true once another answer ended meanwhile, so it looks again. */ flushing: Map<string, boolean> }
+type Registry = { sessions: Map<string, Session>; listeners: Map<string, Set<Listener>>; oneOffs: Map<string, Driver>; listening: boolean; /** Chats that hold one of the MAX_WORKING places, from the moment it was checked. */ places: Set<string>; /** The message each chat is answering, from the moment it is saved. */ answering: Map<string, { turn: UserTurn; at: string }>; /** Chats where "Send now" was pressed: the queue goes on even though the answer was stopped. */ sendNow: Set<string>; /** Chats whose queue is being sent from; true once another answer ended meanwhile, so it looks again. */ flushing: Map<string, boolean> }
 const REGISTRY = Symbol.for("alacran.chatEngineSessions")
 function registry(): Registry {
   const g = globalThis as typeof globalThis & { [REGISTRY]?: Registry }
-  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false, answering: new Map(), sendNow: new Set(), flushing: new Map() })
+  return (g[REGISTRY] ??= { sessions: new Map(), listeners: new Map(), oneOffs: new Map(), listening: false, places: new Set(), answering: new Map(), sendNow: new Set(), flushing: new Map() })
 }
 const keyOf = (ref: ChatRef) => `${ref.companyId}/${ref.chatId}`
 const reusable = (s: Session, selection: Selection, unattended: boolean, d: Deps, team?: Session["team"]) => !s.stale && s.unattended === unattended && s.team === team && sameSelection(s.selection, selection) && d.now().getTime() - s.createdAt <= SESSION_MAX_MS
@@ -387,7 +415,7 @@ function armIdle(s: Session): void {
   // for the person all morning. Closing here used to end the answer as "stopped" after 15 quiet minutes, and the work
   // was paid for twice. A process that dies says so itself. Only an unattended turn, which nobody can press Stop on,
   // keeps the limit.
-  s.cancelIdle = s.d.startTimer(IDLE_MS, () => {
+  s.cancelIdle = s.d.startTimer(s.unattended ? UNATTENDED_QUIET_MS : IDLE_MS, () => {
     if (s.live && !s.live.unattended) armIdle(s)
     else void closeSession(s)
   })
@@ -466,7 +494,11 @@ async function finishAnswer(s: Session, e: Extract<EngineEvent, { type: "done" }
   emit(s.key, { type: "end", answer })
   live.resolve(answer)
   if (e.exited || e.stop === "failed" || live.closeAfter) await closeSession(s)
-  else if (!s.closed) armIdle(s)
+  else if (!s.closed) {
+    armIdle(s)
+    const idle = [...registry().sessions.values()].filter((x) => !x.live).sort((a, b) => b.lastUsed - a.lastUsed)
+    for (const old of idle.slice(MAX_IDLE)) await closeSession(old)
+  }
 }
 
 async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
@@ -514,7 +546,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.root, process.env) } : {}) }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.companyRoot, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {
@@ -548,11 +580,12 @@ async function closeSession(s: Session): Promise<void> {
 
 type SendResult = { ok: true; done: Promise<AssistantTurn> } | { ok: false; status: 409 | 429 | 500; message: string }
 
-/** True when a new session could start in this chat now: one already lives here, or a slot is free or idle. */
+/** True when this chat could start answering now: fewer than MAX_WORKING others are, one whose AI is still starting included. */
 export function hasRoom(ref: ChatRef): boolean {
   const reg = registry()
-  if (reg.sessions.has(keyOf(ref)) || reg.sessions.size < MAX_SESSIONS) return true
-  return [...reg.sessions.values()].some((s) => !s.live)
+  const others = new Set([...reg.places, ...[...reg.sessions.values()].filter((s) => s.live).map((s) => s.key)])
+  others.delete(keyOf(ref))
+  return others.size < MAX_WORKING
 }
 
 /**
@@ -573,6 +606,7 @@ export async function sendMessage(
   const key = keyOf(ref)
   let s = reg.sessions.get(key)
   if (s?.live) return { ok: false, status: 409, message: BUSY_MESSAGE }
+  if (!reg.places.has(key) && !hasRoom(ref)) return { ok: false, status: 429, message: FULL_MESSAGE }
   if (s && !reusable(s, opts.selection, opts.unattended, d, opts.team)) {
     await closeSession(s)
     s = undefined
@@ -592,14 +626,9 @@ export async function sendMessage(
     return { ok: true, done }
   }
 
-  if (reg.sessions.size >= MAX_SESSIONS) {
-    const idle = [...reg.sessions.values()].filter((x) => !x.live).sort((a, b) => a.lastUsed - b.lastUsed)[0]
-    if (!idle) return { ok: false, status: 429, message: FULL_MESSAGE }
-    await closeSession(idle)
-  }
   const driver = d.driverFor(opts.selection.agentId)
   const at = d.now().getTime()
-  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
+  const session: Session = { key, ref, selection: opts.selection, driver: driver ?? NO_DRIVER, setup: null, root: "", companyRoot: "", tainted: false, contextIds: new Set(), unattended: opts.unattended, ...(opts.team ? { team: opts.team } : {}), createdAt: at, lastUsed: at, live, carded: new Set(), cancelIdle: () => {}, closed: false, d }
   if (!driver) {
     // Not an agent that can chat: one failed turn, no session kept.
     session.closed = true
@@ -618,9 +647,10 @@ export async function sendMessage(
   driver.onEvent((e) => void onEngineEvent(session, e))
   armIdle(session)
   try {
-    const setup = await d.setup(ref, turn.id, message, opts.selection)
+    const setup = await d.setup(ref, turn.id, message, opts.selection, opts.unattended || opts.team !== undefined)
     session.setup = setup
     session.root = await realpath(setup.cwd).catch(() => setup.cwd)
+    session.companyRoot = await realpath(setup.agent.rootPath).catch(() => setup.agent.rootPath)
     session.tainted = setup.seed.tainted
     session.contextIds = new Set(setup.contextIds ?? [])
     // Closed while it was starting (stopped, evicted, or the app moved on): nothing ran, and its tools go too.
@@ -784,6 +814,7 @@ export function _resetForTests(): void {
   reg.sessions.clear()
   reg.listeners.clear()
   reg.oneOffs.clear()
+  reg.places.clear()
   reg.answering.clear()
   reg.sendNow.clear()
   reg.flushing.clear()
@@ -809,6 +840,15 @@ export async function refreshSession(ref: ChatRef): Promise<void> {
   if (s?.live) s.stale = true
   else if (s) await closeSession(s)
 }
+
+/** Something every chat of this company was told has changed (an app was switched on or off for its assistant). */
+export async function refreshCompany(companyId: string): Promise<void> {
+  const open = [...registry().sessions.values()].filter((s) => s.ref.companyId === companyId)
+  await Promise.all(open.map((s) => refreshSession(s.ref)))
+}
+
+/** Is an answer being written here, from the moment its message is saved until the answer is? */
+export const isAnswering = (ref: ChatRef): boolean => registry().answering.has(keyOf(ref))
 
 /** What the chat is saying right now, or null. */
 export const liveSnapshot = (ref: ChatRef): LiveAnswer | null => snapshotOf(registry().sessions.get(keyOf(ref)))
@@ -848,13 +888,36 @@ export async function startChat(
   if (!input.unattended && teamWorkingIn(agent.id)) return refuse(409, TEAM_WORKING)
   const ref: ChatRef = { companyId: agent.id, chatId: input.chatId }
   if (!hasRoom(ref)) return refuse(429, FULL_MESSAGE)
+  // Held in the same breath as the check: chats started together would otherwise each count all the others and give up.
+  const { places } = registry()
+  const key = keyOf(ref)
+  const held = !places.has(key)
+  places.add(key)
+  const leave = () => void (held && places.delete(key))
+  const started = await begin(d, agent, ref, { ...input, turnId: input.turnId, text, answerId }, deps, leave).catch((): ChatStart => refuse(500, UNSAVED))
+  if (!started.ok) leave()
+  return started
+}
+
+const UNSAVED = "Couldn't save your message, so nothing was sent. Try again."
+
+/** The rest of startChat, with a place held. `leave` gives it back once the answer is saved; a refusal's is given back above. */
+async function begin(
+  d: Deps,
+  agent: Agent,
+  ref: ChatRef,
+  input: { turnId: string; text: string; answerId: string; request?: unknown; replyTo?: unknown; resend?: boolean; unattended?: boolean },
+  deps: EngineDeps,
+  leave: () => void
+): Promise<ChatStart> {
+  const { text, answerId } = input
   const convo = { dataDir: d.dataDir }
   const lock = chatLockFile(ref, convo)
   try {
     await ensureChatDir(ref, convo)
     if (!(await acquireLock(lock))) return refuse(409, LOCK_MESSAGE)
   } catch {
-    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+    return refuse(500, UNSAVED)
   }
 
   let turn: UserTurn
@@ -886,7 +949,7 @@ export async function startChat(
     history = withoutTurn(earlier, turn.id)
   } catch {
     await releaseLock(lock)
-    return refuse(500, "Couldn't save your message, so nothing was sent. Try again.")
+    return refuse(500, UNSAVED)
   }
 
   const key = keyOf(ref)
@@ -902,6 +965,7 @@ export async function startChat(
     })
     .finally(() => {
       registry().answering.delete(key)
+      leave()
       return releaseLock(lock)
     })
   void done.then((a) => (a.status === "finished" || registry().sendNow.has(key) ? flushQueue(ref, deps) : undefined)).catch(() => {})

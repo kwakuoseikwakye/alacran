@@ -99,11 +99,9 @@ export function Composer({
   dictation,
   onStopReading,
   attach,
-  skills,
   team,
   level,
   picker,
-  files,
   suggest,
 }: {
   value: string
@@ -121,16 +119,12 @@ export function Composer({
   onStopReading?: () => void
   /** The paperclip, when the chat has one; it sits before the text field. */
   attach?: ReactNode
-  /** The Skills button, when the chat has one; it sits just before the mic. */
-  skills?: ReactNode
-  /** The team toggle, when the chat has one; it sits just before the Skills button. */
+  /** The team toggle, when the chat has one; it sits just before the mic. */
   team?: ReactNode
-  /** The approval level pill, when the chat has one; it sits just before the team toggle and the Skills button. */
+  /** The approval level pill, when the chat has one; it sits just before the team toggle. */
   level?: ReactNode
   /** The chat's agent and model picker. With it the words get the whole first line and the controls sit under them. */
   picker?: ReactNode
-  /** The Files button, when the chat has one; it sits just before the Skills button. */
-  files?: ReactNode
   /** What `@` (the company's files) and `/` (its commands and skills) offer; read again each time a list opens. */
   suggest?: () => Promise<ChatSuggestions>
 }) {
@@ -278,8 +272,6 @@ export function Composer({
       ) : null}
       {level}
       {team}
-      {files}
-      {skills}
       {dictation}
       {busy ? (
         <Tip text="Stop the answer">

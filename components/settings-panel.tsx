@@ -34,6 +34,7 @@ import type { LibrarySkill } from "@/lib/skills/library"
 import { PersonaForm } from "@/components/assistant/persona-setup"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import { DictationSettingsRow } from "@/components/os/settings/dictation-row"
+import { ScriptsRow } from "@/components/os/settings/scripts-row"
 import { ComposioSection } from "@/components/os/settings/composio-section"
 import type { ComposioSettingsView } from "@/lib/composio/settings-impl"
 import { readAdvancedMode, setAdvancedMode } from "@/components/advanced-only"
@@ -207,7 +208,7 @@ function ResetButton({ storageKey, label, doneLabel }: { storageKey: string; lab
  * names — is either meaningless or actively confusing to someone who has
  * never used a terminal, which is who this app is for now.
  */
-function AdvancedModeSection() {
+function AdvancedModeSection({ scripts }: { scripts: boolean }) {
   // On until the browser says otherwise (readAdvancedMode: unset means on), so
   // the switch does not render off for a frame and then flip on.
   const [on, setOn] = useState(true)
@@ -232,6 +233,8 @@ function AdvancedModeSection() {
           aria-label="Advanced mode"
         />
       </Row>
+      {/* Shown whenever it is already on, so it can always be turned off. */}
+      {(on || scripts) && <ScriptsRow initial={scripts} />}
       <LaunchAtLoginRow />
       <ResetButton
         storageKey={CARD_ORDER_KEY}
@@ -252,6 +255,7 @@ export function SettingsPanel({
   dataDir = "",
   dataDirShown = "",
   companyList = [],
+  scripts = false,
 }: {
   currentVersion: string
   canAutoUpdate: boolean
@@ -265,6 +269,8 @@ export function SettingsPanel({
   dataDir?: string
   dataDirShown?: string
   companyList?: PreferencesCompany[]
+  /** Whether "Scripts can open chats" is on; never its key. */
+  scripts?: boolean
 }) {
   // A link to #about from a chat (dictation's reset), or a hash change on this page: the sections
   // scroll in an inner container, so the browser's own jump doesn't land.
@@ -324,7 +330,7 @@ export function SettingsPanel({
           <DictationSettingsRow />
         </Section>
 
-        <AdvancedModeSection />
+        <AdvancedModeSection scripts={scripts} />
       </div>
     </div>
   )

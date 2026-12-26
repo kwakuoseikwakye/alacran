@@ -82,6 +82,8 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     answerLocally: async () => null,
     newNonce: () => "0123456789abcdef",
     sharedKnowledge: async () => "",
+    connectedApps: async () => ({ apps: [] }),
+    waitingTools: async () => [],
     issueRelayToken: null,
     actions: { dir: path.join(base, "data", "tool-actions") },
     ...over,
@@ -580,7 +582,7 @@ describe("H3: granted tools can read during a chat", () => {
     expect(arg(s, "--permission-prompt-tool")).toBe("stdio")
     expect(arg(s, "--permission-mode")).toBe("manual")
     const engineDenies = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secrets/**)", "Read(./.env*)", "Read(./**/.env*)"]
-    expect(arg(s, "--disallowedTools").split(",")).toEqual([...CHAT_DISALLOWED, ...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`), ...bashFloorDenies([`${tmp()}/`, dataPath("composio.json"), dataPath("voice.json")])])
+    expect(arg(s, "--disallowedTools").split(",")).toEqual([...CHAT_DISALLOWED, ...engineDenies, ...CHAT_READ_DENIES, abs(`${tmp()}/**`), abs(`${dataPath("composio.json")}*`), abs(`${dataPath("voice.json")}*`), abs(`${dataPath("script-key.json")}*`), ...bashFloorDenies([`${tmp()}/`, dataPath("composio.json"), dataPath("voice.json"), dataPath("script-key.json")])])
     expect(s.args.join(" ")).not.toMatch(/dangerously|bypassPermissions|acceptEdits/)
     expect(systemOf(s)).not.toContain("Tools you can use")
     expect(s.args).not.toContain("--mcp-config")

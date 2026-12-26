@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } fro
 import { open } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn, chatArchivedFile, clearChatPinned, markChatPinned, clearChatArchived, markChatArchived, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
+import { appendTurn, chatArchivedFile, clearChatPinned, markChatPinned, clearChatArchived, markChatArchived, chatFile, chatMarksFile, chatLockFile, chatUnreadFile, clearChatUnread, isChatRef, LIST_MAX_CHATS, listChats, markChatUnread, readRecentTurns, READ_MAX_BYTES, type ChatRef, type ConversationDeps, type OpenedFile } from "./conversation"
 import type { ChatTurn, UserTurn } from "./thread"
 
 const ACME: ChatRef = { companyId: "acme", chatId: "11111111-2222-4333-8444-555555555555" }
@@ -152,12 +152,12 @@ describe("listChats", () => {
     expect(list[1]).toEqual({ chatId: chat(1).chatId, title: "What do we sell?", updatedAt: new Date("2026-11-01").toISOString(), unread: false })
   })
 
-  it("caps at 50, ignores files that aren't chats, and is empty for a company with none", async () => {
-    for (let n = 1; n <= 53; n++) await appendTurn(chat(n), user(n), deps)
+  it("caps at LIST_MAX_CHATS, ignores files that aren't chats, and is empty for a company with none", async () => {
+    for (let n = 1; n <= LIST_MAX_CHATS + 3; n++) await appendTurn(chat(n), user(n), deps)
     const dir = path.dirname(chatFile(ACME, deps))
     await writeFile(path.join(dir, "notes.txt"), "x")
     await writeFile(path.join(dir, `${ACME.chatId}.lock`), "1")
-    expect(await listChats("acme", deps)).toHaveLength(50)
+    expect(await listChats("acme", deps)).toHaveLength(LIST_MAX_CHATS)
     expect(await listChats("other", deps)).toEqual([])
   })
 

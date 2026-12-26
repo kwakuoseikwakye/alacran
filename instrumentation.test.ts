@@ -14,6 +14,11 @@ describe("instrumentation", () => {
   it("keeps the other tick jobs", () => {
     for (const s of ["runDueSchedulesImpl", "runDueChatSends", "syncAllSharedKnowledge", "runDueRoutines"]) expect(src).toContain(s)
   })
+  // Without this, an update or a move leaves `alacran-chat` pointing at a folder that is gone.
+  it("points the script command at this launch, once", () => {
+    expect(src).toContain("void refreshScriptAccess().catch(() => {})")
+    expect(src.indexOf("refreshScriptAccess()")).toBeLessThan(src.indexOf("const tick ="))
+  })
   it("runs due routines on the tick, imported inside the nodejs block, never awaited", () => {
     const block = src.slice(src.indexOf('if (process.env.NEXT_RUNTIME === "nodejs")'))
     expect(block).toContain('await import("./lib/routines/run")')

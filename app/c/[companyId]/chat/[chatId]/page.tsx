@@ -15,6 +15,7 @@ import { MAX_TURN_TEXT, READ_ALL, readRecentTurns } from "@/lib/chat/conversatio
 import { chatFilesView } from "@/lib/chat/chat-files"
 import { assistantDisplayName } from "@/lib/assistant/basics"
 import { listQueuedSends } from "@/lib/chat/send-later"
+import { hasOwnCopy } from "@/lib/chat/own-copy"
 import { getChatMeta } from "@/lib/chat/meta-actions"
 import { listProposals, readMemory } from "@/lib/memory-core/proposals"
 import { TURN_ID, chatStarters, chatTips } from "@/lib/chat/thread"
@@ -30,6 +31,7 @@ import { readAssistantSettings } from "@/lib/assistant/settings"
 import { actionViews, trayFor } from "@/lib/os/waiting"
 import { ChatHeader } from "@/components/os/chat/chat-header"
 import { ChatSetupButton } from "@/components/os/chat/chat-setup"
+import { OwnCopyBar, OwnCopyButton } from "@/components/os/chat/own-copy"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
 import { MigrationNotice } from "@/components/os/dashboard/migration-notice"
@@ -62,7 +64,8 @@ type Params = { companyId: string; chatId: string }
  * drafted, and the rest in the "Waiting for your OK" tray above the
  * conversation (open with `?waiting=1`, where the old Approvals page lands).
  *
- * `?skills=1` opens the company's skills beside the chat. The page's shape is
+ * `?skills=1` opens the company's skills beside the chat, and `?files=1` its folder; their buttons are in the
+ * toolbar (company-panel-buttons.tsx), and the sidebar's chat links keep what is open. The page's shape is
  * the same either way — `<main>` and the chat in it stay first, at the same
  * key — so opening or closing Skills never remounts the chat: a typed draft,
  * a live answer and the scroll position all survive. The list is read only
@@ -90,6 +93,7 @@ export default async function ChatPage({
   const { draft, waiting, skills, files: filesParam, earlier } = await searchParams
   const all = earlier === "1"
 
+  const ownCopy = !isNew && (await hasOwnCopy(ref))
   const [turns, queued, marks, proposals, companyMemory, persona, executor, ai, voice, reviews, storedActions, tools, settings] = await Promise.all([
     isNew ? Promise.resolve([]) : all ? readRecentTurns(ref, READ_ALL) : readRecentTurns(ref),
     isNew ? Promise.resolve([]) : listQueuedSends(ref),
@@ -167,8 +171,10 @@ export default async function ChatPage({
         {/* Keyed by chat: a new chat's id, which the picker and the chat share, never outlives it. */}
         <AiMenuProvider key={`${agent.id}/${chatId}`} companyId={agent.id} chatId={chatId}>
           <ChatHeader name={marks?.title ?? name} icon={marks?.icon} companyId={agent.id}>
+            <OwnCopyButton companyId={agent.id} companyName={agent.name} chatId={chatId} has={ownCopy} />
             <ChatSetupButton companyId={agent.id} chatId={chatId} />
           </ChatHeader>
+          {isNew ? null : <OwnCopyBar companyId={agent.id} companyName={agent.name} chatId={chatId} has={ownCopy} stamp={turns.at(-1)?.id ?? ""} />}
 
           {migration && <MigrationNotice lines={noticeLines(migration)} />}
           {!ai.connected && <AiSetupCard status={ai} />}
@@ -212,16 +218,13 @@ export default async function ChatPage({
             // React then checks it like a list item ("Each child in a list should have a unique key", 2026-12-21).
             toolsLine={
               <ToolsLine key="tools"
+                companyId={agent.id}
                 tools={tools}
                 granted={settings?.tools ?? []}
                 canUseInChat={executor.enforcesToolScope && executor.supportsMcpToolAllowlist}
                 toolsHref={guided ? `${companyPath}/agents#tools` : null}
               />
             }
-            skillsHref={skillsOpen ? chatPath : `${chatPath}?skills=1`}
-            skillsOpen={skillsOpen}
-            filesHref={filesOpen ? chatPath : `${chatPath}?files=1`}
-            filesOpen={filesOpen}
             limitsLine={<UsageStrip key="limits" />}
             openingLine={openingLine}
             dictationLocale={persona?.spokenLanguage}

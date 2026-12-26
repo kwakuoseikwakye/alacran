@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Agent } from "@/lib/adapters/types"
+import { defaultExecFile } from "@/lib/default-exec-file"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { trashDir } from "@/lib/file-ops-impl"
@@ -29,6 +30,7 @@ import {
   type ChatRef,
 } from "./conversation"
 import { readMeta, writeMeta } from "./meta"
+import { copyChanges, readOwnCopy, removeCopy, UNKEPT } from "./own-copy"
 import { chatQueueFile } from "./queue"
 import { isSetUp, profileFrom } from "./profile"
 import { TURN_ID } from "./thread"
@@ -44,7 +46,7 @@ export type ChatFilesDeps = {
   /** Where a cleared or deleted chat goes: the app's trash (file-ops-impl's `trashDir`). */
   trashRoot?: string
   stamp?: () => string
-  agents?: () => Promise<Pick<Agent, "id">[]>
+  agents?: () => Promise<(Pick<Agent, "id"> & Partial<Pick<Agent, "rootPath">>)[]>
 }
 
 /**
@@ -103,6 +105,15 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
     const lock = chatLockFile(ref, convo)
     if (!(await acquireLock(lock))) return { ok: false, message: words.busy }
     try {
+      // A chat's own copy (own-copy.ts) goes with it only when there is nothing in it to lose.
+      const copy = await readOwnCopy(ref, convo).catch(() => undefined)
+      if (copy === undefined) return { ok: false, message: UNKEPT }
+      if (copy) {
+        const root = (await (deps.agents ?? getEffectiveAgents)()).find((a) => a.id === companyId)?.rootPath
+        const changes = root ? await copyChanges(ref, copy, root, defaultExecFile, convo).catch(() => null) : null
+        if (!root || !changes || changes.files.length > 0) return { ok: false, message: UNKEPT }
+        await removeCopy(ref, copy, root, defaultExecFile, convo)
+      }
       const meta = await readMeta(ref, convo)
       const kept = keep && (isSetUp(meta) || (await stat(chatPinnedFile(ref, convo)).then(() => true, () => false)))
       // Read before the messages go: an unnamed chat is called by its first one, and it keeps that name.

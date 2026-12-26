@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach, vi } from "vitest"
 import { memoizedExecFile, clearExecMemo } from "./exec-memo"
 
 function counter(stdout = "ok") {
@@ -72,6 +72,21 @@ describe("memoizedExecFile", () => {
 
     expect(calls()).toBe(2)
   })
+})
+
+// Each route is its own bundle with its own copy of this module; a chat must share the Apps page's answers and its Re-check.
+it("two copies of the module share one memory", async () => {
+  clearExecMemo()
+  const exec = vi.fn(async () => ({ stdout: "x", stderr: "" }))
+  await memoizedExecFile("gog", ["auth", "list"], exec, () => 0)
+  vi.resetModules()
+  const other = await import("./exec-memo")
+  expect(other.memoizedExecFile).not.toBe(memoizedExecFile)
+  await other.memoizedExecFile("gog", ["auth", "list"], exec, () => 0)
+  expect(exec).toHaveBeenCalledTimes(1)
+  other.clearExecMemo()
+  await memoizedExecFile("gog", ["auth", "list"], exec, () => 0)
+  expect(exec).toHaveBeenCalledTimes(2)
 })
 
 describe("the slow auth probes get their own TTL", () => {

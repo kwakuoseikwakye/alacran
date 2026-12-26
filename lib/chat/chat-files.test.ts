@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
-import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatPinnedFile, chatUnreadFile, hasArchivedChats, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatPinnedFile, chatUnreadFile, hasArchivedChats, LIST_MAX_CHATS, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -410,8 +410,8 @@ describe("AC12: Search chats", () => {
     expect(snippet.length).toBeLessThan(long.length)
   })
 
-  it("finds a chat past the 50-chat list cap", async () => {
-    for (let n = 1; n <= 55; n++) {
+  it("finds a chat past the list cap", async () => {
+    for (let n = 1; n <= LIST_MAX_CHATS + 5; n++) {
       await say(ref(n), n === 1 ? "the oldest one mentions zebras" : `chat ${n}`)
       await age(ref(n), n)
     }

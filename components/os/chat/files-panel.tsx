@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { AtSign, ChevronDown, ChevronRight, File, Folder, X } from "lucide-react"
 import { listFolder } from "@/lib/file-ops"
 import type { FolderEntry } from "@/lib/file-ops-impl"
+import { useDrawer } from "@/components/os/drawer"
 import { openTab } from "./open-files"
 
 /** Read again this often while the panel is open, so what the agent writes appears as it writes it. */
@@ -31,6 +32,9 @@ export function withMention(draft: string, rel: string): string {
 
 type Listing = FolderEntry[] | { error: string }
 
+/** The tree as it was last shown, so the drawer goes on where it was when another chat opens. */
+let last: { companyRoot: string; listings: Record<string, Listing>; open: string[]; realRoot: string | null } | null = null
+
 /**
  * The company's folder beside the chat (`?files=1`), the way the Skills list opens: a tree that reads itself again
  * every few seconds while open, so a file the agent creates or deletes shows up without a reload. Clicking a file
@@ -40,11 +44,13 @@ type Listing = FolderEntry[] | { error: string }
  * Every read goes through `listFolder`, so it is confined to a company Alacrán manages, like every other listing.
  */
 export function FilesPanel({ companyRoot, companyName, closeHref }: { companyRoot: string; companyName: string; closeHref: string }) {
-  const [listings, setListings] = useState<Record<string, Listing>>({})
-  const [open, setOpen] = useState<string[]>([])
-  // The root's real path, learned from its first entry: entries carry real paths, and the company's may be a link.
-  const [realRoot, setRealRoot] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const kept = useDrawer(`files:${companyRoot}`, headingRef)
+  const before = kept && last?.companyRoot === companyRoot ? last : null
+  const [listings, setListings] = useState<Record<string, Listing>>(before?.listings ?? {})
+  const [open, setOpen] = useState<string[]>(before?.open ?? [])
+  // The root's real path, learned from its first entry: entries carry real paths, and the company's may be a link.
+  const [realRoot, setRealRoot] = useState<string | null>(before?.realRoot ?? null)
   const router = useRouter()
 
   const read = useCallback(async (dir: string) => {
@@ -57,7 +63,9 @@ export function FilesPanel({ companyRoot, companyName, closeHref }: { companyRoo
     }
   }, [companyRoot])
 
-  useEffect(() => headingRef.current?.focus(), [])
+  useEffect(() => {
+    last = { companyRoot, listings, open, realRoot }
+  }, [companyRoot, listings, open, realRoot])
 
   // ponytail: polls every open folder on a timer; a file watcher would push changes instead, if this ever gets slow.
   useEffect(() => {
@@ -114,7 +122,7 @@ export function FilesPanel({ companyRoot, companyName, closeHref }: { companyRoo
   }
 
   return (
-    <aside className="skills-panel files-panel" aria-labelledby="files-panel-title">
+    <aside className="skills-panel files-panel" data-kept={kept ? "" : undefined} aria-labelledby="files-panel-title">
       <header className="skills-panel-top">
         <h2 id="files-panel-title" ref={headingRef} tabIndex={-1}>
           Files

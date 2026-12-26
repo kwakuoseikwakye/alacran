@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { _resetForTests, sendMessage, type EngineDeps, type SessionSetup } from "@/lib/chat-engine/sessions"
+import { _resetForTests, MAX_WORKING, sendMessage, type EngineDeps, type SessionSetup } from "@/lib/chat-engine/sessions"
 
 vi.mock("@/lib/chat-engine/sessions", async (orig) => {
   const real = await orig<typeof import("@/lib/chat-engine/sessions")>()
@@ -209,11 +209,11 @@ describe("runRoleTurn", () => {
   })
 
   it("a refused send (every slot working) resolves to a failed answer and never throws", async () => {
-    const live = Array.from({ length: 4 }, () => runRoleTurn(input(), deps()))
-    await until(() => spawned === 4)
+    const live = Array.from({ length: MAX_WORKING }, () => runRoleTurn(input(), deps()))
+    await until(() => spawned === MAX_WORKING)
     const r = await runRoleTurn(input(), deps())
     expect(r.answer.status).toBe("failed")
-    expect(r.answer.failure?.message).toContain("Four chats")
+    expect(r.answer.failure?.message).toContain("chats are already working")
     _resetForTests()
     void live
   })

@@ -8,6 +8,7 @@ import { readComposioSettingsViewImpl } from "@/lib/composio/settings-impl"
 import { aiExecutorStatusesImpl } from "@/lib/connect/connect-status-impl"
 import { listLibrary } from "@/lib/skills/library"
 import { DATA_DIR } from "@/lib/data-dir"
+import { scriptAccessOn } from "@/lib/scripting/access"
 import { canBackUpAgent, isRemovableAgent } from "@/lib/agent-card-flags"
 
 export const dynamic = "force-dynamic"
@@ -26,9 +27,10 @@ export default async function SettingsPage() {
   const agents = await getEffectiveAgents()
   // Memoized (lib/exec-memo): a render reuses the last answer; only "Check again" looks afresh.
   // Backup state is NOT read here — that is a git call per company, asked from the client.
-  const [aiStatuses, librarySkills] = await Promise.all([
+  const [aiStatuses, librarySkills, scripts] = await Promise.all([
     aiExecutorStatusesImpl().catch(() => []),
     listLibrary(),
+    scriptAccessOn(),
   ])
   const home = homedir()
 
@@ -49,6 +51,7 @@ export default async function SettingsPage() {
           composio={composio}
           aiStatuses={aiStatuses}
           librarySkills={librarySkills}
+          scripts={scripts}
           dataDir={DATA_DIR}
           dataDirShown={withTilde(DATA_DIR, home)}
           companyList={agents.map((a) => ({

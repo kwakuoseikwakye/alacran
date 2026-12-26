@@ -6,6 +6,7 @@ globalThis.React = React
 const route = { pathname: "/c/c1/chat" }
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {} }),
 }))
 

@@ -1,10 +1,10 @@
 "use client"
 
 import { useContext, useEffect, useReducer, useRef, useState } from "react"
-import type { ReactNode, Ref } from "react"
+import type { ReactNode, RefObject } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BookOpen, Check, Copy, FolderTree, X } from "lucide-react"
+import { Check, Copy, X } from "lucide-react"
 import { copyText } from "@/lib/copy-text"
 import { Composer } from "@/components/os/composer"
 import { ProposalCard } from "@/components/assistant/proposal-card"
@@ -55,12 +55,13 @@ import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
 import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
+import { atBottom, JumpToLatest, resizing, settled } from "./jump-to-latest"
 import { StepList } from "./step-list"
 import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
 import { onMention, withMention } from "./files-panel"
+import { panelQuery } from "@/lib/os/company-panel"
 import { chatSuggestions } from "@/lib/chat/mention-actions"
 import type { ChatSuggestions } from "@/lib/chat/mentions"
-import { AdvancedOnly } from "@/components/advanced-only"
 import { WorkingLine } from "./working-line"
 import { PermissionCard, PROTECTED_PATHS } from "./permission-card"
 import { TeamToggle } from "./team-toggle"
@@ -124,14 +125,8 @@ export type CompanyChatProps = {
   replyLanguage?: string
   /** More of this chat is saved than the page read: the address that shows all of it. */
   earlierHref?: string
-  /** The Skills button in the message box: opens (or, when open, closes) the skills list beside the chat. */
-  skillsHref?: string
-  skillsOpen?: boolean
   /** The agent and model picker, drawn in the message box (the page renders it inside the menu's provider). */
   agentMenu?: ReactNode
-  /** The Files button in the message box: opens (or, when open, closes) the company's folder beside the chat. */
-  filesHref?: string
-  filesOpen?: boolean
   /** The line under the message box with what is left on every AI agent (UsageStrip), from the page. */
   limitsLine?: ReactNode
 }
@@ -210,16 +205,12 @@ export type ChatViewProps = {
   draft: string
   notice: string | null
   announcement: string
-  logRef?: Ref<HTMLDivElement>
+  logRef?: RefObject<HTMLDivElement | null>
   on: Handlers
   /** The chat's id, or "new": the chat's controls (Summarize, Clear) show only where this is given. */
   chatId?: string
   /** "Show earlier messages" at the top of the log. */
   earlierHref?: string
-  skillsHref?: string
-  skillsOpen?: boolean
-  filesHref?: string
-  filesOpen?: boolean
   limitsLine?: ReactNode
   /** What `@` and `/` offer in the message box. Keep it the same function between renders: each new list reads it. */
   suggest?: () => Promise<ChatSuggestions>
@@ -273,7 +264,9 @@ export function CompanyChat(props: CompanyChatProps) {
   // While this page's own send is streaming, that stream carries the answer and the chat's events wait.
   const sendingRef = useRef(false)
   const sendingTurnRef = useRef("")
-  // Opens the chat's events again now, for when this page's own stream broke while the answer went on.
+  // Closes the chat's events while this page's own send streams the same things, and opens them again after. A window
+  // shares six connections between everything in it, so side by side each chat may hold only one.
+  const pauseRef = useRef<() => void>(() => {})
   const reattachRef = useRef<() => void>(() => {})
   const logRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
@@ -317,6 +310,7 @@ export function CompanyChat(props: CompanyChatProps) {
     let left = false
     let controller = new AbortController()
     let wake = () => {}
+    let paused = false
     const onEvent = (reattached: boolean) => (event: ChatEvent) => {
       if (sendingRef.current) {
         // Anything but the next queued message starting is this page's own answer, which its own stream carries.
@@ -339,6 +333,7 @@ export function CompanyChat(props: CompanyChatProps) {
         const opened = Date.now()
         await readEvents(`${chatPath(companyId, props.chatId)}/events`, { signal: controller.signal }, onEvent(tries > 0)).catch(() => {})
         if (left) return
+        if (paused) await new Promise<void>((r) => (wake = r))
         if (controller.signal.aborted) continue
         if (Date.now() - opened > 30_000) tries = 0
         await new Promise<void>((r) => {
@@ -347,7 +342,12 @@ export function CompanyChat(props: CompanyChatProps) {
         })
       }
     }
+    pauseRef.current = () => {
+      paused = true
+      controller.abort()
+    }
     reattachRef.current = () => {
+      paused = false
       controller.abort()
       wake()
     }
@@ -396,6 +396,7 @@ export function CompanyChat(props: CompanyChatProps) {
     if (!el || typeof ResizeObserver === "undefined") return
     const sized = new ResizeObserver(() => {
       if (stickRef.current) el.scrollTop = el.scrollHeight
+      settled(el)
     })
     sized.observe(el)
     return () => sized.disconnect()
@@ -426,18 +427,20 @@ export function CompanyChat(props: CompanyChatProps) {
       const target = `/c/${encodeURIComponent(companyId)}/chat/${chatId()}`
       // The bare path: movedToOwnAddress compares it with location.pathname, which never carries a query.
       replacingRef.current = isNew ? target : null
-      // An open Skills list stays open on the chat's own address.
-      router.replace(`${target}${keptQuery(typeof window === "undefined" ? "" : (window.location?.search ?? ""))}`)
+      // An open drawer (Files or Skills) stays open on the chat's own address.
+      router.replace(`${target}${panelQuery(new URLSearchParams(typeof window === "undefined" ? "" : window.location?.search))}`)
     } else if (next === "refresh") router.refresh()
   }
 
   async function run(text: string, turnId: string, isRetry: boolean, request?: "skill" | "compact", reply?: Reply) {
     sendingRef.current = true
     sendingTurnRef.current = turnId
+    pauseRef.current()
     try {
       await runStream(text, turnId, isRetry, request, reply)
     } finally {
       sendingRef.current = false
+      reattachRef.current()
     }
   }
 
@@ -516,11 +519,7 @@ export function CompanyChat(props: CompanyChatProps) {
       // The connection dropped; handled below.
     }
     if (!ended && !stoppedRef.current) dispatch({ type: "dropped", turnId, failure: describeTransportFailure({ dropped: true }) })
-    // Only the connection broke: the answer goes on, so follow it again instead of asking for it twice.
-    if (!ended && !unmountedRef.current) {
-      sendingRef.current = false
-      reattachRef.current()
-    }
+    // If only the connection broke, the answer goes on: run() opens the chat's events again and follows it there.
     settle()
   }
 
@@ -668,7 +667,7 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     scrolled() {
       const el = logRef.current
-      if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+      if (el && !resizing(el)) stickRef.current = atBottom(el)
     },
   }
 
@@ -836,10 +835,6 @@ export function CompanyChat(props: CompanyChatProps) {
     on,
     chatId: props.chatId,
     earlierHref: props.earlierHref,
-    skillsHref: props.skillsHref,
-    skillsOpen: props.skillsOpen,
-    filesHref: props.filesHref,
-    filesOpen: props.filesOpen,
     limitsLine: props.limitsLine,
     level,
     agentMenu: props.agentMenu,
@@ -887,11 +882,6 @@ async function readEvents(url: string, init: RequestInit, onEvent: (e: ChatEvent
 export function afterRun(r: { unmounted: boolean; isNew: boolean; fromDraftLink: boolean }): "none" | "replace" | "refresh" {
   if (r.unmounted) return "none"
   return r.isNew || r.fromDraftLink ? "replace" : "refresh"
-}
-
-/** The part of the address a chat keeps when it moves to its own: the open Skills list, nothing else. */
-export function keptQuery(search: string): string {
-  return new URLSearchParams(search).get("skills") === "1" ? "?skills=1" : ""
 }
 
 /** The unmount came from a new chat's own move to `target` (not from leaving), so its reading goes on. */
@@ -978,6 +968,7 @@ export function ChatView(v: ChatViewProps) {
           </ol>
         )}
       </div>
+      {v.logRef ? <JumpToLatest log={v.logRef} writing={Boolean(v.live)} /> : null}
       <div className="sr-only" aria-live="polite">
         {v.announcement}
       </div>
@@ -1018,40 +1009,6 @@ export function ChatView(v: ChatViewProps) {
         suggest={v.suggest}
         team={v.canSave && v.on.team ? <TeamToggle on={Boolean(v.teamOn)} onChange={v.on.team} /> : undefined}
         attach={v.canSave ? <AttachButton companyId={v.companyId} value={v.draft} onChange={v.on.draft} onNotice={v.on.notice} /> : undefined}
-        files={
-          v.filesHref ? (
-            // Advanced only (a new surface starts hidden in the simple mode): the company's folder, beside the chat.
-            <AdvancedOnly>
-              <Tip text={v.filesOpen ? "Close the company's files" : "Show the company's files beside the chat. Click a file to open and edit it"}>
-                <Link
-                  href={v.filesHref}
-                  scroll={false}
-                  className="composer-skills"
-                  aria-label={v.filesOpen ? "Close files" : "Files"}
-                  aria-current={v.filesOpen ? "true" : undefined}
-                >
-                  <FolderTree aria-hidden />
-                </Link>
-              </Tip>
-            </AdvancedOnly>
-          ) : undefined
-        }
-        skills={
-          v.skillsHref ? (
-            // A link, kept in place: the skills list opens beside the chat and the draft stays in the box.
-            <Tip text={v.skillsOpen ? "Close the skills list" : "Pick one of the company's skills for this message"}>
-              <Link
-                href={v.skillsHref}
-                scroll={false}
-                className="composer-skills"
-                aria-label={v.skillsOpen ? "Close skills" : "Skills"}
-                aria-current={v.skillsOpen ? "true" : undefined}
-              >
-                <BookOpen aria-hidden />
-              </Link>
-            </Tip>
-          ) : undefined
-        }
         dictation={
           <DictationButton
             value={v.draft}

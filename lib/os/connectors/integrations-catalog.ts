@@ -85,25 +85,32 @@ export function connectKeysFor(entry: Integration): string[] {
   return [`${entry.slug.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`]
 }
 
+/** The apps a chat reaches with a command: `COMMAND_APPS` in connect-status-impl.ts, which a page can't import (a test keeps them equal). */
+const COMMAND_APP_SLUGS: ReadonlySet<string> = new Set(["google", "outlook", "github", "beeper"])
+
 /** How the open company's assistant relates to a tool, said in words (never colour alone). */
-export type AssistantUse = "may-use" | "not-yet" | "runs-on" | "pick-in-chat" | "not-in-chat"
+export type AssistantUse = "may-use" | "not-yet" | "runs-on" | "pick-in-chat" | "every-chat" | "once-connected" | "not-in-chat"
 
 export const ASSISTANT_USE_LABEL: Record<AssistantUse, string> = {
   "may-use": "Your assistant may use it",
   "not-yet": "Your assistant may not use it yet",
   "runs-on": "Your assistant runs on it",
   "pick-in-chat": "You can pick it in a chat",
+  "every-chat": "Your chats can use it",
+  "once-connected": "Your chats can use it once it's connected",
   "not-in-chat": "Not used in chat",
 }
 
 /**
  * A company tool (`mcp:`/`composio:` id) is used only when granted; the
  * company's own AI is what the assistant runs on; another agent that can chat is
- * one the person can pick there; nothing else reaches the chat.
+ * one the person can pick there; an app reached by a command is every chat's
+ * once it is connected (lib/connect/connected-apps.ts); nothing else reaches the chat.
  */
-export function assistantUse(id: string, granted: readonly string[], executorSlug: string | null, chatSlugs: readonly string[] = []): AssistantUse {
+export function assistantUse(id: string, granted: readonly string[], executorSlug: string | null, chatSlugs: readonly string[] = [], connected = false): AssistantUse {
   if (id.startsWith("mcp:") || id.startsWith("composio:")) return granted.includes(id) ? "may-use" : "not-yet"
   if (id === executorSlug) return "runs-on"
+  if (COMMAND_APP_SLUGS.has(id)) return connected ? "every-chat" : "once-connected"
   return chatSlugs.includes(id) ? "pick-in-chat" : "not-in-chat"
 }
 

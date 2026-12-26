@@ -26,6 +26,7 @@ import { SEARCH_MAX_QUERY } from "@/lib/chat/limits"
 import { draftKey } from "@/lib/chat/thread"
 import { prefersReducedMotion } from "@/components/os/motion"
 import { Tip } from "@/components/os/tip"
+import { panelQuery } from "@/lib/os/company-panel"
 
 /**
  * The sidebar's chat actions: each chat row's menu (Pin to top, Set up…, Rename…, Archive or Unarchive, then Delete…) and Search chats. In both
@@ -50,6 +51,8 @@ export type ChatRowMenuProps = {
   onChanged: (message: string, changed: boolean) => void
   /** Where keyboard focus goes after Archive, Unarchive or Delete, since this row is about to vanish (New chat). */
   focusElsewhere: () => void
+  /** Opens this chat beside others; the sidebar gives it only where that screen is offered. */
+  besideHref?: string
   /** The row's link. */
   children: ReactNode
 }
@@ -187,7 +190,7 @@ function useChatSwipe(startAllowed: boolean, act: (side: "start" | "end") => Pro
  * A chat row with its ⋯ menu, opened by the button or by a right-click (the context-menu key and Shift+F10 fire
  * the same event). The button sits beside the link, never inside it, so opening the menu never navigates.
  */
-export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, focusElsewhere, children }: ChatRowMenuProps) {
+export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onChanged, focusElsewhere, besideHref, children }: ChatRowMenuProps) {
   const [open, setOpen] = useState(false)
   // Delete's confirmation opens from a menu item, which closes the menu: so it is controlled, not a trigger.
   const [confirming, setConfirming] = useState(false)
@@ -253,7 +256,7 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
         // The new chat just won't say so.
       }
       // A full load, as Clear does: it rebuilds the sidebar's lists too.
-      window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/new`)
+      window.location.replace(`/c/${encodeURIComponent(companyId)}/chat/new${panelQuery(new URLSearchParams(window.location.search))}`)
       return
     }
     deleted.current = true
@@ -313,6 +316,13 @@ export function ChatRowMenu({ companyId, chat, archived = false, onScreen, onCha
                 {chat.pinned ? "Unpin" : "Pin to top"}
               </DropdownMenu.Item>
             )}
+            {besideHref ? (
+              <DropdownMenu.Item asChild className="glass-menu-item">
+                <Link href={besideHref} prefetch={false}>
+                  Open side by side
+                </Link>
+              </DropdownMenu.Item>
+            ) : null}
             <DropdownMenu.Item className="glass-menu-item" onSelect={() => setSettingUp(true)}>
               Set up…
             </DropdownMenu.Item>
@@ -472,7 +482,7 @@ export function ChatSearchField({ value, onChange }: { value: string; onChange: 
 export const SEARCH_DELAY_MS = 200
 
 /** The matches for `query`, read after a short pause; the last ones stay up while the next search runs. */
-export function ChatSearchResults({ companyId, query }: { companyId: string; query: string }) {
+export function ChatSearchResults({ companyId, query, panel = "" }: { companyId: string; query: string; /** The drawer to keep open (panelQuery). */ panel?: string }) {
   const [found, setFound] = useState<{ results: ChatSearchResult[] } | { message: string } | null>(null)
   const [searching, setSearching] = useState(true)
 
@@ -511,7 +521,7 @@ export function ChatSearchResults({ companyId, query }: { companyId: string; que
     <div className="app-sidebar-results" role="group" aria-label="Search results">
       {results.map((r) => (
         // Plain text children only: a title or snippet is never read as markdown or HTML.
-        <Link key={r.chatId} href={`/c/${companyId}/chat/${r.chatId}`} prefetch={false} className="app-sidebar-result">
+        <Link key={r.chatId} href={`/c/${companyId}/chat/${r.chatId}${panel}`} prefetch={false} className="app-sidebar-result">
           <span className="app-sidebar-result-title">
             <span className="app-sidebar-label">{r.title}</span>
           </span>

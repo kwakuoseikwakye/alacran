@@ -15,7 +15,7 @@ import AssistantPage from "./page"
 import { listChats } from "@/lib/chat/conversation"
 
 const CHAT = "cccccccc-2222-4333-8444-555555555555"
-const open = (companyId = "acme", query: { waiting?: string | string[]; skills?: string | string[] } = {}) =>
+const open = (companyId = "acme", query: { waiting?: string | string[]; skills?: string | string[]; files?: string | string[] } = {}) =>
   AssistantPage({ params: Promise.resolve({ companyId }), searchParams: Promise.resolve(query) })
 
 beforeEach(() => vi.clearAllMocks())
@@ -52,7 +52,13 @@ describe("/c/<id>/chat", () => {
     await expect(open("acme", { skills: "1", waiting: "1" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new\?waiting=1&skills=1$/)
   })
 
+  it("carries ?files=1 on the same way, and Skills wins when both are asked for", async () => {
+    await expect(open("acme", { files: "1" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new\?files=1$/)
+    await expect(open("acme", { files: "1", skills: "1" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new\?skills=1$/)
+  })
+
   it("forwards nothing else", async () => {
+    await expect(open("acme", { files: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
     await expect(open("acme", { waiting: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
     await expect(open("acme", { waiting: ["1", "1"] })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)
     await expect(open("acme", { skills: "yes" })).rejects.toThrow(/^redirect:\/c\/acme\/chat\/new$/)

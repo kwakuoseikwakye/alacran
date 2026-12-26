@@ -60,18 +60,37 @@ specific promises about what leaves a user's machine.
   unreleased bots is never read, changed or deleted. Chats are app data in
   `~/.alacran/chats/<company>/assistant/`, outside the repo and never
   committed; a chat id becomes a path segment, so it is shape-validated.
-- **Each chat has at most one live agent session** (four at once, closed after
-  15 idle minutes, but never while a person's answer is being written: a quiet build or a waiting
+- **Each chat has at most one live agent session** (twelve working at once, plus the six newest
+  finished ones kept open; closed after two idle hours, but never while a person's answer is being written: a quiet build or a waiting
   card is not idle). A message sent meanwhile joins the chat's queue (`lib/chat/queue.ts`), which
   goes on after a finished answer and holds after Stop or a failure. An answer cut off mid-work is
   carried into the next session with its last steps, so Continue never starts the job again. A fresh session is seeded from the transcript, so a
   restart, an AI or model switch and Summarize are one mechanism: close and
-  reseed. Sessions run with `-p` and `--no-session-persistence`, so the
+  reseed (`HISTORY_MAX_CHARS`, then a pointer to the chat's own file for the rest). Never an
+  agent's native resume: it would write into that agent's own session store. Sessions run with `-p` and `--no-session-persistence`, so the
   session-notes ticker never sees them. Leaving the page never stops an
   answer; `/events` reattaches with a snapshot first. A summary is the
   finished answer to a `request: "compact"` turn, fenced like the rest of the
   history and carrying the taint of what it summarized. **Clear moves the chat file to the app
   trash and never deletes it.**
+- **Side by side and own copies are Advanced-only; a copy that exists always shows** (owner,
+  2026-12-25). Side by side (`lib/os/side-by-side.ts`) is up to four frames of the real chat page, never a
+  second chat UI. Files and Skills are the company's, not a chat's: their two buttons are in the
+  toolbar for one chat and for several (`company-panel-buttons.tsx`), never in the message box, a frame has neither,
+  and a drawer stays open from one chat to the next (`lib/os/company-panel.ts`). An own copy (`lib/chat/own-copy.ts`) is a git worktree in app data on its own branch: the
+  chat's session runs there, and only Keep brings its changes in, as one commit, refusing files the person
+  was not shown. Clear and Delete refuse while a copy holds changes, and a team can't run in such a chat.
+  At Full access the agent is told to stay in its copy, not made to: never write that it can't leave.
+- **A chat is told what is connected on the Apps page** (owner, 2026-12-25; `lib/connect/connected-apps.ts`), by
+  the same checks that page makes, so the two can't disagree. Only a chat with a person in it: never a routine, Send
+  later or a team's turn. A company that chose a Google account is offered that one and no other. Names and account
+  addresses go in, never a key. Switching an online app on or off restarts the company's open chats. The checks are
+  CLI calls: ask them from the chat once it is on screen, never while a page renders.
+- **Scripts are off until the person turns them on** (`lib/scripting/`, Preferences, Advanced). `alacran-chat`
+  (never `alacran`, the Linux package's own command) reaches `POST /api/script` with a key that is new at
+  every launch. It opens, writes in and reads chats, and nothing else: never give it an approve, a delete or a
+  setting. Its key file is in `chatKeyPaths`, and at Auto a command naming `alacran-chat` is a card, because
+  the chat it opens may run at Full access.
 - **A chat can be set up like a bot, and is still only a chat** (owner,
   2026-12-14). Its icon, focus (a department or a skill) and one-line standing
   instruction sit in its marks file (`lib/chat/profile.ts`) and reach the agent
@@ -85,6 +104,9 @@ specific promises about what leaves a user's machine.
   `<company>:<routine>`, absent = paused, on every computer). The runner stamps
   a due routine as claimed in `routines-last-run.json` before its answer
   starts, so a tick never fires it twice and a failure is not retried that day.
+  There is no limit on how many a company has (owner, 2026-12-25): `MAX_ROUTINES_AT_ONCE`
+  are answered at a time, and one that has to wait is never stamped, so waiting is
+  never "missed" and never a failure.
 - **The gate rows the assistant stops at live in `lib/assistant/gate.ts`**, in
   the app's own prompt, so an empty company with no `AGENTS.md` is gated too.
   A test keeps them word-for-word equal to the starter template's §6.
@@ -268,7 +290,9 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   Ask what that costs at 50 renders an hour.
 - **Route handlers have no CSRF protection; server actions do.** Every handler
   under `app/api` calls `refuseNonLocal` first: Host pinned to loopback on every
-  method, Origin and JSON content-type on writes.
+  method, Origin and JSON content-type on writes. The two a program calls (the tool
+  relay and `/api/script`) call `refuseNonLoopbackHost` and check a bearer key before
+  the body is read instead.
 - **Platform and capability detection belongs in an effect.** Reading
   `navigator` during render causes hydration mismatches.
 - **A git call made while rendering must pass `--no-optional-locks`.** Plain

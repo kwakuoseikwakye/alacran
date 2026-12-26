@@ -12,7 +12,7 @@ import { LIBRARY_DIR, readUntrusted, SOURCE_FILE } from "@/lib/skills/library"
 import { committablePaths } from "@/lib/portable-skills"
 import { companySkillFile, isSkillName } from "./skills"
 import { DEFAULT_PACKS_ROOT, packSkillsSource, shipsSkill, VENDORED_SKILL_PACKS } from "@/lib/vendored-skills"
-import { checkRoutineFields, MAX_ROUTINES, type Routine } from "./routine-def"
+import { checkRoutineFields, type Routine } from "./routine-def"
 import { forgetRoutineOn, refreshRoutineOn } from "./routines"
 import { ASSISTANT_SETTINGS_FILE, readAssistantSettings } from "./settings"
 import { isSlug, oneLine, SKILL_DESCRIPTION_MAX } from "./basics"
@@ -190,8 +190,6 @@ export async function saveRoutineImpl(companyId: string, input: unknown, deps: A
       if (n > 1) return fail("Two routines share this id. Fix it by hand first.")
       id = editId
     } else {
-      // Raw entries, not just readable ones: hand-edited invalid entries must not let the file grow past the cap.
-      if (Math.max(current.routines.length, ids.length) >= MAX_ROUTINES) return fail(`The assistant can have at most ${MAX_ROUTINES} routines.`)
       id = pickSlug(v.value.name, "routine", (s) => !ids.includes(s))
       // A new routine always starts paused: drop any stale switch (a recreated id, a hand-edited file) first, fail closed.
       try {

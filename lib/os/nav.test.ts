@@ -17,7 +17,7 @@ describe("NAV_GROUPS", () => {
     // Company profile is back in the sidebar, on top of Connected tools (owner, 2026-12-18), and still in the
     // switcher and the chat's name menu.
     expect(NAV_GROUPS[0].items.map((item) => item.slug)).toEqual(["records", "skills"])
-    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["agents", "connectors", "terminal", "settings"])
+    expect(NAV_GROUPS[1].items.map((item) => item.slug)).toEqual(["agents", "connectors", "side-by-side", "terminal", "settings"])
   })
 
   it("uses unique slugs", () => {
@@ -28,6 +28,7 @@ describe("NAV_GROUPS", () => {
   // AC20: the skills list is in both modes; Terminal keeps its rule.
   it("keeps Terminal for advanced mode only, and Skills in both", () => {
     expect(find("terminal").advancedOnly).toBe(true)
+    expect(find("side-by-side").advancedOnly).toBe(true)
     expect(find("skills").advancedOnly).toBeUndefined()
     // What Alacrán knows was removed (owner, 2026-12-14).
     expect(NAV_GROUPS.flatMap((g) => g.items).some((i) => i.slug === "brain")).toBe(false)
@@ -113,7 +114,7 @@ describe("visibleGroups", () => {
     expect(slugs(false)).toEqual(["records", "skills", "agents", "connectors", "settings"])
   })
 
-  it("advanced mode adds Terminal to the foot", () => {
-    expect(slugs(true)).toEqual(["records", "skills", "agents", "connectors", "terminal", "settings"])
+  it("advanced mode adds Side by side and Terminal to the foot", () => {
+    expect(slugs(true)).toEqual(["records", "skills", "agents", "connectors", "side-by-side", "terminal", "settings"])
   })
 })

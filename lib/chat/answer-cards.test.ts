@@ -49,8 +49,8 @@ afterEach(async () => {
 })
 
 describe("chatKeyPaths", () => {
-  it("lists the run dir and both key files as prefixes", () => {
-    expect(chatKeyPaths("/tmp/run-tmp")).toEqual(["/tmp/run-tmp/", path.resolve(dataPath("composio.json")), path.resolve(dataPath("voice.json"))])
+  it("lists the run dir and every key file as prefixes", () => {
+    expect(chatKeyPaths("/tmp/run-tmp")).toEqual(["/tmp/run-tmp/", path.resolve(dataPath("composio.json")), path.resolve(dataPath("voice.json")), path.resolve(dataPath("script-key.json"))])
   })
 })
 

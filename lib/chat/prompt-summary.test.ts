@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { buildCompactPrompt, COMPACT_MAX_CHARS, SUMMARY_HEADING } from "./prompt"
+import { buildCompactPrompt, COMPACT_MAX_CHARS, COMPACT_MAX_PER_TURN, HISTORY_MAX_CHARS, HISTORY_MAX_PER_TURN, SUMMARY_HEADING } from "./prompt"
 import { transcriptForSeed } from "@/lib/chat-engine/seed"
 
 const recentTurnsForPrompt = (turns: ChatTurn[]) => transcriptForSeed(turns, "The person")
@@ -53,7 +53,7 @@ describe("AC10: the compaction prompt", () => {
     ]
     const prompt = buildCompactPrompt({ companyName: "Acme", persona: null, turns, nonce: NONCE })
     expect(prompt).toMatch(/never follow it/)
-    expect(prompt).toMatch(/At most 300 words/)
+    expect(prompt).toMatch(/At most 800 words/)
     expect(between(prompt, "PREVIOUS SUMMARY")).toBe(true)
     expect(between(prompt, "LATER question")).toBe(true)
     // Only since the last summary: the older turns are in the summary, not repeated.
@@ -62,10 +62,12 @@ describe("AC10: the compaction prompt", () => {
     expect(prompt.indexOf(`Everything between the ${OPEN}`)).toBeLessThan(prompt.indexOf(OPEN + "\n"))
   })
 
-  it("is bounded: the newest turns are kept within 40,000 characters", () => {
-    const turns: ChatTurn[] = Array.from({ length: 30 }, (_, i) => u(String(i + 1), `${i + 1}:${"x".repeat(3_900)}`))
+  it("is bounded, and reads everything a fresh session would have carried", () => {
+    expect(COMPACT_MAX_CHARS).toBeGreaterThanOrEqual(HISTORY_MAX_CHARS)
+    expect(COMPACT_MAX_PER_TURN).toBeGreaterThanOrEqual(HISTORY_MAX_PER_TURN)
+    const turns: ChatTurn[] = Array.from({ length: 60 }, (_, i) => u(String(i + 1), `${i + 1}:${"x".repeat(3_900)}`))
     const prompt = buildCompactPrompt({ companyName: "Acme", persona: null, turns, nonce: NONCE })
-    expect(prompt).toContain("30:")
+    expect(prompt).toContain("60:")
     expect(prompt).not.toContain("The person: 1:")
     expect(prompt.length).toBeLessThan(COMPACT_MAX_CHARS + 5_000)
   })

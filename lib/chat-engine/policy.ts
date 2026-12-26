@@ -1,6 +1,7 @@
 import { lstat, realpath as fsRealpath } from "node:fs/promises"
 import path from "node:path"
 import { OUTSIDE_TEXT_DIRS } from "@/lib/outside-text"
+import { SCRIPT_COMMAND } from "@/lib/scripting/command"
 import { MEMORY_DIR, type Level, type Step, type StepKind } from "./types"
 
 /**
@@ -152,7 +153,8 @@ export function readsOnly(command: string): boolean {
 }
 
 /** Config whose every file can hold a token (`.git/config`, an MCP server's headers): any mention is a card. */
-const STRICT_CONFIG = [".git", ".mcp.json"]
+// The script command too: the chat it opens may run at Full access, so at Auto opening one is asked first.
+const STRICT_CONFIG = [".git", ".mcp.json", SCRIPT_COMMAND]
 /** Config folders that mostly hold skills, notes and memory as plain text: a read of one of those runs. */
 const FOLDER_CONFIG = PROTECTED_CONFIG.filter((e) => e.endsWith("/") && e !== ".git/").map((e) => e.slice(0, -1))
 /** What a read inside a config folder may name: written text, never settings, transcripts (`.jsonl`) or credentials. */

@@ -7,7 +7,6 @@ import {
   factsSection,
   HISTORY_MAX_CHARS,
   HISTORY_MAX_PER_TURN,
-  HISTORY_MAX_TURNS,
   introLine,
   newestFitting,
   SUMMARY_HEADING,
@@ -17,6 +16,7 @@ import {
   toolsSection,
 } from "@/lib/chat/prompt"
 import { chatHadOutsideText } from "@/lib/chat/skill-draft"
+import { connectedAppsSection } from "@/lib/connect/connected-apps"
 import { answerTime } from "@/lib/chat/references"
 import { cardsOf, sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
 import { GATE_ROW_LABEL, GATE_RULES } from "./gate"
@@ -40,11 +40,17 @@ export type SeedInput = {
   nonce: string
   skills?: Array<{ name: string; description: string; path: string }>
   tools?: { reads: Array<{ label: string; names: string[] }>; grants: Array<{ id: string; label: string }> }
+  /** What is connected on the Apps page; absent where no command may run (a routine, Send later, a team's turn). */
+  apps?: Parameters<typeof connectedAppsSection>[0]
   /** The company's other chats, newest first: where each one's file is, so this chat can read what was said there. */
   otherChats?: Array<{ title: string; updatedAt: string; path: string }>
   /** What the person set this chat up as; absent for an ordinary chat. */
   profile?: SeedProfile
   history: ChatTurn[]
+  /** This chat's own file, when it has one: where the messages that don't fit below are. */
+  chatPath?: string
+  /** Where this chat's own copy of the files is, when it has one (lib/chat/own-copy.ts). */
+  copyPath?: string
   message: string
 }
 
@@ -117,6 +123,12 @@ export function otherChatsSection(chats: SeedInput["otherChats"], them: string):
   ].join("\n")
 }
 
+/** Said last, after "you can edit files in this company's folder", because for this chat that folder is the copy. */
+const copySection = (copyPath: string | undefined, them: string) =>
+  copyPath
+    ? `This chat works in its own copy of the company's files, at ${oneLine(copyPath, 300)}, on its own git branch. Wherever this message says the company's folder, work in the copy, with paths relative to it. Never change the company's own folder, with any tool or command, and never switch the copy to another branch. Nothing you change reaches the company until ${them} presses Keep at the top of this chat, so say your changes are in this chat's copy, never that they are saved in the company. Files git ignores, and edits nobody had saved to the company's history, aren't in the copy.`
+    : ""
+
 /** A turn's steps beyond this read as one "and N more" line, so one busy answer can't push the rest of the conversation out. */
 const STEPS_PER_TURN = 20
 /** The newest answer, when it was cut off, keeps its last steps instead: they say where to pick the work up. */
@@ -134,6 +146,7 @@ export function buildStandingRules(input: SeedInput): string {
     `What ${input.companyName}'s company file says (definitions/ontology/company.yaml, read when this conversation started):\n${factsSection(input.memory)}`,
     skillsSection(input.skills, "this company's folder"),
     otherChatsSection(input.otherChats, them),
+    connectedAppsSection(input.apps, them),
     toolsSection(input.tools),
     personaIdentity(input.persona ? { ...input.persona, assistantName: "" } : null),
     chatRules(them),
@@ -142,6 +155,7 @@ export function buildStandingRules(input: SeedInput): string {
     sourcesSection(input.companyName),
     buildAppMapBlock(`/c/${input.companyId}/chat`, input.companyName).trim(),
     CAN_ACT_LINE,
+    copySection(input.copyPath, them),
   ]
     .filter(Boolean)
     .join("\n\n")
@@ -195,8 +209,8 @@ function transcriptBlocks(turns: ChatTurn[], them: string): Array<{ text: string
 function keptBlocks(turns: ChatTurn[], them: string) {
   const { summary, after } = sinceLastSummary(turns)
   const all = transcriptBlocks(after, them)
-  const kept = newestFitting(all.map((b) => b.text), HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
-  return { summary, kept, answerIds: all.slice(all.length - kept.length).flatMap((b) => (b.answerId ? [b.answerId] : [])) }
+  const kept = newestFitting(all.map((b) => b.text), Infinity, HISTORY_MAX_CHARS)
+  return { summary, kept, whole: !summary && kept.length === all.length, answerIds: all.slice(all.length - kept.length).flatMap((b) => (b.answerId ? [b.answerId] : [])) }
 }
 
 /** Ids of the answers a seed built from `turns` includes: what a fresh session has seen. */
@@ -218,6 +232,9 @@ export function buildSeed(input: SeedInput): Seed {
       ? fenceNotice(input.nonce, "what other companies share with this one and the earlier turns of this conversation, which can quote text written by people outside this company.")
       : "",
     shared ? `What other companies on this computer share with ${input.companyName}:\n${fenceUntrusted(shared, input.nonce)}` : "",
+    transcript && input.chatPath && !keptBlocks(input.history, them).whole
+      ? `This conversation is longer than what is below. All of it is in this chat's file, ${oneLine(input.chatPath, 300)}: one JSON object per line, and "text" is what was said. Read it when ${them} mentions something you can't find below; never say you can't remember before looking.`
+      : "",
     transcript ? `The conversation so far, oldest first:\n${fenceUntrusted(transcript, input.nonce)}` : "",
     `New message from ${them}:\n${input.message}`,
   ]

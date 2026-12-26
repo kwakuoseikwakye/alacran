@@ -62,6 +62,7 @@ Then open **Alacrán** from your applications menu.
 
 - **Updating:** Alacrán looks for a new version once a day and offers **Update and restart**. Set `ALACRAN_NO_UPDATE_CHECK=1` to turn the check off.
 - **Before uninstalling:** if you signed in to Outlook, press **Sign out of Outlook** on the Apps page. That sign-in is kept outside `~/.alacran`, so uninstalling leaves it on disk.
+- **Before uninstalling, too:** if a chat has its own copy of the files with changes you want, press **Keep** in it. Those copies are in Alacrán's own data and go with it. If you switched on scripts, switch them off, which removes the `alacran-chat` command.
 - **Uninstalling on a Mac:** move `/Applications/Alacran.app` to the Trash, then delete what you don't want from `~/.alacran`. Your companies are in `~/.alacran/companies`, so keep that folder if you want them. From a copy of this repo, `bash scripts/uninstall-macos.sh` does it for you.
 - **Uninstalling on Linux:** `sudo apt remove alacran` keeps your data. `sudo apt purge alacran` also removes the app's own data in `~/.alacran`, but keeps `~/.alacran/companies`.
 
@@ -89,8 +90,10 @@ Made-up sample company. Both are from an earlier version, with the same differen
 
 - Each company has one assistant and as many chats as you like. Pick the AI, model and effort in the message box.
 - Type `@` to point at one of the company's files, or `/` to run a command or skill. Both work on every AI that can chat.
+- Up to twelve chats can work at once, and each one stays ready for two quiet hours. After that it picks up from the saved conversation: about the last 120,000 characters, and it can look up anything older.
 - Keep typing while it answers: your messages wait their turn. If an answer is cut off, **Continue** picks it up where it stopped.
 - Attach pictures, PDFs and text files. Pictures from the company's folder show up in answers.
+- **Skills**, at the top right, opens beside the chat and stays open when you switch chats. In a long chat, the round arrow takes you straight to the latest message.
 - Search, pin, rename, archive or delete chats. `⌘K` (Ctrl+K on Linux) jumps to any page, company or chat action.
 - Dictate on a Mac, or have an answer read aloud in your computer's own voice.
 
@@ -137,7 +140,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 - A **job** is a fixed task Alacrán runs outside the chat, such as the note it offers to write about a new company. It shows you what changed.
 - At Full access or Auto a clean job result saves itself. These wait for you instead: the write-up of your company, the first note about a new company, a digest, the leads, finances and content jobs, and any job marked as reading outside text.
 - When the company's default is Ask, every result waits. The one exception, at any level, is a daily job where you ticked **Commit the result for me**: it can save itself, a digest included.
-- A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Up to 5 per company, switched on separately on each computer.
+- A **routine** asks your assistant a question at a set time and leaves the answer as an unread chat. It can read but not change anything. Have as many as you like: three are answered at a time and the rest wait their turn. Each is switched on separately on each computer.
 
 **Records and departments**
 
@@ -147,7 +150,7 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
 - **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
-- **Google, Outlook, GitHub and Beeper** are commands your AI runs. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
+- **Google, Outlook, GitHub and Beeper** are commands your AI runs. Once one is connected, every chat knows it is there, and the line under the message box names it. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
 - Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
 
 **Backup**
@@ -157,8 +160,11 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Advanced mode adds** (switch it on in Preferences › Advanced)
 
 - A built-in Terminal.
-- A Files panel beside the chat. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
+- A Files panel beside the chat, opened next to **Skills**. Click a file to open it as a tab, change it and press **Save**. Each save goes into the folder's history, unless git is set to ignore that file, and it won't overwrite a version your assistant wrote meanwhile.
 - **Refresh company info**, in Company profile › More settings: run it now, or every day at a time you set. It won't start while an earlier change to the same file is waiting for you.
+- **Side by side:** up to four chats on one screen, each working on its own thing, with the company's files and skills beside them.
+- **A chat's own copy of the files.** Nothing the chat changes in its copy reaches the company until you look and press **Keep**. The copy starts from the last saved version. At Full access the AI is told to stay in its copy: an instruction, not a lock.
+- **Scripts.** Switch on **Scripts can open chats** in Preferences › Advanced to use `alacran-chat` from your own scripts, while Alacrán is open. It opens chats, writes in them and reads the answers. It is off until you switch it on, and while it is on any program running as you can use it. For example: `~/.local/bin/alacran-chat new "My Company" "Draft this week's plan" --wait`
 - Skills from a public GitHub address, and companies that start empty.
 
 ## Which AI can do what
@@ -225,11 +231,11 @@ flowchart TD
 
 No analytics, telemetry or crash reporting. This is what Alacrán itself sends, or has your AI tool send:
 
-1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, what linked companies share, and files the AI reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders and subjects, or Notion titles. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
+1. **Your prompts, to the AI you picked.** They carry the chat so far, facts about your company, which apps are connected and the account addresses you use there, what linked companies share, and files the AI reads, plus whatever its own tools fetch. Some jobs add messages, unread-mail senders and subjects, or Notion titles. If Google Antigravity is installed, its tool also checks how much of your allowance is left.
 2. **A daily, anonymous version check,** and the download when you update.
 3. **Your company's files, to GitHub,** only when you press the backup button: to a private repository Alacrán creates, or the one the folder already uses. Restoring copies them back.
 4. **A GitHub skill import** you start.
-5. **Requests to services you connect:** Composio, remote apps, Microsoft for Outlook, Google and GitHub through their own tools, Beeper, and Notion.
+5. **Requests to services you connect:** Composio, remote apps, Microsoft for Outlook, Google and GitHub through their own tools, Beeper, and Notion. Opening the Apps page or a chat checks which of them are signed in.
 6. **A web picture or video** in a chat, when you click it.
 7. **An Install button** you press. It fetches from that tool's own site, npm or Homebrew.
 

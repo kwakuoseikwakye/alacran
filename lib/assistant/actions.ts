@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
+import { refreshCompany } from "@/lib/chat-engine/sessions"
 import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
 import { runRoutineNow } from "@/lib/routines/run"
 import {
@@ -30,7 +31,10 @@ async function run<T extends { ok: boolean }>(companyId: string, fn: () => Promi
 }
 
 export async function setAssistantTool(companyId: string, toolId: string, on: boolean) {
-  return run(companyId, () => setAssistantToolImpl(companyId, toolId, on))
+  const res = await run(companyId, () => setAssistantToolImpl(companyId, toolId, on))
+  // A chat already open was given its tools when it started: its next message starts from the new list.
+  if (res.ok) await refreshCompany(companyId).catch(() => {})
+  return res
 }
 
 /** Add (no `id`) or edit (by `id`) a routine; every field is validated in the Impl. */
@@ -104,7 +108,7 @@ export async function markChatRead(companyId: string, chatId: string): Promise<{
 
 /**
  * The sidebar's "All chats" (archived ones left out, pinned ones first), or with `archived` its "Archived" list: newest first, at most
- * 50, on demand. Plain reads; never throws.
+ * LIST_MAX_CHATS, on demand. Plain reads; never throws.
  */
 export async function listAssistantChats(companyId: string, archived?: boolean): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; message: string }> {
   try {

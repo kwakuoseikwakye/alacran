@@ -25,6 +25,7 @@ vi.mock("@/components/os/dashboard/ai-setup-card", () => ({ AiSetupCard: () => n
 vi.mock("@/components/os/dashboard/first-run-hero", () => ({ FirstRunHero: () => null }))
 vi.mock("@/components/os/dashboard/migration-notice", () => ({ MigrationNotice: () => null }))
 vi.mock("@/lib/chat/conversation", () => ({ MAX_TURN_TEXT: 40_000, readRecentTurns: vi.fn(async () => []) }))
+vi.mock("@/lib/chat/own-copy", () => ({ hasOwnCopy: vi.fn(async () => false) }))
 vi.mock("@/lib/chat/send-later", () => ({ listQueuedSends: vi.fn(async () => []) }))
 vi.mock("@/lib/memory-core/proposals", () => ({ listProposals: vi.fn(async () => []), readMemory: vi.fn(async () => ({ facts: [], files: [] })) }))
 vi.mock("@/components/os/chat/company-chat", () => ({ CompanyChat: () => null }))
@@ -64,7 +65,6 @@ import { ChatHeader } from "@/components/os/chat/chat-header"
 import { ChatAgentMenu } from "@/components/os/chat/agent-picker"
 import { ToolsLine } from "@/components/os/chat/tools-line"
 import { WaitingTray } from "@/components/os/chat/waiting-tray"
-import { TERMINAL_ONLY_NOTE } from "@/lib/assistant/basics"
 import { readSkillsPanel } from "@/lib/os/skills/panel"
 import { SkillsPanel } from "@/components/os/skills/skills-panel"
 import { FilesPanel } from "@/components/os/chat/files-panel"
@@ -329,15 +329,15 @@ describe("the tools line", () => {
     vi.mocked(readAssistantSettings).mockResolvedValueOnce({ tools: ["mcp:figma"], routines: [] } as never)
     const props = line(await render()).props
     expect(listConnectedToolsCached).toHaveBeenCalledWith("/fake/acme")
-    expect(props).toMatchObject({ granted: ["mcp:figma"], toolsHref: "/c/acme/agents#tools", tools: [figma] })
+    // The company's id is what the line asks "which apps are connected?" with, once the chat is on screen.
+    expect(props).toMatchObject({ companyId: "acme", granted: ["mcp:figma"], toolsHref: "/c/acme/agents#tools", tools: [figma] })
   })
 
-  it("says the honest note where the AI doesn't enforce a tool scope", async () => {
+  it("knows where the AI doesn't enforce a tool scope", async () => {
     vi.mocked(resolveAiExecutorForAgent).mockResolvedValueOnce({ id: "kiro", label: "Kiro", enforcesToolScope: false, supportsMcpToolAllowlist: false } as never)
     expect(line(await render()).props.canUseInChat).toBe(false)
     vi.mocked(resolveAiExecutorForAgent).mockResolvedValueOnce({ id: "claude-code", label: "Claude Code", enforcesToolScope: true, supportsMcpToolAllowlist: true } as never)
     expect(line(await render()).props.canUseInChat).toBe(true)
-    expect(TERMINAL_ONLY_NOTE).toContain("Terminal only")
   })
 
   it("an external company gets no link to switch tools on", async () => {
@@ -414,8 +414,6 @@ describe("the skills list beside the chat", () => {
     expect(files.chatKey).toBe(`acme/${CHAT}`)
     expect(files.second.type).toBe(FilesPanel)
     expect(files.second.props).toMatchObject({ companyRoot: "/fake/acme", companyName: "Acme", closeHref: `/c/acme/chat/${CHAT}` })
-    expect(chatProps(await render())).toMatchObject({ filesHref: `/c/acme/chat/${CHAT}?files=1`, filesOpen: false })
-    expect(chatProps(await render({ files: "1" }))).toMatchObject({ filesHref: `/c/acme/chat/${CHAT}`, filesOpen: true })
     expect(shape(await render({ files: "1", skills: "1" })).second.type).toBe(SkillsPanel)
   })
 
@@ -432,9 +430,7 @@ describe("the skills list beside the chat", () => {
     expect(readSkillsPanel).toHaveBeenCalledTimes(1)
   })
 
-  it("the Skills button in the message box opens it from this chat (and closes it once open); an external folder's list is read-only", async () => {
-    expect(chatProps(await render())).toMatchObject({ skillsHref: `/c/acme/chat/${CHAT}?skills=1`, skillsOpen: false })
-    expect(chatProps(await render({ skills: "1" }))).toMatchObject({ skillsHref: `/c/acme/chat/${CHAT}`, skillsOpen: true })
+  it("an external folder's list is read-only", async () => {
     const ext = shape(await render({ kind: "external", skills: "1" }))
     expect(ext.second.props).toMatchObject({ canWrite: false })
   })

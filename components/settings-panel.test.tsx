@@ -23,9 +23,11 @@ vi.mock("@/lib/connect/connect-actions", () => ({ recheckConnectStatus }))
 vi.mock("@/lib/github/github-actions", () => ({ getBackupStates, getCompanyRemote, backupCompany: vi.fn() }))
 vi.mock("@/lib/import/actions", () => ({ removeLibrarySkill, importSkills: vi.fn(), importMcp: vi.fn(), scanThisMacAction: vi.fn() }))
 vi.mock("@/lib/remove-company", () => ({ removeCompany }))
+vi.mock("@/lib/scripting/access-actions", () => ({ setScriptAccess: vi.fn() }))
 
 import { SettingsPanel } from "./settings-panel"
 import { DictationRow, DICTATION_TEXT, DICTATION_ELSEWHERE, DICTATION_UPDATE } from "./os/settings/dictation-row"
+import { ScriptsRow } from "./os/settings/scripts-row"
 import type { VoiceSettingsView } from "@/lib/voice/settings-impl"
 import type { PreferencesCompany } from "./settings-sections"
 import type { ToolStatus } from "@/lib/connect/connect-status-impl"
@@ -179,5 +181,22 @@ describe("Preferences page", () => {
   })
   it("the advanced doc comment says the same", () => {
     expect(readFileSync("components/advanced-only.tsx", "utf8")).not.toMatch(/Off by default/)
+  })
+})
+
+describe("Scripts can open chats", () => {
+  const row = (on: boolean) => renderToStaticMarkup(<ScriptsRow initial={on} />)
+  it("off: a switch and what it does, no command yet", () => {
+    expect(row(false)).toContain("Scripts can open chats")
+    expect(row(false)).toMatch(/role="switch"[^>]*aria-checked="false"/)
+    expect(row(false)).not.toContain("alacran-chat help")
+  })
+  it("on: the command to start from, by its full path, since not every Terminal looks in that folder", () => {
+    expect(row(true)).toMatch(/role="switch"[^>]*aria-checked="true"/)
+    expect(row(true)).toContain("~/.local/bin/alacran-chat help")
+  })
+  it("sits in Preferences, Advanced", () => {
+    const h = html()
+    expect(h.indexOf("Scripts can open chats")).toBeGreaterThan(h.indexOf('<section id="advanced"'))
   })
 })

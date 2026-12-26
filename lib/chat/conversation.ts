@@ -256,7 +256,8 @@ export async function readRecentTurns(
 }
 
 export type ChatSummary = { chatId: string; title: string; updatedAt: string; unread: boolean; pinned?: true; icon?: ChatIconId }
-export const LIST_MAX_CHATS = 50
+/** Every routine run is a chat of its own and routines have no limit, so this is days of them, not the person's own chats pushed out. */
+export const LIST_MAX_CHATS = 200
 export const TITLE_MAX_CHARS = 60
 /** A chat with no message and no name yet. */
 export const UNTITLED = "New chat"
@@ -264,7 +265,7 @@ export const UNTITLED = "New chat"
 const FIRST_LINE_BYTES = 32 * 1024
 
 /**
- * The assistant's chats, newest first, at most 50. The title is derived, never stored:
+ * The assistant's chats, newest first, at most LIST_MAX_CHATS. The title is derived, never stored:
  * the routine's name for a routine's chat, else the first message's first 60
  * characters. `unread` and archived come from the same readdir, so they cost no file open.
  * Plain reads only. Never throws.

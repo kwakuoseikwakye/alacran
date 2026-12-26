@@ -126,6 +126,8 @@ export async function makeHarness(): Promise<Harness> {
     newNonce: () => "0123456789abcdef",
     readSettings: async () => ({ tools: [], routines: [] }),
     sharedKnowledge: async () => "",
+    connectedApps: async () => ({ apps: [] }),
+    waitingTools: async () => [],
     readSkills: async () => [],
     listTools: async () => [],
     issueRelayToken: null,

@@ -32,6 +32,7 @@ vi.mock("@/lib/connect/connect-status-impl", () => ({
   getConnectStatusImpl: m.getConnectStatusImpl,
 }))
 vi.mock("@/lib/github/backup-company-impl", () => ({ getCompanyRemoteImpl: m.getCompanyRemoteImpl }))
+vi.mock("@/lib/scripting/access", () => ({ scriptAccessOn: async () => true }))
 vi.mock("@/lib/skills/library", () => ({ listLibrary: m.listLibrary }))
 
 const { default: SettingsPage, dynamic } = await import("./page")
@@ -59,6 +60,10 @@ describe("Preferences page", () => {
     const p = await props()
     expect(p.voice).toBe(VOICE_VIEW)
     expect(p).not.toHaveProperty("autoDispatchCompanies")
+  })
+
+  it("says whether scripts can open chats, and never passes the key", async () => {
+    expect((await props()).scripts).toBe(true)
   })
 
   // agent-card-flags is NOT mocked: the page uses the same predicates AgentCard's flags do.

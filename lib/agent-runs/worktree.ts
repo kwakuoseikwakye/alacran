@@ -1,6 +1,16 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, realpath } from "node:fs/promises"
 import path from "node:path"
 import { gitCommit, type ExecFileFn } from "../git-commit-file"
+
+/** The company folder is the top of its own git work tree: git reports paths from there, and a worktree copies from there. */
+export async function ownsRepo(root: string, exec: ExecFileFn): Promise<boolean> {
+  try {
+    const top = (await exec("git", ["-C", root, "rev-parse", "--show-toplevel"])).stdout.trim()
+    return (await realpath(top)) === (await realpath(root))
+  } catch {
+    return false
+  }
+}
 
 /** Whether the company folder has edits nobody has committed — which an agent,
  *  starting from the last commit, will not see. */

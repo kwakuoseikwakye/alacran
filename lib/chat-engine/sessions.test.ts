@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto"
 import type { PolicyInput } from "./policy"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { appendTurn } from "@/lib/chat/conversation"
 import { setChatProfile, toggleReaction } from "@/lib/chat/meta"
+import { copyFolder, writeOwnCopy } from "@/lib/chat/own-copy"
 import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
 import {
   _resetForTests,
@@ -12,13 +14,17 @@ import {
   BUSY_MESSAGE,
   FULL_MESSAGE,
   IDLE_MS,
+  UNATTENDED_QUIET_MS,
   endSession,
+  refreshCompany,
   refreshSession,
   liveSnapshot,
   queueMessage,
   sendQueuedNow,
   unqueueMessage,
-  MAX_SESSIONS,
+  hasRoom,
+  MAX_IDLE,
+  MAX_WORKING,
   sendMessage,
   settleGate,
   startChat,
@@ -63,7 +69,7 @@ class FakeDriver implements Driver {
   }
 }
 
-const CHAT = (n: number) => `cccccccc-2222-4333-8444-55555555555${n}`
+const CHAT = (n: number) => `cccccccc-2222-4333-8444-${String(n).padStart(12, "0")}`
 const REF = { companyId: "acme", chatId: CHAT(0) }
 const SEL: Selection = { agentId: "claude-code", model: "opus", effort: "high", level: "ask" }
 const user = (id: string, text = "Tidy the notes"): UserTurn => ({ v: 1, id, role: "user", text, at: "2026-12-03T10:00:00Z" })
@@ -98,6 +104,8 @@ function deps(over: Partial<EngineDeps> = {}): EngineDeps {
     }),
     appendTurn: async (_ref, turn) => void saved.push(turn),
     readTurns: async () => saved,
+    connectedApps: async () => ({ apps: [] }),
+    waitingTools: async () => [],
     cards: cards as unknown as EngineDeps["cards"],
     startTimer: (ms, fire) => {
       const t = { ms, fire, cancelled: false }
@@ -131,7 +139,8 @@ const finished = (driver: FakeDriver, text = "Done.") => {
   driver.emit({ type: "text", delta: text })
   driver.emit({ type: "done", stop: "finished", usage: [] })
 }
-const idleTimer = () => [...timers].reverse().find((t) => t.ms === IDLE_MS && !t.cancelled)!
+const timerOf = (ms: number) => [...timers].reverse().find((t) => t.ms === ms && !t.cancelled)
+const idleTimer = () => timerOf(IDLE_MS)!
 
 beforeEach(() => {
   _resetForTests()
@@ -183,21 +192,32 @@ describe("sessions", () => {
     expect(await sendMessage(REF, user("u2"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 409, message: BUSY_MESSAGE })
   })
 
-  it("a fifth live session evicts the oldest idle one", async () => {
-    for (let i = 0; i < MAX_SESSIONS; i++) {
-      const { driver, done } = await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+  // Owner, 2026-12-25: "run several tasks side by side".
+  it("a dozen chats can work at once; one more is refused with FULL_MESSAGE, a chat that is only open included", async () => {
+    expect(MAX_WORKING).toBe(12)
+    const open = { companyId: "acme", chatId: CHAT(99) }
+    const { driver, done } = await send({ ref: open })
+    finished(driver)
+    await done
+    for (let i = 0; i < MAX_WORKING; i++) await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
+    const full = { ok: false, status: 429, message: FULL_MESSAGE }
+    expect(await sendMessage({ companyId: "acme", chatId: CHAT(50) }, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual(full)
+    expect(hasRoom(open)).toBe(false)
+    expect(await sendMessage(open, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual(full)
+    expect(drivers).toHaveLength(MAX_WORKING + 1)
+    finished(drivers[3])
+    await until(() => hasRoom(open))
+  })
+
+  it("only the newest few finished chats keep their AI open; the oldest is closed, and a working one never is", async () => {
+    await send({ ref: { companyId: "acme", chatId: CHAT(90) } })
+    for (let i = 0; i <= MAX_IDLE; i++) {
+      const { driver, done } = await send({ ref: { companyId: "acme", chatId: CHAT(i) }, d: deps({ now: () => new Date(Date.UTC(2026, 11, 3, 10, i)) }) })
       finished(driver)
       await done
     }
-    await send({ ref: { companyId: "acme", chatId: CHAT(4) } })
-    expect(drivers.map((d) => d.closed)).toEqual([true, false, false, false, false])
-    expect(closes).toBe(1)
-  })
-
-  it("with four working and none idle, a fifth is refused with FULL_MESSAGE", async () => {
-    for (let i = 0; i < MAX_SESSIONS; i++) await send({ ref: { companyId: "acme", chatId: CHAT(i) } })
-    expect(await sendMessage({ companyId: "acme", chatId: CHAT(4) }, user("u9"), { selection: SEL, unattended: false }, deps())).toEqual({ ok: false, status: 429, message: FULL_MESSAGE })
-    expect(drivers).toHaveLength(MAX_SESSIONS)
+    await until(() => closes === 1)
+    expect(drivers.map((d) => d.closed)).toEqual([false, true, ...Array(MAX_IDLE).fill(false)])
   })
 
   // 2026-12-23: a card nobody had pressed yet, or a long quiet command, ended the answer after 15 minutes and the
@@ -218,9 +238,21 @@ describe("sessions", () => {
     await until(() => closes === 1)
   })
 
-  it("an unattended answer, which nobody can press Stop on, still ends after IDLE_MS of quiet", async () => {
+  // Owner, 2026-12-25: "longer sessions".
+  it("a chat someone is using stays open for two quiet hours, and is reused all day", async () => {
+    expect(IDLE_MS).toBe(2 * 60 * 60_000)
+    const { driver, done } = await send()
+    finished(driver)
+    await done
+    const later = new Date("2026-12-04T06:00:00Z")
+    const again = await send({ turnId: "u2", d: deps({ now: () => later }) })
+    expect(again.driver).toBe(driver)
+  })
+
+  it("an unattended answer, which nobody can press Stop on, still ends after 15 quiet minutes", async () => {
     const { driver, done } = await send({ unattended: true })
-    idleTimer().fire()
+    expect(UNATTENDED_QUIET_MS).toBe(15 * 60_000)
+    timerOf(UNATTENDED_QUIET_MS)!.fire()
     expect(await done).toMatchObject({ status: "stopped" })
     expect(driver.closed).toBe(true)
   })
@@ -371,6 +403,41 @@ describe("sessions", () => {
     }
   })
 
+  describe("a chat with its own copy of the files (the real setup)", () => {
+    let dir: string
+    const real = (over: Partial<EngineDeps> = {}) => deps({ setup: undefined, dataDir: dir, runTmpDir: path.join(dir, "run"), agents: async () => [{ id: "acme", name: "Acme", rootPath: path.join(dir, "co"), kind: "command-set" } as never], sharedKnowledge: async () => "", ...over })
+    beforeEach(async () => {
+      dir = await mkdtemp(path.join(os.tmpdir(), "alacran-own-copy-"))
+      await mkdir(path.join(dir, "co"))
+      await writeOwnCopy(REF, { v: 1, id: "0a1b2c3d", gitDir: "/repo/.git/worktrees/x", baseSha: "a".repeat(40) }, { dataDir: dir })
+    })
+    afterEach(() => rm(dir, { recursive: true, force: true }))
+
+    it("its agent runs in the copy, is told so, and is held to the copy and the company's memory", async () => {
+      const folder = copyFolder(REF, "0a1b2c3d", { dataDir: dir })
+      await mkdir(folder, { recursive: true })
+      await writeFile(path.join(folder, ".git"), "gitdir: x")
+      const asked: PolicyInput[] = []
+      const { driver } = await send({ d: real({ policy: async (i) => (asked.push(i), "allow" as const) }) })
+      expect(driver.started?.cwd).toBe(folder)
+      expect(driver.started?.system).toContain(`own copy of the company's files, at ${folder}`)
+      driver.emit(ask("r1", "edit", ["notes.md"]))
+      await until(() => asked.length === 1)
+      expect(asked[0].root).toBe(await realpath(folder))
+      expect(asked[0].memoryDir).toContain((await realpath(path.join(dir, "co"))).replace(/[^a-zA-Z0-9]/g, "-"))
+      finished(driver)
+    })
+
+    it("a copy whose folder is gone fails the answer, and never starts in the company's folder", async () => {
+      const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false }, real())
+      if (!r.ok) throw new Error(r.message)
+      const answer = await r.done
+      expect(answer.status).toBe("failed")
+      expect(JSON.stringify(answer.failure)).toContain("own copy")
+      expect(drivers.every((d) => d.started === null)).toBe(true)
+    })
+  })
+
   it("refreshSession closes an idle session now, and lets a live answer finish before the next message reseeds", async () => {
     const first = await send()
     await refreshSession(REF)
@@ -385,6 +452,61 @@ describe("sessions", () => {
     await refreshSession(REF)
     expect(second.driver.closed).toBe(true)
     await refreshSession(REF)
+  })
+
+  it("refreshCompany starts every chat of that company afresh, and no other company's", async () => {
+    const other = { companyId: "beta", chatId: REF.chatId }
+    const mine = await send()
+    const theirs = await send({ ref: other })
+    for (const chat of [mine, theirs]) finished(chat.driver)
+    await Promise.all([mine.done, theirs.done])
+    await refreshCompany(REF.companyId)
+    expect(mine.driver.closed).toBe(true)
+    expect(theirs.driver.closed).toBe(false)
+  })
+
+  // Owner, 2026-12-25: "make sure chats are able to see connected apps in apps".
+  describe("the apps connected on the Apps page (the real setup)", () => {
+    let dir: string
+    const real = (over: Partial<EngineDeps> = {}) =>
+      deps({
+        setup: undefined, dataDir: dir, runTmpDir: path.join(dir, "run"), sharedKnowledge: async () => "",
+        agents: async () => [{ id: "acme", name: "Acme", rootPath: path.join(dir, "co"), kind: "command-set" } as never],
+        connectedApps: async () => ({ apps: [{ id: "github", label: "GitHub" }] }),
+        waitingTools: async () => ["Canva"],
+        ...over,
+      })
+    beforeEach(async () => void (dir = await mkdtemp(path.join(os.tmpdir(), "alacran-apps-"))))
+    afterEach(() => rm(dir, { recursive: true, force: true }))
+
+    it("a chat is told what is connected, and what is only waiting to be switched on", async () => {
+      const { driver } = await send({ d: real() })
+      expect(driver.started?.system).toContain("- GitHub: the `gh` command")
+      expect(driver.started?.system).toContain("not switched on for you: Canva")
+      finished(driver)
+    })
+
+    it("a routine, Send later or a team's turn asks for none and is told of none", async () => {
+      const connectedApps = vi.fn(async () => ({ apps: [{ id: "github" as const, label: "GitHub" }] }))
+      const waitingTools = vi.fn(async () => ["Canva"])
+      const routine = await send({ unattended: true, d: real({ connectedApps, waitingTools }) })
+      const team = await sendMessage({ ...REF, chatId: randomUUID() }, user("u2"), { selection: SEL, unattended: false, team: "build" }, real({ connectedApps, waitingTools }))
+      expect(team.ok).toBe(true)
+      for (const d of drivers) {
+        expect(d.started?.system).not.toContain("`gh`")
+        expect(d.started?.system).not.toContain("Canva")
+      }
+      expect(connectedApps).not.toHaveBeenCalled()
+      expect(waitingTools).not.toHaveBeenCalled()
+      for (const d of drivers) finished(d)
+      await routine.done
+    })
+
+    it("a check that fails doesn't stop the chat", async () => {
+      const { driver } = await send({ d: real({ connectedApps: async () => Promise.reject(new Error("no")), waitingTools: async () => Promise.reject(new Error("no")) }) })
+      expect(driver.started?.system).toContain("isn't named in this message")
+      finished(driver)
+    })
   })
 
   it("a team session is not reused for a message with no team", async () => {
@@ -735,6 +857,26 @@ describe("reference lines in the prompt", () => {
     finished(driver)
     await r.done
   }
+  // A script opens many chats in the same instant: a place is held when it is checked, or each sees all the others and gives up.
+  it("thirteen chats started at the same instant: twelve work, and the last is refused before its message is saved", async () => {
+    const id = (i: number) => ({ companyId: "acme", chatId: CHAT(100 + i) })
+    const starts = await Promise.all(Array.from({ length: MAX_WORKING + 1 }, (_, i) => startChat({ ...id(i), turnId: randomUUID(), text: `task ${i}` }, d())))
+    const refused = starts.filter((r) => !r.ok)
+    expect(refused).toEqual([{ ok: false, status: 429, message: FULL_MESSAGE }])
+    await until(() => drivers.length === MAX_WORKING && drivers.every((x) => x.sent.length === 1))
+    const last = id(starts.findIndex((r) => !r.ok))
+    expect(hasRoom(last)).toBe(false)
+    drivers.forEach((x) => finished(x))
+    const answers = await Promise.all(starts.map((r) => (r.ok ? r.done : null)))
+    expect(answers.filter((x) => x?.status === "finished")).toHaveLength(MAX_WORKING)
+    expect(hasRoom(last)).toBe(true)
+  })
+  it("a refused message gives its place back", async () => {
+    for (let i = 0; i <= MAX_WORKING; i++) expect(await startChat({ companyId: "acme", chatId: CHAT(200 + i), turnId: randomUUID(), text: "Summarize", request: "compact" }, { ...d(), readTurns: async () => [] })).toMatchObject({ ok: false, status: 400 })
+    expect(hasRoom(REFC)).toBe(true)
+    for (let i = 0; i <= MAX_WORKING; i++) await expect(startChat({ companyId: "acme", chatId: CHAT(300 + i), turnId: randomUUID(), text: "hi" }, { ...d(), appendTurn: async () => Promise.reject(new Error("disk full")) })).resolves.toMatchObject({ ok: false, status: 500 })
+    expect(hasRoom(REFC)).toBe(true)
+  })
   it("the summary run starts unattended", async () => {
     const r = await startChat({ companyId: "acme", chatId: REFC.chatId, turnId: U3, text: "Summarize", request: "compact" }, d())
     if (!r.ok) throw new Error(r.message)

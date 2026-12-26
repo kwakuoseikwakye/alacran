@@ -16,6 +16,7 @@ import type { AnswerStatus, AssistantTurn, ChatCard, ChatTurn, UserTurn } from "
 import { gateApprovalMessage } from "@/lib/chat-engine/gate"
 import { FENCE_CLOSE_PREFIX, FENCE_OPEN_PREFIX } from "@/lib/company-commands/prefetch/untrusted-fence"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
+import { removeCopy, writeOwnCopy } from "@/lib/chat/own-copy"
 import { CLAUDE_CHOICE } from "@/lib/chat/test-chat-harness"
 import type { RoleTurnInput, RoleTurnResult } from "./role-turn"
 import {
@@ -159,6 +160,10 @@ describe("team run controller (spec §4.2–§4.8), one test per row", () => {
     expect(await ask("   ")).toMatchObject({ ok: false, status: 400 })
     expect(await ask("x".repeat(MAX_MESSAGE_LENGTH + 1))).toMatchObject({ ok: false, status: 400 })
     expect(await ask("Do it", "nobody")).toMatchObject({ ok: false, status: 404 })
+    const ref = { companyId: "acme", chatId: CHAT }
+    await writeOwnCopy(ref, { v: 1, id: "0a1b2c3d", gitDir: "/x", baseSha: "a".repeat(40) }, { dataDir: path.join(base, "chats") })
+    expect(await ask()).toMatchObject({ ok: false, status: 400, message: expect.stringContaining("own copy") })
+    await removeCopy(ref, null, repo, async () => ({ stdout: "", stderr: "" }), { dataDir: path.join(base, "chats") })
     expect(await takeCompanyLock("acme", store())).toBe(true)
     expect(await ask()).toMatchObject({ ok: false, status: 409 })
     await releaseCompanyLock("acme", store())

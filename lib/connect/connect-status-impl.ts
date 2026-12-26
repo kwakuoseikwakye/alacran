@@ -517,6 +517,17 @@ async function outlookStatus(): Promise<ToolStatus> {
   }
 }
 
+/**
+ * The apps every AI on this computer reaches with a command, each asked on its own so a slow one never holds up the
+ * rest: the very checks the Apps page makes, so a chat and that page can't disagree (lib/connect/connected-apps.ts).
+ */
+export const COMMAND_APPS = {
+  google: () => googleStatus(defaultExecFile, process.platform),
+  github: () => githubStatus(defaultExecFile, process.platform),
+  outlook: outlookStatus,
+  beeper: () => beeperStatus(defaultExecFile),
+}
+
 /** Only command-set companies have a .claude/commands to run api-connect or
  *  a Notion connection at all — the pipeline/report-log built-ins don't apply. */
 async function notionStatus(getAgentsFn: () => Promise<Agent[]>): Promise<NotionStatus> {
