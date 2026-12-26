@@ -215,10 +215,12 @@ A job is a fixed task that runs the AI once, writes to one place, and leaves a d
 
 1. Check the fields.
 2. Refuse if the job is made to read outside text (`untrustedInput`) and the company's AI
-   doesn't limit what a job may touch. `digest` isn't one of these: it is marked
-   `readsOutsideNotes`, because the notes it scans can quote outside text, and it runs on
-   any AI.
-3. Take the company's run lock (`lib/company-commands/run-lock.ts`).
+   doesn't limit what a job may touch. `digest`, `sync-funnel`, `sync-finances` and
+   `sync-content` aren't among these: they are marked `readsOutsideNotes`, because the
+   notes they scan can quote outside text, and they run on any AI.
+3. Take the company's run lock (`lib/company-commands/run-lock.ts`). Then, for a job that
+   rewrites one file, refuse if an earlier change to that file is still unapproved
+   (`hasWaitingChange`): step 5 would hide it.
 4. Gather evidence (`lib/company-commands/prefetch/index.ts`). A failure releases the
    lock and starts nothing.
 5. Save what the output looks like now, and which files were already changed.
@@ -255,23 +257,24 @@ When the company's level is Auto or Full access,
 `commitFinishedRun` (`lib/schedules/schedules-impl.ts`), which refuses, and leaves in the
 tray with a reason:
 
-- a job marked `untrustedInput`, or `digest`, which reads all the notes;
+- a job marked `untrustedInput` or `readsOutsideNotes`;
+- a job marked `promisesReview` (`define-company` and `orientation`), whose screen says
+  nothing is saved until the user approves it;
 - a change to a field or record that people own;
 - a session note that also changed company facts or a decision, or that proposes a fact
   change;
 - an `apply-session-facts` run that also wrote a decision.
 
-`define-company`, and `apply-session-facts` without a decision, have the company file as
-their own result, so they save themselves. The last two refusals count only files that
-were clean before the run and that no other pending review claims (`splitRunChanges`).
-If any other job also changed files outside its own output, company facts included, or
-that couldn't be told, only its output is saved. The other files stay as they are,
-uncommitted.
+`apply-session-facts` without a decision has the company file as its own result, so it
+saves itself. The last two refusals count only files that were clean before the run and
+that no other pending review claims (`splitRunChanges`). If any other job also changed
+files outside its own output, company facts included, or that couldn't be told, only its
+output is saved. The other files stay as they are, uncommitted.
 
 A daily schedule ticked to commit its own result is a second caller of
-`commitFinishedRun`, at every level including Ask. Through it `digest` does save itself,
-but it refuses a result that changed files outside its own output, or where that couldn't
-be told.
+`commitFinishedRun`, at every level including Ask. Through it a job marked
+`readsOutsideNotes` or `promisesReview` does save itself, but it refuses a result that
+changed files outside its own output, or where that couldn't be told.
 
 ## Team runs
 
@@ -399,7 +402,8 @@ once at launch:
 
 - **Daily jobs** (`lib/schedules/schedules-impl.ts`) go through the same function as the
   Run button. A missed one runs at the next launch that day. A schedule can be ticked
-  to save its own result, but never for a job marked `untrustedInput`. `digest` can be.
+  to save its own result, but never for a job marked `untrustedInput`. One marked
+  `readsOutsideNotes` can be.
 - **Routines** (`lib/routines/run.ts`, `lib/assistant/routine-def.ts`) are questions asked
   in a new, unattended, read-only chat. At most five per company. A run is recorded
   before it starts, so it can't happen twice, and one more than 180 minutes late is

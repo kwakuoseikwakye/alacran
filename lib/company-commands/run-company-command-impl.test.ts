@@ -1058,6 +1058,99 @@ describe("a second run while posts are still waiting", () => {
   })
 })
 
+describe("a second run while a change to the same file is still waiting", () => {
+  const YAML = "definitions/ontology/company.yaml"
+  const recordPath = (id: string) => path.join(dataDir, `${id}.run.json`)
+  const record = (id: string, before: string) =>
+    JSON.stringify({ commandId: id, outputKind: "known-file", outputPath: YAML, before, beforeDirty: [], ownedBaseline: [] })
+  const ANSWERS = { domain: "d", stakeholders: "s", valueFlow: "v", bottleneck: "b" }
+
+  /** `dirty`: what `git status` says about the company file; null = git can't answer. */
+  async function run(id: string, dirty: boolean | null, fields: Record<string, string> = {}, revision?: { feedback: string; outputPath: string; expectedText: string }) {
+    vi.doMock("../config", () => ({ AGENTS: [{ id: "ai-company-starter-main", name: "Test", rootPath: root, kind: "command-set" }] }))
+    const { runCompanyCommandImpl } = await import("./run-company-command-impl")
+    const calls: { command: string; args: string[]; options: unknown }[] = []
+    const execFn = vi.fn(async (_file: string, args: string[]) => {
+      if (dirty === null) throw new Error("not a git repository")
+      return { stdout: args[0] === "status" && dirty ? ` M ${YAML}\0` : "", stderr: "" }
+    })
+    const result = await runCompanyCommandImpl(id, fields, "ai-company-starter-main", fakeSpawn(calls) as never, execFn, dataDir, undefined, undefined, undefined, revision)
+    return { result, calls, execFn }
+  }
+
+  beforeEach(async () => {
+    await mkdir(path.join(root, "definitions/ontology"), { recursive: true })
+    await writeFile(path.join(root, YAML), "pricing: changed by the first run\n")
+  })
+
+  it.each([
+    ["the same job", "refresh", true],
+    ["another job that writes the same file", "define-company", true],
+    ["the same job, when git can't say whether it was saved", "refresh", null],
+  ])("refuses, and leaves the earlier result as it was: %s", async (_name, waiting, dirty) => {
+    const earlier = record(waiting, "pricing: original\n")
+    await writeFile(recordPath(waiting), earlier)
+    const { result, calls, execFn } = await run("refresh", dirty)
+
+    expect(result).toEqual({ started: false, message: expect.stringMatching(/still waiting for your OK.*Approve or discard/) })
+    expect(calls).toHaveLength(0)
+    // Refused before the prefetch: the only git call is the one asking whether the file is saved.
+    expect(execFn.mock.calls.every(([, args]) => args[0] === "status")).toBe(true)
+    expect(await readFile(recordPath(waiting), "utf-8")).toBe(earlier)
+    if (waiting !== "refresh") await expect(stat(recordPath("refresh"))).rejects.toThrow()
+    const { checkRunLockStatus } = await import("./run-lock")
+    expect((await checkRunLockStatus(dataDir)).running).toBe(false)
+  })
+
+  it("refuses the company write-up while a refresh waits", async () => {
+    await writeFile(recordPath("refresh"), record("refresh", "pricing: original\n"))
+    const { result, calls } = await run("define-company", true, ANSWERS)
+    expect(result.started).toBe(false)
+    expect(calls).toHaveLength(0)
+  })
+
+  it.each([
+    ["the earlier run changed nothing", "pricing: changed by the first run\n", true],
+    ["the earlier change was already saved by hand", "pricing: original\n", false],
+  ])("starts with a fresh snapshot when %s", async (_name, before, dirty) => {
+    await writeFile(recordPath("refresh"), record("refresh", before))
+    const { result, calls } = await run("refresh", dirty)
+    expect(result.started).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(JSON.parse(await readFile(recordPath("refresh"), "utf-8")).before).toBe("pricing: changed by the first run\n")
+  })
+
+  it("starts while a job that writes a different file waits", async () => {
+    await mkdir(path.join(root, "records/funnel"), { recursive: true })
+    await writeFile(path.join(root, "records/funnel/leads.yaml"), "records: [a]\n")
+    await writeFile(
+      recordPath("sync-funnel"),
+      JSON.stringify({ commandId: "sync-funnel", outputKind: "known-file", outputPath: "records/funnel/leads.yaml", before: "records: []\n", beforeDirty: [] })
+    )
+    expect((await run("refresh", true)).result.started).toBe(true)
+  })
+
+  it.each([
+    ["refuses while a waiting session note's own company-fact change is in the file", [], false],
+    ["starts when that file was already changed before the note was written", [YAML], true],
+  ])("%s", async (_name, ownedBaseline, started) => {
+    await writeFile(
+      recordPath("session-note"),
+      JSON.stringify({ commandId: "session-note", outputKind: "new-file-in-dir", outputPath: "notes/company/sessions", before: [], beforeDirty: [], ownedBaseline })
+    )
+    expect((await run("refresh", true)).result.started).toBe(started)
+  })
+
+  it("still lets the person ask for a revision of the waiting change", async () => {
+    const earlier = record("refresh", "pricing: original\n")
+    await writeFile(recordPath("refresh"), earlier)
+    const { result, calls } = await run("refresh", true, {}, { feedback: "Wrong price", outputPath: YAML, expectedText: "pricing: changed by the first run\n" })
+    expect(result).toEqual({ started: true, message: "Started" })
+    expect(calls).toHaveLength(1)
+    expect(await readFile(recordPath("refresh"), "utf-8")).toBe(earlier)
+  })
+})
+
 describe("a command that declares a commit trailer", { timeout: 20_000 }, () => {
   afterEach(() => {
     vi.doUnmock("./registry")

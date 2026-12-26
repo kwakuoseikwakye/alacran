@@ -43,6 +43,7 @@ export const DEPARTMENT_COMMANDS: CompanyCommand[] = [
     fields: [DETAILS_FIELD],
     outputKind: "known-file",
     outputPath: "records/funnel/leads.yaml",
+    readsOutsideNotes: true,
     buildPrompt: (fields, _today) => `Reconcile this company's funnel leads in records/funnel/leads.yaml from recent notes, comms, and interactions.
 
 Read records/funnel/leads.yaml first. Each entry must follow the schema:
@@ -60,6 +61,7 @@ Write only records/funnel/leads.yaml. Do not run any commands or commit.`,
     fields: [DETAILS_FIELD],
     outputKind: "known-file",
     outputPath: "records/finances/transactions.yaml",
+    readsOutsideNotes: true,
     buildPrompt: (fields, _today) => `Reconcile this company's financial transactions in records/finances/transactions.yaml from invoices, receipts, and account activity.
 
 Read records/finances/transactions.yaml first. Each entry must follow the schema:
@@ -94,6 +96,7 @@ Write only records/social/snapshots.yaml. Do not run any commands or commit.`,
     fields: [DETAILS_FIELD],
     outputKind: "known-file",
     outputPath: "records/content/items.yaml",
+    readsOutsideNotes: true,
     buildPrompt: (fields, _today) => `Reconcile this company's publication pipeline in records/content/items.yaml.
 
 Read records/content/items.yaml first. Each content item must follow the schema:

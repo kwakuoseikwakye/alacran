@@ -434,7 +434,7 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   `commitFile` in `lib/team/runner.ts`, with its own refusals): its refusals (strays or can't tell, fields people
   own, files in the job's `alsoWrites` such as company facts, proposed facts,
   `untrustedInput`, and at Auto
-  `readsOutsideNotes`) are what make "nobody looked" safe (strays and can't tell
+  `readsOutsideNotes` and `promisesReview`) are what make "nobody looked" safe (strays and can't tell
   refuse only a ticked schedule's save, not the Auto sweep's: the commit is
   pathspec-scoped, owner 2026-12-14), and a
   refused review carries its sentence into the tray and is looked at again on
@@ -443,6 +443,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   `.git/config` settings still apply, which is why a `.git/` change is a card);
   a transient failure is retried,
   not written.
+- **A job that rewrites one file never starts over an unapproved change to it**
+  (`hasWaitingChange` in `run-company-command-impl.ts`), whichever job or session
+  note made the change: a fresh `before` would hide it, and the next Approve would
+  save it unread.
 - **Never split a gated action into ungated pieces**, and if you are unsure
   whether a gate fired, it fired.
 - **A skill drafted in chat is a pending `alacran:skill` tool action** in app

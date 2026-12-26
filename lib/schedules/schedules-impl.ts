@@ -247,7 +247,7 @@ export type CommitFinishedRunOptions = {
   afterCommit?: AfterCommit
   /** The commit's git exec. The Auto sweep passes `withoutRepoHooks()`; absent, the commit's own default. */
   execFn?: ExecFileFn
-  /** Called by the chat's Auto sweep: a `readsOutsideNotes` command (digest) waits for a person instead. */
+  /** Called by the chat's Auto sweep: a `readsOutsideNotes` or `promisesReview` command waits for a person instead. */
   atAuto?: boolean
 }
 
@@ -277,6 +277,9 @@ export async function commitFinishedRun(
   // At Auto, a job that read the notes folders holding outside text waits too: that text could steer what it wrote.
   if (opts.atAuto && getCompanyCommand(commandId)?.readsOutsideNotes) {
     return { committed: false, message: "Waiting for you — this job reads all your notes, including messages and emails people outside this company wrote, so its result waits for you to read it." }
+  }
+  if (opts.atAuto && getCompanyCommand(commandId)?.promisesReview) {
+    return { committed: false, message: "Waiting for you — nothing from this job is saved until you've read it and approved it." }
   }
 
   // Auto-commit is the one path where nobody looks at the diff, so it is the

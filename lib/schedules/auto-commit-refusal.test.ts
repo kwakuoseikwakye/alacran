@@ -155,6 +155,37 @@ describe("commitFinishedRun: the Auto sweep's options and refusals", () => {
     expect((await mod.commitFinishedRun("acme", "digest"))?.committed).toBe(true)
   })
 
+  // The screens that start these two say nothing is saved until you approve it.
+  it.each([
+    ["define-company", "definitions/ontology/company.yaml"],
+    ["orientation", "notes/company/orientation/o.md"],
+  ])("at Auto refuses %s, whose screen promises you read it first; a schedule's call still commits it", async (id, outputPath) => {
+    let mod = await loadWith({ ...clean, outputPath })
+    const outcome = await mod.commitFinishedRun("acme", id, { atAuto: true })
+    expect(outcome).toEqual({ committed: false, message: expect.stringMatching(/^Waiting for you — /) })
+    expect(mod.commitSpy).not.toHaveBeenCalled()
+    vi.resetModules()
+    mod = await loadWith({ ...clean, outputPath })
+    expect((await mod.commitFinishedRun("acme", id))?.committed).toBe(true)
+  })
+
+  it.each(["sync-funnel", "sync-finances", "sync-content"])("at Auto refuses %s, which scans the notes holding outside text", async (id) => {
+    const { commitFinishedRun, commitSpy } = await loadWith({ ...clean, outputPath: "records/x.yaml" })
+    const outcome = await commitFinishedRun("acme", id, { atAuto: true })
+    expect(outcome?.committed).toBe(false)
+    expect(outcome?.message).toMatch(/messages and emails people outside this company wrote/)
+    expect(commitSpy).not.toHaveBeenCalled()
+  })
+
+  it("waitsAtAuto, which the daily-run panel words itself by, agrees with what really happens to every job", async () => {
+    const { COMPANY_COMMANDS, waitsAtAuto } = await import("../company-commands/registry")
+    const { DEPARTMENT_COMMANDS } = await import("../os/departments/commands")
+    const { commitFinishedRun } = await loadWith(clean)
+    for (const c of [...COMPANY_COMMANDS, ...DEPARTMENT_COMMANDS]) {
+      expect((await commitFinishedRun("acme", c.id, { atAuto: true }))?.committed, c.id).toBe(!waitsAtAuto(c))
+    }
+  })
+
   it("passes the commit's exec through, so the Auto sweep's commit runs with hooks off", async () => {
     const execFn = vi.fn()
     const mod = await loadWith(clean)
