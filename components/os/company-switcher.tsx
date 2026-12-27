@@ -81,7 +81,7 @@ export function CompanySwitcher({
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button type="button" className="company-switcher" aria-label={`${companyLabel} — switch company`}>
-          {logo ? <CompanyLogo src={logo} /> : <AlacranMark className="w-[18px]" priority />}
+          {logo ? <CompanyLogo src={logo} /> : <AlacranMark className="w-5" />}
           {collapsed ? null : (
             <>
               <span className="company-switcher-name">{companyLabel}</span>

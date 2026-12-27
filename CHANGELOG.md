@@ -18008,3 +18008,66 @@ the window's own page only.
 **Found before release**, by running the handler in a separate Electron window: a pane closed halfway, a dropped connection
 and an address that can't be reached each reloaded the whole window. With the fix none of them does. The Linux app wasn't
 tested for this.
+
+## v307 (2026-12-28): first impressions: a new mark, a launch screen, the welcome screens and the Companies page
+
+### What's new for you (improvement)
+Alacrán has a new logo, and the first screens you see were redesigned.
+- The logo is a scorpion drawn from beads, sharp at every size, with a new app icon to match.
+- On a Mac, the window opens straight away with a short animation while Alacrán gets ready.
+- The welcome screens use the whole window and show your company taking shape as you name it.
+- The Companies page shows each company as a card, as many across as your window holds.
+- The window you drag Alacrán into Applications from was redrawn too.
+
+Owner request (2026-12-28): redesign the Companies page, the welcome screens, the logo and the Mac install window, and
+add a launch animation. Built directly, not through the dev team.
+
+**The mark.** `scripts/generate-logo.py` no longer recolours a picture. It draws the mark from numbers: nine discs (body
+and tail, shrinking as the tail curls over) and three crescents (the stinger and two claws), each crescent the region
+between two arcs that share their ends. One run writes every form: `components/alacran-mark-shapes.ts` for the app, the
+app icons (now a dark plate with the mark on it, because a bare transparent mark gave macOS nothing to draw a shape
+around), the website's logo and favicons in the website's own red, and the mark inside the launch screen. `AlacranMark`
+is inline SVG now, square, filled with `--brand`; `components/alacran-logo.png` and its `next/image` import are gone.
+The old artwork was a detailed drawing that became a blob at the size the sidebar shows it, could not be tinted or
+animated, and was 600x626, which every consumer had to size by width. `.company-switcher > svg` sized every svg in the
+switcher to the chevron's 14px, which now included the mark; the rule excludes it.
+`landing/scorpion.png`, the old source, is read by nothing now. It stays until the owner says to delete it (the
+website's HTTP test still requests it).
+
+**The launch screen** is `scripts/launch.html`: one file, no script, a `default-src 'none'` policy, nothing loaded from
+anywhere. The beads arrive head first, then a light runs along the tail for as long as the wait lasts; a second line
+appears after nine seconds, for the slow first start after an update. It lives beside `webview-linux.py` and not in
+`public/`, because a shell opens it from disk before the server exists. The Mac shell (`alacran-desktop-mac`) copies it
+into its bundle, opens the window on it at once and loads the app into the same window when the server answers. It adds
+no waiting: the screen is on for exactly as long as the server takes. `components/alacran-mark.test.tsx` holds it to the
+app's own shapes and to loading nothing. `docs/native-app.md`'s rule 4 said the window is only shown once the server
+has answered; it now says what a Mac does.
+
+**The welcome screens** were one narrow column at the top of a wide window. They are two panes: what Alacrán is on the
+left (the promises are the README's own words, and the list of AIs comes from `canChat`, so admitting another one
+changes the sentence), the one thing to do now on the right, with the three steps named. Each AI row carries its own
+mark (`TOOL_BRAND`). Step 2 shows the company as the card it will be, updating as it is named. Every behaviour is
+unchanged: the re-check on focus, the import offer, Skip, the name error, the two "already have one" doors.
+`AgentsScreen` still uses only the five hooks its test can run. One column under 860px wide.
+
+**The Companies page** was a 760px column of tall rows. It is a grid of cards (`repeat(auto-fill, minmax(236px, 1fr))`,
+up to 1080px wide): the company's letter or picture, its name on a line of its own (two lines before it is cut), what
+happened last, what is connected, and "Open". The whole card is still the pointer target, the hidden "Open <name>"
+button is still the keyboard's, and dragging to reorder, the Share handle and the strings between companies are
+untouched (the strings measure the real tiles, so a grid needed no change there). "Add a company" is the page's one
+solid button instead of a grey text button. `.company-picker-intro` is also the Files page's header, so what is only
+the front door's is under `.companies-head`. An empty card says "Nothing yet. Open it to start."
+
+**Not done, and why.** The Linux window does not show the launch screen: it could not be run here (no Linux machine,
+Docker not running), and "ship only what has been run end to end" applies. The page is ready for it. The website's
+screenshots and the README's still show the old mark in the sidebar; they are real captures and need retaking, not
+editing. The website's PNGs keep their 600x626 canvas with the square mark centred, because thirteen generated pages
+carry those numbers; make them square when `landing/build-site.py` is next regenerated.
+
+**Checked by running it**, against a throwaway data folder and stand-in AI commands, never a real company: both welcome
+steps at 1280, 1100x600 and 520 wide, a company created through them, the Companies page with four companies at 1280
+and 560 wide with a card hovered, and the launch screen opened from disk. A preview Mac build (arm64, not signed with
+the release key) was then started on its own port with a throwaway home folder, beside the real app and without
+touching it: the window showed the launch screen first (about 1.3 seconds on a second start, under 5 on the first),
+then the welcome screen in the same window. Not checked: a normal double-click launch and the drag-to-install window
+as Finder draws it, which need a human, and an Intel build.

@@ -767,7 +767,7 @@ export function AddCompanyForm({
   // Header / default Sheet modal presentation
   return (
     <>
-      <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button className="shrink-0" onClick={() => setOpen(true)}>
         <Plus className="h-4 w-4" />
         Add a company
       </Button>

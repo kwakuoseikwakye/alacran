@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Check, Loader2, RefreshCw } from "lucide-react"
+import { ArrowLeft, Check, FolderLock, Loader2, MessageCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react"
 import { AlacranMark } from "@/components/alacran-mark"
 import { AddCompanyForm, type OnboardingTab } from "@/components/add-company-form"
-import { InstallButton, SignInButton } from "@/components/connect-panel"
+import { BrandIcon } from "@/components/brand-icon"
+import { InstallButton, SignInButton, TOOL_BRAND } from "@/components/connect-panel"
 import { ImportDialog } from "@/components/os/import/import-dialog"
 import { summaryText } from "@/components/os/import/import-helpers"
 import { Button } from "@/components/ui/button"
@@ -32,31 +33,68 @@ import {
   type WelcomeChip,
 } from "@/lib/welcome/steps"
 
-/** Each screen's heading takes focus on arrival, so a keyboard or screen-reader user lands on it. */
-function Frame({ title, intro, back, children }: { title: string; intro: string; back?: string; children: React.ReactNode }) {
+const chatCapable = (id: string) => id in AI_EXECUTORS && canChat(AI_EXECUTORS[id as AiExecutorId])
+
+/** The three things the first run does, in order. The third is the chat it ends in. */
+const STEPS = ["Your AI", "Your company", "Your first chat"]
+
+/**
+ * The first run uses the whole window: what Alacrán is on the left, the one
+ * thing to do now on the right. Each screen's heading takes focus on arrival,
+ * so a keyboard or screen-reader user lands on it.
+ */
+function Frame({ step, title, intro, back, aside, children }: { step: 1 | 2; title: string; intro: string; back?: string; aside: React.ReactNode; children: React.ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
   return (
-    <section className="a-rise mx-auto w-full max-w-md space-y-5 px-4 py-10 text-center">
-      {back ? (
-        <Link href={back} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back
-        </Link>
-      ) : null}
-      <AlacranMark className="mx-auto w-14" priority />
-      <div className="space-y-2">
-        <h1 ref={heading} tabIndex={-1} className="font-display text-2xl font-bold outline-none">
-          {title}
-        </h1>
-        <p className="text-sm text-muted-foreground">{intro}</p>
+    <section className="welcome a-rise">
+      <aside className="welcome-aside">
+        <p className="welcome-brand">
+          <AlacranMark className="w-10" />
+          <span>Alacrán</span>
+        </p>
+        {aside}
+      </aside>
+      <div className="welcome-task">
+        <ol className="welcome-steps" aria-label="Setting up">
+          {STEPS.map((label, i) => (
+            <li key={label} aria-current={i + 1 === step ? "step" : undefined} data-done={i + 1 < step ? "" : undefined}>
+              <span aria-hidden>{i + 1 < step ? <Check /> : i + 1}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+        {back ? (
+          <Link href={back} className="welcome-back">
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Back
+          </Link>
+        ) : null}
+        <h1 ref={heading} tabIndex={-1}>{title}</h1>
+        <p className="welcome-intro">{intro}</p>
+        <div className="welcome-body">{children}</div>
       </div>
-      <div className="space-y-4 text-left">{children}</div>
     </section>
   )
 }
 
-const chatCapable = (id: string) => id in AI_EXECUTORS && canChat(AI_EXECUTORS[id as AiExecutorId])
+// From the registry, so admitting another AI to chat changes this sentence with it.
+const CHAT_AIS = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
+  Object.values(AI_EXECUTORS).filter(canChat).map((e) => e.label),
+)
+
+function Promises() {
+  return (
+    <>
+      <p className="welcome-statement">Your company&apos;s memory, on your own computer.</p>
+      <ul className="welcome-points">
+        <li><FolderLock aria-hidden />Kept as plain files in a folder you own.</li>
+        <li><ShieldCheck aria-hidden />No account, no cloud, no telemetry.</li>
+        <li><Sparkles aria-hidden />Runs on the AI you already have: {CHAT_AIS}.</li>
+      </ul>
+    </>
+  )
+}
 
 /* ---------------------------------------------------------------- screen 1 */
 
@@ -109,36 +147,39 @@ export function AgentsScreen() {
   const claudeListed = rows.some((t) => t.id === "claude-code")
 
   return (
-    <Frame title="Welcome to Alacrán" intro="Your company's memory, on your own computer. First, the AI that does the thinking.">
-      <div className="space-y-2" aria-live="polite">
+    <Frame step={1} title="Welcome to Alacrán" intro="First, the AI that does the thinking. Alacrán uses one that is already on this computer." aside={<Promises />}>
+      <div className="welcome-list" aria-live="polite">
         {tools === null && !failed ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <p className="welcome-note">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Looking for AI on this computer…
           </p>
         ) : null}
         {failed ? <p className="text-sm text-destructive" role="alert">Couldn&apos;t check this computer just now. Press Check again to retry.</p> : null}
-        {rows.map((t) => (
-          <div key={t.id} className="space-y-2 rounded-lg border border-border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-medium">{t.label}</span>
+        {rows.map((t) => {
+          const brand = TOOL_BRAND[t.id]
+          return (
+            <div key={t.id} className="welcome-row">
+              <span className="welcome-row-mark" aria-hidden>{brand ? <BrandIcon id={brand} tone="brand" className="size-5" /> : t.label.charAt(0)}</span>
+              <span className="welcome-row-name">{t.label}</span>
               {t.connected ? (
-                <span className="flex items-center gap-1 text-sm text-success"><Check className="h-4 w-4" aria-hidden />Ready</span>
+                <span className="welcome-row-state text-success"><Check className="h-4 w-4" aria-hidden />Ready</span>
               ) : (
-                <span className="text-sm text-muted-foreground">Needs you to sign in</span>
+                <span className="welcome-row-state">Needs you to sign in</span>
               )}
+              {t.connected ? null : <div className="welcome-row-more"><SignInButton executorId={t.id} /></div>}
             </div>
-            {t.connected ? null : <SignInButton executorId={t.id} />}
-          </div>
-        ))}
+          )
+        })}
         {tools !== null && !anyReady && !claudeListed ? (
-          <div className="space-y-2 rounded-lg border border-border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-medium">Claude Code</span>
-              <span className="text-sm text-muted-foreground">Not installed</span>
+          <div className="welcome-row">
+            <span className="welcome-row-mark" aria-hidden><BrandIcon id="claude" tone="brand" className="size-5" /></span>
+            <span className="welcome-row-name">Claude Code</span>
+            <span className="welcome-row-state">Not installed</span>
+            <div className="welcome-row-more">
+              <p className="text-sm text-muted-foreground">One button installs it. Then you sign in with your Claude account.</p>
+              <InstallButton id="claude-code" onDone={() => void refresh()} />
             </div>
-            <p className="text-sm text-muted-foreground">One button installs it. Then you sign in with your Claude account.</p>
-            <InstallButton id="claude-code" onDone={() => void refresh()} />
           </div>
         ) : null}
         {tools !== null && !anyReady ? (
@@ -159,29 +200,33 @@ export function AgentsScreen() {
       </div>
 
       {found ? (
-        <div className="space-y-2 rounded-lg border border-border p-3">
-          <p className="font-medium">Bring in what you already have</p>
-          {imported ? (
-            <p className="flex items-center gap-1.5 text-sm text-success" role="status"><Check className="h-4 w-4" aria-hidden />{imported}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">{found}</p>
-          )}
-          <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-            {imported ? "Bring in more" : "Bring them in"}
-          </Button>
+        <div className="welcome-row">
+          <p className="welcome-row-name">Bring in what you already have</p>
+          <div className="welcome-row-more">
+            {imported ? (
+              <p className="flex items-center gap-1.5 text-sm text-success" role="status"><Check className="h-4 w-4" aria-hidden />{imported}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">{found}</p>
+            )}
+            <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              {imported ? "Bring in more" : "Bring them in"}
+            </Button>
+          </div>
           {importOpen ? <ImportDialog open onOpenChange={setImportOpen} onImported={(summary) => setImported(summaryText(summary))} /> : null}
         </div>
       ) : null}
 
-      <div className="flex flex-col items-center gap-3 pt-2">
+      <div className="welcome-next">
         {anyReady ? (
-          <Button asChild><Link href="/welcome?step=2">Next</Link></Button>
+          <Button asChild size="lg"><Link href="/welcome?step=2">Next</Link></Button>
         ) : (
-          <Link href="/welcome?step=2" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-            Skip for now
-          </Link>
+          <>
+            <Link href="/welcome?step=2" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+              Skip for now
+            </Link>
+            <p className="text-xs text-muted-foreground">You can set up your company now and connect the AI later.</p>
+          </>
         )}
-        {!anyReady ? <p className="text-center text-xs text-muted-foreground">You can set up your company now and connect the AI later.</p> : null}
       </div>
     </Frame>
   )
@@ -219,13 +264,34 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
     router.push(company.kind === "external" ? "/" : await startChatting(company.id, { dismissFirstRunGuide }))
   }
 
+  const shown = name.trim()
   return (
-    <Frame title="What's your company called?" intro="Everything Alacrán learns about it is kept in one private folder on this computer." back="/welcome?step=1">
-      <form onSubmit={create} className="space-y-4">
-        <div className="space-y-1">
+    <Frame
+      step={2}
+      title="What's your company called?"
+      intro="Everything Alacrán learns about it is kept in one private folder on this computer."
+      back="/welcome?step=1"
+      aside={
+        <>
+          {/* What they are making, as they name it. */}
+          <div className="welcome-preview" aria-hidden>
+            <span className="welcome-preview-glyph">{shown ? shown.charAt(0).toUpperCase() : <AlacranMark className="w-6" />}</span>
+            <p className="welcome-preview-name" data-empty={shown ? undefined : ""}>{shown || "Your company"}</p>
+            <p className="welcome-preview-kind">{chip && chip !== "Other" ? chip : "Your first company"}</p>
+          </div>
+          <ul className="welcome-points">
+            <li><Sparkles aria-hidden />It starts with ready-made skills. You can add more later.</li>
+            <li><MessageCircle aria-hidden />Then its assistant opens, ready for your first question.</li>
+          </ul>
+        </>
+      }
+    >
+      <form onSubmit={create} className="space-y-5">
+        <div className="space-y-1.5">
           <label htmlFor="welcome-company-name" className="text-sm font-medium">Company name</label>
           <Input
             id="welcome-company-name"
+            className="h-11 text-base"
             value={name}
             onChange={(e) => {
               setName(e.target.value)
@@ -241,31 +307,21 @@ export function CompanyScreen({ homeDir }: { homeDir: string }) {
           <legend className="text-sm font-medium">What kind of business? <span className="font-normal text-muted-foreground">(optional)</span></legend>
           <div className="flex flex-wrap gap-2">
             {WELCOME_CHIPS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={chip === c}
-                onClick={() => setChip(chip === c ? null : c)}
-                className={`rounded-full border px-3 py-1 text-sm transition-colors ${chip === c ? "border-foreground bg-foreground text-background" : "border-border hover:border-muted-foreground"}`}
-              >
+              <button key={c} type="button" aria-pressed={chip === c} onClick={() => setChip(chip === c ? null : c)} className="welcome-chip">
                 {c}
               </button>
             ))}
           </div>
         </fieldset>
         {error ? <p id="welcome-company-error" className="text-sm text-destructive" role="alert">{error}</p> : null}
-        <Button type="submit" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? "Creating…" : "Create company"}
         </Button>
       </form>
-      <p className="text-center text-sm">
-        <button type="button" className="text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setDialogTab("adopt")}>
-          I already have a company folder
-        </button>
-        {" · "}
-        <button type="button" className="text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setDialogTab("restore")}>
-          Restore from GitHub
-        </button>
+      <p className="welcome-other">
+        Already have one?
+        <button type="button" onClick={() => setDialogTab("adopt")}>Use a folder you already have</button>
+        <button type="button" onClick={() => setDialogTab("restore")}>Restore from GitHub</button>
       </p>
       <Dialog open={dialogTab !== null} onOpenChange={(open) => !open && setDialogTab(null)}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-xl overflow-y-auto">
