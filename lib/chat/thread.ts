@@ -301,8 +301,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       }
     case "dropped":
       return { ...state, live: null, dropped: { ...state.dropped, [action.turnId]: action.failure } }
-    case "server":
-      return state.live ? state : { ...state, turns: mergeServerTurns(state.turns, action.turns, false) }
+    case "server": {
+      // While an answer is written only what came before the first message here goes in ("Show earlier messages").
+      const first = state.turns[0]
+      const turns = mergeServerTurns(state.turns, state.live ? action.turns.filter((t) => first && t.at < first.at) : action.turns, false)
+      return turns === state.turns ? state : { ...state, turns }
+    }
     case "snapshot": {
       // An older server's snapshot has neither field: thinking, since now.
       const turn = action.live?.turn

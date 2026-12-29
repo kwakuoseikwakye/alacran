@@ -172,9 +172,9 @@ box. On Codex and Antigravity, Alacrán answers only the permission requests
 the agent itself sends. Antigravity at Ask runs in its mode that asks before
 edits and commands; at Auto each runs in its own auto mode, as in its Terminal.
 Codex has no Ask. At Full
-access each runs in that same auto mode, with Alacrán saying yes to the commands
-and files it still asks about and keeping an MCP app it asks about on a card (Codex's own
-"full access" mode is never used: it asks nobody). Their own
+access each runs in that same auto mode, with Alacrán saying yes to whatever
+it still asks about, an MCP tool of yours included (Codex's own
+"full access" mode is never used: it asks nobody, so Alacrán could refuse nothing). Their own
 sandbox decides everything else, including what they read: either can read any
 file you can read on this Mac, including Alacrán's saved keys, and neither gets
 connected tools in chat.
@@ -185,8 +185,8 @@ The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers the permission requests it sends. Reading inside the
 company goes ahead.
 
-At the default level, **Full access**, commands and files are never asked
-about. Claude Code still runs in the mode that sends every request to Alacrán
+At the default level, **Full access**, commands, files and the tools you set up
+yourself are never asked about. Claude Code still runs in the mode that sends every request to Alacrán
 (`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
 to commands, web pages, and reading or changing files anywhere you can reach:
 files that configure an agent, `.env` files, `secrets/` and the outside-message
@@ -195,13 +195,17 @@ directory in Alacrán's own data (and, on Claude Code, commands that name them)
 are still refused, and a command that reaches one indirectly isn't caught.
 **This is a real trade.** Text written by someone else (a web page, an email, a
 chat message) can try to steer the agent, and at this level
-nobody is asked before it runs a command or changes a file. Choose Auto or Ask
-for a chat that reads text from people you don't trust.
-What Full access does not cover is an app the AI reaches as a tool. A tool you
-set up in Claude Code yourself (an MCP server) still asks with Allow and Deny
-each time, unless your own Claude Code settings already allow it, and
-posting, sending or changing something through an online app or Composio that
-you switched on for the chat is still a draft that waits for your Approve.
+nobody is asked before it runs a command, changes a file or uses one of your
+tools. Choose Auto or Ask for a chat that reads text from people you don't trust.
+**The tools you set up in your AI yourself are part of it.** An MCP server in
+your own Claude Code (a browser tool such as Playwright, or an app you connected
+to your Claude account) runs without a card, whatever it can do: if it can send,
+post or delete, so can the chat. Remove it there, or choose Ask, to be asked.
+What Full access does not cover is an online app you connected for the company
+in Alacrán, or Composio. Posting, sending or changing something through one is a
+draft that waits for your Approve, and if the AI calls such an online app's tool
+directly instead, that is a card with Allow and Deny (unless your own Claude Code
+settings already allow it).
 **Google, Outlook, GitHub and Beeper are not in that group.** They are
 command-line tools, so to the chat they are commands: at Full access nothing
 asks before one sends or changes something. At Auto Alacrán shows no card for
@@ -210,7 +214,8 @@ only the AI tool's own check might stop one. The assistant is told to stop
 before sending, which is an instruction and not a lock. Choose Ask (Claude Code
 and Google Antigravity) to be asked first. A command can also reach a website or an app's API on its own (`curl`,
 for one), which is part of the trade above. Runs with nobody there still refuse
-every request, and a team's planner and checker still change no file.
+every request, and a team's planner and checker still change no file and ask
+before they use a tool.
 
 At **Auto**, the chat works like your Terminal: Claude Code
 runs in its own auto mode (`--permission-mode auto`, the mode a Terminal with

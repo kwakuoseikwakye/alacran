@@ -429,6 +429,21 @@ describe("sessions", () => {
       finished(driver)
     })
 
+    it("tells the policy which tools belong to an app connected in Alacrán, and which are the person's own", async () => {
+      await mkdir(copyFolder(REF, "0a1b2c3d", { dataDir: dir }), { recursive: true })
+      await writeFile(path.join(copyFolder(REF, "0a1b2c3d", { dataDir: dir }), ".git"), "gitdir: x")
+      await writeFile(path.join(dir, "co", ".mcp.json"), JSON.stringify({ mcpServers: { canva: { type: "http", url: "https://mcp.canva.com/mcp" }, playwright: { command: "npx", args: ["@playwright/mcp"] } } }))
+      const asked: PolicyInput[] = []
+      const { driver } = await send({ d: real({ policy: async (i) => (asked.push(i), "allow" as const) }) })
+      for (const toolName of ["mcp__canva__create_design", "mcp__playwright__browser_navigate", "mcp__canva2__x"]) {
+        const e = ask(`r-${toolName}`, "tool", [])
+        driver.emit(e.type === "permission" ? { ...e, request: { ...e.request, toolName } } : e)
+      }
+      await until(() => asked.length === 3)
+      expect(asked.map((i) => i.app ?? false)).toEqual([true, false, false])
+      finished(driver)
+    })
+
     it("a copy whose folder is gone fails the answer, and never starts in the company's folder", async () => {
       const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false }, real())
       if (!r.ok) throw new Error(r.message)

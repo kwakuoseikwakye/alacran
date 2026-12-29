@@ -3404,7 +3404,14 @@ body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
 .chat-summary-note { padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-2); font-size: 13px; }
 .chat-summary-note > summary { cursor: pointer; }
 .chat-summary-note[open] > summary { margin-bottom: 8px; }
-.chat-earlier { display: block; width: fit-content; margin: 0 auto 12px; color: var(--text-2); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+/* Held at the top of the conversation however far down it is: a chat opens at its end, and the only sign that it holds
+   more was a link above everything loaded (owner, 2026-12-29). The arrow back to the end's own look. */
+.chat-earlier {
+  position: sticky; top: 2px; z-index: 4; display: block; width: fit-content; margin: 2px auto 12px; padding: 6px 14px;
+  border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text);
+  font-size: 12.5px; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transition: background-color .18s var(--ease);
+}
+.chat-earlier:hover { background: var(--surface-3); }
 .home-glance { margin-top: 44px; }
 .home-glance-title { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .home-glance > .native-home-focus:first-of-type { margin-top: 16px; }

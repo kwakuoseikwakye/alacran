@@ -63,7 +63,7 @@ describe("LevelPill", () => {
 
   it("each level says what it means under its name", () => {
     const out = menuHtml(["ask", "auto-edits", "full-access"])
-    for (const means of ["You approve each step", "Works on its own, and asks before the riskier steps", "Runs commands and opens files without asking. Connected apps still ask"]) expect(out).toContain(means)
+    for (const means of ["You approve each step", "Works on its own, and asks before the riskier steps", "Works like your Terminal: runs commands, opens files and uses your tools without asking"]) expect(out).toContain(means)
   })
 
   it("the pill names the level", () => {

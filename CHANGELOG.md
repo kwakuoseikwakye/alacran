@@ -18124,3 +18124,47 @@ dots in the sidebar and on the card while it worked, the red dot after it ended 
 the dot gone on opening it. Then the cards at 1280 and 390 wide, the icon rail, Side by side, dragging a card by its name
 and by a chat row, opening a chat from its card with the keyboard, and reduced motion. The website's own test suite
 passes with the restored images.
+
+## v309 (2026-12-29): the chat keeps up, earlier messages are in reach, and Full access stops asking
+
+### What's new for you (improvement)
+At Full access the chat now runs the tools you set up yourself without asking, like your Terminal does.
+- A browser tool such as Playwright no longer stops for Allow each time. That is true of any tool you added to your AI, including one that can send or delete, so choose Ask if you want to be asked.
+- Online apps you connected in Alacrán still wait for your OK before they send or change anything.
+- The chat now follows the answer all the way down: steps, cards and progress as well as words. Move up and it leaves you there.
+- "Show earlier messages" stays at the top of the chat, so you no longer have to scroll up to find it. It takes you to where the older messages end.
+
+Owner request (2026-12-29): "Show earlier messages" is not visible unless you scroll up; a chat in progress does not scroll
+down when new messages come in; and "whatever the terminal has access to execute the chat should have the same
+permissions, for eg. Playwright, every time I need to accept permissions". Built directly, not through the dev team.
+
+**Following the answer.** The cause: the chat scrolled when the answer's words changed, and only then. Steps and Allow cards
+arrive without a word, so they landed below the fold. Then its own late scroll event found the end out of reach and took
+that for the person leaving, and it stopped following for good. Now `onGrowth` watches the size of the log and what is in
+it, whatever caused it, and `follows` stops only when the view has moved up. Opening the steps or a draft to read stops it
+too, or the thing opened would be pushed away. Measured on the old code: up to 230 px of the answer out of view whenever steps
+appeared. Now: none in 541 frames of an answer.
+
+**Earlier messages.** The link was the first thing in the log, which opens at its end, so it was always out of view. It is now a
+pill held at the top. Pressing it used to leave a chat at its end where it was, so nothing seemed to happen; it now goes
+to where the older messages meet the rest. A second fault showed up while checking: pressed during an answer, the link vanished and no
+messages came, because the page ignored everything the server sent while an answer was being written. It now takes what came before its
+first message, and still nothing else.
+
+**Full access.** `decide()` says yes to every tool the person set up themselves, in Claude Code (`tool`) and in Codex and Google
+Antigravity (`other`). This reverses the rule of 2026-12-23 that a connected app stays a card. Still refused: Alacrán's own saved
+keys, a change by a team's planner or checker, and everything when nobody is there. Still a card: a tool the planner or
+checker uses, and a tool of an online app connected in Alacrán for that company. That last one was nearly lost. Such an app is loaded with its
+writing tools, the assistant is only told to draft instead of calling them, and four screens promise that what it sends
+waits for an OK. The card is what keeps that promise, so the session now tells `decide()` which tools are those (`app`).
+
+**Rejected.** Running Claude Code with `bypassPermissions`: nothing would reach `decide()`, so nothing could be refused. A list of
+known harmless tools: the owner's rule is what the Terminal can do, not what we have heard of. A scroll call beside each new kind of
+content: that is how steps and cards were missed.
+
+**Left open.** If Claude Code can't say which models it offers, a chat falls back to Ask, as before.
+
+**Checked by running it**, on a production build with a throwaway company and a stand-in for the AI, never a real one: a long chat
+at Full access (no card for Playwright, one for an app connected in Alacrán), the same chat at Ask (every card in view), a new chat at phone width with reduced motion,
+moving up a little during an answer, the arrow back, opening the steps, and "Show earlier messages" pressed during an answer.
+Codex and Google Antigravity were checked by their tests only, and so was a real Playwright.

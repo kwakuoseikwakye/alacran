@@ -26,7 +26,7 @@ export type AgentChoice = AgentCatalog & { levels: Level[] }
  * The levels each agent offers. A level is offered only once it is here. Auto (stored as `auto-edits`) runs Claude
  * Code in its own auto mode, like the owner's Terminal (owner, 2026-12-12): its classifier decides commands, and
  * every change its file tools make still meets `decide()`'s realpath check. Full access never
- * asks about a command or a file, still asks about a connected app, and is the default (owner, 2026-12-23). Approve
+ * asks about a command, a file or a tool, and is the default (owner, 2026-12-23 and 2026-12-29). Approve
  * for me still waits on its live check.
  */
 // Codex has Auto only: in its read-only mode (the one that asks) it declined every edit, even after the person

@@ -67,7 +67,7 @@ describe("claudeEngineArgs", () => {
     for (const level of ["auto-edits", "approve-for-me"] as const) expect(after(args({ selection: { ...SELECTION, level } }), "--permission-mode")).toBe("auto")
     expect(after(args({ selection: { ...SELECTION, level: "ask" } }), "--permission-mode")).toBe("manual")
     const full = args({ selection: { ...SELECTION, level: "full-access" } })
-    // Never bypassPermissions: that mode asks nobody, connected apps included. decide() says yes to commands and files.
+    // Never bypassPermissions: that mode asks nobody. decide() says yes, except to Alacrán's own saved keys.
     expect(after(full, "--permission-mode")).toBe("manual")
     expect(JSON.parse(after(full, "--settings"))).toEqual({})
   })

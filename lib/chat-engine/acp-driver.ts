@@ -43,7 +43,7 @@ type AcpConfig = {
 export const ACP_AGENTS: Record<AcpAgentId, AcpConfig> = {
   // Modes from session/new: default ("Ask before edits and commands"), accept-edits, auto ("Approve edits and safe
   // commands; ask before irreversible actions"), plan. Full access runs in auto too: `decide()` says yes to the
-  // commands and files it still asks about, and a connected app stays a card.
+  // commands, files and tools it still asks about.
   "google-antigravity": { command: "agy", args: ["acp"], modes: { ask: "default", auto: "auto" } },
   // Modes from session/new: read-only ("Requires approval to edit files and access the internet"), workspace-write,
   // agent ("Auto review: only ask for actions detected as potentially unsafe", Codex's own default), agent-full-access.

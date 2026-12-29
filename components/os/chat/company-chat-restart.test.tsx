@@ -136,6 +136,9 @@ describe("AC6: Show earlier messages", () => {
     const link = find(ChatView(view({ thread, earlierHref: `/c/acme/chat/${CHAT}?earlier=1` })), (el) => el.props.className === "chat-earlier")[0]
     expect(link.props).toMatchObject({ href: `/c/acme/chat/${CHAT}?earlier=1`, scroll: false })
     expect(text(link)).toBe("Show earlier messages")
+    // Pressing it notes where the conversation begins, so the chat can go to what is put in above.
+    const on = { ...view().on, earlier: vi.fn() }
+    expect(find(ChatView(view({ thread, on, earlierHref: "/x" })), (el) => el.props.className === "chat-earlier")[0].props.onClick).toBe(on.earlier)
     expect(find(ChatView(view({ thread })), (el) => el.props.className === "chat-earlier")).toEqual([])
   })
 })
