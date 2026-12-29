@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import html as htmllib
 import http.server
+import json
 import math
 import os
 import pathlib
@@ -140,8 +141,10 @@ def test_http_server() -> list[str]:
         ("/departments/finances/", 200, "text/html"),
         ("/departments/content/", 200, "text/html"),
         ("/departments/messages/", 200, "text/html"),
+        ("/guides/ai-that-remembers", 200, "text/html"),
         # Crawl files and the link-preview card
         ("/robots.txt", 200, "text/plain"),
+        ("/llms.txt", 200, "text/plain"),
         ("/sitemap.xml", 200, "xml"),
         ("/og.png", 200, "image/png"),
         # Static CSS and JS assets
@@ -215,6 +218,7 @@ def test_html_dom_and_assets() -> list[str]:
         *(LANDING_DIR / page / "index.html" for page in
           ("getting-started", "how-to-use", "docs", "templates", "integrations", "use-cases", "privacy", "terms")),
         *sorted((LANDING_DIR / "departments").glob("*/index.html")),
+        *sorted((LANDING_DIR / "guides").glob("*/index.html")),
     ]
 
     for f in html_files:
@@ -312,7 +316,7 @@ def test_responsive_and_contrast() -> list[str]:
 def test_logo_and_support_widget() -> list[str]:
     """Every page carries the desktop app's scorpion and the Buy Me a Coffee widget."""
     failures = []
-    pages = [LANDING_DIR / "index.html", *sorted(LANDING_DIR.glob("*/index.html")), *sorted(LANDING_DIR.glob("departments/*/index.html"))]
+    pages = [LANDING_DIR / "index.html", *sorted(LANDING_DIR.glob("*/index.html")), *sorted(LANDING_DIR.glob("*/*/index.html"))]
     for f in pages:
         content = f.read_text(encoding="utf-8")
         rel = f.relative_to(LANDING_DIR)
@@ -332,7 +336,9 @@ def test_logo_and_support_widget() -> list[str]:
 SITE = "https://www.alacran.app"
 ROUTES = ["/", "/getting-started", "/how-to-use", "/docs", "/templates", "/integrations", "/use-cases",
           "/privacy", "/terms", "/departments/customers", "/departments/finances",
-          "/departments/content", "/departments/messages"]
+          "/departments/content", "/departments/messages",
+          "/guides/ai-that-remembers", "/guides/claude-code-for-business", "/guides/claude-cowork-alternative",
+          "/guides/claude-code-codex-linux"]
 DL_FILES = ["releases/latest/download/Alacran-arm64.dmg", "releases/latest/download/Alacran-x64.dmg",
             "releases/latest/download/Alacran.deb"]
 SOCIAL_TAGS = ["og:type", "og:site_name", "og:url", "og:title", "og:description", "og:image",
@@ -663,6 +669,72 @@ def test_third_party_loads() -> list[str]:
     return out
 
 
+def words(html: str) -> str:
+    """What a reader of the text alone gets: no tags, no drawn-by-CSS words, single spaces."""
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", "", html))).strip()
+
+
+def search_failures(content: str, route: str) -> list[str]:
+    """What a search result or an AI answer is made from: title, description, headline and structured data."""
+    out = []
+    title = htmllib.unescape(re.search(r"<title>(.*?)</title>", content)[1])
+    desc = meta_tags(content).get("description", "")
+    if not 20 <= len(title) <= 60:
+        out.append(f"{route}: the title has {len(title)} characters; past 60 a search result cuts it off")
+    if not 70 <= len(desc) <= 160:
+        out.append(f"{route}: the description has {len(desc)} characters, want 70 to 160")
+    if "Alacr" not in title and "Alacr" not in words(region(content, "main")):
+        out.append(f"{route}: never names Alacrán")
+    graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', content, re.S)[1])["@graph"]
+    page_text = words(region(content, "main"))
+    asked = re.findall(r"<details><summary>(.*?)<span", content)
+    given = [q for node in graph if node["@type"] == "FAQPage" for q in node["mainEntity"]]
+    if [words(q) for q in asked] != [q["name"] for q in given]:
+        out.append(f"{route}: the questions in the structured data are not the ones on the page")
+    for q in given:
+        if not q["acceptedAnswer"]["text"] or q["acceptedAnswer"]["text"][:80] not in page_text:
+            out.append(f"{route}: the structured answer to {q['name']!r} is not on the page")
+    if any(k in json.dumps(graph) for k in ("aggregateRating", '"review"', "reviewCount")):
+        out.append(f"{route}: claims a rating or review; there are none")
+    if route != "/":
+        md = re.search(r'<link rel="alternate" type="text/markdown" href="([^"]+)">', content)
+        if not md or not (LANDING_DIR / md[1].removeprefix(SITE + "/")).is_file():
+            out.append(f"{route}: no link to a Markdown copy that exists")
+    return out
+
+
+def test_search() -> list[str]:
+    out, pages = [], all_pages()
+    for route, content in pages.items():
+        out += search_failures(content, route)
+    for what, pattern in (("title", r"<title>(.*?)</title>"), ("description", r'name="description" content="(.*?)"')):
+        seen = [re.search(pattern, c)[1] for c in pages.values()]
+        out += [f"two pages share the {what} {t!r}" for t in {t for t in seen if seen.count(t) > 1}]
+    on_disk = {"/" if f.parent == LANDING_DIR else "/" + f.parent.relative_to(LANDING_DIR).as_posix() for f in LANDING_DIR.glob("**/index.html")}
+    sitemap = {u.removeprefix(SITE) for u in re.findall(r"<loc>(.*?)</loc>", (LANDING_DIR / "sitemap.xml").read_text(encoding="utf-8"))}
+    if not on_disk == sitemap == set(ROUTES):
+        out.append(f"pages, sitemap.xml and ROUTES differ: {sorted((on_disk | sitemap | set(ROUTES)) - (on_disk & sitemap & set(ROUTES)))}")
+    llms = (LANDING_DIR / "llms.txt").read_text(encoding="utf-8")
+    out += [f"llms.txt does not list {r}" for r in ROUTES if r != "/" and f"({SITE}{r}.md)" not in llms]
+    home = pages["/"]
+    h1 = words(re.search(r"<h1>(.*?)</h1>", home, re.S)[1])
+    if h1 != "AI that remembers your business.":
+        out.append(f"/: the headline reads {h1!r} to a search engine")
+    summary = re.search(r"^> (.+)$", llms, re.M)[1]
+    if summary not in words(region(home, "main")):
+        out.append("llms.txt describes Alacrán in other words than the home page's answer to 'What is Alacrán?'")
+    for route in (r for r in ROUTES if r.startswith("/guides/")):
+        out += [f"{r}: the footer does not link to {route}" for r, c in pages.items() if f'href="{route}"' not in region(c, "footer")]
+    # Self-test: a title that is too long, an answer changed only in the data, and an invented rating must each fail.
+    real = pages["/guides/ai-that-remembers"]
+    for name, broken in (("a long title", real.replace("<title>", "<title>" + "x" * 40)),
+                         ("an answer that is not on the page", real.replace('"text": "', '"text": "Not on the page. ', 1)),
+                         ("an invented rating", real.replace('"@graph": [', '"@graph": [{"@type": "Thing", "aggregateRating": 5}, ', 1))):
+        if broken == real or not search_failures(broken, "/guides/ai-that-remembers"):
+            out.append(f"search check did not notice {name}")
+    return out
+
+
 def test_a11y_static() -> list[str]:
     css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
     return ["v7.css removes a focus outline"] if re.search(r"outline\s*:\s*(none|0)\b", css) else []
@@ -835,6 +907,7 @@ def main() -> int:
         ("Home: the demo, the three levels and the captures", test_home),
         ("Copy rules: no borrowed vendor name, no invented claims", test_copy_rules),
         ("No undisclosed third-party loads", test_third_party_loads),
+        ("Search and AI: titles, descriptions, structured data, sitemap, llms.txt", test_search),
         ("Static accessibility: focus outlines kept", test_a11y_static),
         ("Terms page has its text and headings", test_terms_page),
         ("Department pages show an exchange and name their limits", test_department_copy),

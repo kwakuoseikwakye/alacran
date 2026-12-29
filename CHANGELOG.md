@@ -18208,3 +18208,40 @@ you" on the page, as it does in the app. A tour that plays by itself: one moving
 
 **Left out on purpose.** Slack and Stripe are on the app's Apps page, but nothing in chat uses them yet, so the site
 doesn't offer them. The README's own screenshots still show the old sidebar.
+
+## v311 (2026-12-29): the website, findable
+
+Owner request (2026-12-29): fix the site's search and AI-search side, its metadata and `llms.txt`, around what people really type,
+without the dev team. A website change only, so there is no What's new block.
+
+**What was wrong.** Nothing was blocked: search and AI crawlers could already open every page. The words were the problem. Titles
+said "Money" and "Everyday use", and no page used the phrases people type. A search for the name and the address together
+did not find the site at all. The headline read "AI that forgets remembers your business." to anything that reads text.
+
+**Where the words came from.** Google's own search suggestions for about fifty phrases. They show how people word a
+question, not how many ask it, so no search volumes are claimed anywhere. The list, and the page that answers each
+phrase, is in `docs/website-copy.md`.
+
+**Four new pages under `/guides`**, one for each question the site did not answer: giving AI a memory of a business, Claude Code
+without coding, an open-source alternative to Claude Cowork, and Claude Code and Codex on Linux. Each answers first
+and mentions Alacrán second, and the comparison says when Cowork is the better choice. What they say about other
+products was read on those companies' own pages that day and is linked. That mattered: several articles say Cowork
+does not run on Linux, and Anthropic's page lists it as a beta.
+
+**One set of facts.** The documentation opens with "At a glance" and "Is it right for you?", which also says who should look
+elsewhere. `build-md.py` copies both, and the known limits, to the top of `llms.txt`. The home page's answer to "What is Alacrán?"
+is the first line of `llms.txt`, word for word.
+
+**Structured data** now has the name without its accent, the code's address, the features, breadcrumbs, and the questions
+of every page that has some, made from the same blocks that are drawn. Each page links to its Markdown copy.
+
+**Said plainly.** Google states that it ignores `llms.txt` and needs no special markup for its AI answers. The file is kept because
+it is free to keep and some tools read it, not because it lifts a ranking.
+
+**Rejected.** A page for every phrase: near-copies of one page are what search engines punish. Ratings in the structured data: there are none. Listing
+each AI crawler in `robots.txt`: the file already lets everyone in.
+
+**The site's test** checks title and description lengths, that no two pages share one, that the structured answers are on the
+page, that nobody adds a rating, and that the pages, `sitemap.xml` and `llms.txt` list the same things.
+
+**Also.** `landing/f330285ab92b3cb4b6e5a5ddac118d93.txt` is a public key file for IndexNow, which tells Bing and others that a page changed. It is not a secret.

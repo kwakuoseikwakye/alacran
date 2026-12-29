@@ -1,4 +1,4 @@
-# Everyday use
+# Use AI in your business, every day
 
 You don't have to learn the whole app. These are the habits that make the memory worth having.
 

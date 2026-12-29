@@ -1,27 +1,90 @@
 # Alacrán
 
-> Alacrán is a desktop app for Mac and Linux that lets you chat with your own AI about your company. What it learns is kept in plain files, in a folder you own, so you never explain the business twice. Free and open source.
+> Alacrán is a free, open-source desktop app for Mac and Linux that gives your AI a lasting memory of your business. You chat with your own Claude Code, Codex or Google Antigravity, and what it learns is kept in plain files, in a folder you own.
+
+## At a glance
+
+| Fact | Answer |
+| --- | --- |
+| What it is | A desktop app where you chat with your own AI about your business, and it remembers, in plain files you own |
+| Who it's for | Founders and business owners who run the daily work themselves. No coding needed |
+| Price | Free. Your AI account may cost money |
+| Licence | Open source, MIT. [The code is on GitHub](https://github.com/kwakuoseikwakye/alacran) |
+| Runs on | Mac (Apple Silicon and Intel), Debian and Ubuntu |
+| AI it chats with | Claude Code, Codex and Google Antigravity |
+| Where your files are | In a folder on your computer. What you ask, and what the AI reads to answer, goes to the AI you picked |
+| Account needed | None for Alacrán. One with the AI you use |
+| Made by | One person, independent of the AI companies. There is no support contract |
+| Name | Alacrán, also written Alacran |
+
+## Is it right for you?
+
+It is a good fit if:
+
+- You explain the same business to an AI again and again.
+
+- You want to see what the AI knows about you, and correct it.
+
+- You already use Claude Code, Codex or Google Antigravity, or are ready to.
+
+- You run more than one company and want them kept apart.
+
+Look for something else if:
+
+- You use Windows, or want to work from your phone.
+
+- You need a whole team working in one shared account.
+
+- You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.
+
+- You need a CRM, accounting software, or a company to call for support.
+
+## Known limits
+
+- The Mac app isn't notarized by Apple, so the first install needs one line in Terminal.
+
+- There is no Windows version, phone app or hosted service.
+
+- Online apps and Composio work in chat with Claude Code only.
+
+- Jobs and routines run only while Alacrán is open.
+
+- It is a one-person project with no support contract.
+
+## Get it
+
+- [Download for Mac (Apple Silicon)](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg)
+- [Download for Mac (Intel)](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg)
+- [Download for Debian or Ubuntu](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb)
+- [Source code](https://github.com/kwakuoseikwakye/alacran)
 
 Every page below has a Markdown version at the same address with `.md` added. All of it in one file: https://www.alacran.app/llms-full.txt
 
 ## Start here
 
-- [Set up Alacrán | Install it and get your first answer](https://www.alacran.app/getting-started.md): Install Alacrán on a Mac or Linux computer, connect your AI, name your company and get a first useful answer. Step by step, no coding.
-- [Everyday use | Getting the most from Alacrán](https://www.alacran.app/how-to-use.md): Ask, tell, decide, hand over and repeat. The everyday habits that keep your company's memory true and make your AI useful in Alacrán.
-- [Alacrán documentation | Files, levels, jobs, skills and data](https://www.alacran.app/docs.md): How Alacrán works: the company folder, the Save card, Full access, Auto and Ask, jobs and routines, skills, which AI can do what, and where data goes.
+- [Install Alacrán on a Mac, Ubuntu or Debian | Setup guide](https://www.alacran.app/getting-started.md): Install Alacrán, connect Claude Code or another AI, name your company and get a first useful answer about your own business. Step by step, no coding.
+- [How to use AI in your business every day | Alacrán](https://www.alacran.app/how-to-use.md): Simple habits for running a business with AI: ask your own files, record why you decided something, hand over real work, and get a weekly plan by itself.
+- [Alacrán documentation | Memory files, access levels, skills](https://www.alacran.app/docs.md): What Alacrán is, what it costs and what it runs on. Then how it works: the company folder, Full access, Auto and Ask, jobs, skills, and where data goes.
+
+## Questions people ask
+
+- [How to make Claude or ChatGPT remember your business](https://www.alacran.app/guides/ai-that-remembers.md): Stop explaining your company in every chat. Four ways to give AI a lasting memory of your business, what each is good for, and a prompt to start with.
+- [Claude Code for non-coders and business owners | Alacrán](https://www.alacran.app/guides/claude-code-for-business.md): Claude Code isn't only for programmers. What a business owner can do with it, how to use it without living in a terminal, and what to be careful about.
+- [Claude Cowork alternative: open source, for Mac and Linux](https://www.alacran.app/guides/claude-cowork-alternative.md): How Alacrán compares with Claude Cowork: price, which AI you can use, where your files and memory live, and when Cowork is the better choice.
+- [Claude Code and Codex desktop app for Linux | Alacrán](https://www.alacran.app/guides/claude-code-codex-linux.md): How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.
 
 ## Reference
 
-- [Starter packs | Ready-made commands for your kind of work](https://www.alacran.app/templates.md): Seven starting points for a company in Alacrán: general, sales, marketing, customer support, HR and people, leadership, and software engineering.
-- [Apps | Connect your AI, mail, chats and tools to Alacrán](https://www.alacran.app/integrations.md): What Alacrán connects to: Claude Code, Codex, Google Antigravity, Google, Outlook, GitHub, Beeper, Notion, Figma, social media and more, and what each can do.
-- [Use cases | What to ask Alacrán first](https://www.alacran.app/use-cases.md): Real things to ask an AI that knows your company: plan the week, answer a customer, prepare a proposal, record a decision, and catch up on messages.
+- [AI skills for sales, marketing, support and HR | Alacrán](https://www.alacran.app/templates.md): Seven free starter packs of ready-made AI commands and skills: general, sales, marketing, customer support, HR, leadership and software engineering.
+- [Connect AI to Gmail, Outlook, WhatsApp, GitHub | Alacrán](https://www.alacran.app/integrations.md): What Alacrán connects to and what each app can really do: Claude Code, Codex, Google Antigravity, Gmail, Outlook, WhatsApp through Beeper, Notion and more.
+- [AI for small business owners: what to ask first | Alacrán](https://www.alacran.app/use-cases.md): Real things to ask an AI assistant that knows your small business: plan the week, answer a customer, write a proposal, catch up on messages, check costs.
 
 ## Departments
 
-- [Customers | Follow-ups that remember the last conversation](https://www.alacran.app/departments/customers.md): Keep what you know about each customer in plain files, and let your AI prepare follow-ups and proposals from it. You approve and send.
-- [Money | Ask questions about your own income and costs](https://www.alacran.app/departments/finances.md): Keep income and costs in a plain file and ask your AI what changed. Alacrán prepares the picture and the questions. It doesn't pay or move money.
-- [Content | Posts that start from what you really sell](https://www.alacran.app/departments/content.md): Plan and draft posts, emails and campaigns from your own company facts and past work. Your AI drafts in Alacrán, and you decide what gets published.
-- [Messages | Find out who is waiting for an answer](https://www.alacran.app/departments/messages.md): Let your AI read your mail and chats, tell you who needs an answer, and draft the replies from what your company knows. The standard checks only read.
+- [AI for customer follow-ups and proposals | Alacrán](https://www.alacran.app/departments/customers.md): Keep what you know about each customer in plain files, and let your AI prepare follow-ups and proposals from it. You check them before they go out.
+- [Ask AI about your business income and costs | Alacrán](https://www.alacran.app/departments/finances.md): Keep income and costs in a plain file and ask your AI what changed and what to check. It prepares the picture and the questions. There is no payment feature.
+- [AI for small business marketing and social posts | Alacrán](https://www.alacran.app/departments/content.md): Plan and draft posts, emails and campaigns from your own company facts and past work, so they sound like you. You decide what gets published.
+- [Summarize WhatsApp and unread email with AI | Alacrán](https://www.alacran.app/departments/messages.md): Let your AI read your email, WhatsApp and other chats, tell you who is waiting for an answer, and draft the reply. The standard checks only read.
 
 ## Legal
 

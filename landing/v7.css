@@ -88,6 +88,7 @@ details[open] > .menu { animation: drop .22s var(--ease); }
 .hero h1 { font-size: clamp(2.7rem, 6.2vw, 5.6rem); line-height: .98; letter-spacing: -.045em; font-weight: 660; font-stretch: 116%; }
 .hero h1 > span { display: block; }
 del { position: relative; display: inline-block; color: rgb(255 255 255 / .58); text-decoration: none; }
+del::before { content: attr(data-w); }
 del::after { content: ""; position: absolute; left: -.05em; right: -.07em; top: 57%; height: .1em; border-radius: 1em; background: #fff; transform-origin: 0 50%; }
 .hero-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px 56px; align-items: end; margin-top: clamp(24px, 3vw, 40px); }
 .hero .lede { color: #fff; max-width: 32em; }
@@ -261,9 +262,9 @@ details[open] > summary .plus::after { transform: none; }
 
 /* ---------- footer ---------- */
 .foot { padding: 64px 0 40px; font-size: 1rem; }
-.foot-top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 40px 56px; }
-.foot-brand p { margin-top: 14px; max-width: 18em; color: var(--text-2); }
-.foot-cols { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 32px; }
+.foot-top { display: grid; gap: 40px; }
+.foot-brand p { margin-top: 14px; color: var(--text-2); }
+.foot-cols { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.5fr 1fr; gap: 32px; }
 .foot h2 { margin-bottom: 10px; font: 600 1rem/1.4 var(--sans); letter-spacing: 0; }
 .foot-cols a { display: block; width: fit-content; padding: 5px 0; color: var(--text-2); text-decoration: none; }
 .foot-cols a:hover { color: var(--text); text-decoration: underline; text-decoration-color: var(--red); }
@@ -380,7 +381,6 @@ dialog[open] { animation: rise .28s var(--ease); }
 @media (max-width: 1100px) {
   .docs { grid-template-columns: 168px minmax(0, 1fr); }
   .toc { display: none; }
-  .foot-top { grid-template-columns: 1fr; }
   .agents { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
@@ -403,6 +403,7 @@ dialog[open] { animation: rise .28s var(--ease); }
   .day-copy, #faq h2 { position: static; }
   .docs { grid-template-columns: minmax(0, 1fr); }
   .side { display: none; }
+  .foot-cols { grid-template-columns: repeat(3, 1fr); }
   .item { grid-template-columns: minmax(0, 1fr); padding: 40px 0; }
   .cta-art { position: static; width: 100%; padding: 0 var(--gut) 28px; }
   .cta-art img { position: static; width: 128px; translate: none; }
