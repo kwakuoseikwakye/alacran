@@ -8,7 +8,7 @@ import type { CompanyTerminalStatus } from "@/lib/terminal/sessions"
 export type AgentTerminalStatusProps = {
   agentId: string
   initialStatus?: CompanyTerminalStatus
-  layout: "callout" | "panel" | "spinner"
+  layout: "row" | "panel" | "spinner"
 }
 
 const DEFAULT_STATUS: CompanyTerminalStatus = {
@@ -75,27 +75,13 @@ export function AgentTerminalStatus({
     return <span className="terminal-live-spinner" role="status" aria-label={labelText} title={labelText} />
   }
 
-  if (layout === "callout") {
+  // A line on the company's card, beside its chats.
+  if (layout === "row") {
     return (
-      <div
-        className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-300"
-        role="status"
-        aria-label={labelText}
-      >
-        <div className="flex items-center gap-2">
-          <span className="relative flex size-2 shrink-0">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-          </span>
-          <Terminal className="size-3.5 shrink-0 text-emerald-400" />
-          <span className="font-semibold text-emerald-300">{labelText}</span>
-        </div>
-        {status.count > 1 && (
-          <span className="font-mono text-[10px] text-emerald-400/80">
-            {status.count} tabs
-          </span>
-        )}
-      </div>
+      <p className="company-tile-row" data-live>
+        <Terminal aria-hidden strokeWidth={1.8} />
+        <span className="company-tile-words">{status.count > 1 ? `${labelText} (${status.count} tabs)` : labelText}</span>
+      </p>
     )
   }
 

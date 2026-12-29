@@ -8,10 +8,12 @@ globalThis.React = React
 const h = vi.hoisted(() => ({
   markChatRead: vi.fn(),
   refresh: vi.fn(),
+  signals: vi.fn(),
   effects: [] as Array<() => void>,
   ref: { current: false },
 }))
 vi.mock("@/lib/assistant/actions", () => ({ markChatRead: h.markChatRead }))
+vi.mock("@/components/os/chat-marks", () => ({ refreshChatSignals: h.signals }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: h.refresh }) }))
 // No DOM in this suite: run the component as a function and collect its effect.
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), useRef: () => h.ref, useEffect: (fn: () => void) => void h.effects.push(fn) }))
@@ -27,7 +29,7 @@ const mount = () => {
   h.effects[0]()
   h.effects[0]()
 }
-beforeEach(() => { h.markChatRead.mockReset(); h.refresh.mockReset() })
+beforeEach(() => { h.markChatRead.mockReset(); h.refresh.mockReset(); h.signals.mockReset() })
 
 describe("unread", () => {
   it("only the mounted ClearUnread effect can clear a marker, and only the chat page mounts it", () => {
@@ -51,6 +53,7 @@ describe("unread", () => {
     expect(h.markChatRead).toHaveBeenCalledTimes(1)
     expect(h.markChatRead).toHaveBeenCalledWith("acme", "c1")
     expect(h.refresh).toHaveBeenCalledTimes(1)
+    expect(h.signals).toHaveBeenCalledTimes(1)
   })
   it("does not refresh when the chat was already read, or on a refusal", async () => {
     h.markChatRead.mockResolvedValue({ ok: true, cleared: false })
@@ -60,6 +63,7 @@ describe("unread", () => {
     mount()
     await new Promise((r) => setTimeout(r))
     expect(h.refresh).not.toHaveBeenCalled()
+    expect(h.signals).not.toHaveBeenCalled()
   })
   it("the dot has a text label, and the collapsed rail's aria-label says unread", () => {
     expect(renderToStaticMarkup(<UnreadDot />)).toContain("(unread)")

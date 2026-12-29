@@ -1,33 +1,32 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { AlacranMark } from "./alacran-mark"
-import { MARK_BEADS, MARK_BOX, MARK_CLAWS, MARK_FANG } from "./alacran-mark-shapes"
 globalThis.React = React
+vi.mock("@/components/alacran-logo.png", () => ({ default: { src: "/logo.png", width: 600, height: 626 } }))
 
-const launch = fs.readFileSync(path.join(__dirname, "..", "scripts", "launch.html"), "utf8")
+import { AlacranMark } from "./alacran-mark"
+
+const read = (file: string) => fs.readFileSync(path.join(__dirname, "..", file))
+const launch = read("scripts/launch.html").toString("utf8")
+/** A PNG's own width and height, from its header. */
+const size = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)]
 
 describe("the Alacrán mark", () => {
-  it("is a square of real vector that takes the brand colour from the token", () => {
-    const svg = renderToStaticMarkup(<AlacranMark className="w-10" />)
-    expect(svg).toContain(`viewBox="0 0 ${MARK_BOX} ${MARK_BOX}"`)
-    expect(svg).toContain('fill="var(--brand)"')
-    expect(svg).toContain('aria-hidden="true"')
-    expect(svg.match(/<circle/g)).toHaveLength(MARK_BEADS.length)
-    expect(svg.match(/<path/g)).toHaveLength(MARK_CLAWS.length + 1)
+  it("is the scorpion artwork, sized by width so it is never squashed", () => {
+    const html = renderToStaticMarkup(<AlacranMark className="w-10" />)
+    expect(html).toContain('src="/logo.png"')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain("h-auto")
     // Its own size wins over the default one.
-    expect(svg).toContain("w-10")
-    expect(svg).not.toMatch(/\bw-6\b/)
+    expect(html).toContain("w-10")
+    expect(html).not.toMatch(/\bw-6\b/)
   })
 
-  // scripts/generate-logo.py writes the app's shapes and the launch screen's in one run. A mark edited by
-  // hand in either place, or a run that reached only one, shows two different scorpions a second apart.
-  it("is the same drawing on the launch screen", () => {
-    for (const [cx, cy, r] of MARK_BEADS) expect(launch).toContain(`cx="${cx}" cy="${cy}" r="${r}"`)
-    for (const d of [...MARK_CLAWS, MARK_FANG]) expect(launch).toContain(`d="${d}"`)
-    expect(launch.match(/<circle/g)).toHaveLength(MARK_BEADS.length)
+  // scripts/generate-logo.py writes both in one run: two different scorpions must never ship.
+  it("is the same file in the app and on the website", () => {
+    expect(read("components/alacran-logo.png").equals(read("landing/logo.png"))).toBe(true)
   })
 })
 
@@ -35,11 +34,24 @@ describe("the Alacrán mark", () => {
 // a font, an image or a script fetched from anywhere would be a request on every launch.
 describe("the launch screen", () => {
   it("has no script and loads nothing from anywhere", () => {
-    expect(launch).toContain(`content="default-src 'none'; style-src 'unsafe-inline'"`)
-    expect(launch).not.toMatch(/<script|<link|<img|<iframe|@import|url\(|https?:\/\//i)
+    expect(launch).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`)
+    expect(launch).not.toMatch(/<script|<link|<img|<iframe|@import|https?:\/\//i)
+    // The one picture it has is inside the page.
+    expect(launch.match(/url\([^)]{0,23}/g)).toEqual(['url("data:image/png;base64,'])
+  })
+
+  it("shows the mark in the artwork's own shape", () => {
+    const png = Buffer.from(launch.match(/base64,([^"]+)"/)![1], "base64")
+    const [width, height] = size(png)
+    const [fullWidth, fullHeight] = size(read("landing/logo.png"))
+    expect(height / width).toBeCloseTo(fullHeight / fullWidth, 2)
+    // Drawn 132px wide, so this is sharp on a Retina screen; much more would only slow the first paint.
+    expect(width).toBeGreaterThanOrEqual(264)
+    expect(png.length).toBeLessThan(24_000)
   })
 
   it("stops moving under reduced motion", () => {
-    expect(launch).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\{[^}]*animation: none/)
+    // Both kinds of drawn-on layer too: the ember is a ::before and the glint an ::after.
+    expect(launch).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important/)
   })
 })

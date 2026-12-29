@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readSelection, saveSelectionImpl } from "@/lib/chat-engine/selection"
-import { appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatPinnedFile, chatUnreadFile, hasArchivedChats, LIST_MAX_CHATS, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
+import { chatAskingFile, markChatAsking, appendTurn, chatArchivedFile, chatFile, chatMarksFile, chatLockFile, chatPinnedFile, chatUnreadFile, hasArchivedChats, LIST_MAX_CHATS, listChats, markChatArchived, markChatUnread, readRecentTurns, type ChatRef } from "./conversation"
 import {
   chatFilesView,
   clearChatImpl,
@@ -131,6 +131,7 @@ describe("AC7: Clear chat", () => {
     await say(REF, "first chat")
     await say({ companyId: "acme", chatId: OTHER }, "second chat")
     await markChatUnread(REF, { dataDir: chatDir })
+    await markChatAsking(REF, "approval", { dataDir: chatDir })
     const bytes = await readFile(chatFile(REF, { dataDir: chatDir }))
     const others = { "chat-models.json": '{"acme":"opus"}', "ai-limits.json": '{"claude-code":[]}', "send-later.json": '{"v":1,"entries":[]}' }
     for (const [name, text] of Object.entries(others)) await writeFile(path.join(chatDir, name), text)
@@ -140,6 +141,7 @@ describe("AC7: Clear chat", () => {
     expect(await readFile(path.join(trash, `STAMP-chat-acme-${CHAT}.jsonl`))).toEqual(bytes)
     await expect(stat(chatFile(REF, { dataDir: chatDir }))).rejects.toThrow()
     await expect(stat(chatUnreadFile(REF, { dataDir: chatDir }))).rejects.toThrow()
+    await expect(stat(chatAskingFile(REF, { dataDir: chatDir }))).rejects.toThrow()
     await expect(stat(chatLockFile(REF, { dataDir: chatDir }))).rejects.toThrow()
     expect((await listChats("acme", { dataDir: chatDir })).map((c) => c.chatId)).toEqual([OTHER])
     for (const [name, text] of Object.entries(others)) expect(await readFile(path.join(chatDir, name), "utf-8")).toBe(text)

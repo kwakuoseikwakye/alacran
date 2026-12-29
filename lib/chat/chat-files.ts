@@ -16,6 +16,7 @@ import {
   chatLockFile,
   chatMarksFile,
   chatsRoot,
+  clearChatAsking,
   clearChatUnread,
   COMPANY_ID,
   isChatRef,
@@ -125,6 +126,7 @@ async function trashChat(companyId: string, chatId: string, words: TrashWords, d
         if (err.code !== "ENOENT") throw err
       })
       await clearChatUnread(ref, convo)
+      await clearChatAsking(ref, convo)
       await clearChatArchived(ref, convo)
       // Queued messages go with the conversation they were meant for.
       await unlink(chatQueueFile(ref, convo)).catch(() => {})

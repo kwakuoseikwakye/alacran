@@ -1,6 +1,11 @@
 import os from "node:os"
+import Link from "next/link"
+import { FileCheck, Folder, MessageCircle } from "lucide-react"
 import { ExecutorGapNote } from "@/components/executor-gap-note"
-import { Badge } from "@/components/ui/badge"
+import { ChatIcon } from "@/components/os/chat/chat-icon"
+import { ChatSignalMark, CompanyLine } from "@/components/os/chat-marks"
+import type { ChatSummary } from "@/lib/chat/conversation"
+import { ago } from "@/lib/os/ago"
 import { KIND_LABEL, type Agent, type Activity } from "@/lib/adapters/types"
 import { VerifyButton } from "@/components/verify-button"
 import { RemoveCompanyButton } from "@/components/remove-company-button"
@@ -61,26 +66,21 @@ type AgentCardProps = {
   availableGoogleAccounts?: string[]
   credentialRows?: CredentialRowFlag[]
   terminalStatus?: CompanyTerminalStatus
+  /** Tile only: the company's newest chats, what is waiting for the person's OK, and the clock both are read against. */
+  chats?: ChatSummary[]
+  waiting?: number
+  now?: Date
   /** Position in the grid, which drives the staggered entrance animation. */
   index?: number
   /**
    * Which of the two shapes this renders.
    *
-   * `"tile"` is the overview grid: identity and status, nothing to press,
-   * because the whole tile is what you press. `"panel"` is the company you
+   * `"tile"` is the overview grid: who it is, whether it needs you, and where
+   * you left off. The whole tile opens the company; a chat's row opens that chat. `"panel"` is the company you
    * have opened — a masthead and banded controls, no card chrome, since the
    * tile already showed you the card and a box inside a box says nothing.
    */
   layout?: "tile" | "panel"
-}
-
-// Type is secondary metadata, not a colour category. Keeping every badge
-// neutral prevents a list of companies from turning into a decorative rainbow.
-const KIND_BADGE_CLASS: Record<Agent["kind"], string> = {
-  pipeline: "border-border bg-muted/40 text-muted-foreground",
-  "command-set": "border-border bg-muted/40 text-muted-foreground",
-  "report-log": "border-border bg-muted/40 text-muted-foreground",
-  external: "border-border bg-muted/40 text-muted-foreground",
 }
 
 export function AgentCard({
@@ -110,64 +110,70 @@ export function AgentCard({
   availableGoogleAccounts,
   credentialRows,
   terminalStatus,
+  chats = [],
+  waiting = 0,
+  now = new Date(),
   index = 0,
   layout = "panel",
 }: AgentCardProps) {
-  // getIntegrationStatus returns prose; anything other than the "none" sentinel
-  // means a real Google account is wired up, so show the product mark.
-  const hasIntegration = integrationStatus !== NO_INTEGRATION_STATUS
-  // The folder this card is actually about. Shown because a machine with three
-  // companies of similar names is otherwise guesswork, and because it fills the
-  // space the old `justify-end` layout left empty in the middle of every card.
-  const homeDir = os.homedir()
-  const displayPath = agent.rootPath.startsWith(homeDir)
-    ? `~${agent.rootPath.slice(homeDir.length)}`
-    : agent.rootPath
-
   // ---------------------------------------------------------------- tile
   if (layout === "tile") {
+    const lastUsed = Math.max(latestActivity?.timestamp ?? 0, ...chats.map((c) => Date.parse(c.updatedAt) / 1000))
+    const homeDir = os.homedir()
+    const displayPath = agent.rootPath.startsWith(homeDir) ? `~${agent.rootPath.slice(homeDir.length)}` : agent.rootPath
     return (
       <div className="bento-card company-tile a-rise" style={{ "--d": `${index * 70}ms` } as React.CSSProperties}>
-        {/* A card in a grid: the company's glyph, then its name on a line of its
-            own (two lines before it is cut), so no name fights a badge for room. */}
-        <AgentAvatar imageUrl={avatarUrl ?? null} id={agent.id} name={agent.name} />
-        <p className="company-tile-name">{agent.name}</p>
-        <AdvancedOnly>
-          <p className="mt-1 flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={agent.rootPath}>{displayPath}</span>
-            <Badge variant="outline" className={KIND_BADGE_CLASS[agent.kind]}>
-              {KIND_LABEL[agent.kind]}
-            </Badge>
-          </p>
-        </AdvancedOnly>
-
-        <div className="company-tile-now">
-          <AgentTerminalStatus agentId={agent.id} initialStatus={terminalStatus} layout="callout" />
-          {error && <p className="text-destructive">Source unavailable: {error}</p>}
-          {!error && !latestActivity && <p className="text-muted-foreground">Nothing yet. Open it to start.</p>}
-          {!error && latestActivity && (
-            <>
-              <p className="flex items-center gap-2 font-medium">
-                {/* One colour, because every adapter hardcodes status "done"
-                    (lib/adapters/*). Make this conditional if one ever reports
-                    something else. */}
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
-                <span className="min-w-0 truncate">{latestActivity.title}</span>
-              </p>
-              <p className="pl-3.5 text-xs text-muted-foreground">
-                {new Date(latestActivity.timestamp * 1000).toLocaleString()} · {latestActivity.status}
-              </p>
-            </>
-          )}
+        <div className="company-tile-head">
+          <AgentAvatar imageUrl={avatarUrl ?? null} id={agent.id} name={agent.name} />
+          <div className="min-w-0">
+            <p className="company-tile-name">{agent.name}</p>
+            {/* One line: what needs the person, else what is working, else when it was last used. */}
+            <CompanyLine companyId={agent.id} waiting={waiting}>
+              {agent.kind !== "command-set" ? KIND_LABEL[agent.kind] : lastUsed > 0 ? `Active ${ago(lastUsed, now)}` : "Not used yet"}
+            </CompanyLine>
+          </div>
         </div>
-        <p className="company-tile-foot">
-          {hasIntegration ? (
-            <BrandIcon id="gmail" tone="brand" className="size-3.5" />
-          ) : (
-            <span className="inline-block size-1.5 shrink-0 rounded-full bg-border" aria-hidden="true" />
+
+        {/* Where they left off: every row is an icon and its words, and only a chat's row is a link. */}
+        <div className="company-tile-list">
+          {chats.map((chat) => (
+            // Not draggable itself, so dragging from a row still moves the card.
+            <Link key={chat.chatId} href={`/c/${agent.id}/chat/${chat.chatId}`} prefetch={false} draggable={false} className="company-tile-row">
+              {chat.icon ? <ChatIcon id={chat.icon} /> : <MessageCircle aria-hidden strokeWidth={1.8} />}
+              <span className="company-tile-words">{chat.title}</span>
+              <ChatSignalMark companyId={agent.id} chatId={chat.chatId} />
+            </Link>
+          ))}
+          {error ? (
+            <p className="text-destructive">Source unavailable: {error}</p>
+          ) : latestActivity ? (
+            <p className="company-tile-row" title={`Saved ${ago(latestActivity.timestamp, now)}`}>
+              <FileCheck aria-hidden strokeWidth={1.8} />
+              <span className="company-tile-words">
+                <span className="sr-only">Last saved: </span>
+                {latestActivity.title}
+              </span>
+            </p>
+          ) : chats.length === 0 ? (
+            <p>No chats yet. Open it to start one.</p>
+          ) : null}
+          {integrationStatus !== NO_INTEGRATION_STATUS && (
+            <p className="company-tile-row">
+              <BrandIcon id="notion" tone="brand" />
+              <span className="company-tile-words">{integrationStatus}</span>
+            </p>
           )}
-          <span className="truncate">{integrationStatus}</span>
-        </p>
+          <AgentTerminalStatus agentId={agent.id} initialStatus={terminalStatus} layout="row" />
+          <AdvancedOnly>
+            {/* Cut at the front: the end of a path is the part that tells two companies apart. */}
+            <p className="company-tile-row" title={agent.rootPath}>
+              <Folder aria-hidden strokeWidth={1.8} />
+              <span className="company-tile-words company-tile-path">
+                <bdi dir="ltr">{displayPath}</bdi>
+              </span>
+            </p>
+          </AdvancedOnly>
+        </div>
       </div>
     )
   }

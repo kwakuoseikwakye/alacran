@@ -89,6 +89,11 @@ export type AssistantTurn = {
 }
 export type ChatTurn = UserTurn | AssistantTurn
 
+/** What the marks beside a chat's name say: an answer is being written, or the chat is waiting for the person. */
+export type ChatSignal = "working" | "asking"
+/** Company id, then chat id. A chat that is doing neither is not there. */
+export type ChatSignals = Record<string, Record<string, ChatSignal>>
+
 /** The six reactions a card can carry. Here rather than in meta.ts so the client can use them (meta.ts reads files). */
 export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const
 export type Reaction = (typeof REACTIONS)[number]

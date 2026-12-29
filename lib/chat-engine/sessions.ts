@@ -30,10 +30,12 @@ import type { ActionStoreDeps } from "@/lib/tools/actions-store"
 import {
   appendTurn as appendTurnToFile,
   appendTurnSync,
+  clearChatAsking,
   COMPANY_ID,
   chatLockFile,
   ensureChatDir,
   isChatRef,
+  markChatAsking,
   MAX_MESSAGE_LENGTH,
   READ_ALL,
   readRecentTurns,
@@ -45,7 +47,8 @@ import { recordAiLimits } from "@/lib/chat/chat-ai-store"
 import { windowsFromEvents } from "@/lib/chat/ai-limits"
 import { assistantChatsDir, chatFile, listChats, MAX_TURN_TEXT } from "@/lib/chat/conversation"
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
-import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatTurn, type LiveAnswer, type QueuedMessage, type UserTurn } from "@/lib/chat/thread"
+import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatSignal, type ChatTurn, type LiveAnswer, type QueuedMessage, type UserTurn } from "@/lib/chat/thread"
+import { askingOf } from "@/lib/chat/asking"
 import { QUEUE_MAX, withQueue } from "@/lib/chat/queue"
 import { chatCatalogs, createAcpDriver, isAcpAgent } from "./acp-driver"
 import { createClaudeDriver, runsAuto } from "./claude-driver"
@@ -59,7 +62,7 @@ import { profileForSeed } from "@/lib/chat/seed-profile"
 import { readClaudeDefaultLevel as defaultReadLevel, type readClaudeDefaultLevel } from "./claude-default-mode"
 import { readSelection, VERIFIED_LEVELS, type AgentChoice } from "./selection"
 import type { Driver, EngineEvent, EngineSpawnFn, Seed, Selection, Step } from "./types"
-import { TEAM_WORKING, teamWorkingIn } from "@/lib/team/live"
+import { TEAM_WORKING, teamRegistry, teamWorkingIn } from "@/lib/team/live"
 
 /**
  * One live agent session per chat (spec §6.3). The session, not the page, owns
@@ -752,7 +755,11 @@ export async function settleGate(ref: ChatRef, cardId: string, approve: boolean,
   const withOutcome = (outcome: "pending" | "approved" | "not-now"): AssistantTurn => ({ ...owner, cards: owner.cards.map((c) => (c.kind === "gate" && c.id === cardId ? { ...c, outcome } : c)) })
   // Settled first, so a fresh session's transcript already reads it as approved.
   await d.appendTurn(ref, withOutcome(approve ? "approved" : "not-now"))
-  if (!approve) return { ok: true }
+  if (!approve) {
+    const left = [...latest.values()].flatMap((t) => t.cards).filter((c) => c.kind === "gate" && c.outcome === "pending" && c.id !== cardId)
+    if (left.length === 0) await clearChatAsking(ref, { dataDir: d.dataDir }).catch(() => {})
+    return { ok: true }
+  }
   const started = await startChat({ companyId: ref.companyId, chatId: ref.chatId, turnId: d.newId(), text: gateApprovalMessage(card) }, deps)
   if (started.ok) return { ok: true }
   // Nothing was sent (another answer holds the chat): the card goes back to waiting.
@@ -850,6 +857,22 @@ export async function refreshCompany(companyId: string): Promise<void> {
 /** Is an answer being written here, from the moment its message is saved until the answer is? */
 export const isAnswering = (ref: ChatRef): boolean => registry().answering.has(keyOf(ref))
 
+/**
+ * What each busy chat is doing, by `<company>/<chat>`: working from the moment its message is accepted, asking while a
+ * card waits for Allow. A team's turns run in hidden chats, so they count for the chat the team was started in, which
+ * asks whenever its team has stopped to wait for the person. In memory only; chat-status.ts adds what is on disk.
+ */
+export function liveStates(): Map<string, ChatSignal> {
+  const { places, sessions } = registry()
+  const waiting = (key: string) => sessions.get(key)?.live?.activity === "waiting"
+  const out = new Map<string, ChatSignal>()
+  for (const key of places) out.set(key, waiting(key) ? "asking" : "working")
+  for (const c of teamRegistry().controllers.values()) {
+    if (c.chatId) out.set(`${c.companyId}/${c.chatId}`, c.running && !waiting(`${c.companyId}/${c.activeChatId}`) ? "working" : "asking")
+  }
+  return out
+}
+
 /** What the chat is saying right now, or null. */
 export const liveSnapshot = (ref: ChatRef): LiveAnswer | null => snapshotOf(registry().sessions.get(keyOf(ref)))
 
@@ -946,6 +969,8 @@ async function begin(
     const replyTo = typeof input.replyTo === "string" && CARD_ID.test(input.replyTo) && !compact ? { replyTo: input.replyTo } : {}
     turn = existing ?? { v: 1, id: input.turnId, role: "user", text: compact ? COMPACT_MESSAGE : text, at: d.now().toISOString(), ...request, ...replyTo }
     if (!existing && !compact) await d.appendTurn(ref, turn)
+    // Whatever the chat asked, this is the person's reply to it.
+    if (!compact) await clearChatAsking(ref, convo).catch(() => {})
     history = withoutTurn(earlier, turn.id)
   } catch {
     await releaseLock(lock)
@@ -962,6 +987,13 @@ async function begin(
       if (!compact) await d.appendTurn(ref, fallback).catch(() => {})
       emit(keyOf(ref), { type: "end", answer: fallback })
       return fallback
+    })
+    .then(async (saved) => {
+      // Before the chat stops counting as working, so its mark goes from one to the other. A question isn't marked
+      // while the chat is open somewhere: the person is reading it.
+      const kind = compact ? null : askingOf(saved)
+      if (kind === "approval" || (kind === "question" && !registry().listeners.get(key)?.size)) await markChatAsking(ref, kind, convo).catch(() => {})
+      return saved
     })
     .finally(() => {
       registry().answering.delete(key)
