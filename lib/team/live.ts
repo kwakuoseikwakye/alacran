@@ -2,7 +2,7 @@
  * The team runs this process is running, shared by the runner and the chat so neither imports the other. What only
  * lives while the app does — whether the loop is running, which hidden chat is answering — sits here, on globalThis.
  */
-export type Controller = { companyId: string; running: boolean; stopRequested: boolean; owesFinish: boolean; activeChatId?: string }
+export type Controller = { companyId: string; /** The chat the person started the team in. */ chatId?: string; running: boolean; stopRequested: boolean; owesFinish: boolean; activeChatId?: string }
 type Registry = { controllers: Map<string, Controller>; chains: Map<string, Promise<unknown>>; pending: Set<Promise<unknown>> }
 const KEY = Symbol.for("alacran.teamRuns")
 export const teamRegistry = (): Registry =>

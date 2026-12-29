@@ -16,11 +16,16 @@ import { listGoogleAccountEmails } from "@/lib/google-accounts"
 import { getAgentCardFlags } from "@/lib/agent-card-flags"
 import { isAppManagedSkillPath } from "@/lib/vendored-skills"
 import { listPendingReviews } from "@/lib/company-commands/pending-reviews"
+import { listChats } from "@/lib/chat/conversation"
+import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { getRunSignals } from "@/lib/company-commands/run-signals"
 import { departmentsByPath } from "@/lib/skills/departments"
 import { getCompanyTerminalStatus } from "@/lib/terminal/sessions"
 import { enterCompany } from "@/lib/enter-company"
 import { listLiveLinksImpl } from "@/lib/sharing/actions-impl"
+
+/** How many of a company's newest chats its card lists. */
+const CARD_CHATS = 3
 
 /**
  * The one workspace — what used to be `/` (Agents) and `/skills` (files).
@@ -95,7 +100,12 @@ export async function WorkspaceView({
   const cards = await Promise.all(
     activityResults.map(async (result, index) => {
       const latest = mergeAndSortActivities([result])[0] ?? null
-      const flags = await getAgentCardFlags(result.agent)
+      // File reads only, like the rest of this page: it renders again every 15 seconds.
+      const [flags, chats, waiting] = await Promise.all([
+        getAgentCardFlags(result.agent),
+        listChats(result.agent.id, {}, CARD_CHATS),
+        countWaitingApprovals(result.agent),
+      ])
       const props = {
         agent: result.agent,
         latestActivity: latest,
@@ -104,6 +114,8 @@ export async function WorkspaceView({
         availableGoogleAccounts,
         index,
         terminalStatus: getCompanyTerminalStatus(result.agent.id),
+        chats,
+        waiting: waiting ?? 0,
         ...flags,
       }
       return {

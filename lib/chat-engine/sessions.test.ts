@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto"
 import type { PolicyInput } from "./policy"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { appendTurn } from "@/lib/chat/conversation"
+import { appendTurn, chatAskingFile, markChatAsking } from "@/lib/chat/conversation"
 import { setChatProfile, toggleReaction } from "@/lib/chat/meta"
 import { copyFolder, writeOwnCopy } from "@/lib/chat/own-copy"
 import { CARD_BREAK, cardsOf, isChatTurn, type AssistantTurn, type ChatEvent, type ChatTurn, type UserTurn } from "@/lib/chat/thread"
@@ -26,6 +26,7 @@ import {
   MAX_IDLE,
   MAX_WORKING,
   sendMessage,
+  liveStates,
   settleGate,
   startChat,
   stopAnswer,
@@ -34,7 +35,7 @@ import {
   type SessionSetup,
 } from "./sessions"
 import { DENY_MESSAGE } from "./policy"
-import { _registerTeamForTests, TEAM_WORKING } from "@/lib/team/live"
+import { _registerTeamForTests, TEAM_WORKING, teamRegistry } from "@/lib/team/live"
 import { AUTO_UNAVAILABLE } from "./claude-driver"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
@@ -815,6 +816,106 @@ describe("the usage reading is recorded from the answer's own events", () => {
     finished(driver)
     await done
     expect(await readAiLimits("claude-code", { dataDir })).toEqual([])
+  })
+})
+
+describe("what the sidebar says a chat is doing", () => {
+  let dataDir: string
+  beforeEach(async () => void (dataDir = await mkdtemp(path.join(os.tmpdir(), "chat-marks-"))))
+  afterEach(() => rm(dataDir, { recursive: true, force: true }))
+  const KEY = `acme/${REF.chatId}`
+  const d = () => deps({ dataDir, agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never], answerLocally: async () => null, readPersona: async () => null, catalogs: async () => [] })
+  const asks = () => readFile(chatAskingFile(REF, { dataDir }), "utf-8").catch(() => null)
+  async function start(text = "Hello") {
+    const before = drivers.reduce((n, x) => n + x.sent.length, 0)
+    const r = await startChat({ ...REF, turnId: randomUUID(), text }, d())
+    if (!r.ok) throw new Error(r.message)
+    await until(() => drivers.reduce((n, x) => n + x.sent.length, 0) > before)
+    return { r, driver: drivers[drivers.length - 1] }
+  }
+  const GATE = 'Drafted.\n<gate>\n{"row":"publication","title":"Email Ama","draft":"Hi Ama","next":"Send it"}\n</gate>'
+
+  it("working from the moment the message is sent until its answer is saved", async () => {
+    expect(liveStates().size).toBe(0)
+    const { r, driver } = await start()
+    expect(liveStates().get(KEY)).toBe("working")
+    finished(driver)
+    await r.done
+    expect(liveStates().size).toBe(0)
+    expect(await asks()).toBeNull()
+  })
+
+  it("asking while a card waits for Allow, and working again once it is answered", async () => {
+    const { driver } = await start()
+    driver.emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+    await until(() => liveStates().get(KEY) === "asking")
+    answerPermission(REF, "r1", true)
+    expect(liveStates().get(KEY)).toBe("working")
+  })
+
+  it("an answer that ends in a question is remembered when nobody has the chat open", async () => {
+    const { r, driver } = await start()
+    finished(driver, "Drafted it. Want me to send it?")
+    await r.done
+    expect(await asks()).toBe("question")
+  })
+
+  it("not when the chat is open on screen: the person is reading it", async () => {
+    listen()
+    const { r, driver } = await start()
+    finished(driver, "Drafted it. Want me to send it?")
+    await r.done
+    expect(await asks()).toBeNull()
+  })
+
+  it("a card waiting for Approve is remembered even with the chat open: looking doesn't decide it", async () => {
+    listen()
+    const { r, driver } = await start()
+    finished(driver, GATE)
+    await r.done
+    expect(await asks()).toBe("approval")
+  })
+
+  it("the next message answers it", async () => {
+    await markChatAsking(REF, "approval", { dataDir })
+    await start("No, leave it")
+    expect(await asks()).toBeNull()
+  })
+
+  it("Not now on the last waiting card clears it; one of two does not", async () => {
+    const gate = (id: string) => ({ kind: "gate" as const, id, row: "publication" as const, title: id, draft: "Hi", next: "Send", outcome: "pending" as const })
+    saved.push(user("u1"), { v: 1, id: "a1", role: "assistant", replyTo: "u1", status: "finished", text: "Drafted.", sources: [], cards: [gate("g1"), gate("g2")], executorId: "claude-code", at: "t" })
+    await markChatAsking(REF, "approval", { dataDir })
+    await settleGate(REF, "g1", false, d())
+    expect(await asks()).toBe("approval")
+    await settleGate(REF, "g2", false, d())
+    expect(await asks()).toBeNull()
+  })
+
+  it("a chat whose team is building is working, and asking while the team waits for the person", () => {
+    const ctl = { companyId: "acme", chatId: REF.chatId, running: true, stopRequested: false, owesFinish: false }
+    teamRegistry().controllers.set("run-1", ctl)
+    try {
+      expect(liveStates().get(KEY)).toBe("working")
+      ctl.running = false
+      expect(liveStates().get(KEY)).toBe("asking")
+    } finally {
+      teamRegistry().controllers.delete("run-1")
+    }
+  })
+
+  it("a team's hidden chat is never listed, and its card marks the chat the team was started in", async () => {
+    const hidden = { companyId: "acme", chatId: CHAT(9) }
+    const r = await sendMessage(hidden, user("u9"), { selection: SEL, unattended: false, team: "build" }, deps({ policy: async () => "card" }))
+    if (!r.ok) throw new Error(r.message)
+    teamRegistry().controllers.set("run-1", { companyId: "acme", chatId: REF.chatId, running: true, stopRequested: false, owesFinish: false, activeChatId: hidden.chatId })
+    try {
+      drivers[0].emit(ask("r1", "edit", ["/c/notes/plan.md"]))
+      await until(() => liveStates().get(KEY) === "asking")
+      expect([...liveStates().keys()]).toEqual([KEY])
+    } finally {
+      teamRegistry().controllers.delete("run-1")
+    }
   })
 })
 

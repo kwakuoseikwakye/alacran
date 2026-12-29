@@ -95,7 +95,11 @@ describe("AgentCard credential row visibility", () => {
   })
 })
 
-describe("AgentCard plain words", () => {
+describe("the company card (tile)", () => {
+  const NOW = new Date("2026-12-29T12:00:00Z")
+  const chat = (n: number, title: string, updatedAt: string) => ({ chatId: `cccccccc-2222-4333-8444-00000000000${n}`, title, updatedAt, unread: false })
+  const tile = (over: Partial<Parameters<typeof AgentCard>[0]> = {}) =>
+    AgentCard({ agent: AGENT, latestActivity: null, error: null, integrationStatus: "No tools connected yet", layout: "tile", now: NOW, ...over })
   const text = (root: unknown) => {
     const out: string[] = []
     const visit = (n: unknown) => {
@@ -106,11 +110,51 @@ describe("AgentCard plain words", () => {
     visit(root)
     return out.join(" ")
   }
+  const links = (root: unknown) => {
+    const out: string[] = []
+    walk(root, false, (el) => typeof el.props?.href === "string" && out.push(el.props.href as string))
+    return out
+  }
 
-  it("names a company's kind in words, never the internal id", () => {
-    const tile = AgentCard({ agent: AGENT, latestActivity: null, error: null, integrationStatus: "No tools connected yet", layout: "tile" })
-    expect(text(tile)).toContain("Company")
-    expect(text(tile)).not.toContain("command-set")
+  it("shows the newest chats, each a link straight to it, and when the company was last used", () => {
+    const card = tile({ chats: [chat(1, "Winter price list", "2026-12-29T10:00:00Z"), chat(2, "Supplier emails", "2026-12-20T10:00:00Z")] })
+    expect(text(card)).toContain("Winter price list")
+    expect(text(card)).toContain("Active 2 hours ago")
+    expect(links(card)).toEqual(["/c/acme/chat/cccccccc-2222-4333-8444-000000000001", "/c/acme/chat/cccccccc-2222-4333-8444-000000000002"])
+  })
+
+  it("says the last thing saved, and counts it as use when it is newer than any chat", () => {
+    const card = tile({
+      chats: [chat(1, "Winter price list", "2026-12-20T10:00:00Z")],
+      latestActivity: { id: "a", agentId: "acme", title: "Weekly digest", status: "done", timestamp: Date.parse("2026-12-28T12:00:00Z") / 1000 } as never,
+    })
+    expect(text(card)).toContain("Weekly digest")
+    expect(text(card)).toContain("Active yesterday")
+    // No clock time and no "done": every card said the same word.
+    expect(text(card)).not.toMatch(/\bdone\b|\d+:\d\d/)
+  })
+
+  it("an unused company says what to do, not what is missing", () => {
+    expect(text(tile())).toContain("No chats yet. Open it to start one.")
+    expect(text(tile())).toContain("Not used yet")
+    expect(text(tile())).not.toContain("No tools connected yet")
+  })
+
+  it("names a connected tool with that tool's own mark", () => {
+    const marks: string[] = []
+    walk(tile({ integrationStatus: "Notion connected" }), false, (el) => (el.type as { name?: string }).name === "BrandIcon" && marks.push(el.props?.id as string))
+    expect(marks).toEqual(["notion"])
+  })
+
+  it("names a folder that isn't a company in words, never the internal id", () => {
+    expect(text(tile({ agent: { ...AGENT, kind: "external" } }))).toContain("Your own folder")
+    expect(text(tile())).not.toContain("command-set")
+  })
+
+  it("keeps the folder's path for Advanced", () => {
+    const seen: boolean[] = []
+    walk(tile(), false, (el, advanced) => el.props?.title === AGENT.rootPath && seen.push(advanced))
+    expect(seen).toEqual([true])
   })
 })
 

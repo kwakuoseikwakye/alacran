@@ -1332,8 +1332,8 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 }
 .workspace-grid .bento-grid > div { position: relative; border-radius: 18px; }
 .workspace-grid .bento-card {
-  min-height: 196px;
-  padding: 18px 18px 16px;
+  min-height: 208px;
+  padding: 18px 18px 54px;
   border-radius: 18px;
   background: var(--surface);
   transition: border-color .18s var(--ease), background-color .18s var(--ease), translate .18s var(--ease);
@@ -1350,25 +1350,26 @@ body { font-family: var(--typeface-body); background: var(--bg); }
 }
 /* The company's own face: its picture, or its first letter. */
 .workspace-grid .agent-avatar-glyph,
-.workspace-grid .bento-card > img {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+.workspace-grid .bento-card img {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
 }
 .workspace-grid .agent-avatar-glyph {
   border-color: var(--border-strong);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 20px;
+  font-size: 18px;
   transition: background-color .18s var(--ease), color .18s var(--ease);
 }
 .workspace-grid .bento-grid > div:hover .agent-avatar-glyph,
 .workspace-grid .bento-grid > div:focus-within .agent-avatar-glyph { background: var(--text); color: var(--bg); }
+.company-tile-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .company-tile-name {
   display: -webkit-box;
-  margin-top: 14px;
   overflow: hidden;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
   line-height: 1.25;
   letter-spacing: -.015em;
@@ -1376,17 +1377,34 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.company-tile-now { display: grid; gap: 5px; min-width: 0; margin-top: 8px; font-size: 13.5px; line-height: 1.45; }
-/* The bottom line of the card, with room left for "Open" beside it. */
-.company-tile-foot {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  margin-top: auto;
-  padding: 16px 62px 0 0;
-  color: var(--text-3);
-  font-size: 12px;
+/* Quiet until something needs the person; then it is the brightest line on the card. */
+.company-tile-line { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 3px; color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
+.company-tile-line[data-signal="working"] { color: var(--text-2); }
+.company-tile-line[data-signal="asking"] { color: var(--text); font-weight: 550; }
+/* The rows' icons sit under the letter's own left edge, and a hovered row's tint reaches past the words. */
+.company-tile-list { display: grid; align-content: start; gap: 1px; min-width: 0; margin: 14px -8px 0; font-size: 13px; line-height: 1.4; }
+.company-tile-list > p:not(.company-tile-row) { padding: 5px 8px; color: var(--text-3); }
+.company-tile-list > p.text-destructive { color: var(--destructive); }
+.company-tile-row { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 28px; padding: 4px 8px; border-radius: 8px; color: var(--text-3); }
+a.company-tile-row { color: var(--text-2); transition: background-color .18s var(--ease), color .18s var(--ease); }
+a.company-tile-row:hover { background: var(--accent-soft); color: var(--text); }
+a.company-tile-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.company-tile-row[data-live] { color: var(--success); }
+.company-tile-row > svg { flex: none; width: 14px; height: 14px; }
+.company-tile-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-tile-path { direction: rtl; text-align: left; }
+/* A chat's mark: three dots moving while its answer is being written, one red dot while it waits for the person.
+   Red means that and nothing else here, so an unread answer's dot is grey. */
+.chat-signal { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; margin-left: auto; }
+.chat-signal[data-signal="working"] { width: 17px; height: 8px; color: var(--text-2); }
+.chat-signal[data-signal="asking"] { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.chat-signal i { width: 3.5px; height: 3.5px; border-radius: 50%; background: currentColor; animation: chat-working 1.2s ease-in-out infinite; }
+.chat-signal i:nth-child(2) { animation-delay: .16s; }
+.chat-signal i:nth-child(3) { animation-delay: .32s; }
+@keyframes chat-working { 0%, 60%, 100% { opacity: .35; transform: none; } 28% { opacity: 1; transform: translateY(-2.5px); } }
+.company-tile-line .chat-signal { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-signal i { animation: none; }
 }
 /* What says a card can be pressed. The card is the pointer target; the button
    a keyboard reaches is the hidden "Open <name>" in it. */
@@ -1410,7 +1428,8 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   color: var(--primary-foreground);
   translate: 0 -2px;
 }
-.workspace-grid .share-handle { top: 18px; right: 16px; }
+/* What can be done with a card is along its foot; who it is and what is happening is above. */
+.workspace-grid .share-handle { top: auto; right: auto; bottom: 12px; left: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .workspace-grid .bento-card,
   .workspace-grid .bento-grid > div::after { transition: none; translate: none !important; }
@@ -1924,10 +1943,11 @@ select option {
 .app-sidebar-link.app-sidebar-chat > svg { width: 13px; height: 13px; }
 .app-sidebar-link.app-sidebar-chat:disabled { cursor: progress; }
 .app-sidebar-link.app-sidebar-chat > .app-sidebar-pin { width: 11px; height: 11px; margin-left: auto; }
-.app-sidebar-unread { width: 7px; height: 7px; flex: none; margin-left: auto; border-radius: 50%; background: var(--brand); }
-/* In the icon rail the dot sits on the icon's corner instead of the row's far edge. */
-[data-sidebar="collapsed"] .app-sidebar-link:has(.app-sidebar-unread) { position: relative; }
-[data-sidebar="collapsed"] .app-sidebar-unread { position: absolute; top: 6px; right: 8px; margin: 0; }
+.app-sidebar-unread { width: 7px; height: 7px; flex: none; margin-left: auto; border-radius: 50%; background: var(--text-2); }
+/* In the icon rail the mark sits on the icon's corner instead of the row's far edge. */
+[data-sidebar="collapsed"] .app-sidebar-link:has(.app-sidebar-unread, .chat-signal) { position: relative; }
+[data-sidebar="collapsed"] :is(.app-sidebar-unread, .app-sidebar-link .chat-signal) { position: absolute; top: 6px; right: 8px; margin: 0; }
+[data-sidebar="collapsed"] .app-sidebar-link .chat-signal[data-signal="working"] { top: 2px; right: 6px; }
 /* The sidebar's chat actions (v276): each chat row's ⋯ menu, Search chats and its results, the Archived list.
    Tokens only. The ⋯ sits beside the row's link (never inside it) and shows on hover, on keyboard focus and
    while its menu is open; always on touch, where there is no hover. */
@@ -2388,7 +2408,8 @@ select option {
 .side-by-side-pane:is(:focus-within, [data-current]) { border-color: var(--border-strong); }
 .side-by-side-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
 .side-by-side-bar { position: absolute; top: 8px; left: 14px; z-index: 1; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 178px); height: 32px; }
-.side-by-side-bar span { min-width: 0; margin-right: 4px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.side-by-side-bar .chat-signal { margin: 0 6px 0 2px; }
+.side-by-side-name { min-width: 0; margin-right: 4px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .side-by-side-bar button { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: var(--r-control); color: var(--text-2); }
 .side-by-side-bar button:hover { background: var(--accent-soft); color: var(--text); }
 .side-by-side-bar svg { width: 14px; height: 14px; }

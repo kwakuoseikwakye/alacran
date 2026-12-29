@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { getEffectiveAgents } from "@/lib/get-effective-agents"
 import { refreshCompany } from "@/lib/chat-engine/sessions"
-import { clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
+import { clearChatAsking, clearChatUnread, isChatRef, listChats, type ChatSummary } from "@/lib/chat/conversation"
 import { runRoutineNow } from "@/lib/routines/run"
 import {
   addLibrarySkillImpl,
@@ -100,7 +100,9 @@ export async function markChatRead(companyId: string, chatId: string): Promise<{
     const ref = { companyId, chatId }
     if (typeof companyId !== "string" || typeof chatId !== "string" || !isChatRef(ref)) return { ok: false, message: "That isn't a chat." }
     if (!(await getEffectiveAgents()).some((agent) => agent.id === companyId)) return { ok: false, message: "That company isn't on this computer." }
-    return { ok: true, cleared: await clearChatUnread(ref) }
+    // Seeing a question is enough; a card waiting for Approve stays marked until it is decided.
+    const [unread, asked] = await Promise.all([clearChatUnread(ref), clearChatAsking(ref, {}, "question")])
+    return { ok: true, cleared: unread || asked }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }

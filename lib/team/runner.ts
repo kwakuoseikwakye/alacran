@@ -147,7 +147,7 @@ export async function createRun(input: { companyId: string; chatId: string; requ
       const at = r.now().toISOString()
       runId = r.newId()
       // Live before it is on disk, so a readRun in between never takes it for a run cut short by a quit.
-      registry().controllers.set(runId, { companyId: agent.id, running: false, stopRequested: false, owesFinish: false })
+      registry().controllers.set(runId, { companyId: agent.id, chatId: input.chatId, running: false, stopRequested: false, owesFinish: false })
       turn = { v: 1, id: r.newId(), role: "user", text: request, at, team: runId }
       run = {
         v: 1, id: runId, companyId: agent.id, chatId: input.chatId, turnId: turn.id, request, selection, status: "planning",
@@ -250,7 +250,7 @@ export async function addRounds(companyId: string, runId: string, deps: RunnerDe
       await releaseCompanyLock(companyId, r.store).catch(() => {})
       throw err
     }
-    registry().controllers.set(runId, { companyId, running: true, stopRequested: false, owesFinish: false })
+    registry().controllers.set(runId, { companyId, chatId: run.chatId, running: true, stopRequested: false, owesFinish: false })
     return next
   })
   if ("ok" in res) return res

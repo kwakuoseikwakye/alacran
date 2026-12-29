@@ -16,6 +16,8 @@ vi.mock("@/lib/get-all-activities", () => ({ getAllActivities: vi.fn(async () =>
 vi.mock("@/lib/get-all-skills", () => ({ getAllSkills: vi.fn(async () => []), mergeAndSortSkills: () => [] }))
 vi.mock("@/lib/google-accounts", () => ({ listGoogleAccountEmails: vi.fn(async () => []) }))
 vi.mock("@/lib/company-commands/pending-reviews", () => ({ listPendingReviews: vi.fn(async () => []) }))
+vi.mock("@/lib/os/pending-approvals", () => ({ countWaitingApprovals: vi.fn(async () => 2) }))
+vi.mock("@/lib/chat/conversation", () => ({ listChats: vi.fn(async () => []) }))
 vi.mock("@/lib/company-commands/run-signals", () => ({ getRunSignals: vi.fn(async () => ({})) }))
 vi.mock("@/lib/skills/departments", () => ({ departmentsByPath: vi.fn(async () => ({})) }))
 vi.mock("@/lib/sharing/actions-impl", () => ({ listLiveLinksImpl: vi.fn(async () => []) }))

@@ -12,6 +12,7 @@ import { AgentTerminalStatus } from "@/components/agent-terminal-status"
 import { CompanySwitcher } from "@/components/os/company-switcher"
 import { blendablePath, blendArrived, blendTo, shouldBlend } from "@/components/os/motion"
 import { ChatIcon } from "@/components/os/chat/chat-icon"
+import { ChatSignalMark, chatsLabel, SignalMark, useChatSignals } from "@/components/os/chat-marks"
 import { ChatRowMenu, ChatSearchField, ChatSearchResults } from "@/components/os/sidebar-chats"
 import { Tip } from "@/components/os/tip"
 import { panelQuery } from "@/lib/os/company-panel"
@@ -65,8 +66,8 @@ export const waitingLabel = (n: number) => `${n} waiting for your OK`
 /** One row: a destination or a chat. `slug` is its highlight key. */
 function SidebarRow({
   href, slug, label, icon, children, className = "app-sidebar-link", selected, onScreen, collapsed, onSelect, onTip, prefetch, go,
-  unread, waiting = 0,
-}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string; unread?: boolean; waiting?: number }) {
+  unread, waiting = 0, busy = "",
+}: RowShared & { href: string; slug: string; label: string; icon: ReactNode; children?: ReactNode; className?: string; unread?: boolean; waiting?: number; /** What its chats are doing, for the rail's one Chat row. */ busy?: string }) {
   return (
     <Link
       href={href}
@@ -75,7 +76,7 @@ function SidebarRow({
       prefetch={false}
       data-slug={slug}
       aria-current={selected === slug ? "page" : undefined}
-      aria-label={collapsed || waiting > 0 ? `${rowLabel(label, unread)}${waiting > 0 ? `, ${waitingLabel(waiting)}` : ""}` : undefined}
+      aria-label={collapsed || waiting > 0 ? [rowLabel(label, unread), waiting > 0 ? waitingLabel(waiting) : "", busy].filter(Boolean).join(", ") : undefined}
       // The rail shows only icons: a native tooltip is the floor, the styled tip sits on top of it.
       title={collapsed ? label : undefined}
       className={className}
@@ -100,6 +101,27 @@ function SidebarRow({
       {collapsed ? null : <span className="app-sidebar-label">{label}</span>}
       {children}
     </Link>
+  )
+}
+
+/** The icon rail, and the root fallback (no chat list): one Chat row for all of the company's chats, with what they are doing in its name. */
+function OneChatRow({ companyId, href, unread, waiting, ...shared }: RowShared & { companyId: string; href: string; unread: boolean; waiting: number }) {
+  const signals = useChatSignals(companyId)
+  const doing = Object.values(signals)
+  const asking = doing.includes("asking")
+  return (
+    <SidebarRow {...shared} href={href} slug="chat" label="Chat" unread={unread} waiting={waiting} busy={chatsLabel(signals)} icon={<MessageCircle aria-hidden strokeWidth={1.7} />}>
+      {/* In the rail one dot says "something here needs you", whether it is a chat or something waiting for an OK. */}
+      {waiting > 0 ? (
+        <span className="app-sidebar-badge" data-approvals-badge aria-hidden>
+          {shared.collapsed ? null : waiting}
+        </span>
+      ) : doing.length > 0 ? (
+        <SignalMark signal={asking ? "asking" : "working"} />
+      ) : unread ? (
+        <UnreadDot />
+      ) : null}
+    </SidebarRow>
   )
 }
 
@@ -469,7 +491,9 @@ export function Sidebar({
             <span className="sr-only"> (pinned)</span>
           </>
         ) : null}
-        {chat.unread ? <UnreadDot /> : null}
+        <ChatSignalMark companyId={effectiveCompanyId ?? ""} chatId={chat.chatId}>
+          {chat.unread ? <UnreadDot /> : null}
+        </ChatSignalMark>
       </SidebarRow>
     </ChatRowMenu>
   )
@@ -548,23 +572,13 @@ export function Sidebar({
           {effectiveCompanyId ? (
             <div className="app-sidebar-group" role="group" aria-label="Chats">
               {rail || !assistant ? (
-                // The icon rail, and the root fallback (no chat list): one Chat row, its count in its name.
-                <SidebarRow
+                <OneChatRow
                   {...shared}
+                  companyId={effectiveCompanyId}
                   href={chatHref()}
-                  slug="chat"
-                  label="Chat"
-                  unread={assistant?.chats.some((c) => c.unread)}
+                  unread={assistant?.chats.some((c) => c.unread) ?? false}
                   waiting={waiting}
-                  icon={<MessageCircle aria-hidden strokeWidth={1.7} />}
-                >
-                  {assistant?.chats.some((c) => c.unread) ? <UnreadDot /> : null}
-                  {waiting > 0 ? (
-                    <span className="app-sidebar-badge" data-approvals-badge aria-hidden>
-                      {rail ? null : waiting}
-                    </span>
-                  ) : null}
-                </SidebarRow>
+                />
               ) : (
                 <>
                   {searching && effectiveCompanyId ? <ChatSearchResults companyId={effectiveCompanyId} query={query} panel={panel} /> : null}

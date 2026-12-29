@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Maximize2, X } from "lucide-react"
 import { FileTabs } from "@/components/os/chat/file-tabs"
 import { onMention } from "@/components/os/chat/files-panel"
+import { ChatSignalMark } from "@/components/os/chat-marks"
 import { Tip } from "@/components/os/tip"
 import { panelQuery } from "@/lib/os/company-panel"
 import { addPane, layoutKey, MAX_PANES, MENTION_MESSAGE, paneChatFrom, startLayout, type Pane } from "@/lib/os/side-by-side"
@@ -124,7 +125,8 @@ export function SideBySide({
         {shown.map((p) => (
           <section key={p.key} className="side-by-side-pane" data-current={p === current && shown.length > 1 ? "" : undefined} aria-label={title(p.chatId)}>
             <div className="side-by-side-bar">
-              <span>{title(p.chatId)}</span>
+              <span className="side-by-side-name">{title(p.chatId)}</span>
+              <ChatSignalMark companyId={companyId} chatId={p.chatId} />
               <Tip text="Open this chat on its own" side="bottom">
                 <button type="button" aria-label={`Open ${title(p.chatId)} on its own`} onClick={() => router.push(`${company}/chat/${p.chatId}`)}>
                   <Maximize2 aria-hidden />

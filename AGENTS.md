@@ -73,6 +73,11 @@ specific promises about what leaves a user's machine.
   finished answer to a `request: "compact"` turn, fenced like the rest of the
   history and carrying the taint of what it summarized. **Clear moves the chat file to the app
   trash and never deletes it.**
+- **A red dot on a chat means "it needs you", three moving dots mean "it is working", and nothing else there is
+  red** (owner, 2026-12-29). It needs you while a card waits for Allow or Approve, or after an answer that ends in a question
+  (`lib/chat/asking.ts`). A question's mark goes when the chat is opened, a card's only when it is decided or answered.
+  The marks come from `GET /api/chat-status`: file names and the live sessions in memory, never a chat's text and never
+  a command, because every open window asks every 2.5 seconds. An unread answer's dot is grey.
 - **Side by side and own copies are Advanced-only; a copy that exists always shows** (owner,
   2026-12-25). Side by side (`lib/os/side-by-side.ts`) is up to four frames of the real chat page, never a
   second chat UI. Files and Skills are the company's, not a chat's: their two buttons are in the
@@ -229,13 +234,13 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **The app never loads a font from `fonts.googleapis.com`** (every launch would
   phone home). Don't name a font in a CSS variable.
 - **The logo is generated, not hand-edited.** `scripts/generate-logo.py`
-  draws the mark from numbers (discs and crescents, no source image) and writes
-  every form of it: the shapes the app draws as vector
-  (`components/alacran-mark-shapes.ts`, used only by `AlacranMark`), the app
-  icons, the website's `landing/logo.png` and favicons, and the mark inside
-  `scripts/launch.html`. Change the script and rerun. In the app the mark is
-  square and takes `--brand`. The website's PNGs keep their old 600x626 canvas,
-  so there it is still sized by width with `height:auto`.
+  recolours the source artwork (`landing/scorpion.png`) into the committed
+  outputs (`landing/logo.png`, `components/alacran-logo.png`,
+  `landing/favicon.png`, `app/icon.png`) and writes the same mark into
+  `scripts/launch.html`. Change the script and rerun. The app
+  consumes it via a static import plus `next/image` with `unoptimized`. The mark
+  is 600x626: always size it by width with `height:auto`. A redrawn mark shipped to
+  `main` in v307 and the owner took it back in v308: don't redraw it.
 - **`scripts/launch.html` is the launch screen a desktop shell shows while the
   server starts.** One file, no script, nothing loaded from anywhere. The Mac
   shell copies it into its bundle; the Linux window does not show it yet.

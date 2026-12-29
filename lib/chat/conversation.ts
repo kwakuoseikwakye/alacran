@@ -3,6 +3,7 @@ import { appendFile, mkdir, open, readdir, readFile, rm, stat, unlink, writeFile
 import path from "node:path"
 import { dataPath } from "@/lib/data-dir"
 import { isChatIcon, type ChatIconId } from "./profile"
+import type { AskingKind } from "./asking"
 import { isChatTurn, TURN_ID, type ChatTurn } from "./thread"
 
 /**
@@ -102,6 +103,28 @@ export async function clearChatUnread(ref: ChatRef, deps: ConversationDeps = {})
       return false
     },
   )
+}
+
+/** Marker beside the chat: its last answer left something waiting for the person. The file says what kind (asking.ts). */
+export const chatAskingFile = (ref: ChatRef, deps: ConversationDeps = {}) => path.join(checked(ref, deps), `${ref.chatId}.asking`)
+
+/** The newest answer's kind replaces an older one. */
+export async function markChatAsking(ref: ChatRef, kind: AskingKind, deps: ConversationDeps = {}): Promise<void> {
+  await ensureChatDir(ref, deps)
+  await writeFile(chatAskingFile(ref, deps), kind, { mode: 0o600 })
+}
+
+/** Idempotent. With `only`, a marker of the other kind stays. True when a marker was actually removed. */
+export async function clearChatAsking(ref: ChatRef, deps: ConversationDeps = {}, only?: AskingKind): Promise<boolean> {
+  const file = chatAskingFile(ref, deps)
+  try {
+    if (only && (await readFile(file, "utf-8")) !== only) return false
+    await unlink(file)
+    return true
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err
+    return false
+  }
 }
 
 /** Empty marker beside the chat: the person archived it, so it leaves the normal list. App data only. */

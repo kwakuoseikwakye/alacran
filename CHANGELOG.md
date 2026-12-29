@@ -18012,8 +18012,7 @@ tested for this.
 ## v307 (2026-12-28): first impressions: a new mark, a launch screen, the welcome screens and the Companies page
 
 ### What's new for you (improvement)
-Alacrán has a new logo, and the first screens you see were redesigned.
-- The logo is a scorpion drawn from beads, sharp at every size, with a new app icon to match.
+The first screens you see were redesigned.
 - On a Mac, the window opens straight away with a short animation while Alacrán gets ready.
 - The welcome screens use the whole window and show your company taking shape as you name it.
 - The Companies page shows each company as a card, as many across as your window holds.
@@ -18021,6 +18020,8 @@ Alacrán has a new logo, and the first screens you see were redesigned.
 
 Owner request (2026-12-28): redesign the Companies page, the welcome screens, the logo and the Mac install window, and
 add a launch animation. Built directly, not through the dev team.
+
+(The new mark was taken back in v308, before any release carried it. The rest of this section stands.)
 
 **The mark.** `scripts/generate-logo.py` no longer recolours a picture. It draws the mark from numbers: nine discs (body
 and tail, shrinking as the tail curls over) and three crescents (the stinger and two claws), each crescent the region
@@ -18071,3 +18072,55 @@ the release key) was then started on its own port with a throwaway home folder, 
 touching it: the window showed the launch screen first (about 1.3 seconds on a second start, under 5 on the first),
 then the welcome screen in the same window. Not checked: a normal double-click launch and the drag-to-install window
 as Finder draws it, which need a human, and an Intel build.
+
+## v308 (2026-12-29): the scorpion is back, fuller company cards, and chats that say when they need you
+
+### What's new for you (feature)
+You can now see which chats are working and which ones need you.
+- Three moving dots mean a chat is working on your answer. A red dot means it asked you something or has a card waiting for your OK.
+- You see them beside each chat in the sidebar, on your company cards, and in Side by side.
+- An answer you haven't read yet now has a grey dot, so red always means you are needed.
+- Each company card shows its latest chats. Press one to go straight to it.
+- The card also says what is happening there now, what was saved last, and whether a terminal is running.
+
+Owner request (2026-12-29): the old logo back, new details on the company card, moving dots while a chat is working and
+a red dot when it asks a question. Built directly, not through the dev team.
+
+**The mark.** v307's drawn mark is gone and the illustrated scorpion is back everywhere it was: the app, the app icons,
+the website and its link-preview card. The images are the committed ones from before v307, and a full run of the
+restored `scripts/generate-logo.py` reproduces every one of them pixel for pixel. What v307 added that needed the new
+drawing was adapted instead of dropped: the launch screen carries the artwork as a `data:` URI (16 KB, 264x275), written
+between its two markers by the same script (`--launch` rewrites only that), so its policy gained `img-src data:` and
+still loads nothing. The mark comes up out of the dark, then a glint runs down it for as long as the wait lasts; under
+reduced motion both are still. `components/alacran-mark-shapes.ts` is deleted.
+
+**The company card.** It said a kind, a commit message and "done", in the app's words. Now it is the name, one line, and
+up to three of the newest chats, each a link to that chat; then the last thing saved, Notion when it is connected (it
+had been drawn with a mail icon), and a running terminal. The one line is the most urgent true thing: a chat that needs
+you, cards waiting for your OK, a chat working, or when it was last used. The folder path moved behind Advanced, cut at
+the front so the end that tells two companies apart survives. A chat row is not draggable itself, so dragging from one
+still moves the card. The Share handle moved to the card's bottom left, out of the rows' way.
+
+**The marks.** `lib/chat/asking.ts` decides: a pending Allow card, a pending Approve card, or an answer that ends in a
+question. That is a question mark ending a sentence in the last paragraph (or in the line above a closing list of
+choices), outside code: one further up, or inside a web address, is not the chat asking you something. It reads
+punctuation, so a question written without its mark is missed. A chat that asked gets a marker file beside it (`<chat>.asking`, the shape `.unread` and
+`.pinned` already have), written when the answer is saved and before the chat stops counting as working, so it never
+flickers through "nothing". A question nobody needs to be told about, because its chat is open on screen, is not marked.
+Opening a chat clears a question; a card's mark stays until the card is decided or the chat is answered, because
+looking at it did not settle it. `GET /api/chat-status` answers from file names and the live sessions in memory. One poll
+serves the whole window, stops while the window is hidden, and is not made by a Side by side pane.
+
+**Rejected.** Reading each chat's last answer on every poll: that is every chat's file every 2.5 seconds, for something
+known at the moment the answer is saved. Pushing the marks over the chat's event stream: it exists only for the open
+chat, and the marks are for the others.
+
+**Not done.** A team run that finished and waits for Approve does not turn its chat red; it is in the "Waiting for your
+OK" tray and its count, as before. The phone strip shows that count and no dots. The website's and README's screenshots
+still show the old sidebar and cards.
+
+**Checked by running it**, with throwaway companies and a stand-in for the AI, never a real one: a message sent, the
+dots in the sidebar and on the card while it worked, the red dot after it ended in a question with the chat closed, and
+the dot gone on opening it. Then the cards at 1280 and 390 wide, the icon rail, Side by side, dragging a card by its name
+and by a chat row, opening a chat from its card with the keyboard, and reduced motion. The website's own test suite
+passes with the restored images.
