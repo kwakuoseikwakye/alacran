@@ -1,0 +1,119 @@
+<!doctype html>
+<!--
+  What the window shows while Alacrán's own server starts.
+
+  A desktop shell opens this from disk the moment it has a window, then goes to
+  the app once the server answers. No script, no network, nothing loaded from
+  anywhere: the page is this one file, and the policy below says so.
+
+  The mark between the two markers is written by scripts/generate-logo.py.
+  Change the artwork there and rerun; never edit it here.
+
+  The motion is the mark itself: each bead of the tail arrives in turn, head
+  first, then a light runs along them to the stinger for as long as the wait
+  lasts. Under "reduce motion" it is a still mark and the two lines of text.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alacrán</title>
+  <style>
+    :root {
+      /* The app's own values (app/globals.css): --bg, --text, --text-2, --brand. */
+      --bg: #1c1c1f;
+      --text: #f4f4f5;
+      --text-2: #b4b4bd;
+      --brand: #e11d35;
+      --lit: #ff7a89;
+      --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body {
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      /* The whole page moves the window: there is nothing here to click. */
+      -webkit-app-region: drag;
+      -webkit-user-select: none;
+      user-select: none;
+      cursor: default;
+    }
+    main { display: grid; justify-items: center; gap: 22px; padding: 24px; text-align: center; }
+
+    .stage { position: relative; width: 132px; height: 132px; }
+    /* An ember under the mark, so it sits on the dark ground instead of floating in it. */
+    .stage::before {
+      content: "";
+      position: absolute;
+      inset: -70%;
+      border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(225, 29, 53, 0.2), rgba(225, 29, 53, 0.05) 55%, transparent);
+      animation: ember 0.9s var(--ease) both;
+    }
+    svg { position: relative; display: block; width: 100%; height: 100%; fill: var(--brand); }
+
+    .claw { animation: appear 0.45s var(--ease) both; }
+    .bead, .fang {
+      transform-box: fill-box;
+      transform-origin: center;
+      /* Arrive in turn, then carry the light: one run from head to stinger every 1.9 seconds. */
+      animation:
+        arrive 0.5s var(--ease) both,
+        carry 1.9s ease-in-out infinite;
+      animation-delay:
+        calc(120ms + var(--i) * 65ms),
+        calc(950ms + var(--i) * 95ms);
+    }
+
+    h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; animation: appear 0.5s var(--ease) 0.5s both; }
+    .lines { display: grid; gap: 4px; min-height: 44px; margin-top: -14px; }
+    .lines p { color: var(--text-2); font-size: 13.5px; animation: appear 0.5s var(--ease) 0.7s both; }
+    /* Said only if the wait is long. The first start after an update is the slow one. */
+    .lines p + p { animation-delay: 9s; }
+
+    @keyframes appear { from { opacity: 0; } }
+    @keyframes ember { from { opacity: 0; transform: scale(0.7); } }
+    @keyframes arrive { from { opacity: 0; transform: scale(0.2); } }
+    @keyframes carry { 0%, 34%, 100% { fill: var(--brand); } 14% { fill: var(--lit); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="stage">
+      <svg viewBox="0 0 96 96" aria-hidden="true">
+      <!-- mark:start -->
+      <path class="claw" d="M29.50 65.55A12.39 12.39 0 0 0 6.00 68.20A21.14 21.14 0 0 1 29.50 65.55Z"/>
+      <path class="claw" d="M29.50 80.98A12.39 12.39 0 0 1 6.00 78.33A21.14 21.14 0 0 0 29.50 80.98Z"/>
+      <circle class="bead" style="--i:0" cx="33.12" cy="73.26" r="10.85"/>
+      <circle class="bead" style="--i:1" cx="55.04" cy="72.97" r="9.76"/>
+      <circle class="bead" style="--i:2" cx="72.81" cy="64.72" r="8.8"/>
+      <circle class="bead" style="--i:3" cx="82.04" cy="49.47" r="7.96"/>
+      <circle class="bead" style="--i:4" cx="81.76" cy="33.15" r="7.23"/>
+      <circle class="bead" style="--i:5" cx="73.87" cy="20.36" r="6.63"/>
+      <circle class="bead" style="--i:6" cx="61.74" cy="13.67" r="6.03"/>
+      <circle class="bead" style="--i:7" cx="48.96" cy="13.53" r="5.54"/>
+      <circle class="bead" style="--i:8" cx="37.37" cy="19.68" r="6.39"/>
+      <path class="fang" style="--i:9" d="M39.95 17.30A13.93 13.93 0 0 0 34.26 39.86A56.74 56.74 0 0 1 39.95 17.30Z"/>
+      <!-- mark:end -->
+      </svg>
+    </div>
+    <h1>Alacrán</h1>
+    <div class="lines" role="status">
+      <p>Getting your companies ready</p>
+      <p>Still starting. The first time after an update takes a little longer.</p>
+    </div>
+  </main>
+</body>
+</html>

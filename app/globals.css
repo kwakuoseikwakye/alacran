@@ -1283,15 +1283,16 @@ body { font-family: var(--typeface-body); background: var(--bg); }
    sizes to whatever the column actually is — and keeps working when the
    explorer is collapsed away at the mobile breakpoint. */
 .workspace-grid .bento-grid {
-  grid-template-columns: minmax(0, 1fr);
-  /* The overview card is a tile now — name, path, status — so the 280px floor
-     that fit thirteen controls would leave every one of them half empty. Rows
-     size to content; cards within a row still match, because the grid item
+  /* The overview card is a tile now — name, status — so the 280px floor that
+     fit thirteen controls would leave every one of them half empty. Rows size
+     to content; cards within a row still match, because the grid item
      stretches and the rule above passes that height down. */
   grid-auto-rows: auto;
 }
 
-/* The app's front door is a native recents list, not a dashboard of tiles. */
+/* The app's front door: every company as a card, in a grid that fills the
+   window. `.company-picker-intro` is also the Files page's header, so what is
+   only the front door's is under `.companies-head`. */
 .company-picker-intro {
   display: flex;
   align-items: end;
@@ -1311,87 +1312,115 @@ body { font-family: var(--typeface-body); background: var(--bg); }
   font-size: 14px;
   line-height: 1.55;
 }
+.companies-head,
+.company-picker-intro:has(+ .dash-content .workspace-grid),
 .workspace-page:has(.workspace-grid) {
-  width: min(760px, calc(100% - 48px));
+  width: min(1080px, calc(100% - 64px));
   margin-inline: auto;
   padding-inline: 0;
 }
-/* Each company is its own soft tile, spaced apart, rather than a row between
-   two hairlines. Separation comes from the gap and the surface tint; the
-   accent bar and the "Open" pill are what say a tile can be pressed. */
-.workspace-grid .bento-grid { gap: 10px; }
-.workspace-grid .bento-grid > div {
-  position: relative;
-  cursor: default;
-  border-radius: var(--radius-data);
-  background: color-mix(in srgb, var(--card) 70%, transparent);
-  transition: background .15s var(--ease), transform .15s var(--ease);
+.companies-head { padding-top: clamp(36px, 7vh, 72px); }
+/* The header sits outside .dash-content and the grid inside it: without this
+   the grid is inset by that padding and the two left edges disagree. */
+.dash-content:has(.workspace-grid) { padding: 0 0 64px; }
+.companies-head h1 { margin-top: 0; }
+/* As many cards across as the window holds. One company is one card, not a
+   card stretched over the page. */
+.workspace-grid .bento-grid {
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 14px;
 }
-.workspace-grid .bento-grid > div::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 22%;
-  bottom: 22%;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--primary);
-  opacity: 0;
-  transition: opacity .15s var(--ease), top .15s var(--ease), bottom .15s var(--ease);
-  pointer-events: none;
-}
+.workspace-grid .bento-grid > div { position: relative; border-radius: 18px; }
 .workspace-grid .bento-card {
-  min-height: 104px;
-  padding: 20px 88px 20px 22px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  min-height: 196px;
+  padding: 18px 18px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  transition: border-color .18s var(--ease), background-color .18s var(--ease), translate .18s var(--ease);
 }
-.workspace-grid .bento-grid > div:hover,
-.workspace-grid .bento-grid > div:focus-within {
-  background: var(--card);
-  transform: translateY(-1px);
+.workspace-grid .bento-grid > div:hover .bento-card,
+.workspace-grid .bento-grid > div:focus-within .bento-card {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  translate: 0 -2px;
 }
-.workspace-grid .bento-grid > div:hover::before,
-.workspace-grid .bento-grid > div:focus-within::before {
-  opacity: 1;
-  top: 16%;
-  bottom: 16%;
-}
-.workspace-grid .bento-grid > div:focus-within {
-  outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+.workspace-grid .bento-grid > div:focus-within .bento-card {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.workspace-grid .bento-grid > div::after {
-  content: "Open \2192";
-  position: absolute;
-  top: 50%;
-  right: 14px;
-  translate: 0 -50%;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
-  color: var(--muted-foreground);
+/* The company's own face: its picture, or its first letter. */
+.workspace-grid .agent-avatar-glyph,
+.workspace-grid .bento-card > img {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+.workspace-grid .agent-avatar-glyph {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 20px;
+  transition: background-color .18s var(--ease), color .18s var(--ease);
+}
+.workspace-grid .bento-grid > div:hover .agent-avatar-glyph,
+.workspace-grid .bento-grid > div:focus-within .agent-avatar-glyph { background: var(--text); color: var(--bg); }
+.company-tile-name {
+  display: -webkit-box;
+  margin-top: 14px;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.company-tile-now { display: grid; gap: 5px; min-width: 0; margin-top: 8px; font-size: 13.5px; line-height: 1.45; }
+/* The bottom line of the card, with room left for "Open" beside it. */
+.company-tile-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-top: auto;
+  padding: 16px 62px 0 0;
+  color: var(--text-3);
   font-size: 12px;
+}
+/* What says a card can be pressed. The card is the pointer target; the button
+   a keyboard reaches is the hidden "Open <name>" in it. */
+.workspace-grid .bento-grid > div::after {
+  content: "Open";
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
   pointer-events: none;
-  transition: background .15s var(--ease), color .15s var(--ease);
+  transition: background-color .18s var(--ease), color .18s var(--ease), translate .18s var(--ease);
 }
 .workspace-grid .bento-grid > div:hover::after,
 .workspace-grid .bento-grid > div:focus-within::after {
   background: var(--primary);
   color: var(--primary-foreground);
+  translate: 0 -2px;
 }
+.workspace-grid .share-handle { top: 18px; right: 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-grid .bento-grid > div,
-  .workspace-grid .bento-grid > div::before { transition: none; transform: none; }
+  .workspace-grid .bento-card,
+  .workspace-grid .bento-grid > div::after { transition: none; translate: none !important; }
 }
 @media (max-width: 680px) {
-  .company-picker-intro,
-  .workspace-page:has(.workspace-grid) { width: min(100% - 28px, 760px); }
-  .company-picker-intro { align-items: start; flex-direction: column; padding-top: 34px; }
-  .workspace-grid .bento-card { padding-right: 56px; }
-  .workspace-grid .bento-grid > div::after { content: "\2192"; padding: 4px 9px; }
+  .company-picker-intro { width: min(100% - 28px, 760px); align-items: start; flex-direction: column; padding-top: 34px; }
+  .companies-head,
+  .company-picker-intro:has(+ .dash-content .workspace-grid),
+  .workspace-page:has(.workspace-grid) { width: calc(100% - 28px); }
+  .companies-head { gap: 16px; }
 }
 
 /* ---- the run gutter -------------------------------------------------------
@@ -1841,7 +1870,8 @@ select option {
 .company-switcher:hover, .company-switcher[data-state="open"] { background: var(--accent-soft); }
 .company-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .company-switcher-logo { flex: none; width: 18px; height: 18px; border-radius: 5px; object-fit: cover; }
-.company-switcher > svg { width: 14px; height: 14px; color: var(--text-3); flex: none; }
+/* The chevron. The mark is an svg too now, and keeps its own size. */
+.company-switcher > svg:not(.alacran-mark) { width: 14px; height: 14px; color: var(--text-3); flex: none; }
 .app-sidebar[data-collapsed] .company-switcher { flex: none; justify-content: center; width: 36px; padding: 0; }
 .app-sidebar-toggle {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none;
@@ -2714,6 +2744,82 @@ select option {
 .home-chat-page > * { flex: none; }
 /* The first run is the whole window: no sidebar, so no room kept for one. */
 body:has(.welcome-page) .app-shell-main { margin-left: 0; padding-bottom: 0; }
+/* Two panes: what Alacrán is on the left, the one thing to do now on the right.
+   One column once the window is narrow. Tokens only; the ember behind the mark
+   is the launch screen's, so one hands over to the other. */
+.welcome-page { display: grid; min-height: calc(100dvh - var(--toolbar-h)); padding: 8px clamp(16px, 4vw, 48px) 40px; }
+.welcome { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(28px, 5vw, 68px); width: min(1040px, 100%); margin: auto; }
+.welcome-aside {
+  position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 22px; min-height: min(540px, 70dvh);
+  padding: clamp(22px, 3vw, 34px); overflow: hidden; border: 1px solid var(--border); border-radius: 24px; background: var(--bg-2);
+}
+.welcome-aside::before {
+  content: ""; position: absolute; z-index: -1; top: -150px; left: -130px; width: 440px; height: 440px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 26%, transparent), transparent); pointer-events: none;
+}
+.welcome-brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.welcome-statement { max-width: 12ch; margin-top: auto; font-size: clamp(30px, 3.5vw, 44px); font-weight: 680; line-height: 1.05; letter-spacing: -.032em; text-wrap: balance; }
+.welcome-points { display: grid; gap: 11px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 14px; line-height: 1.45; }
+.welcome-points li { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 11px; }
+.welcome-points svg { width: 16px; height: 16px; margin-top: 2px; color: var(--text-3); }
+/* Step 2: the company being named, as the card it will be on the Companies page. */
+.welcome-preview { display: grid; gap: 3px; margin-top: auto; padding: 18px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface); }
+.welcome-preview-glyph {
+  display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 11px; border: 1px solid var(--border-strong);
+  border-radius: 14px; background: var(--surface-2); font-size: 20px; font-weight: 650;
+}
+.welcome-preview-name { font-size: 20px; font-weight: 650; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.welcome-preview-name[data-empty] { color: var(--text-3); }
+.welcome-preview-kind { color: var(--text-2); font-size: 13px; }
+.welcome-task { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-block: 10px; }
+.welcome-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 30px; color: var(--text-3); font-size: 13px; }
+.welcome-steps li { display: flex; align-items: center; gap: 8px; }
+.welcome-steps li > span {
+  display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--border-strong); border-radius: 50%;
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.welcome-steps li > span svg { width: 12px; height: 12px; }
+.welcome-steps li[aria-current] { color: var(--text); font-weight: 600; }
+.welcome-steps li[aria-current] > span { border-color: var(--text); background: var(--text); color: var(--bg); }
+.welcome-steps li[data-done] { color: var(--text-2); }
+.welcome-steps li[data-done] > span { border-color: transparent; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+.welcome-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin: -8px 0 14px; color: var(--text-2); font-size: 14px; }
+.welcome-back:hover { color: var(--text); }
+.welcome-task h1 { font-size: clamp(26px, 2.7vw, 33px); font-weight: 680; line-height: 1.12; letter-spacing: -.026em; outline: none; text-wrap: balance; }
+.welcome-intro { max-width: 46ch; margin-top: 10px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
+.welcome-body { display: grid; gap: 16px; margin-top: 26px; }
+.welcome-list { display: grid; gap: 10px; }
+.welcome-note { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
+.welcome-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.welcome-row-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-2); font-weight: 650; }
+.welcome-row-name { min-width: 0; font-weight: 600; }
+.welcome-row > p.welcome-row-name { grid-column: 1 / -1; }
+.welcome-row-state { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 14px; }
+/* Full width, so the sign-in address field is not squeezed to its placeholder; a button keeps its own size. */
+.welcome-row-more { display: grid; grid-column: 1 / -1; gap: 8px; }
+.welcome-row-more > button { justify-self: start; }
+.welcome-row-more input { max-width: 340px; }
+.welcome-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.welcome-next > a[data-slot="button"] { min-width: 132px; }
+.welcome-chip {
+  padding: 6px 13px; border: 1px solid var(--border-strong); border-radius: var(--r-pill); color: var(--text-2); font-size: 14px;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+.welcome-chip:hover { border-color: var(--text-3); color: var(--text); }
+.welcome-chip[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+.welcome-chip:focus-visible, .welcome-other button:focus-visible, .welcome-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.welcome-other { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-3); font-size: 14px; }
+.welcome-other button { color: var(--text-2); text-decoration: underline; text-underline-offset: 4px; }
+.welcome-other button:hover { color: var(--text); }
+@media (max-width: 860px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: 22px; width: min(520px, 100%); margin-block: 8px auto; }
+  .welcome-aside { min-height: 0; gap: 14px; padding: 18px; border-radius: 18px; }
+  .welcome-statement { max-width: none; margin-top: 0; font-size: 22px; line-height: 1.15; }
+  .welcome-points { display: none; }
+  .welcome-preview { margin-top: 0; }
+  .welcome-steps { margin-bottom: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .welcome-chip { transition: none; } }
 .home-chat-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .home-chat-top h1 { min-width: 0; font-size: 15px; font-weight: 600; }
 .home-chat-name {

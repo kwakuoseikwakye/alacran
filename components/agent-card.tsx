@@ -127,39 +127,24 @@ export function AgentCard({
   // ---------------------------------------------------------------- tile
   if (layout === "tile") {
     return (
-      <div className="bento-card a-rise" style={{ "--d": `${index * 70}ms` } as React.CSSProperties}>
-        {/* min-w-0 on both the row and the text column: without it the name is a
-            grid item whose automatic minimum size stops it ever truncating.
-            flex-wrap on the row, rather than letting the name column absorb the
-            squeeze: the guide icon plus a long badge (e.g. "command-set") can
-            add up to more than this card has spare on its own line, and a
-            truncated company name is a worse outcome than that cluster
-            wrapping to a second line under it. */}
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <AgentAvatar imageUrl={avatarUrl ?? null} id={agent.id} name={agent.name} />
-            <div className="min-w-0">
-              <p className="truncate font-display text-base font-bold leading-tight">{agent.name}</p>
-              <AdvancedOnly>
-                <p className="truncate font-mono text-xs leading-tight text-muted-foreground" title={agent.rootPath}>
-                  {displayPath}
-                </p>
-              </AdvancedOnly>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <AdvancedOnly>
-              <Badge variant="outline" className={KIND_BADGE_CLASS[agent.kind]}>
-                {KIND_LABEL[agent.kind]}
-              </Badge>
-            </AdvancedOnly>
-          </div>
-        </div>
+      <div className="bento-card company-tile a-rise" style={{ "--d": `${index * 70}ms` } as React.CSSProperties}>
+        {/* A card in a grid: the company's glyph, then its name on a line of its
+            own (two lines before it is cut), so no name fights a badge for room. */}
+        <AgentAvatar imageUrl={avatarUrl ?? null} id={agent.id} name={agent.name} />
+        <p className="company-tile-name">{agent.name}</p>
+        <AdvancedOnly>
+          <p className="mt-1 flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={agent.rootPath}>{displayPath}</span>
+            <Badge variant="outline" className={KIND_BADGE_CLASS[agent.kind]}>
+              {KIND_LABEL[agent.kind]}
+            </Badge>
+          </p>
+        </AdvancedOnly>
 
-        <div className="mt-4 space-y-2 text-sm">
+        <div className="company-tile-now">
           <AgentTerminalStatus agentId={agent.id} initialStatus={terminalStatus} layout="callout" />
           {error && <p className="text-destructive">Source unavailable: {error}</p>}
-          {!error && !latestActivity && <p className="text-muted-foreground">No activity recorded yet.</p>}
+          {!error && !latestActivity && <p className="text-muted-foreground">Nothing yet. Open it to start.</p>}
           {!error && latestActivity && (
             <>
               <p className="flex items-center gap-2 font-medium">
@@ -174,15 +159,15 @@ export function AgentCard({
               </p>
             </>
           )}
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {hasIntegration ? (
-              <BrandIcon id="gmail" tone="brand" className="size-3.5" />
-            ) : (
-              <span className="inline-block size-1.5 rounded-full bg-border" aria-hidden="true" />
-            )}
-            <span className="truncate">{integrationStatus}</span>
-          </p>
         </div>
+        <p className="company-tile-foot">
+          {hasIntegration ? (
+            <BrandIcon id="gmail" tone="brand" className="size-3.5" />
+          ) : (
+            <span className="inline-block size-1.5 shrink-0 rounded-full bg-border" aria-hidden="true" />
+          )}
+          <span className="truncate">{integrationStatus}</span>
+        </p>
       </div>
     )
   }

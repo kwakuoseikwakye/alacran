@@ -122,21 +122,17 @@ export async function WorkspaceView({
 
   return (
     <>
-      <header className="company-picker-intro a-rise">
+      <header className={`company-picker-intro a-rise${scopedName ? "" : " companies-head"}`}>
         <div>
-          <p className="eyebrow">{scopedName ? scopedName : "Alacrán"}</p>
-          <h1>{scopedName ? "Files" : "Choose a company"}</h1>
+          {scopedName ? <p className="eyebrow">{scopedName}</p> : null}
+          <h1>{scopedName ? "Files" : "Your companies"}</h1>
           <p>
             {scopedName
               ? "Everything in this company's folder — definitions, notes, docs, and skills."
-              : "Pick up where you left off, or create a separate space for another business."}
+              : "Open one to pick up where you left off. Each keeps its own memory and chats, in its own folder on this computer."}
           </p>
         </div>
-        {scopedName ? null : (
-          <div className="mt-1">
-            <AddCompanyForm homeDir={homeDir} />
-          </div>
-        )}
+        {scopedName ? null : <AddCompanyForm homeDir={homeDir} />}
       </header>
       <div className="dash-content">
         <Workspace

@@ -229,11 +229,16 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
 - **The app never loads a font from `fonts.googleapis.com`** (every launch would
   phone home). Don't name a font in a CSS variable.
 - **The logo is generated, not hand-edited.** `scripts/generate-logo.py`
-  recolours the source artwork (`landing/scorpion.png`) into the committed
-  outputs (`landing/logo.png`, `components/alacran-logo.png`,
-  `landing/favicon.png`, `app/icon.png`). Change the script and rerun. The app
-  consumes it via a static import plus `next/image` with `unoptimized`. The mark
-  is 600x626: always size it by width with `height:auto`.
+  draws the mark from numbers (discs and crescents, no source image) and writes
+  every form of it: the shapes the app draws as vector
+  (`components/alacran-mark-shapes.ts`, used only by `AlacranMark`), the app
+  icons, the website's `landing/logo.png` and favicons, and the mark inside
+  `scripts/launch.html`. Change the script and rerun. In the app the mark is
+  square and takes `--brand`. The website's PNGs keep their old 600x626 canvas,
+  so there it is still sized by width with `height:auto`.
+- **`scripts/launch.html` is the launch screen a desktop shell shows while the
+  server starts.** One file, no script, nothing loaded from anywhere. The Mac
+  shell copies it into its bundle; the Linux window does not show it yet.
 - **Real product marks only.** Brand logos come from
   `scripts/generate-brand-icons.mjs`, which extracts official Simple Icons (CC0)
   path data into `lib/brand-icons.ts` and `landing/brands.js`. `simple-icons` is

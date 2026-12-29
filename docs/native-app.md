@@ -51,10 +51,17 @@ do — Linux's `webview-linux.py` process and the macOS shell's Electron
    polish: the app has `target="_blank"` links (release notes, changelog,
    tool docs), and every webview drops a new-window request unless the host
    handles it — so without this they silently do nothing at all.
-4. **Retry a failed load rather than showing an error page.** The window is
-   only ever shown once the server has already answered, so a later failure
-   means the server died mid-session (usually an in-app update restarting
-   it).
+4. **Retry a failed load rather than showing an error page.** The app's own
+   page is only ever loaded once the server has already answered, so a later
+   failure means the server died mid-session (usually an in-app update
+   restarting it).
+
+**While the server starts, a shell may show `scripts/launch.html`.** It is one
+file with no script that loads nothing, so it can be opened from disk before
+there is a server. The Mac shell opens its window on it at once and loads the
+app into the same window when the server answers. The Linux launcher still
+opens its window only after the server answers, so it shows no launch screen
+yet.
 
 The launcher/main-process side has one matching rule: **if the server dies,
 kill the window.** The browser build never needed it, because a browser tab
