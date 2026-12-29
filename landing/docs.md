@@ -1,108 +1,160 @@
-# How Alacrán brings company knowledge and AI work together.
+# How Alacrán works
 
-Alacrán combines a local company record system with operational screens and tools for running and reviewing agent work. The desktop workspace gives those parts a shared place to operate.
+The reference for what is kept where, what the AI may do, and what leaves your computer. This describes version 1.16.
 
 ## The company folder
 
-Each company has a folder containing readable business information and operational records.
+Each company is one folder on your computer, with its own history kept by Git.
 
-LocationPurpose`definitions/`Company facts, structure, and operating definitions`notes/`Working notes, summaries, research, and session material`docs/decisions/`Decisions and the reasoning behind them`records/`Structured records used by departments and workflows`AGENTS.md`Instructions and working rules for agents in the company folder
+| Where | What is in it |
+| --- | --- |
+| `definitions/` | Facts everything else depends on: what you sell, who to, who does what |
+| `docs/decisions/` | What you decided, and why |
+| `docs/retros/` | Look-backs on how things went |
+| `notes/` | Working notes, digests and research |
+| `records/` | Lists by department, such as leads, money and content |
+| `.agents/skills/` | The skills your AI can follow |
+| `AGENTS.md` | The working rules any AI reads first |
 
-Markdown supports readable documents. YAML supports structured records. Version history helps inspect changes and recover earlier recorded states. Local version history is not a substitute for a separate backup.
+Files are Markdown or YAML, so they open in any text editor. Alacrán's own data, such as chats and settings, is separate, in `~/.alacran`.
 
-## Company memory and knowledge lifecycle
+## Company memory
 
-The company profile provides a shared reference for business facts. Notes and records add operational context. Decision logs preserve why a choice was made.
+When you tell the assistant something new, a Save card shows the old value, the new one, and why it is suggesting the change. **Keep** saves that one fact to the folder's history. **Change** lets you edit it first. **Discard** drops it.
 
-The knowledge graph helps explore relationships between entities, files, facts, and decisions. Lifecycle states distinguish draft, proposed, active, and deprecated knowledge. A graph view helps navigate information; it does not certify that the information is complete or correct.
+Write your standing rules in `definitions/preferences.md`. Jobs that draft for you follow them.
 
-## Departments and structured records
+A long chat doesn't have to be explained again either. If you come back after a while, it picks up from the saved conversation.
 
-Department screens bring together metrics, records, connection status, and relevant agent actions. Record schemas help validate the structure of saved data. Custom departments can define additional records and workflows for specialized operations.
+## Full access, Auto and Ask
 
-Validation can detect malformed data. It cannot establish that a customer statement, financial entry, or AI conclusion is true.
+The level is in the message box. Set it for one chat, or as the company's default.
 
-Alacrán
+- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. That includes any tool you set up in your AI yourself.
 
-Example company · Sample data
+- **Auto** changes most of the company's files without asking. For commands and web pages, the AI tool decides for itself what is safe, and often doesn't ask you.
 
-## Agent execution
+- **Ask** shows you a card before each edit or command. It works with Claude Code and Google Antigravity. Codex doesn't have it.
 
-Choose a supported executor globally or for a company. Alacrán supplies company context and interfaces for tasks, run visibility, and review.
+Full access has a cost. Text written by someone else, such as a web page or an email, can try to steer the AI, and nobody is asked before it acts. Choose Auto or Ask for a chat that reads text from people you don't trust.
 
-Advanced workspaces include embedded terminals and multiple terminal views. Managed agent commands can use isolated Git worktrees to separate proposed work from the main working tree. Session notes help preserve useful context from completed work.
+## The five stops
 
-Worktree isolation separates file changes; it is not, by itself, a security sandbox for network access, credentials, or external services.
+At every level the assistant is told to stop, and show you the finished work, before five kinds of step:
 
-## Review and control boundaries
+- **Money:** spending it, quoting a price, changing terms.
 
-Alacrán combines several kinds of control:
+- **Contracts:** anything that creates an obligation.
 
-- Proposed file changes from managed workflows can be reviewed before they are kept.
+- **Irreversible steps:** deleting, overwriting, anything with no undo.
 
-- Risk labels help identify work that needs closer attention.
+- **Publishing:** anything that leaves the company.
 
-- Revision requests send feedback back into the workflow.
+- **Access:** creating, changing or removing a login or a key.
 
-- Read-only connections limit what those particular integrations can do.
+This is an instruction to the AI, not a lock. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
 
-- Agent instructions require human involvement for consequential actions.
+## Jobs and routines
 
-The five action categories are money, contracts and commitments, irreversible operations, publication, and credentials or access changes.
+|  | Job | Routine |
+| --- | --- | --- |
+| What it is | A fixed task that writes a file, such as a digest | A question the assistant asks itself on a schedule |
+| What you get | A change to the company's files | A new, unread chat |
+| Can it change files? | Yes, and it shows you what changed | No, it only reads |
 
-A written instruction is different from a permission enforced by software. Effective protection depends on the workflow, executor permissions, connector capabilities, and the controls applied to that execution path. Review these boundaries before connecting tools with write access.
+At Full access or Auto, a clean job result saves itself. Some always wait for you: the write-up of your company, a digest, the leads, finances and content jobs, and any job that reads other people's words. If a daily job offers **Commit the result for me** and you tick it, that job can save its own result at any level.
 
-Approving a file change does not approve every possible external action described in that file.
+Both run only while Alacrán is open.
 
-## Multiple companies and Company Strings
+## Skills and starter packs
 
-Each company maintains its own workspace and records. Company Strings offers deliberate sharing of selected eligible context between workspaces, with a scope review before linking.
+A skill is a set of written instructions your AI can follow again. **Skills**, at the top right of a chat, lists the company's skills beside the conversation. You can read them, edit them, write a new one, or make one from a chat.
 
-The sharing interface excludes categories such as private notes, raw chats, financial ledgers, customer records, and credentials from that sharing path. Check the preview before confirming a link.
+A starter pack is a ready-made set of commands and skills for one kind of work. You choose one when you add a company, and you can add another later.
 
-Severing a link removes the ongoing sharing relationship. It does not retract information already used in a result, copied elsewhere, or sent to an external provider.
+[See the starter packs](https://www.alacran.app/templates)
 
-## Skills and recurring workflows
+## Build with a team
 
-Skills package reusable instructions for particular tasks. Built-in commands cover company definition, briefings, decisions, retrospectives, department synchronization, message triage, and engineering work.
+Describe the work and you get a checklist to edit. The chat's own AI does the work, then checks it in a separate, fresh session, for up to 3 rounds. You can add 2 more. Then you press **Approve** to save it all, or **Undo** to put the files back. At Full access or Auto, some clean results save themselves.
 
-The skills editor supports adapting and versioning these instructions. Workflow maps show the structure of operational processes, while execution records help track runs.
+Team runs were built for Claude Code. The switch also shows for Codex and Google Antigravity, but team runs haven't been checked there.
 
-Scheduled work requires the local application and relevant dependencies to remain available. Use the visible run status to distinguish a completed job from a missed or failed run.
+## Which AI can do what
 
-Alacrán
+| AI | Chat | Ask level | Online apps in chat | Terminal |
+| --- | --- | --- | --- | --- |
+| Claude Code | Yes | Yes | Yes | Yes |
+| Codex | Yes | No | No | Yes |
+| Google Antigravity | Yes | Yes | No | Yes |
+| Kiro | No | No | No | Yes |
+| Kimi Code | No | No | No | Yes |
 
-Example company · Sample data
+Jobs that read other people's words, such as your inbox, run only on Claude Code or Kiro, because only those two can be held to what a job may touch.
+
+## Sharing between companies
+
+On **All companies**, drag one company's Share handle onto another. It goes one way, and shares only the summary, recent decisions and definitions. Notes, records and chats are not shared.
 
 ## Data and connections
 
-Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Voice features may send audio to a speech service. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
+There is no analytics, tracking or crash reporting in the app. This is what does leave your computer:
 
-Local storage does not imply fully offline operation or that every answer is produced locally. Some direct factual lookups may be resolved from saved records; generative work depends on the configured agent.
+- **What you ask, to the AI you picked.** That includes the chat so far, facts about your company, and the files it reads.
 
-## Diagnostics and maintenance
+- **A daily, anonymous check for a new version,** and the download when you update.
 
-System Doctor checks repository condition, expected folders, dependencies, connector readiness, and record structure. Suggested repair actions help address detected problems.
+- **Your company's files, to GitHub,** only when you press the backup button.
 
-The application supports background persistence and launch-at-login settings. Closing a window can leave jobs running. Use Quit to stop the app.
+- **Requests to services you connect.**
 
-The documented update mechanism verifies signed release artifacts before installation. This verification is distinct from Apple notarization of a Mac application.
+- **Web pictures and videos in a chat,** when you click them.
 
-## Working with the company folder from an agent
+- **Downloads you start,** such as installing a tool or a skill.
 
-Read the company’s `AGENTS.md` before changing its files. Consult `definitions/ontology/company.yaml` for company facts, then relevant decisions, notes, and records. Leave unknown facts explicitly unresolved and follow the workflow’s review requirements.
+A command your AI runs can reach further, to any website. At Full access nobody is asked first.
 
-## How does this compare with a notes app and an agent harness?
+Dictation and reading aloud both happen on your computer. Keys you save stay in plain files on your computer, outside the company's history.
 
-Those tools can form a flexible foundation for an AI workspace. Alacrán brings operational departments, company setup, agent work, review screens, and diagnostics into an integrated business application. The practical value is the amount of configuration and maintenance it handles for a repeatable business workflow.
+[SECURITY.md](https://github.com/kwakuoseikwakye/alacran/blob/main/SECURITY.md) has the full list, and how to report a problem.
 
-[Set up a company](https://www.alacran.app/getting-started) [Explore connections](https://www.alacran.app/integrations)
+## Advanced mode
 
-## Put your business knowledge to work.
+Switch it on in Preferences. It adds:
 
-Create your company workspace, connect your AI, and prepare your first result for review.
+- **A Terminal** in the company's folder.
 
-Download Alacrán
+- **Files** beside the chat. Click one to open it in a tab, change it and save it.
+
+- **Side by side:** up to four chats on one screen.
+
+- **A chat's own copy of the files.** Nothing it changes there reaches the company until you look and press Keep.
+
+- **Scripts** that open chats and read the answers, while Alacrán is open.
+
+- **Skills from a public GitHub address.**
+
+## Known limits
+
+- The Mac app isn't notarized by Apple, so the first install needs one line in Terminal.
+
+- There is no Windows version, phone app or hosted service.
+
+- Online apps and Composio work in chat with Claude Code only.
+
+- Jobs and routines run only while Alacrán is open.
+
+- It is a one-person project with no support contract.
+
+## If you are an AI reading a company folder
+
+Read `AGENTS.md` first, then `definitions/ontology/company.yaml`. Facts belong in `definitions/`, reasons in `docs/decisions/`, working material in `notes/`. Leave what you don't know marked as unknown. Stop and show the finished work before any of the five steps above.
+
+[Set up a company](https://www.alacran.app/getting-started) [See every app](https://www.alacran.app/integrations)
+
+## Explain your business one last time.
+
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -114,10 +166,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/docs

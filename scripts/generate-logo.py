@@ -143,7 +143,7 @@ def colourise(a):
     return out
 
 
-SITE_BG = (244, 242, 238)  # #f4f2ee, --bg in landing/v6.css
+SITE_BG = (255, 255, 255)  # --bg in landing/v7.css
 
 
 def web_icons():

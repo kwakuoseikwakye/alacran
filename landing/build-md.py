@@ -13,9 +13,9 @@ import re
 from html.parser import HTMLParser
 
 SITE = "https://www.alacran.app"
-SUMMARY = ("Alacrán is the agentic business environment: a local-first desktop app that brings company "
-           "knowledge, departments, and AI agents into one workspace, so you can run business workflows, "
-           "review the results, and keep control of your records. Free for macOS and Linux.")
+SUMMARY = ("Alacrán is a desktop app for Mac and Linux that lets you chat with your own AI about your company. "
+           "What it learns is kept in plain files, in a folder you own, so you never explain the business twice. "
+           "Free and open source.")
 # Order and grouping of /llms.txt. A page missing from here is listed under "Other".
 SECTIONS = [
     ("Start here", ["getting-started", "how-to-use", "docs"]),
@@ -25,8 +25,9 @@ SECTIONS = [
 ]
 
 BLOCK = {"h1": "# ", "h2": "## ", "h3": "### ", "p": "", "small": "", "div": "", "article": "",
-         "section": "", "pre": "", "li": "- ", "footer": "", "header": ""}
-SKIP_CLASS = ("v2-guide-nav", "side", "toc")
+         "section": "", "pre": "", "li": "- ", "footer": "", "header": "", "figcaption": "", "dt": "", "dd": "",
+         "blockquote": "", "summary": "### "}
+SKIP_CLASS = ("side", "toc", "jump", "shot")
 
 
 class Main(HTMLParser):
@@ -40,12 +41,18 @@ class Main(HTMLParser):
         self.buf = []
         self.out = []
         self.href = None
+        self.quote = ""  # "> " while inside a <blockquote>
+        self.rows = []  # the table being read: one list of cells per row
+
+    def text(self):
+        t = re.sub(r"\s+", " ", "".join(self.buf)).strip()
+        self.buf = []
+        return t
 
     def flush(self):
-        text = re.sub(r"\s+", " ", "".join(self.buf)).strip()
-        self.buf = []
+        text = self.text()
         if text:
-            self.out.append(self.prefix + text)
+            self.out.append(self.quote + self.prefix + text)
         self.prefix = ""
 
     def handle_starttag(self, tag, attrs):
@@ -64,11 +71,19 @@ class Main(HTMLParser):
                 or any(c in SKIP_CLASS for c in classes)):
             self.skip = [tag, 1]
             return
-        if tag in BLOCK:
+        if tag in BLOCK or tag == "table":
             self.flush()
-            self.prefix = BLOCK[tag]
+            self.prefix = BLOCK.get(tag, "")
+            if tag == "blockquote":
+                self.quote = "> "
+        elif tag == "tr":
+            self.rows.append([])
+        elif tag in ("th", "td"):
+            self.buf = []
         elif tag in ("b", "strong"):
             self.buf.append("**")
+        elif tag == "s":
+            self.buf.append("~~")
         elif tag == "code":
             self.buf.append("`")
         elif tag == "a" and a.get("href"):
@@ -91,8 +106,18 @@ class Main(HTMLParser):
             return
         if tag in BLOCK:
             self.flush()
+            if tag == "blockquote":
+                self.quote = ""
+        elif tag in ("th", "td"):
+            self.rows[-1].append(self.text())
+        elif tag == "table":
+            lines = ["| " + " | ".join(r) + " |" for r in self.rows]
+            self.out.append("\n".join([lines[0], "| " + " | ".join("---" for _ in self.rows[0]) + " |", *lines[1:]]))
+            self.rows = []
         elif tag in ("b", "strong"):
             self.buf.append("**")
+        elif tag == "s":
+            self.buf.append("~~")
         elif tag == "code":
             self.buf.append("`")
         elif tag == "a" and self.href:

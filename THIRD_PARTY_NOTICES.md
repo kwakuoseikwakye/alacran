@@ -12,7 +12,7 @@ lines below are from [`landing/fonts/README.md`](landing/fonts/README.md).
 
 | File | Font | Copyright | Licence |
 | --- | --- | --- | --- |
-| `onest.woff2` | Onest | 2021 The Onest Project Authors (https://github.com/simpals/onest) | SIL Open Font License 1.1 |
+| `archivo.woff2` | Archivo | 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo) | SIL Open Font License 1.1 |
 | `jetbrainsmono.woff2` | JetBrains Mono | 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
 
 The full licence text for each font sits beside the files, in `landing/fonts/` (see the

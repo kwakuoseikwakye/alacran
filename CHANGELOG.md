@@ -18168,3 +18168,43 @@ content: that is how steps and cards were missed.
 at Full access (no card for Playwright, one for an app connected in Alacrán), the same chat at Ask (every card in view), a new chat at phone width with reduced motion,
 moving up a little during an answer, the arrow back, opening the steps, and "Show earlier messages" pressed during an answer.
 Codex and Google Antigravity were checked by their tests only, and so was a real Playwright.
+
+## v310 (2026-12-29): the website, redeveloped
+
+Owner request (2026-12-29): redevelop the landing page and every other page of the website, with OpenUI's library for
+reference, and without the dev team. A website change only: nothing in the app changed, so there is no What's new block.
+
+**Why it needed more than new paint.** The site still described the app of October. It had nothing on the chat as the front
+door, the three levels, the Save card, routines or Build with a team, it named apps the Apps page no longer has, and its
+captures showed screens that are gone. So the words were written again first, against `README.md`, `SECURITY.md` and
+the running 1.16.0 (`docs/website-copy.md`, version 2.0). Privacy and Terms are word for word what they were.
+
+**The idea.** One small act is the whole product: you say something changed, Alacrán strikes the old line out of the
+company file, writes the new one below it, and waits for Keep. That is now the headline, the hero (a chat and the file it changes) and
+the link-preview image. The hero plays once and then presses Keep itself, unless someone touches it first; it can be
+paused, played again, edited or discarded. The rules of the look are in `DESIGN.md`: a white page, one red field, black
+buttons, dark only where the app itself is shown.
+
+**The levels table.** The home page now says, row by row, what happens at Full access, Auto and Ask, and marks which
+stops are cards the app holds and which are only instructions to the AI. Full access is the default, so leaving that
+out would have been the one dishonest thing on the page.
+
+**Real captures.** Ten moments from 1.16.0 with a made-up company, five of them taken again at phone width. The old set is gone.
+
+**Faults found by looking at every page at three widths**, none of which the test could see: the example chat on Everyday use
+was dark grey on black, because the rule for body text reached into it; app names wrapped under their own icons on a
+phone; the Mac help window cut its text off on a phone; the page jumped 55 px when the hero saved, now nothing moves; and
+two pixels of sideways scroll at 320 wide.
+
+**Removed.** `v6.css`, `v6.js`, `v4.js`, `mark-white.png`, the Onest font and 26 old captures. `.impeccable/design.json`, a second
+copy of the old design's numbers that nothing reads, went too; `DESIGN.md` is the one place now.
+
+**The site's test** (`landing/test_landing.py`) lost what described the old pages and gained checks for the demo's
+buttons, the levels, ids used twice, links to a section that isn't there, phone captures that go unused, and an example chat with its
+limits on each page by kind of work. Each new check was shown to fail on a page broken on purpose.
+
+**Rejected.** The app's dark look for the whole site: the owner prefers clean and light. A red Download button: red means "this needs
+you" on the page, as it does in the app. A tour that plays by itself: one moving thing is enough.
+
+**Left out on purpose.** Slack and Stripe are on the app's Apps page, but nothing in chat uses them yet, so the site
+doesn't offer them. The README's own screenshots still show the old sidebar.
