@@ -13,7 +13,7 @@ Free and open source. No account, no cloud, no telemetry.
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Platforms](https://img.shields.io/badge/macOS%20%C2%B7%20Linux-lightgrey)
 
-[Install](#install) | [Quick start](#quick-start) | [What's in the app](#whats-in-the-app) | [Which AI can do what](#which-ai-can-do-what) | [Privacy](#privacy) | [Known limits](#known-limits) | [Documentation](#documentation)
+[Website](https://www.alacran.app) | [Install](#install) | [Quick start](#quick-start) | [What's in the app](#whats-in-the-app) | [Which AI can do what](#which-ai-can-do-what) | [Privacy](#privacy) | [Known limits](#known-limits) | [Documentation](#documentation)
 
 <br />
 

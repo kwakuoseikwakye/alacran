@@ -1,4 +1,4 @@
-# What to ask it first
+# What to ask an AI that knows your business
 
 The best first task is one you already have to do today. Copy one of these and swap in your own details.
 

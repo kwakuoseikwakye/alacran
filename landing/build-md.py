@@ -13,12 +13,16 @@ import re
 from html.parser import HTMLParser
 
 SITE = "https://www.alacran.app"
-SUMMARY = ("Alacrán is a desktop app for Mac and Linux that lets you chat with your own AI about your company. "
-           "What it learns is kept in plain files, in a folder you own, so you never explain the business twice. "
-           "Free and open source.")
+# Word for word the home page's answer to "What is Alacrán?" (test_landing.py checks), so every source says the same thing.
+SUMMARY = ("Alacrán is a free, open-source desktop app for Mac and Linux that gives your AI a lasting memory of your business. "
+           "You chat with your own Claude Code, Codex or Google Antigravity, and what it learns is kept in plain files, in a folder you own.")
+FACTS = ["At a glance", "Is it right for you?", "Known limits"]  # sections of /docs repeated at the top of /llms.txt
+RELEASES = "https://github.com/kwakuoseikwakye/alacran-releases/releases/latest"
 # Order and grouping of /llms.txt. A page missing from here is listed under "Other".
 SECTIONS = [
     ("Start here", ["getting-started", "how-to-use", "docs"]),
+    ("Questions people ask", ["guides/ai-that-remembers", "guides/claude-code-for-business", "guides/claude-cowork-alternative",
+                              "guides/claude-code-codex-linux"]),
     ("Reference", ["templates", "integrations", "use-cases"]),
     ("Departments", ["departments/customers", "departments/finances", "departments/content", "departments/messages"]),
     ("Legal", ["privacy", "terms"]),
@@ -136,7 +140,7 @@ def meta(html, pattern):
 
 root = pathlib.Path(__file__).parent
 pages = []  # (slug, title, description, body)
-for path in sorted(root.glob("*/index.html")) + sorted(root.glob("departments/*/index.html")):
+for path in sorted(root.glob("*/index.html")) + sorted(root.glob("*/*/index.html")):
     slug = path.parent.relative_to(root).as_posix()
     html = path.read_text()
     p = Main()
@@ -153,7 +157,15 @@ for path in sorted(root.glob("*/index.html")) + sorted(root.glob("departments/*/
     print("wrote", f"{slug}.md")
 
 by_slug = {s: (t, d, md) for s, t, d, md in pages}
-lines = ["# Alacrán", "", f"> {SUMMARY}", "",
+docs = by_slug["docs"][2]
+lines = ["# Alacrán", "", f"> {SUMMARY}", ""]
+for name in FACTS:
+    lines += [re.search(rf"^## {re.escape(name)}\n.*?(?=\n\n## )", docs, re.M | re.S)[0], ""]
+lines += ["## Get it", "",
+          f"- [Download for Mac (Apple Silicon)]({RELEASES}/download/Alacran-arm64.dmg)",
+          f"- [Download for Mac (Intel)]({RELEASES}/download/Alacran-x64.dmg)",
+          f"- [Download for Debian or Ubuntu]({RELEASES}/download/Alacran.deb)",
+          "- [Source code](https://github.com/kwakuoseikwakye/alacran)", "",
          "Every page below has a Markdown version at the same address with `.md` added. "
          f"All of it in one file: {SITE}/llms-full.txt", ""]
 order = []

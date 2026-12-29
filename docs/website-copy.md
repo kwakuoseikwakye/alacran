@@ -1,6 +1,6 @@
 # Alacrán website copy
 
-Version 2.0 · 29 December 2026 · Written against Alacrán 1.16.0 · Language: English
+Version 2.1 · 29 December 2026 · Written against Alacrán 1.16.0 · Language: English
 
 This file is the single source of the words on www.alacran.app. `landing/build-site.py` turns it into the pages. Only the text under each page's **Website copy** heading is published. Everything else here is for the person editing.
 
@@ -16,6 +16,24 @@ This file is the single source of the words on www.alacran.app. `landing/build-s
 - Examples use one made-up company, Oven Street Bakery, and are labelled as an example.
 - Privacy and Terms are the published legal text. Change them only when the owner approves the new wording.
 
+## What people search for, and which page answers it (not published)
+
+From Google's own search suggestions, 29 December 2026. They show how people word a question, not how many ask it. Put the words in the title and the first sentence, once. Don't repeat them down the page.
+
+| People type | Page |
+|---|---|
+| ai that remembers everything, how to make claude remember across chats, how to make chatgpt remember, ai second brain | `/guides/ai-that-remembers` |
+| claude code for non coders, claude code for business owners, claude code gui | `/guides/claude-code-for-business` |
+| claude cowork alternative open source, claude cowork alternative free | `/guides/claude-cowork-alternative` |
+| claude code desktop app linux, codex desktop app linux, codex gui for linux, claude cowork linux | `/guides/claude-code-codex-linux` |
+| ai assistant for small business owners, best ai for small business | `/use-cases` |
+| ai whatsapp summary, summarize unread emails | `/departments/messages` |
+| ai for small business marketing, ai for small business social media | `/departments/content` |
+
+"Alacrán" alone finds scorpions and a band, so a title always says what the thing is as well.
+
+What the guides say about other companies' products comes from those companies' own pages, with a link and the date it was read. Read them again before changing the date.
+
 How the builder reads this file: `**Label** → \`/route\`` is a link. A line made only of those is a row of buttons. `**Label:** text` is a labelled line. A fenced block marked `chat` is drawn as an Alacrán chat, with `you:`, `ai:`, `files:`, `save:` and `draft:` lines. `~~word~~` in the home headline is the crossed-out word.
 
 ---
@@ -24,9 +42,9 @@ How the builder reads this file: `**Label** → \`/route\`` is a link. A line ma
 
 Route: `/`
 
-SEO title: **Alacrán | AI that remembers your business**
+SEO title: **AI that remembers your business | Alacrán for Mac and Linux**
 
-Meta description: **A free desktop app where your own AI knows your company. What it learns is kept in plain files, in a folder you own. For Mac and Linux.**
+Meta description: **A free, open-source desktop app that gives Claude Code, Codex or Google Antigravity a lasting memory of your business, in plain files on your computer.**
 
 ### Website copy
 
@@ -115,6 +133,14 @@ Alacrán has no AI of its own and no account to create. The memory is in your fo
 
 ## Fair questions
 
+**What is Alacrán?**
+
+Alacrán is a free, open-source desktop app for Mac and Linux that gives your AI a lasting memory of your business. You chat with your own Claude Code, Codex or Google Antigravity, and what it learns is kept in plain files, in a folder you own.
+
+**How is this different from the memory in ChatGPT or Claude?**
+
+Theirs is kept in your account with them, and it works with their AI. This one is a folder on your computer that you can open, correct and copy, and any of the AIs above can read it. Here is [how to make AI remember your business](/guides/ai-that-remembers).
+
 **Is it really free?**
 
 Yes. The app is free and open source, under the MIT licence. You use your own AI account, and that company may charge you.
@@ -155,9 +181,9 @@ Download it, name your company, and answer the first question: what do you sell,
 
 Route: `/getting-started`
 
-SEO title: **Set up Alacrán | Install it and get your first answer**
+SEO title: **Install Alacrán on a Mac, Ubuntu or Debian | Setup guide**
 
-Meta description: **Install Alacrán on a Mac or Linux computer, connect your AI, name your company and get a first useful answer. Step by step, no coding.**
+Meta description: **Install Alacrán, connect Claude Code or another AI, name your company and get a first useful answer about your own business. Step by step, no coding.**
 
 ### Website copy
 
@@ -265,13 +291,13 @@ New chats start at **Full access**, which means it can run commands and change f
 
 Route: `/how-to-use`
 
-SEO title: **Everyday use | Getting the most from Alacrán**
+SEO title: **How to use AI in your business every day | Alacrán**
 
-Meta description: **Ask, tell, decide, hand over and repeat. The everyday habits that keep your company's memory true and make your AI useful in Alacrán.**
+Meta description: **Simple habits for running a business with AI: ask your own files, record why you decided something, hand over real work, and get a weekly plan by itself.**
 
 ### Website copy
 
-# Everyday use
+# Use AI in your business, every day
 
 You don't have to learn the whole app. These are the habits that make the memory worth having.
 
@@ -356,15 +382,46 @@ Every fact you keep, and every result you approve, goes into the folder's histor
 
 Route: `/docs`
 
-SEO title: **Alacrán documentation | Files, levels, jobs, skills and data**
+SEO title: **Alacrán documentation | Memory files, access levels, skills**
 
-Meta description: **How Alacrán works: the company folder, the Save card, Full access, Auto and Ask, jobs and routines, skills, which AI can do what, and where data goes.**
+Meta description: **What Alacrán is, what it costs and what it runs on. Then how it works: the company folder, Full access, Auto and Ask, jobs, skills, and where data goes.**
 
 ### Website copy
 
 # How Alacrán works
 
 The reference for what is kept where, what the AI may do, and what leaves your computer. This describes version 1.16.
+
+## At a glance {#facts}
+
+| Fact | Answer |
+|---|---|
+| What it is | A desktop app where you chat with your own AI about your business, and it remembers, in plain files you own |
+| Who it's for | Founders and business owners who run the daily work themselves. No coding needed |
+| Price | Free. Your AI account may cost money |
+| Licence | Open source, MIT. [The code is on GitHub](https://github.com/kwakuoseikwakye/alacran) |
+| Runs on | Mac (Apple Silicon and Intel), Debian and Ubuntu |
+| AI it chats with | Claude Code, Codex and Google Antigravity |
+| Where your files are | In a folder on your computer. What you ask, and what the AI reads to answer, goes to the AI you picked |
+| Account needed | None for Alacrán. One with the AI you use |
+| Made by | One person, independent of the AI companies. There is no support contract |
+| Name | Alacrán, also written Alacran |
+
+## Is it right for you? {#fit}
+
+It is a good fit if:
+
+- You explain the same business to an AI again and again.
+- You want to see what the AI knows about you, and correct it.
+- You already use Claude Code, Codex or Google Antigravity, or are ready to.
+- You run more than one company and want them kept apart.
+
+Look for something else if:
+
+- You use Windows, or want to work from your phone.
+- You need a whole team working in one shared account.
+- You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.
+- You need a CRM, accounting software, or a company to call for support.
 
 ## The company folder {#folder}
 
@@ -504,9 +561,9 @@ Read `AGENTS.md` first, then `definitions/ontology/company.yaml`. Facts belong i
 
 Route: `/templates`
 
-SEO title: **Starter packs | Ready-made commands for your kind of work**
+SEO title: **AI skills for sales, marketing, support and HR | Alacrán**
 
-Meta description: **Seven starting points for a company in Alacrán: general, sales, marketing, customer support, HR and people, leadership, and software engineering.**
+Meta description: **Seven free starter packs of ready-made AI commands and skills: general, sales, marketing, customer support, HR, leadership and software engineering.**
 
 ### Website copy
 
@@ -590,9 +647,9 @@ A pack is a starting point, made of plain files. Edit any skill you add, write y
 
 Route: `/integrations`
 
-SEO title: **Apps | Connect your AI, mail, chats and tools to Alacrán**
+SEO title: **Connect AI to Gmail, Outlook, WhatsApp, GitHub | Alacrán**
 
-Meta description: **What Alacrán connects to: Claude Code, Codex, Google Antigravity, Google, Outlook, GitHub, Beeper, Notion, Figma, social media and more, and what each can do.**
+Meta description: **What Alacrán connects to and what each app can really do: Claude Code, Codex, Google Antigravity, Gmail, Outlook, WhatsApp through Beeper, Notion and more.**
 
 ### Website copy
 
@@ -679,13 +736,13 @@ Disclosure: **Names and logos belong to their owners and are here only to say wh
 
 Route: `/use-cases`
 
-SEO title: **Use cases | What to ask Alacrán first**
+SEO title: **AI for small business owners: what to ask first | Alacrán**
 
-Meta description: **Real things to ask an AI that knows your company: plan the week, answer a customer, prepare a proposal, record a decision, and catch up on messages.**
+Meta description: **Real things to ask an AI assistant that knows your small business: plan the week, answer a customer, write a proposal, catch up on messages, check costs.**
 
 ### Website copy
 
-# What to ask it first
+# What to ask an AI that knows your business
 
 The best first task is one you already have to do today. Copy one of these and swap in your own details.
 
@@ -767,9 +824,9 @@ Link: **More for money** → `/departments/finances`
 
 Route: `/departments/customers`
 
-SEO title: **Customers | Follow-ups that remember the last conversation**
+SEO title: **AI for customer follow-ups and proposals | Alacrán**
 
-Meta description: **Keep what you know about each customer in plain files, and let your AI prepare follow-ups and proposals from it. You approve and send.**
+Meta description: **Keep what you know about each customer in plain files, and let your AI prepare follow-ups and proposals from it. You check them before they go out.**
 
 ### Website copy
 
@@ -817,9 +874,9 @@ It's a list and a set of notes your AI can read. If you have a CRM you like, kee
 
 Route: `/departments/finances`
 
-SEO title: **Money | Ask questions about your own income and costs**
+SEO title: **Ask AI about your business income and costs | Alacrán**
 
-Meta description: **Keep income and costs in a plain file and ask your AI what changed. Alacrán prepares the picture and the questions. It doesn't pay or move money.**
+Meta description: **Keep income and costs in a plain file and ask your AI what changed and what to check. It prepares the picture and the questions. There is no payment feature.**
 
 ### Website copy
 
@@ -871,9 +928,9 @@ As right as what you recorded. AI can also misread a number, so look at the entr
 
 Route: `/departments/content`
 
-SEO title: **Content | Posts that start from what you really sell**
+SEO title: **AI for small business marketing and social posts | Alacrán**
 
-Meta description: **Plan and draft posts, emails and campaigns from your own company facts and past work. Your AI drafts in Alacrán, and you decide what gets published.**
+Meta description: **Plan and draft posts, emails and campaigns from your own company facts and past work, so they sound like you. You decide what gets published.**
 
 ### Website copy
 
@@ -921,9 +978,9 @@ Give it posts you are proud of, and say what you like about them. Correct it onc
 
 Route: `/departments/messages`
 
-SEO title: **Messages | Find out who is waiting for an answer**
+SEO title: **Summarize WhatsApp and unread email with AI | Alacrán**
 
-Meta description: **Let your AI read your mail and chats, tell you who needs an answer, and draft the replies from what your company knows. The standard checks only read.**
+Meta description: **Let your AI read your email, WhatsApp and other chats, tell you who is waiting for an answer, and draft the reply. The standard checks only read.**
 
 ### Website copy
 
@@ -1060,3 +1117,297 @@ Alacrán is provided as available and without promises that it will always be un
 ## Changes and contact
 
 These terms may change as the product develops. Material updates will be reflected on this page with a new effective date. Questions can be sent to [contact@alacran.app](mailto:contact@alacran.app).
+
+---
+
+## 14. Guide: make AI remember your business
+
+Route: `/guides/ai-that-remembers`
+
+SEO title: **How to make Claude or ChatGPT remember your business**
+
+Meta description: **Stop explaining your company in every chat. Four ways to give AI a lasting memory of your business, what each is good for, and a prompt to start with.**
+
+### Website copy
+
+# How to make AI remember your business
+
+Write the facts down once, in a file your AI reads every time. Built-in memory is fine for small things. For a business, use a file you can open and correct.
+
+## Why it forgets {#why}
+
+A new chat starts almost empty. The AI knows what you type, plus whatever its tool decides to bring along from before. Prices, promises and past decisions are easy to lose that way, and nothing tells you they are missing.
+
+## Four ways to give it a memory {#ways}
+
+| Way | Good for | Watch out for |
+|---|---|---|
+| Built-in memory in ChatGPT or Claude | Your preferences, and small facts that come up often | It chooses what to keep. [OpenAI says](https://help.openai.com/en/articles/8590148-memory-in-chatgpt) it doesn't retain every detail |
+| A project in ChatGPT or Claude | One piece of work, with its own files and chats | How many files fit depends on your plan, and what it learns may stay in that project |
+| One company file you attach | Any AI, starting today | You have to attach it each time, and keep it true |
+| A folder your AI reads by itself | A business with customers, prices and decisions to keep straight | You need an AI that can open files on your computer, such as Claude Code or Codex |
+
+They work together. Start with the file, because you can take it to any AI later.
+
+## Start with one page {#template}
+
+Paste this into the AI you use now. It asks the questions, and writes the page from your answers.
+
+> Interview me about my business, one question at a time. Ask what we sell, who buys it, what we promise them, who does what, how we set prices, and what we decided recently and why. Then write it up as one page of plain text. Mark anything I was unsure about, and don't fill gaps with guesses.
+
+Save what it writes as a file on your computer. Attach it when you start a new chat.
+
+## Keep it true {#keep}
+
+- Change the file the day the business changes.
+- Write down why you decided something, not only what. The reason is the first thing to get lost.
+- Keep passwords and card numbers out of it.
+- Now and then, ask: “What in this file looks out of date?”
+
+## Or let an app keep it for you {#app}
+
+Alacrán is the fourth way, ready to use. It is a free desktop app for Mac and Linux. You chat with your own Claude Code, Codex or Google Antigravity, and it reads your company's folder before it answers. Mention something new, and it offers to save it.
+
+```chat
+you: Friday mornings are our limit now, both ovens are full by 4am. The driver problem is solved.
+ai: Noted. Your company file still says the bottleneck is finding a second driver, so I'd replace it.
+save: Product · bottleneck | Finding a second driver | Oven space on Friday mornings: both ovens are full by 4am
+```
+
+**Set up Alacrán** → `/getting-started`
+
+**See what is in the folder** → `/docs#folder`
+
+## Questions people ask {#questions}
+
+**How do I make Claude remember everything?**
+
+No AI holds everything at once. Claude has a memory, and [on paid plans](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) it can also search your past chats. Put the facts that must be right in a file, and have Claude read it.
+
+**Can ChatGPT remember across chats?**
+
+Yes. It has saved memories, and a setting that lets it use past chats. It decides which details matter, so don't rely on it for prices or promises.
+
+**What is a second brain for a business?**
+
+One place that holds what the company knows: what you sell, who your customers are, what you decided and why. If an AI is going to use it, it has to be somewhere the AI can read, which is why plain files work well.
+
+**Can two different AIs share one memory?**
+
+If the memory is a folder on your computer, yes. It doesn't belong to either of them.
+
+---
+
+## 15. Guide: Claude Code without coding
+
+Route: `/guides/claude-code-for-business`
+
+SEO title: **Claude Code for non-coders and business owners | Alacrán**
+
+Meta description: **Claude Code isn't only for programmers. What a business owner can do with it, how to use it without living in a terminal, and what to be careful about.**
+
+### Website copy
+
+# Claude Code for people who don't code
+
+Claude Code can open the files on your computer, read them, and write new ones. That is as useful for proposals, plans and notes as it is for software, and you don't have to live in a terminal to use it.
+
+## What it can do for a business {#uses}
+
+- **Answer from your own files:** what you promised a customer, or why you held a price.
+- **Write the finished thing:** a proposal, a reply or a plan, from notes you already have.
+- **Tidy up:** turn a pile of notes into one summary, or a messy list into a table.
+- **Do a job your way:** write the steps down once as a skill, and it can follow them again.
+
+## Three ways to use it {#ways}
+
+| Way | What you see | Suits you if |
+|---|---|---|
+| The terminal | Typed commands and text | You are comfortable with commands |
+| Claude's own desktop app | Chat, with Claude Code on its own tab | You use only Claude, or you are on Windows |
+| Alacrán | Chats about your company, with its memory in a folder beside them | You want it to know your business, or may switch AI later |
+
+All three use your own Claude account. Anthropic's [pricing page](https://claude.com/pricing) says which plans include Claude Code.
+
+## Set it up without coding {#setup}
+
+1. Download Alacrán for Mac, Debian or Ubuntu.
+2. Let it install Claude Code for you, then sign in with your Claude account.
+3. Name your company, and answer the first question: what do you sell, and who to?
+4. Press **Keep** to save the answer. From then on, every chat can start from it.
+
+On a Mac there is one line to paste into the Terminal app the first time. The guide shows you where.
+
+**Follow the setup guide** → `/getting-started`
+
+## Three things to ask first {#first}
+
+> Read what you know about my business and tell me what is missing or looks out of date.
+
+> Draft a two-week trial offer for Harbour Hotel from my notes. Leave the prices blank.
+
+> Write up why we said no to Sunday deliveries, and what would change our mind.
+
+**More to ask** → `/use-cases`
+
+## What to be careful with {#careful}
+
+- **Access:** it can change files and run commands. New chats in Alacrán start at Full access, which doesn't ask first. Choose **Ask** if you want to approve each step.
+- **Other people's words:** a web page or an email can contain text written to steer an AI. Use **Ask** or **Auto** for those chats.
+- **Numbers:** it can misread a figure. Check the ones that matter against the source.
+- **Privacy:** your files stay on your computer, but what it reads to answer goes to Anthropic.
+
+**Compare the three levels** → `/docs#levels`
+
+## Questions people ask {#questions}
+
+**Do I need to know how to code?**
+
+No. You write to it in ordinary sentences, the way you would brief a colleague.
+
+**How is it different from chatting with Claude in a browser?**
+
+A browser chat mostly works with what you paste or upload. Claude Code works in a folder on your computer, so it can read many files and write new ones there.
+
+**Can I use Codex or Google Antigravity instead?**
+
+In Alacrán, yes. The memory is in your folder, so it stays when you switch.
+
+Disclosure: **Claude and Claude Code are Anthropic's. Alacrán is an independent project and is not connected to Anthropic.**
+
+---
+
+## 16. Guide: an alternative to Claude Cowork
+
+Route: `/guides/claude-cowork-alternative`
+
+SEO title: **Claude Cowork alternative: open source, for Mac and Linux**
+
+Meta description: **How Alacrán compares with Claude Cowork: price, which AI you can use, where your files and memory live, and when Cowork is the better choice.**
+
+### Website copy
+
+# An open-source alternative to Claude Cowork
+
+Both hand real work to an AI that can use your files. Alacrán is free and open source, works with more than one AI, and keeps its memory in a folder on your computer. Cowork is Anthropic's own, and runs in more places.
+
+## Side by side {#compare}
+
+We make Alacrán, so we are not neutral. What this page says about Cowork comes from [Anthropic's help page](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork), read on 29 December 2026.
+
+| | Alacrán | Claude Cowork |
+|---|---|---|
+| Price | The app is free. Your AI account may cost money | Part of the paid Claude plans |
+| AI you can use | Claude Code, Codex or Google Antigravity | Claude |
+| Runs on | Mac, Debian and Ubuntu | Mac, Windows, Linux (beta), the web and phones |
+| Where the work happens | In an app on your computer | In Anthropic's cloud, and in the folders you connect |
+| Where the memory is | In plain files you can open, correct and copy | In your Claude account |
+| Source code | Open, MIT licence | Not open source |
+| Who is behind it | One person, with no support contract | Anthropic |
+
+## Choose Cowork if {#cowork}
+
+- You use Windows.
+- You want to start work from a phone or a browser.
+- You want work to carry on in the cloud.
+- You want a company behind it.
+
+## Choose Alacrán if {#alacran}
+
+- You want to see the memory, correct it, and take it with you.
+- You use Codex or Google Antigravity, or may switch one day.
+- You want to be able to read the source code.
+- You run more than one company and want them kept apart.
+
+## Or use both {#both}
+
+A company in Alacrán is an ordinary folder. Cowork can work in folders you connect to it, so it can read the same files. Let one of them make the changes, so they don't write over each other.
+
+**Set up Alacrán** → `/getting-started`
+
+**See what is in the folder** → `/docs#folder`
+
+## Questions people ask {#questions}
+
+**Is there a free alternative to Claude Cowork?**
+
+Alacrán is free. The AI it runs on may not be: Claude Code, the simplest choice, uses your own paid Claude plan.
+
+**Does Claude Cowork run on Linux?**
+
+Yes. Anthropic lists its Linux desktop app as a beta. Alacrán also runs on Debian and Ubuntu.
+
+**Is Alacrán made by Anthropic?**
+
+No. It is an independent project made by one person.
+
+**Can I bring over what Claude already knows about me?**
+
+Ask Claude to write down what it remembers about your business, and save that as a file. When you set up Alacrán, you can start from a folder you already have.
+
+Disclosure: **Claude and Claude Cowork are Anthropic's names, used here only to compare. Alacrán is not connected to Anthropic, OpenAI or Google.**
+
+---
+
+## 17. Guide: Claude Code and Codex on Linux
+
+Route: `/guides/claude-code-codex-linux`
+
+SEO title: **Claude Code and Codex desktop app for Linux | Alacrán**
+
+Meta description: **How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.**
+
+### Website copy
+
+# Claude Code and Codex on Linux, in a window
+
+On Ubuntu or Debian you can use Claude's own app, OpenAI's own app, or Alacrán, which works with both and remembers your business.
+
+## Your options {#options}
+
+| Option | AI | Runs on | State |
+|---|---|---|---|
+| Claude's desktop app | Claude | Ubuntu and Debian | [Beta](https://code.claude.com/docs/en/desktop-linux) |
+| ChatGPT's desktop app | Codex | Ubuntu, Debian and Fedora | [Preview](https://community.openai.com/t/codex-in-chatgpt-desktop-app-for-linux-is-now-in-preview/1390027) |
+| Alacrán | Claude Code, Codex and Google Antigravity | Debian and Ubuntu | Released, open source |
+| The terminal | The one you install | Most versions of Linux | Released |
+
+Read on 29 December 2026. The first two come from the companies that make the AI. Choose Alacrán if you want one window for more than one AI, and a memory of your business that stays in your own folder.
+
+## Install Alacrán on Ubuntu or Debian {#install}
+
+1. Download the package. Command: `curl -LO https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb`
+2. Install it from the same folder. Command: `sudo apt install ./Alacran.deb`
+3. Open **Alacrán** from your applications menu. It looks for an AI tool on your computer, and can install Claude Code for you.
+
+**Follow the setup guide** → `/getting-started`
+
+## Use Codex in the chat {#codex}
+
+Install Codex and sign in to it. Then run the line below once, and pick Codex in the message box.
+
+Command: `npm install -g @agentclientprotocol/codex-acp`
+
+Codex has Full access and Auto. It doesn't have the Ask level.
+
+## What is different on Linux {#differences}
+
+- Closing the window stops Alacrán, and its routines with it. On a Mac it keeps running until you quit.
+- There is no dictation.
+- The only package is a `.deb`. There is no AppImage, Flatpak or `.rpm`.
+
+## Questions people ask {#questions}
+
+**Is there an official Claude Code desktop app for Linux?**
+
+Yes, in beta. Claude's desktop app has Claude Code on its own tab, and Anthropic supports it on Ubuntu and Debian.
+
+**Does Alacrán run on Fedora or Arch?**
+
+There is no package for them. The source code is on GitHub if you want to build it, but we haven't tested it there.
+
+**Is it free?**
+
+Alacrán is, and it is open source. The AI account you use with it may cost money.
+
+Disclosure: **Claude, Codex and ChatGPT belong to their owners. Alacrán is independent and not connected to Anthropic or OpenAI.**

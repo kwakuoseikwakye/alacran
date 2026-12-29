@@ -91,7 +91,8 @@ def inl(s: str) -> str:
     s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
-    s = re.sub(r"~~(.+?)~~", r'<del aria-hidden="true">\1</del>', s)  # hidden, so the sentence still reads right aloud
+    # Drawn by CSS from data-w, so search engines, AI tools and screen readers get the sentence without the crossed-out word.
+    s = re.sub(r"~~(.+?)~~", r'<del aria-hidden="true" data-w="\1"></del>', s)
     return s
 
 
@@ -180,13 +181,21 @@ BRAND = ('<a class="brand" href="/" aria-label="Alacrán home">'
 BMC = ('<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" '
        'data-id="alacran" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF5F5F" '
        'data-position="Right" data-x_margin="18" data-y_margin="18"></script>')
+# The pages that answer what people type into a search box (the list is in docs/website-copy.md).
+QUESTIONS = [("/guides/ai-that-remembers", "Make AI remember your business"),
+             ("/guides/claude-code-for-business", "Claude Code without coding"),
+             ("/guides/claude-cowork-alternative", "Claude Cowork alternative"),
+             ("/guides/claude-code-codex-linux", "Claude Code and Codex on Linux")]
 SIDE = [("Guides", [("/getting-started", "Get started"), ("/how-to-use", "Everyday use"),
                     ("/docs", "Documentation"), ("/integrations", "Apps")]),
         ("By the work", [("/departments/customers", "Customers"), ("/departments/finances", "Money"),
                          ("/departments/content", "Content"), ("/departments/messages", "Messages")]),
-        ("Ideas", [("/use-cases", "Use cases"), ("/templates", "Starter packs")])]
+        ("Ideas", [("/use-cases", "Use cases"), ("/templates", "Starter packs")]),
+        ("Questions", QUESTIONS)]
 LEGAL_SIDE = [("Legal", [("/privacy", "Privacy"), ("/terms", "Terms")])]
 LEGAL = ("/privacy", "/terms")
+LABELS = {href: label for _, links in SIDE + LEGAL_SIDE for href, label in links}
+REPO = "https://github.com/kwakuoseikwakye/alacran"
 CARET = '<svg class="caret" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>'
 DOC = '<svg class="doc" viewBox="0 0 14 16" aria-hidden="true"><path d="M8.5 1H3a1.5 1.5 0 0 0-1.5 1.5v11A1.5 1.5 0 0 0 3 15h8a1.5 1.5 0 0 0 1.5-1.5V5zm0 0v4h4M4.5 8.5h5m-5 3h5"/></svg>'
 
@@ -238,7 +247,8 @@ FOOTER = f"""<footer class="foot"><div class="wrap">
       <div class="foot-dl"><h2>Download</h2>{dl_items()}</div>
       <div><h2>Learn</h2><a href="/getting-started">Get started</a><a href="/how-to-use">Everyday use</a><a href="/docs">Documentation</a><a href="/use-cases">Use cases</a><a href="/templates">Starter packs</a><a href="/integrations">Apps</a></div>
       <div><h2>By the work</h2><a href="/departments/customers">Customers</a><a href="/departments/finances">Money</a><a href="/departments/content">Content</a><a href="/departments/messages">Messages</a></div>
-      <div><h2>Alacrán</h2><a href="https://github.com/kwakuoseikwakye/alacran" target="_blank" rel="noreferrer">GitHub</a><a href="mailto:contact@alacran.app">Contact</a><a href="https://www.buymeacoffee.com/alacran" target="_blank" rel="noreferrer">Buy me a coffee</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+      <div><h2>Questions</h2>{"".join(f'<a href="{h}">{label}</a>' for h, label in QUESTIONS)}</div>
+      <div><h2>Alacrán</h2><a href="{REPO}" target="_blank" rel="noreferrer">GitHub</a><a href="mailto:contact@alacran.app">Contact</a><a href="https://www.buymeacoffee.com/alacran" target="_blank" rel="noreferrer">Buy me a coffee</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
     </nav>
   </div>
   <p class="foot-base">Free and open source, for Mac and Linux. The AI and the services you connect may have their own costs.</p>
@@ -259,6 +269,9 @@ def cta_row(s: str, tiles: bool = False) -> str | None:
         else:
             return None
     return f'<div class="actions">{"".join(parts)}</div>'
+
+
+LINK_END = r"\s*\*\*[^*]+\*\* → `[^`]+`$"  # the link that closes a short description
 
 
 def lone_link(s: str) -> bool:
@@ -353,6 +366,22 @@ def faq(bl: list[dict]) -> str:
     return '<div class="faq">' + "".join(
         f'<details><summary>{inl(q)}<span class="plus" aria-hidden="true"></span></summary><div class="faq-a">{render_flow(a)}</div></details>'
         for q, a in items) + "</div>"
+
+
+def faq_ld(bl: list[dict]) -> list[dict]:
+    """A page's questions and answers as schema.org data, from the same blocks that are drawn, so the two always match."""
+    qa: list = []
+    open_q = False
+    for b in bl:
+        if is_q(b):
+            qa.append({"@type": "Question", "name": b["s"].strip("*"), "acceptedAnswer": {"@type": "Answer", "text": ""}})
+            open_q = True
+        elif b["t"] != "p" or lone_link(b["s"]) or b["s"].startswith("Disclosure"):
+            open_q = False
+        elif open_q:
+            a = qa[-1]["acceptedAnswer"]
+            a["text"] = (a["text"] + " " + plain(b["s"])).strip()
+    return [{"@type": "FAQPage", "mainEntity": qa}] if qa else []
 
 
 def lead_bold(b: dict):
@@ -570,7 +599,7 @@ def cta_section(bl: list[dict]) -> str:
 
 def build_home(p: dict) -> str:
     _, groups = split(p["blocks"], "h4")
-    out, faq_ld = [], []
+    out, features = [], []
     for g, bl in groups:
         name = g["s"]
         rest = [b for b in bl if b["t"] != "h2"]
@@ -587,23 +616,23 @@ def build_home(p: dict) -> str:
             out.append(agents(title, rest))
         elif name == "More":
             out.append(more(title, rest))
+            features = [f"{t} {plain(re.sub(LINK_END, '', text))}" for t, text in map(lead_bold, rest)]
         elif name == "FAQ":
-            for b in rest:
-                if is_q(b):
-                    faq_ld.append({"@type": "Question", "name": b["s"].strip("*"), "acceptedAnswer": {"@type": "Answer", "text": ""}})
-                else:
-                    a = faq_ld[-1]["acceptedAnswer"]
-                    a["text"] = (a["text"] + " " + plain(b["s"])).strip()
             out.append(f'<section class="sec" id="faq"><div class="wrap faq-grid"><div>{title}</div>{faq(rest)}</div></section>')
         elif name == "Final call to action":
             out.append(cta_section(bl))
         else:
             raise SystemExit(f"unknown home section: {name}")
-    ld = [{"@type": "SoftwareApplication", "name": "Alacrán", "url": f"{SITE}/", "description": p["desc"],
-           "applicationCategory": "BusinessApplication", "operatingSystem": "macOS, Debian, Ubuntu",
-           "downloadUrl": "https://github.com/kwakuoseikwakye/alacran-releases/releases/latest",
-           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": f"{SITE}/#org"}},
-          {"@type": "FAQPage", "mainEntity": faq_ld}]
+    # No rating or review here: there are none, and inventing one is against the search engines' rules as well as ours.
+    ld = [{"@type": "WebSite", "@id": f"{SITE}/#website", "url": f"{SITE}/", "name": "Alacrán", "alternateName": ["Alacran", "alacran.app"],
+           "publisher": {"@id": f"{SITE}/#org"}},
+          {"@type": "SoftwareApplication", "@id": f"{SITE}/#app", "name": "Alacrán", "alternateName": "Alacran", "url": f"{SITE}/",
+           "description": p["desc"], "applicationCategory": "BusinessApplication", "operatingSystem": "macOS, Debian, Ubuntu",
+           "downloadUrl": "https://github.com/kwakuoseikwakye/alacran-releases/releases/latest", "softwareHelp": f"{SITE}/docs",
+           "softwareRequirements": "Your own account with Claude Code, Codex or Google Antigravity",
+           "license": f"{REPO}/blob/main/LICENSE", "isAccessibleForFree": True, "sameAs": REPO,
+           "screenshot": f"{SITE}/screens/{DAY_SHOTS[0]}.webp", "featureList": features,
+           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": f"{SITE}/#org"}}]
     return page(p, "\n".join(out), ld, "home")
 
 
@@ -696,8 +725,16 @@ def build_sub(p: dict, cta: list[dict]) -> str:
 def head(p: dict, extra_ld: list) -> str:
     url = SITE + ("/" if p["route"] == "/" else p["route"])
     ld = {"@context": "https://schema.org", "@graph": [
-        {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Alacrán", "url": f"{SITE}/", "logo": f"{SITE}/logo.png", "slogan": "AI that remembers your business"},
-        {"@type": "WebPage", "url": url, "name": p["title"], "description": p["desc"]}] + extra_ld}
+        {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Alacrán", "alternateName": "Alacran", "url": f"{SITE}/", "logo": f"{SITE}/logo.png",
+         "slogan": "AI that remembers your business", "sameAs": [REPO]},
+        {"@type": "WebPage", "url": url, "name": p["title"], "description": p["desc"], "inLanguage": "en", "about": {"@id": f"{SITE}/#app"}}]
+        + extra_ld + faq_ld(p["blocks"])}
+    twin = ""
+    if p["route"] != "/":  # build-md.py writes a Markdown copy of every page but the home page
+        ld["@graph"].append({"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Alacrán", "item": f"{SITE}/"},
+            {"@type": "ListItem", "position": 2, "name": LABELS[p["route"]], "item": url}]})
+        twin = f'\n  <link rel="alternate" type="text/markdown" href="{url}.md">'
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -706,7 +743,7 @@ def head(p: dict, extra_ld: list) -> str:
   <title>{e(p["title"])}</title>
   <meta name="description" content="{e(p["desc"])}">
   <meta name="theme-color" content="#ffffff">
-  <link rel="canonical" href="{url}">
+  <link rel="canonical" href="{url}">{twin}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Alacrán">
   <meta property="og:url" content="{url}">

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude Code and Codex desktop app for Linux | Alacrán</title>
+  <meta name="description" content="How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://www.alacran.app/guides/claude-code-codex-linux">
+  <link rel="alternate" type="text/markdown" href="https://www.alacran.app/guides/claude-code-codex-linux.md">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Alacrán">
+  <meta property="og:url" content="https://www.alacran.app/guides/claude-code-codex-linux">
+  <meta property="og:title" content="Claude Code and Codex desktop app for Linux | Alacrán">
+  <meta property="og:description" content="How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.">
+  <meta property="og:image" content="https://www.alacran.app/og.png">
+  <meta property="og:image:secure_url" content="https://www.alacran.app/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Alacrán: AI that remembers your business.">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Claude Code and Codex desktop app for Linux | Alacrán">
+  <meta name="twitter:description" content="How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.">
+  <meta name="twitter:image" content="https://www.alacran.app/og.png">
+  <meta name="twitter:image:alt" content="Alacrán: AI that remembers your business.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://www.alacran.app/#org", "name": "Alacrán", "alternateName": "Alacran", "url": "https://www.alacran.app/", "logo": "https://www.alacran.app/logo.png", "slogan": "AI that remembers your business", "sameAs": ["https://github.com/kwakuoseikwakye/alacran"]}, {"@type": "WebPage", "url": "https://www.alacran.app/guides/claude-code-codex-linux", "name": "Claude Code and Codex desktop app for Linux | Alacrán", "description": "How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.", "inLanguage": "en", "about": {"@id": "https://www.alacran.app/#app"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is there an official Claude Code desktop app for Linux?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, in beta. Claude's desktop app has Claude Code on its own tab, and Anthropic supports it on Ubuntu and Debian."}}, {"@type": "Question", "name": "Does Alacrán run on Fedora or Arch?", "acceptedAnswer": {"@type": "Answer", "text": "There is no package for them. The source code is on GitHub if you want to build it, but we haven't tested it there."}}, {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Alacrán is, and it is open source. The AI account you use with it may cost money."}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Alacrán", "item": "https://www.alacran.app/"}, {"@type": "ListItem", "position": 2, "name": "Claude Code and Codex on Linux", "item": "https://www.alacran.app/guides/claude-code-codex-linux"}]}]}</script>
+  <link rel="icon" href="/favicon.png" sizes="128x133" type="image/png">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/v7.css">
+  <script src="/v7.js" defer></script>
+  <script src="/brands.js" defer></script>
+</head>
+<body class="sub">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav" id="top"><div class="wrap nav-in">
+  <a class="brand" href="/" aria-label="Alacrán home"><img src="/logo.png" width="32" height="33" alt=""><span>Alacrán</span></a>
+  <nav class="nav-links" id="navlinks" aria-label="Main navigation"><a href="/#day">What it does</a><a href="/use-cases">Use cases</a><a href="/templates">Starter packs</a><a href="/integrations">Apps</a><details class="guides"><summary>Guides<svg class="caret" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg></summary><div class="menu"><a href="/getting-started"><strong>Get started</strong><small>Install it and get a first answer</small></a><a href="/how-to-use"><strong>Everyday use</strong><small>The habits that make it useful</small></a><a href="/docs"><strong>Documentation</strong><small>What is kept where, and who may do what</small></a></div></details></nav>
+  <details class="dl dl-nav"><summary class="btn btn-primary" title="Choose Mac or Linux, then download Alacrán">Download Alacrán<svg class="caret" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg></summary><div class="menu"><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg" download><strong>Mac</strong><small>Apple Silicon</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg" download><strong>Mac</strong><small>Intel</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb" download><strong>Linux</strong><small>Debian or Ubuntu</small><span class="tag">.deb</span></a><a class="menu-foot" href="/getting-started">Read the setup guide<span aria-hidden="true">→</span></a></div></details>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navlinks" aria-label="Menu" title="Open the menu"><span></span><span></span></button>
+</div></header>
+<main id="main">
+<section class="phead"><div class="wrap"><div class="phead-copy"><h1>Claude Code and Codex on Linux, in a window</h1><p class="lede">On Ubuntu or Debian you can use Claude's own app, OpenAI's own app, or Alacrán, which works with both and remembers your business.</p></div></div></section>
+<div class="wrap docs"><nav class="side" aria-label="Site pages"><h2>Guides</h2><ul><li><a href="/getting-started">Get started</a></li><li><a href="/how-to-use">Everyday use</a></li><li><a href="/docs">Documentation</a></li><li><a href="/integrations">Apps</a></li></ul><h2>By the work</h2><ul><li><a href="/departments/customers">Customers</a></li><li><a href="/departments/finances">Money</a></li><li><a href="/departments/content">Content</a></li><li><a href="/departments/messages">Messages</a></li></ul><h2>Ideas</h2><ul><li><a href="/use-cases">Use cases</a></li><li><a href="/templates">Starter packs</a></li></ul><h2>Questions</h2><ul><li><a href="/guides/ai-that-remembers">Make AI remember your business</a></li><li><a href="/guides/claude-code-for-business">Claude Code without coding</a></li><li><a href="/guides/claude-cowork-alternative">Claude Cowork alternative</a></li><li><a href="/guides/claude-code-codex-linux" aria-current="page">Claude Code and Codex on Linux</a></li></ul></nav><article class="prose"><section id="options"><h2>Your options</h2><div class="table-wrap"><table class="stack" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Option</th><th scope="col" role="columnheader">AI</th><th scope="col" role="columnheader">Runs on</th><th scope="col" role="columnheader">State</th></tr></thead><tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader">Claude's desktop app</th><td role="cell" data-label="AI"><span>Claude</span></td><td role="cell" data-label="Runs on"><span>Ubuntu and Debian</span></td><td role="cell" data-label="State"><span><a href="https://code.claude.com/docs/en/desktop-linux">Beta</a></span></td></tr><tr role="row"><th scope="row" role="rowheader">ChatGPT's desktop app</th><td role="cell" data-label="AI"><span>Codex</span></td><td role="cell" data-label="Runs on"><span>Ubuntu, Debian and Fedora</span></td><td role="cell" data-label="State"><span><a href="https://community.openai.com/t/codex-in-chatgpt-desktop-app-for-linux-is-now-in-preview/1390027">Preview</a></span></td></tr><tr role="row"><th scope="row" role="rowheader">Alacrán</th><td role="cell" data-label="AI"><span>Claude Code, Codex and Google Antigravity</span></td><td role="cell" data-label="Runs on"><span>Debian and Ubuntu</span></td><td role="cell" data-label="State"><span>Released, open source</span></td></tr><tr role="row"><th scope="row" role="rowheader">The terminal</th><td role="cell" data-label="AI"><span>The one you install</span></td><td role="cell" data-label="Runs on"><span>Most versions of Linux</span></td><td role="cell" data-label="State"><span>Released</span></td></tr></tbody></table></div>
+<p>Read on 29 December 2026. The first two come from the companies that make the AI. Choose Alacrán if you want one window for more than one AI, and a memory of your business that stays in your own folder.</p></section><section id="install"><h2>Install Alacrán on Ubuntu or Debian</h2><ol class="steps"><li><div>Download the package.<div class="cmd"><code>curl -LO https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb</code><button type="button" class="btn" data-copy title="Copy this line, then paste it into Terminal">Copy command</button></div></div></li><li><div>Install it from the same folder.<div class="cmd"><code>sudo apt install ./Alacran.deb</code><button type="button" class="btn" data-copy title="Copy this line, then paste it into Terminal">Copy command</button></div></div></li><li><div>Open <strong>Alacrán</strong> from your applications menu. It looks for an AI tool on your computer, and can install Claude Code for you.</div></li></ol>
+<p class="more"><a class="go" href="/getting-started">Follow the setup guide<span aria-hidden="true">→</span></a></p></section><section id="codex"><h2>Use Codex in the chat</h2><p>Install Codex and sign in to it. Then run the line below once, and pick Codex in the message box.</p>
+<div class="cmd"><code>npm install -g @agentclientprotocol/codex-acp</code><button type="button" class="btn" data-copy title="Copy this line, then paste it into Terminal">Copy command</button></div>
+<p>Codex has Full access and Auto. It doesn't have the Ask level.</p></section><section id="differences"><h2>What is different on Linux</h2><ul><li>Closing the window stops Alacrán, and its routines with it. On a Mac it keeps running until you quit.</li><li>There is no dictation.</li><li>The only package is a <code>.deb</code>. There is no AppImage, Flatpak or <code>.rpm</code>.</li></ul></section><section id="questions"><h2>Questions people ask</h2><div class="faq"><details><summary>Is there an official Claude Code desktop app for Linux?<span class="plus" aria-hidden="true"></span></summary><div class="faq-a"><p>Yes, in beta. Claude's desktop app has Claude Code on its own tab, and Anthropic supports it on Ubuntu and Debian.</p></div></details><details><summary>Does Alacrán run on Fedora or Arch?<span class="plus" aria-hidden="true"></span></summary><div class="faq-a"><p>There is no package for them. The source code is on GitHub if you want to build it, but we haven't tested it there.</p></div></details><details><summary>Is it free?<span class="plus" aria-hidden="true"></span></summary><div class="faq-a"><p>Alacrán is, and it is open source. The AI account you use with it may cost money.</p></div></details></div>
+<p class="disclosure">Claude, Codex and ChatGPT belong to their owners. Alacrán is independent and not connected to Anthropic or OpenAI.</p></section></article><aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li data-t="options"><a href="#options">Your options</a></li><li data-t="install"><a href="#install">Install Alacrán on Ubuntu or Debian</a></li><li data-t="codex"><a href="#codex">Use Codex in the chat</a></li><li data-t="differences"><a href="#differences">What is different on Linux</a></li><li data-t="questions"><a href="#questions">Questions people ask</a></li></ul></aside></div>
+<section class="cta"><div class="cta-art" aria-hidden="true"><img src="/logo.png" width="600" height="626" alt="" loading="lazy"></div><div class="wrap"><h2>Explain your business one last time.</h2>
+<p>Download it, name your company, and answer the first question: what do you sell, and who to?</p><div class="dl-tiles"><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg" download><strong>Mac</strong><small>Apple Silicon</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg" download><strong>Mac</strong><small>Intel</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb" download><strong>Linux</strong><small>Debian or Ubuntu</small><span class="tag">.deb</span></a><a class="menu-foot" href="/getting-started">Read the setup guide<span aria-hidden="true">→</span></a></div></div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <div class="foot-top">
+    <div class="foot-brand">
+      <a class="brand" href="/" aria-label="Alacrán home"><img src="/logo.png" width="32" height="33" alt=""><span>Alacrán</span></a>
+      <p>AI that remembers your business, in a folder you own.</p>
+    </div>
+    <nav class="foot-cols" aria-label="Footer">
+      <div class="foot-dl"><h2>Download</h2><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg" download><strong>Mac</strong><small>Apple Silicon</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg" download><strong>Mac</strong><small>Intel</small><span class="tag">.dmg</span></a><a href="https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb" download><strong>Linux</strong><small>Debian or Ubuntu</small><span class="tag">.deb</span></a><a class="menu-foot" href="/getting-started">Read the setup guide<span aria-hidden="true">→</span></a></div>
+      <div><h2>Learn</h2><a href="/getting-started">Get started</a><a href="/how-to-use">Everyday use</a><a href="/docs">Documentation</a><a href="/use-cases">Use cases</a><a href="/templates">Starter packs</a><a href="/integrations">Apps</a></div>
+      <div><h2>By the work</h2><a href="/departments/customers">Customers</a><a href="/departments/finances">Money</a><a href="/departments/content">Content</a><a href="/departments/messages">Messages</a></div>
+      <div><h2>Questions</h2><a href="/guides/ai-that-remembers">Make AI remember your business</a><a href="/guides/claude-code-for-business">Claude Code without coding</a><a href="/guides/claude-cowork-alternative">Claude Cowork alternative</a><a href="/guides/claude-code-codex-linux">Claude Code and Codex on Linux</a></div>
+      <div><h2>Alacrán</h2><a href="https://github.com/kwakuoseikwakye/alacran" target="_blank" rel="noreferrer">GitHub</a><a href="mailto:contact@alacran.app">Contact</a><a href="https://www.buymeacoffee.com/alacran" target="_blank" rel="noreferrer">Buy me a coffee</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+    </nav>
+  </div>
+  <p class="foot-base">Free and open source, for Mac and Linux. The AI and the services you connect may have their own costs.</p>
+</div></footer>
+<dialog class="mac-help" aria-labelledby="mac-title">
+  <form method="dialog" class="viewer-bar"><button class="btn btn-ghost viewer-close" value="close">Close</button></form>
+  <div class="mac-body">
+    <h2 id="mac-title">Your download has started. One more step.</h2>
+    <p class="lede">Apple hasn't notarized Alacrán, because that needs a paid Apple Developer account. Until you do this once, your Mac may say “Alacrán is damaged and can’t be opened”. It isn't damaged.</p>
+    <ol class="mac-steps">
+      <li><b>Install.</b> Open the downloaded <code>.dmg</code> and drag Alacrán into Applications.</li>
+      <li><b>Run this in Terminal, once.</b> It clears the quarantine flag macOS puts on downloaded files. Use it only on the app you downloaded from this site or the official releases page.
+        <div class="cmd"><code>xattr -cr "/Applications/Alacran.app"</code><button type="button" class="btn" data-copy title="Copy this line, then paste it into Terminal">Copy command</button></div>
+      </li>
+      <li><b>Open Alacrán</b> from Applications.</li>
+    </ol>
+    <p class="fine">You only need this for the first install. Updates from inside the app don't need it. <a href="/getting-started">Read the setup guide</a>.</p>
+  </div>
+</dialog>
+<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" data-id="alacran" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF5F5F" data-position="Right" data-x_margin="18" data-y_margin="18"></script>
+</body>
+</html>

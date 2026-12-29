@@ -2,6 +2,43 @@
 
 The reference for what is kept where, what the AI may do, and what leaves your computer. This describes version 1.16.
 
+## At a glance
+
+| Fact | Answer |
+| --- | --- |
+| What it is | A desktop app where you chat with your own AI about your business, and it remembers, in plain files you own |
+| Who it's for | Founders and business owners who run the daily work themselves. No coding needed |
+| Price | Free. Your AI account may cost money |
+| Licence | Open source, MIT. [The code is on GitHub](https://github.com/kwakuoseikwakye/alacran) |
+| Runs on | Mac (Apple Silicon and Intel), Debian and Ubuntu |
+| AI it chats with | Claude Code, Codex and Google Antigravity |
+| Where your files are | In a folder on your computer. What you ask, and what the AI reads to answer, goes to the AI you picked |
+| Account needed | None for Alacrán. One with the AI you use |
+| Made by | One person, independent of the AI companies. There is no support contract |
+| Name | Alacrán, also written Alacran |
+
+## Is it right for you?
+
+It is a good fit if:
+
+- You explain the same business to an AI again and again.
+
+- You want to see what the AI knows about you, and correct it.
+
+- You already use Claude Code, Codex or Google Antigravity, or are ready to.
+
+- You run more than one company and want them kept apart.
+
+Look for something else if:
+
+- You use Windows, or want to work from your phone.
+
+- You need a whole team working in one shared account.
+
+- You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.
+
+- You need a CRM, accounting software, or a company to call for support.
+
 ## The company folder
 
 Each company is one folder on your computer, with its own history kept by Git.
