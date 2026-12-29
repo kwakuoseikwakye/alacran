@@ -170,7 +170,7 @@ answers a permission request: allow, deny, or show a card.
 
 | Level | What `decide()` answers |
 |---|---|
-| Full access (the default) | Yes to commands, web pages and files anywhere. An MCP app's step is a card. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
+| Full access (the default) | Yes to commands, web pages, files anywhere and the user's own MCP tools. A card for a tool of an online app connected in Alacrán for the company, and for any tool a team's planner or checker uses. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
 | Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, a command naming `alacran-chat`, and any web page or MCP tool Claude Code asks about. Key files are refused |
 | Ask | A card for every change and command. Key files are refused |
 
@@ -179,7 +179,7 @@ answers a permission request: allow, deny, or show a card.
   gets here. On Codex and Antigravity `decide()` sees only what the AI chooses to ask
   about; their own sandbox decides the rest.
 - At Full access Claude Code runs in the mode that asks (`manual`), never
-  `bypassPermissions`, so an MCP app still comes to `decide()` and gets its card.
+  `bypassPermissions`, so every step still comes to `decide()`, which can refuse it.
 - A chat uses its own level, else the company's default. With neither, a Claude Code chat
   starts at Ask if the user's own settings say to ask first
   (`lib/chat-engine/claude-default-mode.ts`), and otherwise at Full access.

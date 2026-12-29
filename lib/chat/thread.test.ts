@@ -111,6 +111,14 @@ describe("mergeServerTurns and chatReducer (AC18)", () => {
     expect(state.liveAnswers).toEqual(["a2"])
   })
 
+  it("Show earlier messages works while an answer is written: what came before the first message goes in, nothing else", () => {
+    let state = chatReducer(initialChatState(base), { type: "send", turn: user("u2", "2026-11-05T10:05:00Z") })
+    const live = state.live
+    state = chatReducer(state, { type: "server", turns: [user("u0", "2026-11-05T09:00:00Z"), ...base, answer("late", "u2", "2026-11-05T10:06:00Z")] })
+    expect(state.turns.map((t) => t.id)).toEqual(["u0", "u1", "u2"])
+    expect(state.live).toBe(live)
+  })
+
   it("a refusal before saving takes the message back out; a dropped stream keeps it with a failure", () => {
     let state = chatReducer(initialChatState([]), { type: "send", turn: user("u1", "2026-11-05T10:00:00Z") })
     expect(chatReducer(state, { type: "refused", turnId: "u1", unsaved: true }).turns).toEqual([])

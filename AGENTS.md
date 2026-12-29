@@ -171,8 +171,8 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   driver and its own live check. Codex (`codex-acp`) and Antigravity
   (`agy acp`) share `lib/chat-engine/acp-driver.ts` (Agent Client Protocol);
   Ask is each agent's mode that asks, Auto and Full access its own auto mode: at Full access
-  `decide()` says yes to the commands and files it still asks about (never Codex's
-  `agent-full-access`, which asks nobody, connected apps included).
+  `decide()` says yes to whatever it still asks about (never Codex's
+  `agent-full-access`, which would skip `decide()` and its refusals).
   Codex has no Ask: in its read-only mode it declined edits instead of asking. The company AI picker (`chatPickerExecutors`), `setAiExecutorImpl` and
   the chat's refusal all ask it. The levels an agent offers are
   `VERIFIED_LEVELS` in `lib/chat-engine/selection.ts` (Ask, Auto, stored
@@ -413,14 +413,18 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   so the key-file and outside-text floors hold only for what it asks. Outside the chat, never
   grant a spawned agent bare `Write`: only `Edit(<pattern>)` rules are
   path-matched by Claude Code.
-- **Full access is commands and files, never connected apps** (owner, 2026-12-23: "All I mean
-  is the bash commands... I don't need to be pressing allow every time"). `decide()` allows every
-  command, web page and file step there, except Alacrán's own saved keys and a change by a team's
-  planner or checker. A connected app's step stays a card: `tool` on Claude Code, and `other`,
-  which is how Codex and Antigravity report one. Claude Code runs in the mode that asks
-  (`manual`), never `bypassPermissions`, so every request reaches `decide()`. Never add a card for
-  a command or a file there, and never let an app through. Drafted writes through apps connected
-  in Alacrán are not permission cards and still wait for Approve at every level.
+- **Full access asks about nothing the person's own Terminal could run** (owner, 2026-12-29: "whatever the
+  terminal has access to execute, the chat should have the same permissions"; it was commands and files only from
+  2026-12-23). `decide()` allows every command, web page, file step and tool of the person's own (an MCP server such as
+  Playwright) there. Four things are left: Alacrán's own saved keys are refused, so is a change by a team's planner or
+  checker, a tool those two use is a card, and so is a tool of an app connected in Alacrán for that company (`app` in
+  `decide()`: the online apps in its `.mcp.json`, switched on for the chat or not), because its screens say that what it
+  sends waits for an OK. Claude Code runs in the mode that asks (`manual`), never `bypassPermissions`, so every request
+  reaches `decide()`. Never add another card there. Drafted writes through those apps are not permission cards and wait
+  for Approve at every level.
+- **An open chat at its end stays there while anything is added** (owner, 2026-12-29): words, steps, cards, a team's
+  progress. `onGrowth` in `jump-to-latest.tsx` watches sizes, so new kinds of content need no line of their own. Only the
+  person moving up, or opening something to read it, stops it. "Show earlier messages" is held at the top of the view.
 - **Every chat session has the app as the only permission host, and below Full access the floors
   hold.** Unattended turns add `--setting-sources ""`,
   `--strict-mcp-config` and `--tools` and always run in the mode that asks.

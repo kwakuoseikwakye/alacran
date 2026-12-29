@@ -36,6 +36,8 @@ export type PolicyInput = {
   memoryDir?: string
   /** A command's full text, when the request is one. */
   command?: string
+  /** The step uses an app connected in Alacrán for this company (its Apps page), not a tool the person set up themselves. */
+  app?: boolean
   /** A team run's role for this turn: the planner and checker change nothing; the builder changes the company at any level. */
   team?: "plan" | "build" | "check"
 }
@@ -204,12 +206,15 @@ export async function decide(input: PolicyInput, deps: { realpath?: Realpath; ex
   // 2. Key files: never. A `.env` anywhere counts. At Full access only Alacrán's own saved keys do.
   const full = input.level === "full-access"
   if (any((p) => (!full && isCompanyKeyFile(path.relative(root, p))) || input.keyPaths.some((k) => startsWithPrefix(p, k)))) return "deny"
-  // 2a. Full access (owner, 2026-12-23: "All I mean is the bash commands... accessing a certain file or folder... I
-  // don't need to be pressing allow every time"): a command, a file or folder anywhere, and a web page are never asked
-  // about. A connected app is not part of it and keeps the rules below, so it is a card: Claude Code names one "tool",
-  // Codex and Antigravity report one as "other", which is also every step the app can't name.
-  // A team's planner and checker still change no file. What was read still taints the session (sessions.ts).
-  if (full && input.kind !== "tool" && input.kind !== "other") return (input.team === "plan" || input.team === "check") && CHANGES.includes(input.kind) ? "deny" : "allow"
+  // 2a. Full access (owner, 2026-12-29: "whatever the terminal has access to execute, the chat should have the same
+  // permissions"): nothing is asked about. Commands, files and web pages since 2026-12-23, and now the person's own tools
+  // (an MCP server such as Playwright): Claude Code names one "tool", Codex and Antigravity report one as "other",
+  // which is also every step the app can't name. What was read still taints the session (sessions.ts).
+  if (full && !input.app && input.team !== "plan" && input.team !== "check") return "allow"
+  // Two keep the rules below, so they are a card. An app connected in Alacrán: its screens say what it sends waits for
+  // an OK, and telling the agent to draft it is an instruction, not a lock. And a tool used by a team's planner or
+  // checker, who still change no file: it might.
+  if (full && input.kind !== "tool" && input.kind !== "other") return CHANGES.includes(input.kind) ? "deny" : "allow"
   // 3. Text people outside the company wrote: never read by a file tool (it reaches the chat fenced, by the app).
   // What linked companies share (SHARED_FILE) is readable, so a long chat can re-read it as the Terminal does.
   if (read && any((p) => OUTSIDE_TEXT_DIRS.some((d) => within(p, path.join(root, d))))) return "deny"

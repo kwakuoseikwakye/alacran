@@ -45,9 +45,9 @@ const ENGINE_DENIES = ["Read(./secrets/**)", "Edit(./secrets/**)", "Write(./secr
 /** Auto runs in Claude Code's own auto mode, attended only: nobody can answer anything in an unattended run. */
 export const runsAuto = (level: Level, unattended: boolean) => !unattended && (level === "auto-edits" || level === "approve-for-me")
 /**
- * Full access, attended only (owner, 2026-12-23). Claude Code still runs in the mode that asks, so every request comes
- * to `decide()`, which says yes to commands and files and keeps connected apps on a card. Never `bypassPermissions`:
- * that mode asks nobody, the person's own MCP tools included.
+ * Full access, attended only (owner, 2026-12-23, and the person's own tools since 2026-12-29). Claude Code still runs in
+ * the mode that asks, so every request comes to `decide()`, which says yes. Never `bypassPermissions`: that mode asks
+ * nobody, so Alacrán's own saved keys and a team's planner and checker would lose the only refusal they have.
  */
 export const runsFull = (level: Level, unattended: boolean) => !unattended && level === "full-access"
 // Attended, the person's own auto-memory setting stands (the terminal reads the same store); unattended it is off.

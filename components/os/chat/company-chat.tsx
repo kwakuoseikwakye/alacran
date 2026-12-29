@@ -55,7 +55,7 @@ import { saveChatSelection } from "@/lib/chat-engine/selection-actions"
 import { AiMenuBusy, AiMenuContext, modelLabel, SwitchAiAction } from "./agent-picker"
 import { ChatIcon } from "./chat-icon"
 import { ChatControls, InTopBar, SummaryNote } from "./chat-controls"
-import { atBottom, JumpToLatest, resizing, settled } from "./jump-to-latest"
+import { follows, JumpToLatest, markFirst, onGrowth, resizing, settled, showEarlier, toEnd } from "./jump-to-latest"
 import { StepList } from "./step-list"
 import { agentSwitches, AgentSwitch, NewMarker, useNewMarker } from "./turn-dividers"
 import { onMention, withMention } from "./files-panel"
@@ -172,6 +172,8 @@ type Handlers = {
   pin?: (cardId: string) => void
   fork?: (cardId: string) => void
   goToCard?: (cardId: string) => void
+  /** "Show earlier messages" was pressed; the link itself loads them. */
+  earlier?: () => void
 }
 
 export type ChatViewProps = {
@@ -209,7 +211,7 @@ export type ChatViewProps = {
   on: Handlers
   /** The chat's id, or "new": the chat's controls (Summarize, Clear) show only where this is given. */
   chatId?: string
-  /** "Show earlier messages" at the top of the log. */
+  /** "Show earlier messages", held at the top of the log wherever it is scrolled to. */
   earlierHref?: string
   limitsLine?: ReactNode
   /** What `@` and `/` offer in the message box. Keep it the same function between renders: each new list reads it. */
@@ -383,23 +385,26 @@ export function CompanyChat(props: CompanyChatProps) {
     }
   }
 
-  // Follow the answer only when the person is already at the bottom.
+  // A chat at its end stays there, whatever is added: words, but also steps, a card asking for Allow, a team's progress.
+  // Following only the words left those below the fold (owner, 2026-12-29). The chat's own size counts too: a file's tab
+  // hides it (file-tabs.tsx), and nothing scrolls while hidden.
   useEffect(() => {
     const el = logRef.current
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [state.turns, state.live?.text])
-
-  // The same when the log gets its size back: a file's tab hides the chat (file-tabs.tsx), and nothing scrolls while
-  // hidden, so an answer written meanwhile would be left below the fold.
-  useEffect(() => {
-    const el = logRef.current
-    if (!el || typeof ResizeObserver === "undefined") return
-    const sized = new ResizeObserver(() => {
-      if (stickRef.current) el.scrollTop = el.scrollHeight
+    if (!el) return
+    const stop = onGrowth(el, () => {
+      if (showEarlier(el)) stickRef.current = false
+      else if (stickRef.current) toEnd(el)
       settled(el)
     })
-    sized.observe(el)
-    return () => sized.disconnect()
+    // Opening something to read it (the steps, a draft) must not push it out of view.
+    const opened = (event: MouseEvent) => {
+      if ((event.target as Element).closest("summary, [aria-expanded]:not([aria-haspopup])")) stickRef.current = false
+    }
+    el.addEventListener("click", opened, true)
+    return () => {
+      stop()
+      el.removeEventListener("click", opened, true)
+    }
   }, [])
 
   function storeDraft(value: string) {
@@ -650,7 +655,13 @@ export function CompanyChat(props: CompanyChatProps) {
         })
         .catch(() => setNotice(NOT_THROUGH))
     },
-    goToCard: (cardId) => goToCard(cardId),
+    goToCard(cardId) {
+      stickRef.current = false
+      goToCard(cardId)
+    },
+    earlier() {
+      if (logRef.current) markFirst(logRef.current)
+    },
     team: (on) => setBoxMode(on ? "team" : null),
     teamState: (runId, working) => setTeamRuns((m) => (m[runId] === working ? m : { ...m, [runId]: working })),
     stopTeam(runId) {
@@ -667,7 +678,7 @@ export function CompanyChat(props: CompanyChatProps) {
     },
     scrolled() {
       const el = logRef.current
-      if (el && !resizing(el)) stickRef.current = atBottom(el)
+      if (el && !resizing(el)) stickRef.current = follows(el, stickRef.current)
     },
   }
 
@@ -906,7 +917,7 @@ export function ChatView(v: ChatViewProps) {
       <PinnedStrip pins={pinnedCards(v.meta?.pins ?? [], v.thread)} onGo={(id) => v.on.goToCard?.(id)} onUnpin={(id) => v.on.pin?.(id)} />
       <div className="home-chat-log" ref={v.logRef} onScroll={v.on.scrolled}>
         {v.earlierHref ? (
-          <Link href={v.earlierHref} scroll={false} className="chat-earlier">
+          <Link href={v.earlierHref} scroll={false} className="chat-earlier" onClick={v.on.earlier}>
             Show earlier messages
           </Link>
         ) : null}
