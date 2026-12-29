@@ -13,7 +13,7 @@ Tests:
    - /terms/
    - /privacy/
    plus clean URLs and all static assets.
-3. Verifies zero em-dashes (\u2014) in site.css and all HTML files.
+3. Verifies zero em-dashes (\u2014) in v7.css and all HTML files.
 4. Validates DOM tree integrity across all HTML files.
 5. Verifies responsive breakpoints, overflow containment, and WCAG contrast math (>5:1 / >12:1).
 """
@@ -145,10 +145,10 @@ def test_http_server() -> list[str]:
         ("/sitemap.xml", 200, "xml"),
         ("/og.png", 200, "image/png"),
         # Static CSS and JS assets
-        ("/v6.css", 200, "text/css"),
-        ("/v6.js", 200, "javascript"),
-        ("/fonts/onest.woff2", 200, "font"),
-        ("/mark-white.png", 200, "image/png"),
+        ("/v7.css", 200, "text/css"),
+        ("/v7.js", 200, "javascript"),
+        ("/fonts/archivo.woff2", 200, "font"),
+        ("/fonts/jetbrainsmono.woff2", 200, "font"),
         ("/brands.js", 200, "javascript"),
         # Static image assets
         ("/logo.png", 200, "image/png"),
@@ -188,9 +188,9 @@ def test_em_dashes() -> list[str]:
     em_dash = "\u2014"
 
     # Scan the stylesheet
-    site_css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
+    site_css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
     if em_dash in site_css:
-        failures.append("control-panel/landing/v6.css contains em-dash (\u2014)")
+        failures.append("control-panel/landing/v7.css contains em-dash (\u2014)")
 
     # Scan all HTML files
     for html_file in sorted(LANDING_DIR.glob("**/*.html")):
@@ -231,13 +231,13 @@ def test_html_dom_and_assets() -> list[str]:
         if content.count("<h1") != 1:
             failures.append(f"{f.relative_to(LANDING_DIR)}: expected exactly one <h1>")
 
-        # 0b. Every "View full screenshot" button has the viewer and a real file;
-        # every tour tab has its panel.
-        if 'class="zoom"' in content and '<dialog class="viewer"' not in content:
-            failures.append(f"{f.relative_to(LANDING_DIR)}: zoom buttons but no viewer dialog")
-        for m in re.finditer(r'data-full="/([^"]+)"', content):
-            if not (LANDING_DIR / m.group(1)).is_file():
-                failures.append(f"{f.relative_to(LANDING_DIR)}: full screenshot '{m.group(1)}' does not exist")
+        # 0b. Ids are unique, every same-page link lands somewhere, and every file tab has its panel.
+        ids = re.findall(r'\sid="([^"]+)"', content)
+        for dup in sorted({i for i in ids if ids.count(i) > 1}):
+            failures.append(f"{f.relative_to(LANDING_DIR)}: id '{dup}' is used twice")
+        for target in sorted(set(re.findall(r'href="#([^"]+)"', content))):
+            if target not in ids and not re.fullmatch(r"[bcd]-[a-z0-9-]+", target):
+                failures.append(f"{f.relative_to(LANDING_DIR)}: link to #{target}, which is not on the page")
         for m in re.finditer(r'role="tab" id="([^"]+)" aria-controls="([^"]+)"', content):
             if f'id="{m.group(2)}" aria-labelledby="{m.group(1)}"' not in content:
                 failures.append(f"{f.relative_to(LANDING_DIR)}: tab {m.group(1)} has no matching panel")
@@ -269,24 +269,24 @@ def test_html_dom_and_assets() -> list[str]:
 
 def test_responsive_and_contrast() -> list[str]:
     failures = []
-    site_css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
+    site_css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
 
     # 1. Check strict overflow containment. `clip`, not `hidden`: hidden on body makes it a scroll container.
     if "overflow-x: clip" not in site_css:
-        failures.append("v6.css: missing global 'overflow-x: clip' on body")
+        failures.append("v7.css: missing global 'overflow-x: clip' on body")
     if "box-sizing: border-box" not in site_css:
-        failures.append("v6.css: missing 'box-sizing: border-box'")
+        failures.append("v7.css: missing 'box-sizing: border-box'")
 
     # 2. Check required responsive breakpoints
     required_breakpoints = ["1100px", "900px", "720px", "480px"]
     for bp in required_breakpoints:
         if f"max-width: {bp}" not in site_css:
-            failures.append(f"v6.css: missing responsive breakpoint for max-width: {bp}")
+            failures.append(f"v7.css: missing responsive breakpoint for max-width: {bp}")
 
     if "prefers-reduced-motion" not in site_css:
-        failures.append("v6.css: missing prefers-reduced-motion accessibility media query")
+        failures.append("v7.css: missing prefers-reduced-motion accessibility media query")
 
-    # 3. Contrast verification, read from v6.css itself so a palette change
+    # 3. Contrast verification, read from v7.css itself so a palette change
     # is checked rather than a copy of last palette's numbers.
     def token(name: str) -> str:
         m = re.search(rf"{re.escape(name)}:\s*(#[0-9a-fA-F]{{6}})\b", site_css)
@@ -448,9 +448,12 @@ def region(content: str, tag: str) -> str:
     return m[0] if m else ""
 
 
+LEGAL = ("/privacy", "/terms")  # no call to action between the text and the footer
+
+
 def download_failures(content: str, route: str) -> list[str]:
     out = []
-    for where in ("main", "footer"):
+    for where in ("header", "footer") if route in LEGAL else ("header", "main", "footer"):
         part = region(content, where)
         for f in DL_FILES:
             if f"{f}\"" not in part:
@@ -469,13 +472,11 @@ def test_download_blocks() -> list[str]:
     out = []
     for route, content in all_pages().items():
         out += download_failures(content, route)
-    css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
-    if "overflow: hidden" in css_rule(css, ".cta-card"):
-        out.append("v6.css: .cta-card clips with overflow: hidden, so the download menu is cut off")
+    css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
     if "overflow: hidden" not in css_rule(css, ".cta-art"):
-        out.append("v6.css: .cta-art must clip the decorative scorpion with overflow: hidden")
+        out.append("v7.css: .cta-art must clip the decorative scorpion with overflow: hidden")
     if "color:" not in css_rule(css, ".menu"):
-        out.append("v6.css: .menu sets no color, so it inherits white text onto a white panel inside the dark card")
+        out.append("v7.css: .menu sets no color, so it inherits white text onto a white panel inside the dark card")
     # Self-test: a footer with its download links removed must fail.
     real = page_html("/privacy")
     stripped = re.sub(r"<footer.*?</footer>", lambda m: m[0].replace("releases/latest/download", "x"), real, flags=re.S)
@@ -522,46 +523,39 @@ def test_icons() -> list[str]:
     return out
 
 
-# Independent copy of build-site.py's MARKS: if the catalogue copy changes a name, update both.
-MARKED = {"Beeper": "beeper", "WhatsApp": "whatsapp", "Discord": "discord", "Telegram": "telegram",
-          "Notion": "notion", "GitHub": "github", "Vercel": "vercel", "Figma": "figma",
-          "Claude Code": "claude", "Google Antigravity": "google-antigravity", "Kiro": "kiro", "Kimi": "kimi",
-          "Anthropic API": "anthropic", "Google Workspace": "google"}
-TEXT_ONLY = ["Slack", "Codex", "OpenAI API", "Canva", "Lovable", "DocuSign", "Zoom", "Miro", "Zapier", "Make",
-             "n8n", "Typeform", "Loom", "Arcads", "ManyChat"]
+# Independent copy of build-site.py's MARKS: if the Apps page changes a name, update both.
+MARKED = {"Claude Code": "claude", "Codex": "codex", "Google Antigravity": "google-antigravity", "Kiro": "kiro", "Kimi Code": "kimi",
+          "Google": "google", "Outlook": "outlook", "GitHub": "github", "Beeper": "beeper", "Figma": "figma", "Vercel": "vercel",
+          "Instagram": "instagram", "Facebook": "facebook", "YouTube": "youtube", "TikTok": "tiktok", "Reddit": "reddit",
+          "Pinterest": "pinterest", "Discord": "discord", "X": "x", "Threads": "threads"}
+LETTER_ONLY = ["Canva", "LinkedIn"]  # no real mark in brands.js, so a letter and never a drawing
 
 
 def test_vendor_marks() -> list[str]:
     out = []
     content = page_html("/integrations")
-    chips = {}
-    for block in re.findall(r'<div class="chips">(.*?)</div>', content, re.S):
-        for inner in re.findall(r"<span>(.*?)</span>", block, re.S):
-            chips[htmllib.unescape(re.sub(r"<[^>]+>", "", inner)).strip()] = inner
+    rows = {}
+    for table in re.findall(r'<table class="apps".*?</table>', content, re.S):
+        for inner in re.findall(r'<th scope="row"[^>]*>(.*?)</th>', table, re.S):
+            name = re.sub(r"<[^>]+>", "", re.sub(r'<span class="app-ic".*?</span>', "", inner, flags=re.S))
+            rows[htmllib.unescape(name).strip()] = inner
     for name, key in MARKED.items():
-        if f'<use href="#c-{key}"/>' not in chips.get(name, ""):
-            out.append(f"/integrations: {name} has no #c-{key} mark in its own chip")
-    for name in TEXT_ONLY:
-        if name not in chips:
-            out.append(f"/integrations: {name} is not in the catalogue")
-        elif "<svg" in chips[name] or "<img" in chips[name]:
-            out.append(f"/integrations: {name} has no available real mark and must be text only")
-    if "<path" in region(content, "main"):
+        if f'<use href="#c-{key}"/>' not in rows.get(name, ""):
+            out.append(f"/integrations: {name} has no #c-{key} mark in its own row")
+    for name in LETTER_ONLY:
+        if name not in rows:
+            out.append(f"/integrations: {name} is not listed")
+        elif "<svg" in rows[name] or "<img" in rows[name]:
+            out.append(f"/integrations: {name} has no available real mark and must show its letter")
+    if "<path" in re.sub(r'<svg class="caret".*?</svg>', "", region(content, "main"), flags=re.S):
         out.append("/integrations: <main> contains an inline <path>; vendor marks come only from brands.js")
-    agents = re.search(r'<ul class="agents">(.*?)</ul>', page_html("/"), re.S)
-    items = re.findall(r"<li[^>]*>(.*?)</li>", agents[1] if agents else "", re.S)
-    for name in ("Claude Code", "Google Antigravity", "Kiro", "Kimi"):
+    agents = region(page_html("/"), "main").split('class="agents', 1)[-1].split("</ul>", 1)[0]
+    items = re.findall(r"<li[^>]*>(.*?)</li>", agents, re.S)
+    for name in ("Claude Code", "Codex", "Google Antigravity", "Kiro", "Kimi Code"):
         if not any(name in i and "<use" in i for i in items):
             out.append(f"/: the agents list has no mark for {name}")
-    if not any("Codex" in i and "<svg" not in i for i in items):
-        out.append("/: Codex must be listed without a mark")
-    css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
-    if re.search(r"\.agents li:not\(", css) or re.search(r"\.agents li[^{]*\{[^}]*padding-left", css):
-        out.append("v6.css: an unmarked agent row is indented to leave a blank icon slot, which reads as a missing icon")
     if "Not every tool shows a logo" not in content:
         out.append("/integrations: no visible line saying that not every tool shows a logo")
-    if "<strong>" in content and re.search(r"other tools\.\s*<strong>", content):
-        out.append("/integrations: a bold label is glued to the sentence before it")
     return out
 
 
@@ -573,8 +567,6 @@ def test_scorpion_only() -> list[str]:
     for route, content in all_pages().items():
         if content.count('src="/logo.png"') < 2:
             out.append(f"{route}: /logo.png must be in both the header and the footer")
-        if 'class="cta"' in content and "/mark-white.png" not in content:
-            out.append(f"{route}: the call to action has no /mark-white.png watermark")
     return out
 
 
@@ -584,8 +576,9 @@ def test_getting_started() -> list[str]:
     for needle in ('xattr -cr "/Applications/Alacran.app"', "data-copy", "notarized", "damaged"):
         if needle not in content:
             out.append(f"/getting-started: missing {needle!r}")
-    if content.count("<span>You will see</span>") < 7:
-        out.append("/getting-started: each of the 7 steps needs a 'You will see' line")
+    steps = len(re.findall(r"<h2[^>]*>\d+\. ", content))
+    if steps < 6 or content.count("<span>You will see</span>") < steps:
+        out.append(f"/getting-started: each of the {steps} steps needs a 'You will see' line")
     if "release-specific" in content:
         out.append("/getting-started: still sends the visitor to 'release-specific' guidance")
     deb = re.search(r"On Debian or Ubuntu.*?</p>", content, re.S)
@@ -594,34 +587,25 @@ def test_getting_started() -> list[str]:
     return out
 
 
-def test_scenarios() -> list[str]:
+def test_home() -> list[str]:
     out = []
     content = page_html("/")
-    if 'id="why"' not in content:
-        out.append("/: no #why section")
-    items = re.findall(r'<li class="scn reveal">(.*?)</li>', content, re.S)
-    if len(items) < 4:
-        out.append(f"/: {len(items)} scenarios, want at least 4")
-    for n, item in enumerate(items, 1):
-        for label in ("The situation", "You get", "You stay in control"):
-            if label not in item:
-                out.append(f"/: scenario {n} has no '{label}'")
-        # What goes in the box must match what it is: a prompt is "You ask", a button press is "You do".
-        box = re.search(r"<figcaption>(You ask|You do)</figcaption><blockquote><p>(.*?)</p>", item, re.S)
-        if not box:
-            out.append(f"/: scenario {n} has no 'You ask' or 'You do' box")
-        elif (box[1] == "You do") != box[2].startswith("Press "):
-            out.append(f"/: scenario {n} puts {box[2][:40]!r} under {box[1]!r}; a button press is 'You do', a prompt is 'You ask'")
-        if item.count('<a class="go"') != 1:
-            out.append(f"/: scenario {n} needs exactly one next-step link")
-    scn3 = re.findall(r'<li class="scn reveal">(.*?)</li>', page_html("/"), re.S)[2]
-    if "bulk" in scn3 or "one by one" in scn3 or "drop the fact changes" not in scn3:
-        out.append("/: scenario 3 must describe the Save what we learned button: approve the facts with the note, or drop the fact changes")
-    links = re.findall(r'<li class="scn reveal">.*?<a class="go" href="([^"]+)">(.*?) <span', content, re.S)
-    for key, what in ((1, "text"), (0, "target")):
-        seen = [m[key] for m in links]
-        if len(set(seen)) != len(seen):
-            out.append(f"/: two scenarios share the same next-step link {what}")
+    demo = re.search(r'<div class="demo" data-state="wait">.*', content, re.S)
+    if not demo:
+        out.append("/: the hero demo must start on the waiting Save card, so it reads without JavaScript")
+    for name in ("keep", "change", "discard"):
+        if f'type="button" data-do="{name}"' not in content:
+            out.append(f"/: the hero's Save card has no working {name} button")
+    for level in ("Full access", "Auto", "Ask"):
+        if f'data-label="{level}"' not in content:
+            out.append(f"/: the levels table has no {level} column")
+    if "That is an instruction to the AI, not a lock" not in content:
+        out.append("/: the levels section must say that stopping is an instruction, not a lock")
+    for name in re.findall(r'src="/screens/([a-z-]+)\.webp"', content):
+        if (LANDING_DIR / "screens" / f"{name}-m.webp").is_file() and f'srcset="/screens/{name}-m.webp"' not in content:
+            out.append(f"/: {name} has a phone capture that the page does not use")
+    if content.count("Example company") < content.count('<figure class="shot'):
+        out.append("/: every capture must say it shows an example company")
     return out
 
 
@@ -672,16 +656,16 @@ def test_third_party_loads() -> list[str]:
             out.append(f"{route}: loads from {sorted(extra)}, which the privacy page does not disclose")
     if "Buy Me a Coffee" not in page_html("/privacy"):
         out.append("/privacy: no longer discloses the Buy Me a Coffee widget")
-    if "url(http" in (LANDING_DIR / "v6.css").read_text(encoding="utf-8"):
-        out.append("v6.css loads a remote resource")
+    if "url(http" in (LANDING_DIR / "v7.css").read_text(encoding="utf-8"):
+        out.append("v7.css loads a remote resource")
     if not third_party_loads(page_html("/privacy").replace("</head>", '<script src="https://x.example/a.js"></script></head>')) - ALLOWED_HOSTS:
         out.append("third-party check did not notice an injected script")
     return out
 
 
 def test_a11y_static() -> list[str]:
-    css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
-    return ["v6.css removes a focus outline"] if re.search(r"outline\s*:\s*(none|0)\b", css) else []
+    css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
+    return ["v7.css removes a focus outline"] if re.search(r"outline\s*:\s*(none|0)\b", css) else []
 
 
 def terms_failures(content: str) -> list[str]:
@@ -762,10 +746,10 @@ def test_steps_layout() -> list[str]:
         out.append("/getting-started: the Copy box belongs inside step 4, not below the list")
     if "five things" not in gs:
         out.append("/getting-started: the text must count the five Mac steps")
-    css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
+    css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
     cols = re.search(r"grid-template-columns:\s*([^;]+);", css_rule(css, ".steps li"))
     if not cols or len(re.findall(r"minmax\([^)]*\)|\S+", cols[1])) != 2:
-        out.append("v6.css: .steps li must be a marker column plus exactly one content column")
+        out.append("v7.css: .steps li must be a marker column plus exactly one content column")
     if (DirectKids.count("<div>a<br/>b</div><i>c</i>"), DirectKids.count("<br/><div>a</div>")) != (2, 2):
         out.append("DirectKids loses its depth on a self-closing tag such as <br/>")
     # Self-test: the old shape (inline pieces as separate children) must fail.
@@ -788,61 +772,38 @@ def test_mac_dialog_scope() -> list[str]:
     return out
 
 
-# An independent copy of each department page's problem-first openers (one per section) and its "why you need this" line.
-DEPT_OPENERS = {
-    "/departments/customers": ["It is easy to lose track of which prospects are waiting on you", "Researching every prospect by hand takes time",
-                               "Before you write to a customer you have to remember what was said last time", "A record nobody updates stops being useful"],
-    "/departments/finances": ["Your numbers are probably spread across statements", "One month’s figure rarely tells you",
-                              "Costs creep up quietly", "A wrong number that slips into your records is hard to spot later"],
-    "/departments/content": ["A generic post is easy to scroll past", "Ideas, drafts, and half-finished edits tend to end up scattered",
-                             "Copy, previews, and visuals often get prepared in different places", "It is easy to lose track of what is approved",
-                             "Posting more often is not the same as learning what works"],
-    "/departments/messages": ["Messages arrive in many places", "Not every message needs you", "A fast reply is only useful if it is right",
-                              "A reply you sent last month is easy to forget"],
-}
-
-
 def test_department_copy() -> list[str]:
+    """Each kind of work shows a real exchange first, and says what it can't do."""
+    limits = {"/departments/customers": "Is this a CRM?", "/departments/finances": "Can it pay a bill or move money?",
+              "/departments/content": "Does it publish for me?", "/departments/messages": "Will it answer people without me?"}
     out = []
-    for route, openers in DEPT_OPENERS.items():
-        content = htmllib.unescape(page_html(route))
-        if "Why you need this:" not in region(content, "main"):
-            out.append(f"{route}: no 'Why you need this' line")
-        for o in openers:
-            m = re.search(rf"<p>{re.escape(o)}", content)
-            if not m:
-                out.append(f"{route}: a section does not open with its problem sentence: {o[:40]!r}")
-            elif "<h2>" not in content[max(0, m.start() - 400):m.start()]:
-                out.append(f"{route}: {o[:40]!r} is not the first paragraph under a heading")
-    if "tone guidance are saved" in page_html("/departments/content") or "past posts set the voice" not in page_html("/departments/content"):
-        out.append("/departments/content: the 'why you need this' line names a tone setting the app does not have")
-    if "saved tone guidance" in page_html("/departments/content") or "tone guidance to give" in page_html("/departments/content"):
-        out.append("/departments/content: the page names a saved tone setting the app does not have (voice comes from past posts)")
-    if "by default what it proposes waits for your approval" not in page_html("/departments/finances"):
-        out.append("/departments/finances: 'waits for your approval' must say it is the default")
+    for route, question in limits.items():
+        main = htmllib.unescape(region(page_html(route), "main"))
+        top = main.split('class="wrap docs"')[0]
+        if 'class="msg you"' not in top or 'class="msg ai"' not in top:
+            out.append(f"{route}: the opening has no example chat")
+        if question not in main:
+            out.append(f"{route}: no answer to {question!r}")
     return out
 
 
 def test_buttons_and_menus() -> list[str]:
     """Small polish rules that a render showed were wrong: arrow wrap, red Copy buttons, bare icons, widget overlap."""
     out = []
-    css = (LANDING_DIR / "v6.css").read_text(encoding="utf-8")
+    css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
     if "display: block" not in css_rule(css, ".dl .menu .menu-foot"):
-        out.append("v6.css: the 'Read the setup guide' link is a grid, so its arrow wraps onto its own line")
+        out.append("v7.css: the 'Read the setup guide' link is a grid, so its arrow wraps onto its own line")
     code = css_rule(css, ".cmd code")
     if "break-all" in code or "nowrap" not in code or "overflow-x: auto" not in code:
-        out.append("v6.css: a command in its box can break mid-word; it must stay on one line and scroll")
-    cta = css_rule(css, ".cta .dl .menu")
-    if "min-width: 100%" not in cta or "width: 0" not in cta:
-        out.append("v6.css: the open CTA menu sizes the Download button's box, pushing 'Read the setup guide' away")
+        out.append("v7.css: a command in its box can break mid-word; it must stay on one line and scroll")
     narrow = re.search(r"@media \(max-width: 720px\) \{(.*?)\n\}", css, re.S)
     pad = re.search(r"\.foot \{ padding-bottom: (\d+)px", narrow[1] if narrow else "")
     if not pad or int(pad[1]) < 80:
-        out.append("v6.css: on a phone the footer has no bottom room, so the support button covers its last line")
+        out.append("v7.css: on a phone the footer has no bottom room, so the support button covers its last line")
     for route, content in all_pages().items():
         for btn in re.findall(r"<button\b[^>]*data-copy[^>]*>", content):
             if "btn-primary" in btn:
-                out.append(f"{route}: a Copy button is brand red, competing with the Download button")
+                out.append(f"{route}: a Copy button looks like the main button, competing with the Download button")
             if "title=" not in btn:
                 out.append(f"{route}: a Copy button has no tooltip")
         for summ in re.findall(r'<summary class="btn[^>]*>', content):
@@ -868,15 +829,15 @@ def main() -> int:
         ("Link-preview check fails on a broken page", test_social_check_bites),
         ("Download menu on every page and in the footer", test_download_blocks),
         ("Icon files, icon links and sprite ids", test_icons),
-        ("Real vendor marks, text-only where none exists", test_vendor_marks),
+        ("Real vendor marks, a letter where none exists", test_vendor_marks),
         ("Scorpion files only", test_scorpion_only),
         ("Get started: install steps and Mac command", test_getting_started),
-        ("Home: why and scenarios", test_scenarios),
+        ("Home: the demo, the three levels and the captures", test_home),
         ("Copy rules: no borrowed vendor name, no invented claims", test_copy_rules),
         ("No undisclosed third-party loads", test_third_party_loads),
         ("Static accessibility: focus outlines kept", test_a11y_static),
         ("Terms page has its text and headings", test_terms_page),
-        ("Department pages open each section with the visitor's problem", test_department_copy),
+        ("Department pages show an exchange and name their limits", test_department_copy),
         ("Menu arrow, neutral Copy buttons, tooltips, footer room for the widget", test_buttons_and_menus),
         ("Mac help dialog says what its command is for, on every page", test_mac_dialog_scope),
         ("Numbered steps are one box each, Mac copy box inside step 4", test_steps_layout),

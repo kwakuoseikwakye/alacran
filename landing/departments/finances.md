@@ -1,80 +1,48 @@
-[Home](https://www.alacran.app/) / [Departments](https://www.alacran.app/#departments) / Finances
+# Put a question to your numbers
 
-# See the numbers behind your next decision.
+Keep income and costs in your company folder and ask about them in plain words. It prepares the picture and the questions. It isn't built to pay anyone.
 
-Bring income, expenses, and cash information into a working view of your business. Track changes, investigate costs, and prepare questions for a more informed financial review.
+You: Compare this month's recorded costs with last month's. What changed most?
 
-**Why you need this:** Without it, your income, expenses and cash sit in separate places, and every question to your AI means pasting numbers in again. Here the records you keep are the ones your AI reads, and by default what it proposes waits for your approval.
+Alacrán: Flour is the big one: two deliveries were recorded this month and one last month. The second is dated the 19th and has no invoice note, so **check that it isn't entered twice**.
 
-Download Alacrán
+Files it used: Transactions
 
-[**Mac**
+Example company
 
-Apple Silicon
+## Keep the record in one file
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg) [**Mac**
+Entries go in `records/finances/transactions.yaml`. The finances job fills it in from the invoices, receipts and account notes in your folder, and its result always waits for you.
 
-Intel
+## Ask what changed
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
+One month's total says little. Ask for the difference, the reason, and what to check.
 
-Debian / Ubuntu
+> Which regular costs went up since October, and by how much? List the entries you used.
 
-.deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
+## Decide with the reasons written down
 
-[Explore financial review examples](https://www.alacran.app/use-cases)
+When the numbers lead to a choice, type `/decision`. The next time the question comes up, the chat finds the answer and the reasons.
 
-Alacrán
+## Good to know
 
-Example company · Sample data
+### Can it pay a bill or move money?
 
-## Bring the records together.
+There is no payment feature. Committing to spend is one of the five things it is told to stop for.
 
-Your numbers are probably spread across statements, payment tools and spreadsheets. Add income and expenses, import supported statement files, or use available payment-data connections. Check imported information against its source before relying on the totals.
+### Does it replace my accounting?
 
-## Understand the recorded trend.
+No. Keep your books where they are. Use this to ask questions, and check the figures against the source.
 
-One month’s figure rarely tells you whether things are getting better or worse. Review revenue, spending, and cash figures over time. Where the necessary information is available, use burn and runway estimates to explore the current position.
+### How right are the answers?
 
-Estimates depend on the completeness of your records and their assumptions. They are not a forecast of guaranteed future results.
+As right as what you recorded. AI can also misread a number, so look at the entries it lists.
 
-## Investigate potential savings.
+[Read how jobs save results](https://www.alacran.app/docs#jobs) [See everyday use](https://www.alacran.app/how-to-use)
 
-Costs creep up quietly, and nobody has time to read every line. Ask your AI to examine the information you provide for possible duplication, changing costs, or spending worth reviewing. Inspect each recommendation before changing a subscription or business commitment.
+## Explain your business one last time.
 
-## Review financial changes carefully.
-
-A wrong number that slips into your records is hard to spot later. Check proposed updates against the original records. Keep a history of approved changes so you can trace how the working view developed.
-
-Try asking
-
-Review this month’s recorded expenses against last month. Explain the largest changes and list the source records and questions I should check.
-
-## Questions
-
-Does Alacrán pay bills or move money?
-
-The finance workflow described here organizes information and prepares analysis. It does not execute payments.
-
-Is this my accounting system?
-
-Use it as an operational view alongside your official books and professional advice. Confirm accounting requirements and source figures in your established process.
-
-Can I connect Stripe or another finance service?
-
-Use the available Stripe connection to synchronize supported payment data. Other finance connections have their own setup and supported scope; check the connection details before relying on a report.
-
-Why are figures missing or outdated?
-
-The view depends on recorded or synchronized information. Check update times, connection status, and missing inputs before interpreting a chart.
-
-[Explore Customers](https://www.alacran.app/departments/customers) [View connections](https://www.alacran.app/integrations)
-
-## Put your business knowledge to work.
-
-Create your company workspace, connect your AI, and prepare your first result for review.
-
-Download Alacrán
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -86,10 +54,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/departments/finances

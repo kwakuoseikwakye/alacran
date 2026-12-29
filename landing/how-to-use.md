@@ -1,94 +1,93 @@
-# A clearer routine for running your business with AI.
+# Everyday use
 
-Start with your priorities. Give your AI a specific task. Review the result, update your records, and keep the reasoning for next time.
+You don't have to learn the whole app. These are the habits that make the memory worth having.
 
-New to the app? [Start with installation](https://www.alacran.app/getting-started)
+## Ask before you dig
 
-## Start with the morning briefing.
+Ask about your own business the way you would ask a colleague. It reads your company's files, answers, and lists what it used.
 
-You open the app and do not know where to look first. Open your company workspace to see recent activity and work needing attention. Check when each department was last updated before treating its figures as current.
+> What did we decide about the rye price, and who have we told?
 
-Try asking
+> What has to happen before we reopen on 2 January?
 
-Summarize recent activity, work waiting for review, and the three issues I should investigate first. Identify missing or outdated information.
+If the answer is wrong, the file is usually out of date. Tell it what changed, and keep the correction.
 
-Alacrán
+## Tell it when something changes
 
-Example company · Sample data
+Mention it in passing, in any chat. When you say something your company file should know, a Save card appears with the old line crossed out and the new one below it.
 
-## Choose a department and a concrete task.
+You: Friday mornings are our limit now, both ovens are full by 4am. The driver problem is solved.
 
-A vague request gets a vague answer. In Customers, review the opportunities that need follow-up. In Finances, inspect the latest recorded income and expenses. In Content, move an idea into a draft. In Messages, work through inquiries that need a response.
+Alacrán: Noted. Your company file still says the bottleneck is finding a second driver, so I'd replace it.
 
-A clear task gives the agent a useful target
+Save to your company file?
 
-Draft a follow-up for this prospect using our recorded conversation and approved service description. Do not invent a price or promise a delivery date.
+Product · bottleneck
 
-## Review proposed work.
+~~Finding a second driver~~
 
-AI work you cannot check is work you cannot trust. Read the result and inspect any proposed file changes. Use the risk indicator to help prioritize review, then approve, request changes, or discard the proposal.
+Oven space on Friday mornings: both ovens are full by 4am
 
-A revision can be specific
+Example company
 
-Keep the introduction. Shorten the proposal, remove the unconfirmed deadline, and ask one clear question at the end.
+Type `/refresh` now and then. It compares your company file with your newer notes and offers to fix the lines that have gone stale.
 
-Saving a draft and sending it are separate steps. Check the workflow before taking an external action.
+## Write down why you decided
 
-Alacrán
+Six months later, the choice is easy to find and the reason is gone. Type `/decision`, or just ask, and it writes a dated note with what you chose, what you turned down, and what would change your mind.
 
-Example company · Sample data
+> Write up why we are holding the rye price until March. Include what we rejected.
 
-## Keep your company knowledge useful.
+## Hand over real work
 
-Your AI works from what it has been told, so out-of-date facts make out-of-date drafts. Maintain the company profile as your products, customers, team, and operating rules change. The quality of later work depends on the information available to it.
+Ask for the finished thing, not advice about it: a reply, a proposal, a plan, a page of text. It starts from your files, so you skip the briefing.
 
-## Record why a decision was made.
+For bigger jobs, switch on **Build with a team** in the message box. You get a checklist to edit first. Then the AI does the work and checks it in a separate, fresh session, and you press **Approve** or **Undo**.
 
-Months later, nobody remembers why you chose it. Save the choice, the alternatives considered, and the reason behind it. Include what new information would justify revisiting it.
+Whatever needs you is under **Waiting for your OK** at the top of the chat. A red dot beside a chat means the same thing: this one needs you.
 
-Try asking
+## Point at files and run commands
 
-Prepare a decision note from this discussion. Separate the decision, the supporting evidence, and the assumptions we still need to test.
+Type `@` to point it at one of your company's files. Type `/` to run a command or a skill. These come with every company:
 
-## Maintain operational records.
+| Command | What it does |
+| --- | --- |
+| `/digest` | Turns your recent notes into one dated summary |
+| `/decision` | Records a decision and the reasons for it |
+| `/retro` | Looks back at how something went, and the one change worth making |
+| `/refresh` | Checks the company file against your newer notes |
+| `/check-inbox` | Summarises unread mail from your Google account. Reads only |
+| `/check-messages` | Writes down what your chats in Beeper said in the last day. Reads only |
 
-Summaries are only as good as the records behind them. Review department updates against their source information. Keep customer stages, content status, and financial entries current so later summaries reflect the business as it is.
+## Keep records by department
 
-## Turn useful tasks into repeatable workflows.
+Records are lists the company keeps: leads, money, content, or anything you add. Each is a plain file. On the Records page you can add a department of your own, such as Legal or Support, with its own list.
 
-If you do the same task every week, you should not have to set it up every week. Once a task produces a useful result, reuse an appropriate skill or configure a recurring job. Monitor the run status and review its output.
+Keep them true. A summary is only as good as the records behind it.
 
-Local background work depends on the app, computer, and required connections being available. Closing the window can leave work running; quitting the app stops its local processes.
+## Ask the same thing every week
 
-Alacrán
+In **Company profile**, add a routine: a question, a time, and the days. The answer arrives as an unread chat. Routines read your files but can't change them, and they run while Alacrán is open.
 
-Example company · Sample data
+> Every Monday at 7:30: what has to happen this week, and what is still open from last week?
 
-## Use the assistant your way.
+## Give a chat one job
 
-Some people would rather type and some would rather talk. Type a request or use supported voice input. Choose your assistant’s language, tone, and voice settings. Voice processing depends on the selected provider and configuration.
+Open a chat's setup and give it an icon, a department or skill to focus on, and one standing instruction, such as “answer in two lines”. Pin it, and it behaves like a specialist. It still shares the same company memory as every other chat.
 
-For technical work, Advanced mode exposes terminals, agent workspaces, skills, and connection configuration.
+On a Mac you can dictate instead of typing. On any computer you can have an answer read aloud.
 
-Alacrán
+## Look after the history
 
-Example company · Sample data
+Every fact you keep, and every result you approve, goes into the folder's history, so you can go back. Files a chat edits directly are changed but not added to the history. If one matters, ask it to save the file there.
 
-## Switch companies deliberately.
+**Backup to GitHub** is in Preferences. It copies a company to a private repository on your own account when you press the button.
 
-If you run more than one business, one mixed-up workspace gets confusing fast. Keep each business in its own workspace. Before sharing context through Company Strings, inspect what will become available to the other workspace. Cross-company questions should use only the scope you intend.
+[Ideas for what to ask](https://www.alacran.app/use-cases)
 
-## Check the system when something looks wrong.
+## Explain your business one last time.
 
-When something looks off, you should not have to guess why. Use System Doctor to inspect company files, record validation, repository status, and connector readiness. Review suggested repairs before applying them.
-
-[Find a workflow to try](https://www.alacran.app/use-cases)
-
-## Put your business knowledge to work.
-
-Create your company workspace, connect your AI, and prepare your first result for review.
-
-Download Alacrán
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -100,10 +99,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/how-to-use

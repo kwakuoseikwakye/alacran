@@ -1,84 +1,44 @@
-[Home](https://www.alacran.app/) / [Departments](https://www.alacran.app/#departments) / Content & social
+# Posts that start from what you really sell
 
-# Turn what your business knows into content worth sharing.
+Your company file says what you offer and who to. Your past posts show how you talk. Your AI reads both before it writes a word.
 
-Develop ideas, prepare drafts, and keep the review process connected to your company’s voice and priorities. Track what is ready and what has already been published.
+You: Give me post ideas for the new seeded rye.
 
-**Why you need this:** Without it, every post starts from a blank prompt and you explain your audience and tone again each time. Here your company facts say what you offer and who it serves, your past posts set the voice, and you review each draft before approving it.
+Alacrán: Three, in the voice of your last posts. **The 4am photo:** the first tray out of the oven. **One slice, close up,** with what is in it. **Three cafés that serve it,** and how.
 
-Download Alacrán
+Files it used: Company file, Last month's posts
 
-[**Mac**
+Example company
 
-Apple Silicon
+## Plan it, then write it
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg) [**Mac**
+The Marketing pack has `/draft-campaign` for the plan and ten skills for the work itself, from copywriting and emails to search and launches. Start with the product-marketing skill, because the others read what it writes.
 
-Intel
+## Keep track of what is out
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
+Ideas, drafts and published pieces go in one list, `records/content/items.yaml`. Ask what is still a draft, or run `/campaign-status`.
 
-Debian / Ubuntu
+> Which posts have been a draft for more than two weeks? Finish the best one.
 
-.deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
+## Connect your accounts, if you want to
 
-[See a content workflow](https://www.alacran.app/use-cases)
+Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. Anything it would post there waits for your OK.
 
-Alacrán
+## Good to know
 
-Example company · Sample data
+### Does it publish for me?
 
-## Start with your audience and your offer.
+It drafts. A post through a connected social account goes out only after you press Approve.
 
-A generic post is easy to scroll past, and writing a good brief every time is slow. Use company facts, audience information, and your past posts to give each draft a useful starting point. Ask for a specific message and purpose instead of another generic post.
+### Can it copy my tone?
 
-## Move from idea to reviewed draft.
+Give it posts you are proud of, and say what you like about them. Correct it once and ask it to remember.
 
-Ideas, drafts, and half-finished edits tend to end up scattered across documents and chats. Keep ideas, drafts, and review status in the content pipeline. Inspect the wording, check factual claims, and ask for revisions before approving a piece.
+[See the Marketing pack](https://www.alacran.app/templates#marketing) [Connect social media](https://www.alacran.app/integrations)
 
-## Prepare the details in one place.
+## Explain your business one last time.
 
-Copy, previews, and visuals often get prepared in different places. Use the post composer to work on copy and previews. Where supported, connect creative tools or image-generation capabilities to prepare accompanying visuals.
-
-## Keep publication status visible.
-
-It is easy to lose track of what is approved, what is scheduled, and what is actually live. Record what has been published and maintain a useful history. Supported newsletter and social connections can bring additional status and audience information into the workspace.
-
-Approval, scheduling, and publication are different states. Confirm what your configured workflow actually does before treating a post as live.
-
-## Learn from the available signals.
-
-Posting more often is not the same as learning what works. Review supported follower metrics and audience trends alongside your content records. Use the information to form the next experiment; growth is not guaranteed by publishing more often.
-
-Try asking
-
-Draft three posts explaining this service to our target audience. Give each one a different useful angle, match the voice of our past posts, and flag claims that need proof.
-
-## Questions
-
-Does Alacrán publish posts for me?
-
-The standard workflow prepares and tracks content for review and manual publication. Additional tools may have their own publishing capabilities and permission requirements. Saving an approved draft does not make it live.
-
-Can it create images?
-
-With a supported image tool configured, you can prepare visuals alongside your content. Availability depends on your Alacrán release, connected provider, and account access.
-
-Which channels can I use?
-
-Use the pipeline to organize posts, articles, newsletters, and announcements. Platform-specific drafting, previews, metrics, and publishing support vary by connection.
-
-Can it follow my brand voice?
-
-Provide tone guidance and approved examples in your company knowledge. Review the output for consistency and refine the guidance as you learn what works.
-
-[Explore Messages](https://www.alacran.app/departments/messages) [Browse Marketing starter pack](https://www.alacran.app/templates)
-
-## Put your business knowledge to work.
-
-Create your company workspace, connect your AI, and prepare your first result for review.
-
-Download Alacrán
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -90,10 +50,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/departments/content

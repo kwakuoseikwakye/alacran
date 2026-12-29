@@ -24,70 +24,53 @@ DL = "https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/downlo
 DOWNLOADS = [
     ("Alacran-arm64.dmg", "Mac", "Apple Silicon"),
     ("Alacran-x64.dmg", "Mac", "Intel"),
-    ("Alacran.deb", "Linux", "Debian / Ubuntu"),
+    ("Alacran.deb", "Linux", "Debian or Ubuntu"),
 ]
-NAV = [("/#features", "Product"), ("/use-cases", "Use cases"),
-       ("/templates", "Starter packs"), ("/integrations", "Integrations")]
-GUIDES = [("/getting-started", "Get started", "Install and save a first result"),
-          ("/how-to-use", "How to use", "A daily routine with AI"),
-          ("/docs", "Documentation", "Files, agents and controls")]
-# CTA labels the copy writes without a route.
-DEFAULT_ROUTES = {"Read the setup guide": "/getting-started"}
+NAV = [("/#day", "What it does"), ("/use-cases", "Use cases"), ("/templates", "Starter packs"), ("/integrations", "Apps")]
+GUIDES = [("/getting-started", "Get started", "Install it and get a first answer"),
+          ("/how-to-use", "Everyday use", "The habits that make it useful"),
+          ("/docs", "Documentation", "What is kept where, and who may do what")]
 DOWNLOAD_LABEL = "Download Alacrán"
-# Real screenshots of the app: name -> (alt, caption, detail crop).
-# Files live in screens/ as <name>.webp (full) and <name>-1200.webp; sizes are
-# read from the files. The detail crop (fractions left, top, right, bottom) is
-# what a phone shows, because a whole desktop window at 360px is unreadable;
-# build_details() cuts it to <name>-detail.webp. Every shot comes from a throwaway
-# example company, never a real workspace, so each carries the copy's disclosure.
-SAMPLE = "Example company · Sample data"
+SAMPLE = "Example company"
+# Real captures of Alacrán 1.16 with a made-up company: name -> alt text. screens/<name>.webp is the
+# desktop crop; screens/<name>-m.webp, where it exists, is the same moment captured at phone width.
 SHOTS = {
-    "content": ("Content and social screen with approved post drafts for an example company", SAMPLE, (.22, .11, .71, .96)),
-    "finances": ("Finances screen showing cash on hand, monthly burn and estimated runway for an example company", SAMPLE, (.2, .27, .97, .9)),
-    "office-dark": ("Home screen in the dark theme: one item needing attention, the 3D agent office with an agent waiting for approval, and a weekly summary ready to review", SAMPLE, (.17, .28, .7, .93)),
-    "office-light": ("Home screen in the light theme: the agent office, one agent waiting for approval, and a weekly summary ready to review", SAMPLE, (.32, .3, .82, .93)),
-    "approvals": ("Approvals screen with one pending review marked high risk, listing files the run changed outside its own folder", SAMPLE, (.32, .15, 1, 1)),
-    "departments": ("Departments screen listing each department with its record files, and the people who sign off on changes", SAMPLE, (.14, .1, .99, .75)),
-    "workflows": ("Workflows screen with daily cadence and governance workflows, each with Run in Terminal and Prepare draft buttons", SAMPLE, (.14, .12, .99, .75)),
-    "preferences": ("Preferences screen where you name the assistant, choose the languages you each speak, and pick its voice", SAMPLE, (.38, .2, .76, .85)),
-    # The tour's four captures: one sample company (Brightside Studio) and one
-    # inquiry (Northstar Café), captured from the real app. Until all four
-    # exist the tour runs in interim mode; see tour().
-    "tour-briefing": ("Brightside Studio briefing showing a customer inquiry waiting for a reply", SAMPLE, None),
-    "tour-followup": ("Follow-up draft for Northstar Café using the saved customer inquiry", SAMPLE, None),
-    "tour-review": ("Review screen showing the revised follow-up draft and approval controls", SAMPLE, None),
-    "tour-memory": ("Company record containing the approved follow-up draft", SAMPLE, None),
+    "ask": "A chat in Alacrán. Asked what was decided about the rye price, it answers with the date and the decision, and lists the two files it read.",
+    "gate": "A chat in Alacrán that stopped with a finished reply to a customer. The draft is open, with the buttons Not now and Approve.",
+    "routines": "The Routines card in Company profile, with two routines: Plan the week, Monday at 7:30, and Standing orders to confirm, weekdays at 14:00.",
+    "companies": "The All companies page with a card for each company, its latest chats, and a Share handle at the bottom left.",
+    "keep": "A Save card under an answer. The old fact is crossed out, the new one is below it, with the buttons Keep, Change and Discard.",
+    "welcome-ai": "The Welcome to Alacrán screen. Claude Code and Codex CLI are both marked Ready, with a Next button.",
+    "welcome-company": "The second setup screen asks what your company is called and what kind of business it is.",
+    "files": "The Files panel beside a chat, showing the company's folder with two decision notes open in the tree.",
+    "skills": "The Skills panel beside a chat, listing the company's skills with a button to add a new one.",
+    "side-by-side": "Two chats side by side. One waits for approval of a reply, the other waits for a fact to be kept.",
 }
-HERO_SHOTS = {"/departments/finances": "finances", "/departments/content": "content"}
-TOUR_SHOTS = ["tour-briefing", "tour-followup", "tour-review", "tour-memory"]
-# Interim tour, used until the four captures exist: only tabs a real screenshot
-# honestly matches, with captions written for that screenshot. Customer
-# follow-up has none (the old one was an empty assistant screen), so it is left
-# out rather than shown under a label it does not prove.
-TOUR_INTERIM_INTRO = "Screens from the app: what needs you today, and a change waiting for review."
-TOUR_INTERIM = {
-    "Morning briefing": ("office-dark", "See what needs your attention and which agents are working."),
-    "Review": ("approvals", "Check a proposed change, see what it touched, and choose what to keep."),
-}
-# Screenshots placed under a section: (route, section heading) -> shot.
+DAY_SHOTS = ["ask", "gate", "routines", "companies"]  # one per item of the home page's Day section, in order
+# Screenshots placed at the end of a section: (route, section heading) -> shot.
 SECTION_SHOTS = {
-    ("/how-to-use", "Start with the morning briefing."): "office-light",
-    ("/how-to-use", "Review proposed work."): "approvals",
-    ("/how-to-use", "Turn useful tasks into repeatable workflows."): "workflows",
-    ("/how-to-use", "Use the assistant your way."): "preferences",
-    ("/docs", "Departments and structured records"): "departments",
-    ("/docs", "Skills and recurring workflows"): "workflows",
+    ("/getting-started", "2. Connect your AI"): "welcome-ai",
+    ("/getting-started", "3. Name your company"): "welcome-company",
+    ("/getting-started", "4. Answer the first question"): "keep",
+    ("/how-to-use", "Hand over real work"): "gate",
+    ("/how-to-use", "Ask the same thing every week"): "routines",
+    ("/docs", "The company folder"): "files",
+    ("/docs", "Skills and starter packs"): "skills",
+    ("/docs", "Sharing between companies"): "companies",
+    ("/docs", "Advanced mode"): "side-by-side",
 }
-# Real vendor marks only, from brands.js (Simple Icons, never redrawn). Displayed name -> sprite key.
-# A vendor with no mark here (Slack, OpenAI and so on) is named in text only.
-MARKS = {"Beeper": "beeper", "WhatsApp": "whatsapp", "Discord": "discord", "Telegram": "telegram",
-         "Notion": "notion", "GitHub": "github", "Vercel": "vercel", "Figma": "figma",
-         "Claude Code": "claude", "Google Antigravity": "google-antigravity", "Kiro": "kiro", "Kimi": "kimi",
-         "Anthropic API": "anthropic", "Google Workspace": "google"}
-AGENTS = ("Claude Code", "Google Antigravity", "Kiro", "Kimi", "Codex")  # Codex has no available mark
+# Real vendor marks only, from brands.js (never redrawn). Displayed name -> sprite key.
+# A name with no mark there (Canva, LinkedIn) gets a plain letter tile, never a drawn logo.
+MARKS = {"Claude Code": "claude", "Codex": "codex", "Google Antigravity": "google-antigravity", "Kiro": "kiro",
+         "Kimi Code": "kimi", "Google": "google", "Outlook": "outlook", "GitHub": "github", "Beeper": "beeper",
+         "Figma": "figma", "Lovable": "lovable", "Docusign": "docusign", "Vercel": "vercel", "freee": "freee",
+         "Instagram": "instagram", "Facebook": "facebook", "YouTube": "youtube", "TikTok": "tiktok",
+         "Reddit": "reddit", "Pinterest": "pinterest", "Discord": "discord", "X": "x", "Threads": "threads"}
+AGENTS = [("Claude Code", "Chat and Terminal"), ("Codex", "Chat and Terminal"), ("Google Antigravity", "Chat and Terminal"),
+          ("Kiro", "Terminal"), ("Kimi Code", "Terminal")]
 IDS = set(re.findall(r'id="([bcd]-[a-z0-9-]+)"', (HERE / "brands.js").read_text(encoding="utf-8")))
 OG_IMAGE = f"{SITE}/og.png"
-OG_ALT = "Alacrán: Your business, organized. Your AI, put to work."
+OG_ALT = "Alacrán: AI that remembers your business."
 
 
 def e(s: str) -> str:
@@ -104,10 +87,11 @@ def mark(key: str, v: str = "b") -> str:
 def inl(s: str) -> str:
     s = html.escape(s, quote=False)
     s = re.sub(r"\*\*(.+?)\*\* → `([^`]+)`",
-               lambda m: f'<a class="go" href="{m[2]}">{m[1]} <span aria-hidden="true">→</span></a>', s)
+               lambda m: f'<a class="go" href="{m[2]}">{m[1]}<span aria-hidden="true">→</span></a>', s)
     s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"~~(.+?)~~", r'<del aria-hidden="true">\1</del>', s)  # hidden, so the sentence still reads right aloud
     return s
 
 
@@ -122,8 +106,17 @@ def blocks(text: str) -> list[dict]:
             out.append({"t": "p", "s": " ".join(para)})
             para.clear()
 
+    fence = None
     for line in text.splitlines():
         s = line.rstrip()
+        if s.startswith("```"):
+            flush()
+            fence = None if fence is not None else out.append({"t": s[3:], "lines": []}) or out[-1]["lines"]
+            continue
+        if fence is not None:
+            if s:
+                fence.append(s)
+            continue
         if not s.strip() or s.strip() == "---":
             flush()
             continue
@@ -183,20 +176,22 @@ def read_pages(src: str) -> list[dict]:
 # ---------------------------------------------------------------- pieces
 
 BRAND = ('<a class="brand" href="/" aria-label="Alacrán home">'
-         '<img src="/logo.png" width="34" height="35" alt=""><span>Alacrán</span></a>')
+         '<img src="/logo.png" width="32" height="33" alt=""><span>Alacrán</span></a>')
 BMC = ('<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" '
        'data-id="alacran" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF5F5F" '
        'data-position="Right" data-x_margin="18" data-y_margin="18"></script>')
-SIDE = [("Guides", [("/getting-started", "Get started"), ("/how-to-use", "How to use"),
-                    ("/docs", "Documentation"), ("/integrations", "Integrations")]),
-        ("Departments", [("/departments/customers", "Customers"), ("/departments/finances", "Finances"),
-                         ("/departments/content", "Content &amp; social"), ("/departments/messages", "Messages")]),
-        ("Explore", [("/use-cases", "Use cases"), ("/templates", "Starter packs")])]
+SIDE = [("Guides", [("/getting-started", "Get started"), ("/how-to-use", "Everyday use"),
+                    ("/docs", "Documentation"), ("/integrations", "Apps")]),
+        ("By the work", [("/departments/customers", "Customers"), ("/departments/finances", "Money"),
+                         ("/departments/content", "Content"), ("/departments/messages", "Messages")]),
+        ("Ideas", [("/use-cases", "Use cases"), ("/templates", "Starter packs")])]
 LEGAL_SIDE = [("Legal", [("/privacy", "Privacy"), ("/terms", "Terms")])]
 LEGAL = ("/privacy", "/terms")
-GALLERY = {"/templates": "packs", "/use-cases": "cases"}
-# Departments with no dedicated screenshot borrow the app screen that honestly shows their work.
-HERO_SHOTS.update({"/departments/customers": "departments", "/departments/messages": "approvals"})
+CARET = '<svg class="caret" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>'
+DOC = '<svg class="doc" viewBox="0 0 14 16" aria-hidden="true"><path d="M8.5 1H3a1.5 1.5 0 0 0-1.5 1.5v11A1.5 1.5 0 0 0 3 15h8a1.5 1.5 0 0 0 1.5-1.5V5zm0 0v4h4M4.5 8.5h5m-5 3h5"/></svg>'
+
+
+FOOT = '<a class="menu-foot" href="/getting-started">Read the setup guide<span aria-hidden="true">→</span></a>'
 
 
 def dl_items() -> str:
@@ -204,12 +199,17 @@ def dl_items() -> str:
     items = "".join(
         f'<a href="{DL}{f}" download><strong>{n}</strong><small>{d}</small><span class="tag">.{f.rsplit(".", 1)[1]}</span></a>'
         for f, n, d in DOWNLOADS)
-    return items + '<a class="menu-foot" href="/getting-started">Read the setup guide <span aria-hidden="true">→</span></a>'
+    return items + FOOT
 
 
 def dl_menu(cls: str = "") -> str:
-    return (f'<details class="dl {cls}"><summary class="btn btn-primary" title="Choose Mac or Linux, then download Alacrán">{DOWNLOAD_LABEL}<span class="caret" aria-hidden="true"></span></summary>'
+    return (f'<details class="dl {cls}"><summary class="btn btn-primary" title="Choose Mac or Linux, then download Alacrán">{DOWNLOAD_LABEL}{CARET}</summary>'
             f'<div class="menu">{dl_items()}</div></details>')
+
+
+def dl_tiles(guide: bool = True) -> str:
+    items = dl_items()
+    return f'<div class="dl-tiles">{items if guide else items[:items.index(FOOT)]}</div>'
 
 
 def cur(href: str, route: str) -> str:
@@ -222,7 +222,7 @@ def nav(route: str) -> str:
     guides = "".join(f'<a href="{h}"{cur(h, route)}><strong>{label}</strong><small>{d}</small></a>' for h, label, d in GUIDES)
     return f"""<header class="nav" id="top"><div class="wrap nav-in">
   {BRAND}
-  <nav class="nav-links" id="navlinks" aria-label="Main navigation">{links}<details class="guides"><summary{on}>Guides<span class="caret" aria-hidden="true"></span></summary><div class="menu">{guides}</div></details></nav>
+  <nav class="nav-links" id="navlinks" aria-label="Main navigation">{links}<details class="guides"><summary{on}>Guides{CARET}</summary><div class="menu">{guides}</div></details></nav>
   {dl_menu("dl-nav")}
   <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navlinks" aria-label="Menu" title="Open the menu"><span></span><span></span></button>
 </div></header>"""
@@ -232,36 +232,33 @@ FOOTER = f"""<footer class="foot"><div class="wrap">
   <div class="foot-top">
     <div class="foot-brand">
       {BRAND}
-      <p class="foot-tag">Your business knowledge. Your AI. Your workspace.</p>
-      <p>Alacrán brings business records, AI workflows, and human review together on your desktop.</p>
-      <div class="foot-dl"><h2>{DOWNLOAD_LABEL}</h2>{dl_items()}</div>
+      <p>AI that remembers your business, in a folder you own.</p>
     </div>
     <nav class="foot-cols" aria-label="Footer">
-      <div><h2>Product</h2><a href="/#features">Features</a><a href="/templates">Starter packs</a><a href="/integrations">Integrations</a><a href="/use-cases">Use cases</a></div>
-      <div><h2>Departments</h2><a href="/departments/customers">Customers</a><a href="/departments/finances">Finances</a><a href="/departments/content">Content &amp; social</a><a href="/departments/messages">Messages</a></div>
-      <div><h2>Resources</h2><a href="/getting-started">Get started</a><a href="/how-to-use">How to use</a><a href="/docs">Documentation</a><a href="https://github.com/kwakuoseikwakye/alacran-releases" target="_blank" rel="noreferrer">GitHub</a></div>
-      <div><h2>Company</h2><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@alacran.app">Contact</a><a href="https://www.buymeacoffee.com/alacran" target="_blank" rel="noreferrer">Buy me a coffee</a></div>
+      <div class="foot-dl"><h2>Download</h2>{dl_items()}</div>
+      <div><h2>Learn</h2><a href="/getting-started">Get started</a><a href="/how-to-use">Everyday use</a><a href="/docs">Documentation</a><a href="/use-cases">Use cases</a><a href="/templates">Starter packs</a><a href="/integrations">Apps</a></div>
+      <div><h2>By the work</h2><a href="/departments/customers">Customers</a><a href="/departments/finances">Money</a><a href="/departments/content">Content</a><a href="/departments/messages">Messages</a></div>
+      <div><h2>Alacrán</h2><a href="https://github.com/kwakuoseikwakye/alacran" target="_blank" rel="noreferrer">GitHub</a><a href="mailto:contact@alacran.app">Contact</a><a href="https://www.buymeacoffee.com/alacran" target="_blank" rel="noreferrer">Buy me a coffee</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
     </nav>
   </div>
-  <div class="foot-base"><p>Free app for macOS and Linux. Connected AI and third-party services may have separate charges.</p></div>
+  <p class="foot-base">Free and open source, for Mac and Linux. The AI and the services you connect may have their own costs.</p>
 </div></footer>"""
 
 
-def cta_row(s: str) -> str | None:
+def cta_row(s: str, tiles: bool = False) -> str | None:
     """A paragraph that is only buttons, '**A** · **B** → `/x`', becomes a button row."""
-    out = []
+    parts = []
     for part in s.split(" · "):
         m = re.fullmatch(r"\*\*(.+?)\*\*(?: → `([^`]+)`)?", part.strip())
         if not m:
             return None
-        label, href = m[1], m[2] or DEFAULT_ROUTES.get(m[1])
-        if label == DOWNLOAD_LABEL and not href:
-            out.append(dl_menu())
-        elif href:
-            out.append(f'<a class="btn btn-ghost" href="{href}">{e(label)}</a>')
+        if m[1] == DOWNLOAD_LABEL and not m[2]:
+            parts.append(dl_tiles(guide=False) if tiles else dl_menu())
+        elif m[2]:
+            parts.append(f'<a class="btn btn-ghost" href="{m[2]}">{e(m[1])}</a>')
         else:
             return None
-    return f'<div class="actions">{"".join(out)}</div>'
+    return f'<div class="actions">{"".join(parts)}</div>'
 
 
 def lone_link(s: str) -> bool:
@@ -274,22 +271,37 @@ def cmd_block(cmd: str) -> str:
             f'<button type="button" class="btn" data-copy title="Copy this line, then paste it into Terminal">Copy command</button></div>')
 
 
-def prompt(label: str, quotes: list[str]) -> str:
-    q = "".join(f"<p>{inl(x.strip('“”'))}</p>" for x in quotes)
-    return f'<figure class="prompt"><figcaption>{e(label)}</figcaption><blockquote>{q}</blockquote></figure>'
+def prompt(text: str, label: str = "") -> str:
+    """Something to type into a chat, with a Copy button."""
+    cap = f"<figcaption>{e(label)}</figcaption>" if label else ""
+    return (f'<figure class="prompt">{cap}<blockquote><p>{inl(text.strip("“”"))}</p></blockquote>'
+            f'<button type="button" class="btn" data-copy title="Copy this, then paste it into a chat">Copy</button></figure>')
+
+
+LEVEL_DOT = [("Goes ahead", "go"), ("Clean ones", "go"), ("Told to", "told"), ("The AI tool", "told")]
 
 
 def table(rows: list[list[str]]) -> str:
-    head, body = rows[0], rows[1:]
-    chips = all(", " in r[-1] for r in body)  # the connection catalogue
-    th = "".join(f'<th scope="col">{inl(c)}</th>' for c in head)
+    """Three kinds: the levels table (home), a list of apps with their marks, and any other table.
+    The roles are spelled out because phones restack the rows with `display`, which can cost a table its meaning."""
+    top, body = rows[0], rows[1:]
+    apps, levels = top[0] == "App", "Full access" in top
     trs = []
     for r in body:
-        last = ('<div class="chips">' + "".join(f'<span>{mark(MARKS[x], "c") if x in MARKS else ""}{inl(x)}</span>' for x in r[-1].split(", ")) + "</div>") if chips else inl(r[-1])
-        cells = "".join(f'<th scope="row">{inl(c)}</th>' if j == 0 else f"<td>{last if j == len(r) - 1 else inl(c)}</td>"
-                        for j, c in enumerate(r))
-        trs.append(f"<tr>{cells}</tr>")
-    return f'<div class="table-wrap{" is-catalogue" if chips else ""}"><table><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
+        first = inl(r[0])
+        if apps:
+            icon = mark(MARKS[r[0]], "c") if r[0] in MARKS else f"<i>{e(r[0][0])}</i>"
+            first = f'<span class="app-ic" aria-hidden="true">{icon}</span>{first}'
+        cells = [f'<th scope="row" role="rowheader">{first}</th>']
+        for name, c in zip(top[1:], r[1:]):
+            dot = ""
+            if levels:
+                dot = f'<i class="dot {next((k for start, k in LEVEL_DOT if c.startswith(start)), "you")}" aria-hidden="true"></i>'
+            cells.append(f'<td role="cell" data-label="{e(name)}">{dot}<span>{inl(c)}</span></td>')
+        trs.append(f"<tr role=\"row\">{''.join(cells)}</tr>")
+    th = "".join(f'<th scope="col" role="columnheader">{inl(c)}{" <em>Default</em>" if levels and c == "Full access" else ""}</th>' for c in top)
+    kind = "apps" if apps else "levels" if levels else "stack" if len(top) > 2 else "pairs"
+    return f'<div class="table-wrap"><table class="{kind}" role="table"><thead role="rowgroup"><tr role="row">{th}</tr></thead><tbody role="rowgroup">{"".join(trs)}</tbody></table></div>'
 
 
 def step(x: str) -> str:
@@ -299,51 +311,32 @@ def step(x: str) -> str:
     return f"<li><div>{inl(m[1]) + cmd_block(m[2]) if m else inl(x)}</div></li>"
 
 
-def render_flow(bl: list[dict]) -> str:
-    """Generic blocks -> HTML, used inside heroes, cards and plain sections."""
-    out, i = [], 0
-    while i < len(bl):
-        b, t = bl[i], bl[i]["t"]
-        if t == "p":
-            s = b["s"]
-            if row := cta_row(s):
-                out.append(row)
-            elif lone_link(s):
-                out.append(f'<p class="more">{inl(s.removeprefix("Link: "))}</p>')
-            elif s.endswith(":") and i + 1 < len(bl) and bl[i + 1]["t"] == "quote":
-                quotes = []
-                while i + 1 < len(bl) and bl[i + 1]["t"] == "quote":
-                    i += 1
-                    quotes.append(bl[i]["s"])
-                out.append(prompt(s.rstrip(":"), quotes))
-            elif m := re.match(r"^(First task to try): “(.+)”$", s):
-                out.append(prompt(m[1], [m[2]]))
-            elif m := re.match(r"^Command: `(.+)`$", s):
-                out.append(cmd_block(m[1]))
-            elif m := re.match(r"^(Eyebrow|Disclosure): \*\*(.+)\*\*$", s):
-                out.append(f'<p class="{m[1].lower()}">{inl(m[2])}</p>')
-            elif m := re.match(r"^\*\*(Try asking|You ask|You do):\*\* (.+)$", s):
-                out.append(prompt(m[1], [m[2]]))
-            elif m := re.match(r"^\*\*([^*]+?):\*\* (.+)$", s):
-                out.append(f'<p class="lab"><span>{inl(m[1])}</span> {inl(m[2])}</p>')
-            else:
-                out.append(f"<p>{inl(s)}</p>")
-        elif t == "quote":
-            out.append(prompt("Try asking", [b["s"]]))
-        elif t == "ul":
-            out.append("<ul>" + "".join(f"<li>{inl(x)}</li>" for x in b["items"]) + "</ul>")
-        elif t == "ol":
-            out.append('<ol class="steps">' + "".join(step(x) for x in b["items"]) + "</ol>")
-        elif t == "table":
-            out.append(table(b["rows"]))
-        elif t == "h1":
-            out.append(f"<h1>{inl(b['s'])}</h1>")
-        elif t == "h2":
-            out.append(f"<h2>{inl(b['s'])}</h2>")
-        elif t in ("h3", "h4"):
-            out.append(f"<h3>{inl(b['s'])}</h3>")
-        i += 1
-    return "\n".join(out)
+def bubbles(lines: list[str], live: bool = False) -> str:
+    """The lines of a ```chat block, drawn like the app draws them. `live` gives the Save card real buttons (the home demo)."""
+    out = []
+    for line in lines:
+        who, text = line.split(": ", 1)
+        if who in ("you", "ai"):
+            out.append(f'<p class="msg {who}"><span class="vh">{"You" if who == "you" else "Alacrán"}: </span>{inl(text)}</p>')
+        elif who == "files":
+            out.append('<p class="files"><span class="vh">Files it used: </span>' + '<span class="vh">, </span>'.join(f"<span>{DOC}{inl(f)}</span>" for f in text.split(" | ")) + "</p>")
+        elif who == "save":
+            label, old, new = text.split(" | ")
+            row = ('<div class="btns"><button type="button" data-do="keep">Keep</button><button type="button" data-do="change">Change</button><button type="button" data-do="discard">Discard</button></div>'
+                   if live else '<div class="btns" aria-hidden="true"><b>Keep</b><span>Change</span><span>Discard</span></div>')
+            out.append(f'<div class="save"><p class="save-t">Save to your company file?</p><p class="save-l">{inl(label)}</p>'
+                       f'<p class="save-old"><s>{inl(old)}</s></p><p class="save-new">{inl(new)}</p>{row}</div>')
+        elif who == "draft":
+            title, body = text.split(" | ")
+            out.append(f'<div class="save"><p class="save-l">Stop at the gate · Publication</p><p class="save-t">{inl(title)}</p><p class="save-draft">{inl(body)}</p>'
+                       '<div class="btns" aria-hidden="true"><span>Not now</span><b>Approve</b></div></div>')
+        else:
+            raise SystemExit(f"unknown chat line: {line}")
+    return "".join(out)
+
+
+def chat(lines: list[str]) -> str:
+    return f'<figure class="chat"><div class="log">{bubbles(lines)}</div><figcaption>{SAMPLE}</figcaption></figure>'
 
 
 def is_q(b: dict) -> bool:
@@ -351,77 +344,81 @@ def is_q(b: dict) -> bool:
 
 
 def faq(bl: list[dict]) -> str:
-    items, open_q = [], None
+    items: list = []
     for b in bl:
         if is_q(b):
-            open_q = [b["s"].strip("*"), []]
-            items.append(open_q)
-        elif open_q:
-            open_q[1].append(b)
+            items.append((b["s"].strip("*"), []))
+        elif items:
+            items[-1][1].append(b)
     return '<div class="faq">' + "".join(
         f'<details><summary>{inl(q)}<span class="plus" aria-hidden="true"></span></summary><div class="faq-a">{render_flow(a)}</div></details>'
         for q, a in items) + "</div>"
 
 
 def lead_bold(b: dict):
-    """'**A short sentence.** More text' -> (title, rest); bold-only -> (title, '')."""
-    if b["t"] != "p":
-        return None
-    m = re.fullmatch(r"\*\*([^*]+?)\*\*(?: (.+))?", b["s"])
-    if not m or m[1].endswith(":") or (m[2] or "").startswith("→"):
-        return None
-    return m[1], m[2] or ""
+    """'**A short sentence.** More text' -> (title, rest)."""
+    m = re.fullmatch(r"\*\*([^*]+?[.?!])\*\* (.+)", b["s"]) if b["t"] == "p" else None
+    return (m[1], m[2]) if m else None
 
 
-def cards(groups: list[tuple[str, list[dict]]]) -> str:
-    out = []
-    for n, (title, body) in enumerate(groups):
-        title = re.sub(r"^\d+\. ", "", title)
-        out.append(f'<article class="card" style="--i:{n}"><h3>{inl(title)}</h3>{render_flow(body)}</article>')
-    cols = "cols-2" if len(groups) in (2, 4) else "cols-3"
-    return f'<div class="cards {cols}">{"".join(out)}</div>'
-
-
-def section_body(bl: list[dict]) -> str:
-    """One section's blocks: intro, then cards, a FAQ, link cards or plain flow."""
-    if any(is_q(b) for b in bl):
-        first = next(i for i, b in enumerate(bl) if is_q(b))
-        return render_flow(bl[:first]) + faq(bl[first:])
-    h3s = [i for i, b in enumerate(bl) if b["t"] == "h3"]
-    if len(h3s) >= 2:
-        groups = [(bl[i]["s"], bl[i + 1:(h3s[k + 1] if k + 1 < len(h3s) else len(bl))]) for k, i in enumerate(h3s)]
-        return render_flow(bl[:h3s[0]]) + cards(groups)
-    leads = [i for i, b in enumerate(bl) if lead_bold(b)]
-    if len(leads) >= 2:
-        groups, tail = [], []
-        for k, i in enumerate(leads):
-            title, rest = lead_bold(bl[i])
-            body = ([{"t": "p", "s": rest}] if rest else []) + bl[i + 1:(leads[k + 1] if k + 1 < len(leads) else len(bl))]
-            if k == len(leads) - 1:
-                # A closing link or button row after the last card belongs to the section.
-                while body and body[-1]["t"] == "p" and (cta_row(body[-1]["s"]) or
-                                                         (lone_link(body[-1]["s"]) and not body[-1]["s"].startswith("Link: "))):
-                    tail.insert(0, body.pop())
-            groups.append((title, body))
-        return render_flow(bl[:leads[0]]) + cards(groups) + render_flow(tail)
-    if len(bl) > 1 and all(b["t"] == "p" and lone_link(b["s"]) for b in bl):
-        return '<div class="next">' + "".join(
-            f'<a class="next-card" href="{re.search(r"`([^`]+)`", b["s"])[1]}"><span>{e(re.search(r"[*][*](.+?)[*][*]", b["s"])[1])}</span><b aria-hidden="true">→</b></a>'
-            for b in bl) + "</div>"
-    return render_flow(bl)
-
-
-def groups_of(bl: list[dict]):
-    """Blocks -> (intro, [(title, body)]), grouping on h3 or on bold lead-ins."""
-    h3s = [i for i, b in enumerate(bl) if b["t"] == "h3"]
-    if len(h3s) >= 2:
-        return bl[:h3s[0]], [(bl[i]["s"], bl[i + 1:(h3s[k + 1] if k + 1 < len(h3s) else len(bl))]) for k, i in enumerate(h3s)]
-    leads = [i for i, b in enumerate(bl) if lead_bold(b)]
-    out = []
-    for k, i in enumerate(leads):
-        title, rest = lead_bold(bl[i])
-        out.append((title, ([{"t": "p", "s": rest}] if rest else []) + bl[i + 1:(leads[k + 1] if k + 1 < len(leads) else len(bl))]))
-    return bl[:leads[0]] if leads else bl, out
+def render_flow(bl: list[dict]) -> str:
+    """Blocks -> HTML. A run of bold lead-ins becomes a two-column list; a run of questions becomes the FAQ."""
+    out, i = [], 0
+    while i < len(bl):
+        b, t = bl[i], bl[i]["t"]
+        if is_q(b):
+            j = i
+            while j < len(bl) and bl[j]["t"] == "p" and not lone_link(bl[j]["s"]) and not bl[j]["s"].startswith("Disclosure"):
+                j += 1
+            out.append(faq(bl[i:j]))
+            i = j
+            continue
+        if lead_bold(b):
+            rows = []
+            while i < len(bl) and lead_bold(bl[i]):
+                title, rest = lead_bold(bl[i])
+                i += 1
+                extra = ""
+                if i < len(bl) and bl[i]["t"] == "p" and (m := re.match(r"^Command: `(.+)`$", bl[i]["s"])):
+                    extra, i = cmd_block(m[1]), i + 1
+                rows.append(f'<div><h3>{inl(title.rstrip("."))}</h3><div><p>{inl(rest)}</p>{extra}</div></div>')
+            out.append(f'<div class="rows">{"".join(rows)}</div>')
+            continue
+        if t == "p" and lone_link(b["s"]):
+            links = []
+            while i < len(bl) and bl[i]["t"] == "p" and lone_link(bl[i]["s"]):
+                links.append(bl[i]["s"].removeprefix("Link: "))
+                i += 1
+            out.append(f'<p class="more">{"".join(inl(x) for x in links)}</p>')
+            continue
+        if t == "p":
+            s = b["s"]
+            if row := cta_row(s):
+                out.append(row)
+            elif m := re.match(r"^Command: `(.+)`$", s):
+                out.append(cmd_block(m[1]))
+            elif m := re.match(r"^Disclosure: \*\*(.+)\*\*$", s):
+                out.append(f'<p class="disclosure">{inl(m[1])}</p>')
+            elif m := re.match(r"^\*\*You will see:\*\* (.+)$", s):
+                out.append(f'<p class="see"><span>You will see</span> {inl(m[1])}</p>')
+            else:
+                out.append(f"<p>{inl(s)}</p>")
+        elif t == "chat":
+            out.append(chat(b["lines"]))
+        elif t == "quote":
+            out.append(prompt(b["s"]))
+        elif t == "ul":
+            out.append("<ul>" + "".join(f"<li>{inl(x)}</li>" for x in b["items"]) + "</ul>")
+        elif t == "ol":
+            out.append('<ol class="steps">' + "".join(step(x) for x in b["items"]) + "</ol>")
+        elif t == "table":
+            out.append(table(b["rows"]))
+        elif t in ("h1", "h2", "h3", "h4"):
+            out.append(f"<{t}>{inl(b['s'])}</{t}>")
+        else:
+            raise SystemExit(f"unknown block: {b}")
+        i += 1
+    return "\n".join(out)
 
 
 def split(bl: list[dict], level: str):
@@ -430,352 +427,176 @@ def split(bl: list[dict], level: str):
     return pre, [(bl[i], bl[i + 1:(idx[k + 1] if k + 1 < len(idx) else len(bl))]) for k, i in enumerate(idx)]
 
 
-def head_of(bl: list[dict]) -> tuple[str, list[dict]]:
-    h2 = next(b for b in bl if b["t"] == "h2")
-    return f'<h2 data-split>{inl(h2["s"])}</h2>', [b for b in bl if b is not h2]
-
-
-def sec_head(title: str, intro: list[dict]) -> str:
-    return f'<div class="sec-head reveal">{title}{render_flow(intro)}</div>'
-
-
 # ---------------------------------------------------------------- screenshots
 
-NOTAB, LAZY = ' tabindex="-1"', ' loading="lazy"'
 SCREENS = HERE / "screens"
 
 
-def have(name: str) -> bool:
-    return (SCREENS / f"{name}.webp").is_file() and (SCREENS / f"{name}-1200.webp").is_file()
-
-
-def size(path: pathlib.Path) -> tuple[int, int]:
+def size(name: str) -> tuple[int, int]:
     from PIL import Image  # Pillow, which build-og.py already needs
-    with Image.open(path) as im:
+    with Image.open(SCREENS / f"{name}.webp") as im:
         return im.size
 
 
-def build_details() -> None:
-    """Cut each shot's phone crop from its full image, when the full image is newer."""
-    from PIL import Image
-    for name, (_, _, box) in SHOTS.items():
-        src, out = SCREENS / f"{name}.webp", SCREENS / f"{name}-detail.webp"
-        if not box or not src.is_file() or (out.is_file() and out.stat().st_mtime >= src.stat().st_mtime):
-            continue
-        with Image.open(src) as im:
-            w, h = im.size
-            crop = im.crop((round(box[0] * w), round(box[1] * h), round(box[2] * w), round(box[3] * h)))
-            if crop.width > 1000:
-                crop = crop.resize((1000, round(crop.height * 1000 / crop.width)), Image.LANCZOS)
-            crop.save(out, "WEBP", quality=84, method=6)
-        print("cut", out.relative_to(HERE))
-
-
-def shot_img(name: str, lazy: bool = True) -> str:
-    alt = SHOTS[name][0]
-    fw, _ = size(SCREENS / f"{name}.webp")
-    w, h = size(SCREENS / f"{name}-1200.webp")
-    img = (f'<img src="/screens/{name}-1200.webp" srcset="/screens/{name}-1200.webp {w}w, /screens/{name}.webp {fw}w" '
-           f'sizes="(max-width: 1200px) 100vw, 1100px" width="{w}" height="{h}" alt="{e(alt)}"{LAZY if lazy else ""}>')
-    detail = SCREENS / f"{name}-detail.webp"
-    if SHOTS[name][2] and detail.is_file():
-        dw, dh = size(detail)
-        img = (f'<picture><source media="(max-width: 720px)" srcset="/screens/{name}-detail.webp" width="{dw}" height="{dh}">'
-               f'{img}</picture>')
-    return img
-
-
-def zoom(name: str) -> str:
-    """Opens the full screenshot in the page's dialog (v6.js)."""
-    return (f'<button type="button" class="zoom" data-full="/screens/{name}.webp" data-alt="{e(SHOTS[name][0])}">'
-            f'View full screenshot</button>')
-
-
-WINDOW = '<div class="bar"><i></i><i></i><i></i><span>Alacrán</span></div>'
-
-
-def shot_fig(name: str, lazy: bool = True) -> str:
-    return (f'<figure class="shot reveal"><div class="shot-frame">{WINDOW}{shot_img(name, lazy)}</div>'
-            f'<figcaption class="shot-foot"><span class="disclosure">{e(SHOTS[name][1])}</span>{zoom(name)}</figcaption></figure>')
-
-
-# ---------------------------------------------------------------- hero illustration
-
-C = 0.8660254          # cos 30: the isometric x step
-OX, OY, S = 330, 252, 200   # screen origin of the stack's top corner, slab edge length
-SH, SG = 30, 10        # slab height, gap between slabs
-SLABS = [  # bottom to top: (label, file path shown on the right face, kind)
-    ("Messages", "records/messages/", "w"),
-    ("Content &amp; social", "records/content/", "w"),
-    ("Finances", "records/finances/", "w"),
-    ("Customers", "records/customers/", "w"),
-    ("Company memory", "definitions/ notes/ docs/", "r"),
-]
-FACE = {"w": ("#fbfaf7", "#ebe8e1", "#d8d4ca", "#c6c1b5", "#17181c", "#5c5e67"),
-        "r": ("#e22a3f", "#c41f33", "#9d1323", "#860e1d", "#ffffff", "rgba(255,255,255,.82)")}
-
-
-def P(x: float, y: float, z: float = 0) -> tuple[float, float]:
-    return OX + (x - y) * C, OY + (x + y) * 0.5 - z
-
-
-def pts(*ps: tuple[float, float]) -> str:
-    return " ".join(f"{a:.1f},{b:.1f}" for a, b in ps)
-
-
-def rpath(points: list[tuple[float, float]], r: float = 12) -> str:
-    """A polyline with its corners rounded, in screen coordinates."""
-    def toward(a, b, d):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        n = (dx * dx + dy * dy) ** .5
-        return a[0] + dx / n * d, a[1] + dy / n * d
-    d = f"M{points[0][0]:.1f} {points[0][1]:.1f}"
-    for k in range(1, len(points) - 1):
-        a, c = toward(points[k], points[k - 1], r), toward(points[k], points[k + 1], r)
-        d += f" L{a[0]:.1f} {a[1]:.1f} Q{points[k][0]:.1f} {points[k][1]:.1f} {c[0]:.1f} {c[1]:.1f}"
-    return d + f" L{points[-1][0]:.1f} {points[-1][1]:.1f}"
-
-
-def slab(i: int, label: str, sub: str, kind: str) -> str:
-    top, left, right, edge, ink, ink2 = FACE[kind]
-    z0 = i * (SH + SG)
-    z1 = z0 + SH
-    t = pts(P(0, 0, z1), P(S, 0, z1), P(S, S, z1), P(0, S, z1))
-    l = pts(P(0, S, z1), P(S, S, z1), P(S, S, z0), P(0, S, z0))
-    r = pts(P(S, 0, z1), P(S, S, z1), P(S, S, z0), P(S, 0, z0))
-    (lx, ly), (rx, ry) = P(0, S, z0), P(S, S, z0)
-    extra = ""
-    if kind == "r":
-        cx, cy = P(S / 2, S / 2, z1)
-        extra = (f'<image href="/mark-white.png" x="-70" y="-73" width="140" height="146" transform="translate({cx:.1f} {cy:.1f}) scale(1 .577)"/>'
-                 f'<g class="glow" fill="#fff"><polygon points="{t}"/><polygon points="{l}"/><polygon points="{r}"/></g>')
-    return (f'<g class="slab" style="--i:{i}">'
-            f'<polygon points="{l}" fill="{left}" stroke="{edge}" stroke-width=".8" stroke-linejoin="round"/>'
-            f'<polygon points="{r}" fill="{right}" stroke="{edge}" stroke-width=".8" stroke-linejoin="round"/>'
-            f'<polygon points="{t}" fill="{top}" stroke="{edge}" stroke-width=".8" stroke-linejoin="round"/>'
-            f'<text class="t-label" fill="{ink}" transform="matrix({C} .5 0 1 {lx:.1f} {ly:.1f})" x="16" y="-10.5">{label}</text>'
-            f'<text class="t-mono" fill="{ink2}" transform="matrix({C} -.5 0 1 {rx:.1f} {ry:.1f})" x="16" y="-11">{sub}</text>'
-            f'{extra}</g>')
-
-
-def hero_art() -> str:
-    slabs = "".join(slab(i, *s) for i, s in enumerate(SLABS))
-    grid = "".join(
-        f'<line x1="{P(-120, k)[0]:.1f}" y1="{P(-120, k)[1]:.1f}" x2="{P(380, k)[0]:.1f}" y2="{P(380, k)[1]:.1f}"/>'
-        f'<line x1="{P(k, -120)[0]:.1f}" y1="{P(k, -120)[1]:.1f}" x2="{P(k, 380)[0]:.1f}" y2="{P(k, 380)[1]:.1f}"/>'
-        for k in range(-100, 381, 50))
-    shadow = pts(P(-14, -14), P(S + 14, -14), P(S + 14, S + 14), P(-14, S + 14))
-    inp = [P(40, 400), P(40, 300), P(110, 300), P(110, S)]
-    outp = [P(S, 100), P(330, 100), P(330, 30)]
-    din, dout = rpath(inp), rpath(outp)
-    gx, gy = outp[-1]
-    return f"""<svg class="art" viewBox="0 30 720 470" role="img" aria-label="Illustration: an AI agent carries a task to a stack of company departments, a draft for review appears, the owner approves it, and the change is saved to history.">
-<defs>
-<radialGradient id="art-fg" cx="46%" cy="52%" r="55%"><stop offset=".3" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
-<mask id="art-fade"><rect x="-200" y="-100" width="1100" height="900" fill="url(#art-fg)"/></mask>
-<filter id="art-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
-<filter id="art-sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#17181c" flood-opacity=".14"/></filter>
-</defs>
-<g mask="url(#art-fade)" stroke="#e4e0d7" stroke-width="1" fill="none">{grid}</g>
-<polygon points="{shadow}" fill="#17181c" opacity=".1" filter="url(#art-blur)"/>
-<g class="drift">
-<path d="{din}" fill="none" stroke="#cdc8bd" stroke-width="2.4" stroke-linecap="round"/>
-<path class="flow" d="{din}"/>
-<path d="{dout}" fill="none" stroke="#cdc8bd" stroke-width="2.4" stroke-linecap="round"/>
-<path class="flow flow-out" d="{dout}"/>
-<circle cx="{inp[0][0]:.1f}" cy="{inp[0][1]:.1f}" r="5" fill="#f4f2ee" stroke="#9a958a" stroke-width="1.6"/>
-<circle cx="{outp[0][0]:.1f}" cy="{outp[0][1]:.1f}" r="4" fill="#9a958a"/>
-<circle cx="{gx:.1f}" cy="{gy:.1f}" r="7" fill="#fff" stroke="#9a958a" stroke-width="1.6"/>
-<circle class="saved" cx="{gx:.1f}" cy="{gy:.1f}" r="4.2" fill="#d6202f"/>
-<text class="t-mono saved" x="{gx + 15:.1f}" y="{gy + 4:.1f}" fill="#a81424">Saved to history</text>
-{slabs}
-<g class="chip"><g><animateMotion dur="10s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;.06;.34;1" path="{din}"/>
-<g transform="translate(-45 -13)"><rect width="90" height="26" rx="13" fill="#fff" stroke="#d6202f" stroke-width="1.3"/><circle cx="14" cy="13" r="4" fill="#d6202f"/><text x="26" y="17.4" font-size="12" font-weight="500" fill="#17181c">AI agent</text></g></g></g>
-</g>
-<g transform="translate(502 70)"><g class="card" filter="url(#art-sh)">
-<rect width="214" height="178" rx="12" fill="#fff" stroke="#e3dfd7"/>
-<text x="16" y="26" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5c5e67">Draft for review · Example</text>
-<text x="16" y="48" font-size="13" font-weight="600" fill="#17181c">Follow-up: Northstar Café</text>
-<rect x="16" y="62" width="182" height="24" rx="5" fill="#fbe9eb"/><text x="24" y="78" font-family="JetBrains Mono, monospace" font-size="11" fill="#a81424">- Reply by Friday</text>
-<rect x="16" y="90" width="182" height="24" rx="5" fill="#e6f0e8"/><text x="24" y="106" font-family="JetBrains Mono, monospace" font-size="11" fill="#1f5a35">+ Reply by Thursday</text>
-<rect x="16" y="118" width="182" height="24" rx="5" fill="#e6f0e8"/><text x="24" y="134" font-family="JetBrains Mono, monospace" font-size="11" fill="#1f5a35">+ Menu attached</text>
-<rect class="approve" x="16" y="148" width="72" height="22" rx="6" fill="#d6202f"/><text x="52" y="163" text-anchor="middle" font-size="11.5" font-weight="500" fill="#fff">Approve</text>
-<rect x="96" y="148" width="102" height="22" rx="6" fill="#fff" stroke="#d2cdc2"/><text x="147" y="163" text-anchor="middle" font-size="11.5" font-weight="500" fill="#17181c">Ask for changes</text>
-</g></g>
-<g transform="translate(626 262)"><g class="stamp"><rect x="-56" y="-17" width="112" height="34" rx="4" fill="#fff" fill-opacity=".9" stroke="#a81424" stroke-width="2.4"/><text y="6" text-anchor="middle" font-size="17" font-weight="700" letter-spacing="2" fill="#a81424">APPROVED</text></g></g>
-</svg>"""
+def shot(name: str) -> str:
+    """A capture on its panel. Never drawn larger than the app itself: captures are 2x, so half the pixel width is life size."""
+    w, h = size(name)
+    img = f'<img src="/screens/{name}.webp" width="{w}" height="{h}" alt="{e(SHOTS[name])}" loading="lazy">'
+    if (SCREENS / f"{name}-m.webp").is_file():
+        mw, mh = size(f"{name}-m")
+        img = f'<picture><source media="(max-width: 720px)" srcset="/screens/{name}-m.webp" width="{mw}" height="{mh}">{img}</picture>'
+    return f'<figure class="shot shot-{name}" style="--w:{w // 2}px"><div class="panel">{img}</div><figcaption>{SAMPLE}</figcaption></figure>'
 
 
 # ---------------------------------------------------------------- home
 
-# The draft card as HTML, shown under the stack on phones where the SVG's own card would be too small to read.
-ART_CARD = ('<div class="art-card" aria-hidden="true"><div class="ac-card"><small>Draft for review · Example</small><b>Follow-up: Northstar Café</b>'
-            '<p class="del">- Reply by Friday</p><p class="add">+ Reply by Thursday</p><p class="add">+ Menu attached</p>'
-            '<div class="ac-btns"><span class="ac-ok">Approve</span><span>Ask for changes</span></div></div><span class="ac-stamp">APPROVED</span></div>')
+# The made-up company's own files, as the app would keep them. Shown as they look in a text editor.
+YAML_HEAD = """product:
+  offerings:
+    - name: Wholesale sourdough and rye
+      promise: Delivered before 6:30, six mornings a week.
+    - name: Weekend pastry box
+      promise: Twelve pastries, chosen that week.
+  value_flow:
+    - step: Tasting, then a two-week trial order
+    - step: Standing order, changed by message until noon"""
+OLD, NEW = "Finding a second driver", "Oven space on Friday mornings: both ovens are full by 4am"
+DEMO = ["you: Friday mornings are our limit now, both ovens are full by 4am. The driver problem is solved.",
+        "ai: Noted. Your company file still says the bottleneck is finding a second driver, so I'd replace it.",
+        f"save: Product · bottleneck | {OLD} | {NEW}"]
+FILES = [
+    ("Decisions", "docs/decisions/2026-11-18-hold-rye-price.md", "Why you chose what you chose", """# Hold the rye price until March
+
+Flour went up, but the cafés budget by quarter. We hold the rye price until 1 March and tell every account in the first week of February.
+
+## What we rejected
+
+Raising it in December, in the busiest month."""),
+    ("Customers", "notes/clients/northstar-cafe.md", "What you know about each one", """# Northstar Café
+
+Standing order: 14 sourdough, 6 rye.
+Asked for sliced rye on Saturdays."""),
+    ("Company facts", "definitions/ontology/company.yaml", "What you sell, who to, who does what", """customer:
+  segments:
+    - name: Independent cafés
+      job_to_be_done: Fresh bread on the counter before the first customer, without baking it themselves.
+    - name: Small hotels
+      job_to_be_done: A breakfast basket guests remember."""),
+    ("Lists", "records/funnel/leads.yaml", "Leads, money, content, anything you track", """records:
+  - id: harbour-hotel
+    name: Harbour Hotel
+    stage: qualified
+    first_seen: 2026-12-10
+    last_touch: 2026-12-19"""),
+]
+
+
+def paper(text: str) -> str:
+    """A file as an editor shows it: one line per line, long ones wrap under their own indent."""
+    out, prose = [], text.startswith("#")
+    for line in text.split("\n"):
+        pad = len(line) - len(line.lstrip(" "))
+        body = html.escape(line.lstrip(" "), quote=False)
+        if m := re.match(r"^(- )?([a-z_]+:)(.*)$", body):
+            body = f"{m[1] or ''}<b>{m[2]}</b>{m[3]}"
+        elif body.startswith("#"):
+            body = f"<b>{body}</b>"
+        out.append(f'<span class="ln">{body or "&nbsp;"}</span>' if prose else f'<span class="ln yaml" style="--pad:{pad}">{body}</span>')
+    return "".join(out)
 
 
 def hero(bl: list[dict]) -> str:
     h1 = next(b["s"] for b in bl if b["t"] == "h1")
-    ps = [b["s"] for b in bl if b["t"] == "p" and not b["s"].startswith("Eyebrow")]
-    lede = ps[0]
-    row = next(cta_row(s) for s in ps if cta_row(s))
-    fine = next(s for s in ps[1:] if not cta_row(s))
-    return f"""<section class="hero" id="overview"><div class="wrap hero-grid">
-<div class="hero-copy"><h1 data-split>{inl(h1)}</h1><p class="lede reveal">{inl(lede)}</p>{row}<p class="fine reveal">{inl(fine)}</p></div>
-<div class="hero-art">{hero_art()}{ART_CARD}<button class="art-pause motion-toggle" type="button">Pause animation</button></div>
+    lede, row, fine = [b["s"] for b in bl if b["t"] == "p"]
+    first, rest = re.fullmatch(r"(.*~~) (.*)", h1).groups()
+    return f"""<section class="hero"><div class="wrap">
+<h1><span>{inl(first)}</span> <span>{inl(rest)}</span></h1>
+<div class="hero-row"><p class="lede">{inl(lede)}</p><div class="hero-act">{cta_row(row)}<p class="fine">{inl(fine)}</p></div></div>
+<div class="demo" data-state="wait">
+<div class="demo-chat"><div class="win win-chat" role="group" aria-label="Example chat in Alacrán">
+<div class="win-bar"><img src="/logo.png" width="20" height="21" alt=""><b>Oven Street Bakery</b><span>{SAMPLE}</span></div>
+<div class="log">{bubbles(DEMO, live=True)}<p class="done" role="status"></p></div>
+<div class="ask" aria-hidden="true"><span>Message Assistant…</span><small>Full access</small><i></i></div>
+</div><button class="demo-ctl" type="button" hidden>Pause</button></div>
+<div class="win win-file" role="group" aria-label="Example company file">
+<div class="win-bar"><code>definitions/ontology/company.yaml</code><span>On your computer</span></div>
+<div class="paper">{paper(YAML_HEAD)}<span class="ln yaml fact" style="--pad:2"><b>bottleneck:</b> <span class="was">{OLD}</span><span class="now"></span></span></div>
+<div class="hist"><p>Folder history</p><ul><li class="new"><b>Save to company file: Product · bottleneck</b><span>just now</span></li>
+<li><b>Holiday orders: cut-off is noon on 23 December</b><span>22 Dec</span></li><li><b>Decision: hold the rye price until March</b><span>18 Nov</span></li></ul></div>
+</div>
+</div>
 </div></section>"""
 
 
-def tour(g: dict, bl: list[dict]) -> str:
-    h2 = next(b for b in bl if b["t"] == "h2")
-    intro = next(b for b in bl if b["t"] == "p")["s"]
-    items = next(b for b in bl if b["t"] == "ul")["items"]
-    disc = re.search(r"[*][*](.+)[*][*]", next(b for b in bl if b["t"] == "p" and b["s"].startswith("Disclosure"))["s"])[1]
-    steps = []  # (tab label, shot, caption, disclosure)
-    missing = [n for n in TOUR_SHOTS if not have(n)]
-    if not missing:
-        for item, shot in zip(items, TOUR_SHOTS):
-            m = re.match(r"\*\*(.+?):\*\* (.+)", item)
-            steps.append((m[1], shot, m[2], disc))
-    else:
-        print("tour: interim mode, missing captures:", ", ".join(f"screens/{n}.webp" for n in missing))
-        intro = TOUR_INTERIM_INTRO
-        for item in items:
-            label = re.match(r"\*\*(.+?):\*\*", item)[1]
-            if label in TOUR_INTERIM:
-                shot, cap = TOUR_INTERIM[label]
-                steps.append((label, shot, cap, disc))
+NOTAB = ' tabindex="-1"'
+
+
+def memory(title: str, bl: list[dict]) -> str:
     tabs, panels = [], []
-    for n, (label, shot, cap, note) in enumerate(steps):
-        first = n == 0
-        tabs.append(f'<button type="button" role="tab" id="tt-{n}" aria-controls="tp-{n}" aria-selected="{str(first).lower()}"'
-                    f'{"" if first else NOTAB}>{inl(label)}</button>')
-        panels.append(f'<div role="tabpanel" id="tp-{n}" aria-labelledby="tt-{n}" class="tour-panel"{"" if first else " hidden"}>'
-                      f'<div class="tour-media">{shot_img(shot, lazy=not first)}</div>'
-                      f'<div class="tour-cap"><p>{inl(cap)}</p><p class="shot-foot"><span class="disclosure">{e(note)}</span>{zoom(shot)}</p></div></div>')
-    return f"""<section class="sec tour" id="{g['id']}"><div class="wrap">
-  <div class="sec-head reveal"><h2 data-split>{inl(h2['s'])}</h2><p class="lede">{inl(intro)}</p></div>
-  <div class="tabs reveal" role="tablist" aria-label="Product tour">{''.join(tabs)}</div>
-  <figure class="shot shot-tour reveal"><div class="shot-frame">{WINDOW}{''.join(panels)}</div></figure>
+    for n, (name, path, why, text) in enumerate(FILES):
+        on = n == 0
+        tabs.append(f'<button type="button" role="tab" id="ft-{n}" aria-controls="fp-{n}" aria-selected="{str(on).lower()}"{"" if on else NOTAB}><strong>{name}</strong><small>{why}</small></button>')
+        panels.append(f'<div role="tabpanel" id="fp-{n}" aria-labelledby="ft-{n}" tabindex="0"{"" if on else " hidden"}><div class="win win-file"><div class="win-bar"><code>{path}</code></div><div class="paper">{paper(text)}</div></div></div>')
+    return f"""<section class="sec mist" id="memory"><div class="wrap mem">
+<div class="mem-copy">{title}{render_flow(bl)}<div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Example files">{"".join(tabs)}</div></div>
+<div class="mem-files">{"".join(panels)}<p class="cap">{SAMPLE}</p></div>
 </div></section>"""
 
 
-def features(bl: list[dict], sid: str = "features", cls: str = "") -> str:
-    title, rest = head_of(bl)
-    intro, groups = groups_of(rest)
-    tail = []
-    last_t, last_b = groups[-1]
-    if last_b and last_b[-1]["t"] == "p" and lone_link(last_b[-1]["s"]):  # a closing link belongs to the section
-        tail, groups[-1] = [last_b[-1]], (last_t, last_b[:-1])
-    cols = "".join(f'<article class="reveal" style="--i:{n}"><h3>{inl(t)}</h3>{render_flow(b)}</article>' for n, (t, b) in enumerate(groups))
-    more = f'<div class="how-more">{render_flow(tail)}</div>' if tail else ""
-    return f'<section class="sec" id="{sid}"><div class="wrap">{sec_head(title, intro)}<div class="feat{cls}">{cols}</div>{more}</div></section>'
+def day(title: str, bl: list[dict]) -> str:
+    _, items = split(bl, "h3")
+    if len(items) != len(DAY_SHOTS):
+        raise SystemExit("the Day section and DAY_SHOTS have different lengths")
+    rows = "".join(f'<article class="day-row"><div class="day-copy"><h3>{inl(h["s"])}</h3>{render_flow(b)}</div>{shot(name)}</article>'
+                   for (h, b), name in zip(items, DAY_SHOTS))
+    return f'<section class="sec day" id="day"><div class="wrap">{title}{rows}</div></section>'
 
 
-def scenarios(bl: list[dict]) -> str:
-    """Numbered real situations: what you ask, what you get, how you stay in control."""
-    title, rest = head_of(bl)
-    intro, groups = groups_of(rest)
-    items = "".join(f'<li class="scn reveal"><h3>{inl(re.sub(r"^[0-9]+[.] ", "", t))}</h3><div class="scn-body">{render_flow(b)}</div></li>'
-                    for t, b in groups)
-    return f'<section class="sec scn-sec" id="scenarios"><div class="wrap">{sec_head(title, intro)}<ol class="scn-list">{items}</ol></div></section>'
+def more(title: str, bl: list[dict]) -> str:
+    items = "".join(f'<div><h3>{inl(t.rstrip("."))}</h3><p>{inl(rest)}</p></div>' for t, rest in map(lead_bold, bl))
+    return f'<section class="sec" id="more"><div class="wrap">{title}<div class="index">{items}</div></div></section>'
 
 
-def depts(bl: list[dict]) -> str:
-    title, rest = head_of(bl)
-    intro, groups = groups_of(rest)
-    rows = []
-    for n, (t, body) in enumerate(groups):
-        link = [b for b in body if b["t"] == "p" and lone_link(b["s"])]
-        text = [b for b in body if b not in link]
-        more = f'<p class="more">{inl(link[0]["s"].removeprefix("Link: "))}</p>' if link else ""
-        rows.append(f'<article class="dept-row reveal" id="dept-{n}"><h3>{inl(t)}</h3><div>{render_flow(text)}</div>{more}</article>')
-    return f'<section class="sec" id="departments"><div class="wrap">{sec_head(title, intro)}<div class="dept-list">{"".join(rows)}</div></div></section>'
-
-
-def how(bl: list[dict]) -> str:
-    title, rest = head_of(bl)
-    intro, groups = groups_of(rest)
-    tail = []
-    last_t, last_b = groups[-1]
-    if last_b and last_b[-1]["t"] == "p" and lone_link(last_b[-1]["s"]):
-        tail, groups[-1] = [last_b[-1]], (last_t, last_b[:-1])
-    steps = "".join(
-        f'<article class="reveal" style="--i:{n}"><h3>{inl(re.sub(r"^[0-9]+[.] ", "", t))}</h3>{render_flow(b)}</article>'
-        for n, (t, b) in enumerate(groups))
-    return f'<section class="sec" id="how"><div class="wrap">{sec_head(title, intro)}<div class="how">{steps}</div><div class="how-more">{render_flow(tail)}</div></div></section>'
-
-
-def agents_list() -> str:
-    items = "".join(f"<li>{mark(MARKS[n]) if n in MARKS else ''}{n}</li>" for n in AGENTS)
-    return f'<ul class="agents">{items}</ul>'.replace("<li>", '<li class="on">', 1)
-
-
-VISUALS = {
-    "Multiple companies": '<small>Switch workspaces without rebuilding your setup</small>' + "".join(
-        f'<div class="space{" on" if n == 0 else ""}"><b>{t}</b><small>Workspace</small></div>'
-        for n, t in enumerate(("Example company", "Second venture", "Client project"))),
-    "Ownership": '<small>Example company · plain files on your computer</small>' + "".join(
-        f'<div class="file">{f}<span>{d}</span></div>' for f, d in (
-            ("definitions/", "company facts"), ("notes/", "working notes"), ("docs/decisions/", "the reasoning"),
-            ("records/", "department data"), ("AGENTS.md", "working rules"))) +
-        '<div class="commit"><b>Approved:</b> follow-up draft saved to history</div>',
-    "Flexible agents": '<small>Same files, any agent</small>' + agents_list(),
-}
-
-
-def split_section(name: str, sid: str, bl: list[dict], flip: bool) -> str:
-    title, rest = head_of(bl)
-    return (f'<section class="sec" id="{sid}"><div class="wrap split-row{" flip" if flip else ""}">'
-            f'<div class="split-copy reveal">{title}{render_flow(rest)}</div>'
-            f'<div class="split-vis reveal"><div class="vis" aria-hidden="true">{VISUALS[name]}</div></div></div></section>')
+def agents(title: str, bl: list[dict]) -> str:
+    items = "".join(f'<li>{mark(MARKS[n], "c")}<b>{n}</b><span>{where}</span></li>' for n, where in AGENTS)
+    return f'<section class="sec mist" id="ai"><div class="wrap ai">{title}{render_flow(bl)}<ul class="agents">{items}</ul></div></section>'
 
 
 def cta_section(bl: list[dict]) -> str:
-    h2 = next(b for b in bl if b["t"] == "h2")
-    rest = [b for b in bl if b is not h2]
-    # The watermark sits in its own clipping box, first, so it paints behind the content and the card itself never clips the menu.
-    return (f'<section class="cta"><div class="wrap"><div class="cta-card reveal">'
-            f'<div class="cta-art" aria-hidden="true"><img class="cta-mark" src="/mark-white.png" width="300" height="313" alt=""></div>'
-            f'<h2>{inl(h2["s"])}</h2>{render_flow(rest)}</div></div></section>')
+    # The scorpion sits in its own clipping box, first, so it paints behind the words.
+    return (f'<section class="cta"><div class="cta-art" aria-hidden="true"><img src="/logo.png" width="600" height="626" alt="" loading="lazy"></div>'
+            f'<div class="wrap">{render_flow(bl)}{dl_tiles()}</div></section>')
 
 
 def build_home(p: dict) -> str:
     _, groups = split(p["blocks"], "h4")
     out, faq_ld = [], []
-    flip = False
     for g, bl in groups:
         name = g["s"]
+        rest = [b for b in bl if b["t"] != "h2"]
+        title = next((f'<h2>{inl(b["s"])}</h2>' for b in bl if b["t"] == "h2"), "")
         if name == "Hero":
             out.append(hero(bl))
-        elif name.startswith("Product tour"):
-            out.append(tour(g, bl))
-        elif name == "Why":
-            out.append(features(bl, "why", " three"))
-        elif name == "Benefits":
-            out.append(features(bl))
-        elif name == "Scenarios":
-            out.append(scenarios(bl))
-        elif name == "Departments":
-            out.append(depts(bl))
-        elif name == "How it works":
-            out.append(how(bl))
+        elif name == "Memory":
+            out.append(memory(title, rest))
+        elif name == "Day":
+            out.append(day(title, rest))
+        elif name == "Control":
+            out.append(f'<section class="sec" id="control"><div class="wrap">{title}{render_flow(rest)}</div></section>')
+        elif name == "AI":
+            out.append(agents(title, rest))
+        elif name == "More":
+            out.append(more(title, rest))
+        elif name == "FAQ":
+            for b in rest:
+                if is_q(b):
+                    faq_ld.append({"@type": "Question", "name": b["s"].strip("*"), "acceptedAnswer": {"@type": "Answer", "text": ""}})
+                else:
+                    a = faq_ld[-1]["acceptedAnswer"]
+                    a["text"] = (a["text"] + " " + plain(b["s"])).strip()
+            out.append(f'<section class="sec" id="faq"><div class="wrap faq-grid"><div>{title}</div>{faq(rest)}</div></section>')
         elif name == "Final call to action":
             out.append(cta_section(bl))
-        elif name in VISUALS:
-            sid = {"Multiple companies": "companies", "Ownership": "ownership", "Flexible agents": "agents"}[name]
-            out.append(split_section(name, sid, bl, flip))
-            flip = not flip
-        elif name.startswith("FAQ"):
-            q = None
-            for b in bl:
-                if is_q(b):
-                    q = {"@type": "Question", "name": b["s"].strip("*"), "acceptedAnswer": {"@type": "Answer", "text": ""}}
-                    faq_ld.append(q)
-                elif q and b["t"] == "p":
-                    q["acceptedAnswer"]["text"] = (q["acceptedAnswer"]["text"] + " " + b["s"]).strip()
-            out.append(f'<section class="sec" id="{g["id"] or "faq"}"><div class="wrap faq-grid">'
-                       f'<div class="sec-head reveal"><h2 data-split>{e(name)}</h2></div><div class="reveal">{faq(bl)}</div></div></section>')
         else:
             raise SystemExit(f"unknown home section: {name}")
     ld = [{"@type": "SoftwareApplication", "name": "Alacrán", "url": f"{SITE}/", "description": p["desc"],
@@ -789,108 +610,85 @@ def build_home(p: dict) -> str:
 # ---------------------------------------------------------------- inner pages
 
 def plain(s: str) -> str:
-    return re.sub(r"<[^>]+>", "", inl(s))
+    return html.unescape(re.sub(r"<[^>]+>", "", inl(s)))
 
 
-def slug(s: str, seen: set) -> str:
-    base = re.sub(r"[^a-z0-9]+", "-", plain(s).lower()).strip("-") or "section"
-    out, n = base, 2
-    while out in seen:
-        out, n = f"{base}-{n}", n + 1
-    seen.add(out)
-    return out
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", plain(s).lower()).strip("-")
 
 
-def phead(pre: list[dict], route: str, shot: str | None = None) -> str:
-    crumb = meta = h1 = lede = actions = ""
-    extra: list[str] = []
+def phead(pre: list[dict], route: str) -> str:
+    """A page's opening: headline, lede, and either the downloads (Get started) or an example chat."""
+    side = "".join(chat(b["lines"]) for b in pre if b["t"] == "chat")
+    copy, meta = [], ""
     for b in pre:
-        if b["t"] == "h1":
-            h1 = f"<h1>{inl(b['s'])}</h1>"
-        elif b["t"] == "p":
-            s = b["s"]
-            if m := re.match(r"^Eyebrow: \*\*(.+)\*\*$", s):
-                if route.startswith("/departments/"):
-                    crumb = f'<p class="crumb"><a href="/">Home</a> / <a href="/#departments">Departments</a> / {e(m[1].split(" / ")[-1])}</p>'
-                elif " / " in m[1]:
-                    meta = f'<p class="meta">{e(m[1].split(" / ", 1)[1])}</p>'
-            elif row := cta_row(s):
-                actions = row
-            elif not lede:
-                lede = f'<p class="lede">{inl(s)}</p>'
-            else:
-                extra.append(f"<p>{inl(s)}</p>")
+        if b["t"] == "chat":
+            continue
+        if b["t"] == "p" and " / " in b["s"]:  # "Legal / Effective ..." on the two legal pages
+            meta = f'<p class="fine">{inl(b["s"].split(" / ", 1)[1])}</p>'
+        elif b["t"] == "p" and (row := cta_row(b["s"], tiles=route == "/getting-started")):
+            copy.append(row)
         else:
-            extra.append(render_flow([b]))
-    copy = f'<div class="phead-copy">{crumb}{h1}{lede}{"".join(extra)}{meta}{actions}</div>'
-    if shot:
-        return f'<section class="phead"><div class="wrap dept-hero">{copy}{shot_fig(shot, lazy=False)}</div></section>'
-    return f'<section class="phead"><div class="wrap">{copy}</div></section>'
+            copy.append(render_flow([b]).replace("<p>", '<p class="lede">', 1))
+    return f'<section class="phead{" with-chat" if side else ""}"><div class="wrap"><div class="phead-copy">{"".join(copy)}{meta}</div>{side}</div></section>'
 
 
 def side_nav(route: str) -> str:
-    groups = LEGAL_SIDE if route in LEGAL else SIDE
     out = []
-    for name, links in groups:
-        on = any(h == route for h, _ in links)
+    for name, links in LEGAL_SIDE if route in LEGAL else SIDE:
         items = "".join(f'<li><a href="{h}"{cur(h, route)}>{label}</a></li>' for h, label in links)
-        out.append(f'<div class="grp{" cur" if on else ""}"><h2>{name}</h2><ul>{items}</ul></div>')
+        out.append(f"<h2>{name}</h2><ul>{items}</ul>")
     return f'<nav class="side" aria-label="Site pages">{"".join(out)}</nav>'
 
 
-def docs_layout(p: dict, pre: list[dict], secs: list, cta: list[dict]) -> str:
-    route = p["route"]
-    seen: set = set()
+def docs_layout(route: str, secs: list) -> str:
     body, toc = [], []
     for h, bl in secs:
-        sid = h["id"] or slug(h["s"], seen)
-        seen.add(sid)
-        shot = shot_fig(SECTION_SHOTS[(route, h["s"])]) if (route, h["s"]) in SECTION_SHOTS else ""
-        body.append(f'<section id="{sid}"><h2>{inl(h["s"])}</h2>{section_body(bl)}{shot}</section>')
-        toc.append(f'<li data-t="{sid}"><a href="#{sid}">{plain(h["s"])}</a></li>')
+        sid = h["id"] or slug(h["s"])
+        picture = shot(SECTION_SHOTS[(route, h["s"])]) if (route, h["s"]) in SECTION_SHOTS else ""
+        body.append(f'<section id="{sid}"><h2>{inl(h["s"])}</h2>{render_flow(bl)}{picture}</section>')
+        toc.append(f'<li data-t="{sid}"><a href="#{sid}">{e(plain(h["s"]))}</a></li>')
     missing = {k for k in SECTION_SHOTS if k[0] == route} - {(route, h["s"]) for h, _ in secs}
     if missing:
         raise SystemExit(f"SECTION_SHOTS names a heading the copy no longer has: {sorted(missing)}")
-    out = [phead(pre, route, HERO_SHOTS.get(route)),
-           f'<div class="wrap docs">{side_nav(route)}<article class="prose">{"".join(body)}</article>'
-           f'<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul>{"".join(toc)}</ul></aside></div>']
-    out.append(cta_section(cta))
-    return "\n".join(out)
+    return (f'<div class="wrap docs">{side_nav(route)}<article class="prose">{"".join(body)}</article>'
+            f'<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul>{"".join(toc)}</ul></aside></div>')
 
 
-def packs_layout(p: dict, pre: list[dict], secs: list, cta: list[dict]) -> str:
-    cards_, rest = [], []
+def packs_layout(route: str, secs: list) -> str:
+    jump, rows, tail = [], [], ""
     for h, bl in secs:
-        (cards_ if any(b["t"] == "p" and b["s"].startswith("First task to try") for b in bl) else rest).append((h, bl))
-    grid = "".join(f'<article class="pack reveal" style="--i:{n % 3}"><h2>{inl(h["s"])}</h2>{render_flow(bl)}</article>' for n, (h, bl) in enumerate(cards_))
-    tail = "".join(f'<section class="prose-tail"><h2 class="page-h2">{inl(h["s"])}</h2>{section_body(bl)}</section>' for h, bl in rest)
-    return "\n".join([phead(pre, p["route"]), f'<div class="wrap"><div class="packs">{grid}</div></div>',
-                      f'<div class="wrap tail"><div class="prose">{tail}</div></div>', cta_section(cta)])
+        fields = dict(b["s"].split(": ", 1) for b in bl if b["t"] == "p" and re.match(r"^(Commands|Skills|Try first): ", b["s"]))
+        if not fields:
+            tail += f'<section class="prose"><h2>{inl(h["s"])}</h2>{render_flow(bl)}</section>'
+            continue
+        sid = slug(h["s"])
+        jump.append(f'<a href="#{sid}">{inl(h["s"])}</a>')
+        skills = f'<dt>Skills</dt><dd>{inl(fields["Skills"])}</dd>' if "Skills" in fields else ""
+        rows.append(f'<section class="item" id="{sid}"><div><h2>{inl(h["s"])}</h2><p>{inl(bl[0]["s"])}</p></div>'
+                    f'<div><dl><dt>Commands</dt><dd class="cmds">{" ".join(inl(c) for c in fields["Commands"].split(", "))}</dd>{skills}</dl>{prompt(fields["Try first"], "Try first")}</div></section>')
+    return f'<div class="wrap"><nav class="jump" aria-label="Starter packs">{"".join(jump)}</nav>{"".join(rows)}{tail}</div>'
 
 
-def cases_layout(p: dict, pre: list[dict], secs: list, cta: list[dict]) -> str:
-    seen: set = set()
-    rows, rest = [], []
+def cases_layout(route: str, secs: list) -> str:
+    rows = []
     for h, bl in secs:
-        if any(b["t"] == "p" and b["s"].startswith("**The situation:**") for b in bl):
-            sid = h["id"] or slug(h["s"], seen)
-            seen.add(sid)
-            rows.append(f'<article class="case reveal" id="{sid}"><div><h2>{inl(h["s"])}</h2></div><div class="case-body">{render_flow(bl)}</div></article>')
-        else:
-            rest.append((h, bl))
-    tail = "".join(f'<section class="prose-tail"><h2 class="page-h2">{inl(h["s"])}</h2>{section_body(bl)}</section>' for h, bl in rest)
-    return "\n".join([phead(pre, p["route"]), f'<div class="wrap cases">{"".join(rows)}</div>',
-                      f'<div class="wrap tail"><div class="prose">{tail}</div></div>', cta_section(cta)])
+        f = dict(re.match(r"^\*\*(\w[\w ]*):\*\* (.+)$", b["s"]).groups() for b in bl if b["s"].startswith("**"))
+        ask = prompt(f["Ask"]) if f["Ask"].startswith("“") else f'<p>{inl(f["Ask"])}</p>'
+        link = next((f'<p class="more">{inl(b["s"].removeprefix("Link: "))}</p>' for b in bl if b["s"].startswith("Link: ")), "")
+        rows.append(f'<section class="item" id="{h["id"] or slug(h["s"])}"><div><h2>{inl(h["s"])}</h2><p>{inl(f["When"])}</p>{link}</div>'
+                    f'<div><dl><dt>Ask</dt><dd>{ask}</dd><dt>You get</dt><dd>{inl(f["You get"])}</dd></dl></div></section>')
+    return f'<div class="wrap">{"".join(rows)}</div>'
 
 
 def build_sub(p: dict, cta: list[dict]) -> str:
     pre, secs = split(p["blocks"], "h2")
     route = p["route"]
-    legal = route in LEGAL
-    if legal and pre and pre[1:] and pre[0]["t"] == "p" and " / " in pre[0]["s"]:
-        pre = [{"t": "p", "s": f"Eyebrow: **{pre[0]['s']}**"}] + pre[1:]
-    layout = {"packs": packs_layout, "cases": cases_layout}.get(GALLERY.get(route, ""), docs_layout)
-    return page(p, layout(p, pre, secs, cta), [], "legal" if legal else "sub")
+    layout = {"/templates": packs_layout, "/use-cases": cases_layout}.get(route, docs_layout)
+    parts = [phead(pre, route), layout(route, secs)]
+    if route not in LEGAL:  # someone reading the terms is not being sold to
+        parts.append(cta_section(cta))
+    return page(p, "\n".join(parts), [], "legal" if route in LEGAL else "sub")
 
 
 # ---------------------------------------------------------------- page shell
@@ -898,7 +696,7 @@ def build_sub(p: dict, cta: list[dict]) -> str:
 def head(p: dict, extra_ld: list) -> str:
     url = SITE + ("/" if p["route"] == "/" else p["route"])
     ld = {"@context": "https://schema.org", "@graph": [
-        {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Alacrán", "url": f"{SITE}/", "logo": f"{SITE}/logo.png", "slogan": "The agentic business environment"},
+        {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Alacrán", "url": f"{SITE}/", "logo": f"{SITE}/logo.png", "slogan": "AI that remembers your business"},
         {"@type": "WebPage", "url": url, "name": p["title"], "description": p["desc"]}] + extra_ld}
     return f"""<!doctype html>
 <html lang="en">
@@ -907,7 +705,7 @@ def head(p: dict, extra_ld: list) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{e(p["title"])}</title>
   <meta name="description" content="{e(p["desc"])}">
-  <meta name="theme-color" content="#f4f2ee">
+  <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="{url}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Alacrán">
@@ -930,25 +728,20 @@ def head(p: dict, extra_ld: list) -> str:
   <link rel="icon" href="/favicon.png" sizes="128x133" type="image/png">
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
-  <link rel="preload" href="/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/v6.css">
-  <script src="/v6.js" defer></script>
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/v7.css">
+  <script src="/v7.js" defer></script>
   <script src="/brands.js" defer></script>
 </head>"""
 
-
-DIALOG = """<dialog class="viewer" aria-label="Full screenshot">
-  <form method="dialog" class="viewer-bar"><button class="btn btn-ghost viewer-close" value="close">Close</button></form>
-  <img alt="">
-</dialog>"""
 
 MAC_CMD = 'xattr -cr "/Applications/Alacran.app"'
 MAC_SCOPE = "Use it only on the app you downloaded from this site or the official releases page."
 MAC_DIALOG = f"""<dialog class="mac-help" aria-labelledby="mac-title">
   <form method="dialog" class="viewer-bar"><button class="btn btn-ghost viewer-close" value="close">Close</button></form>
   <div class="mac-body">
-    <h2 id="mac-title">Your download has started. One more step on a Mac.</h2>
-    <p class="lede">Apple has not notarized Alacrán, because that needs a paid Apple Developer account. Until you do this once, macOS may block the app, often with the message "Alacrán is damaged and can't be opened". It is not damaged.</p>
+    <h2 id="mac-title">Your download has started. One more step.</h2>
+    <p class="lede">Apple hasn't notarized Alacrán, because that needs a paid Apple Developer account. Until you do this once, your Mac may say “Alacrán is damaged and can’t be opened”. It isn't damaged.</p>
     <ol class="mac-steps">
       <li><b>Install.</b> Open the downloaded <code>.dmg</code> and drag Alacrán into Applications.</li>
       <li><b>Run this in Terminal, once.</b> It clears the quarantine flag macOS puts on downloaded files. {MAC_SCOPE}
@@ -956,7 +749,7 @@ MAC_DIALOG = f"""<dialog class="mac-help" aria-labelledby="mac-title">
       </li>
       <li><b>Open Alacrán</b> from Applications.</li>
     </ol>
-    <p class="fine">You only need this for the first install. Updates inside the app do not need it. Prefer to read more? <a href="/getting-started">Read the setup guide</a>.</p>
+    <p class="fine">You only need this for the first install. Updates from inside the app don't need it. <a href="/getting-started">Read the setup guide</a>.</p>
   </div>
 </dialog>"""
 
@@ -970,7 +763,6 @@ def page(p: dict, main: str, ld: list, kind: str) -> str:
 {main}
 </main>
 {FOOTER}
-{DIALOG if 'class="zoom"' in main else ''}
 {MAC_DIALOG}
 {BMC}
 </body>
@@ -979,12 +771,10 @@ def page(p: dict, main: str, ld: list, kind: str) -> str:
 
 
 def main():
-    src = SRC.read_text(encoding="utf-8")
-    shared = re.search(r"^### Shared call to action$(.*?)(?=^### )", src, re.M | re.S)[1]
-    cta = [{"t": "h2", "s": "Put your business knowledge to work."}] + [
-        b for b in blocks(shared) if not (b["t"] == "p" and b["s"].startswith("**Put your"))]
-    build_details()
-    for p in read_pages(src):
+    pages = read_pages(SRC.read_text(encoding="utf-8"))
+    # Every inner page closes with the home page's own last section.
+    cta = next(bl for g, bl in split(pages[0]["blocks"], "h4")[1] if g["s"] == "Final call to action")
+    for p in pages:
         doc = build_home(p) if p["route"] == "/" else build_sub(p, cta)
         target = HERE / ("index.html" if p["route"] == "/" else p["route"].strip("/") + "/index.html")
         target.parent.mkdir(parents=True, exist_ok=True)

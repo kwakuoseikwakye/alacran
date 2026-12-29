@@ -1,8 +1,6 @@
-# From download to your first useful result.
+# Set up Alacrán
 
-Set up Alacrán, describe your business, and prepare your first draft for review. Start with one company and one task. You can add more tools and workflows later.
-
-Download Alacrán
+Install it, connect your AI, name your company, and get a first answer about your own business.
 
 [**Mac**
 
@@ -14,37 +12,33 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
-.deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
+.deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb)
 
 ## Before you start
 
-### A Mac, or a Debian or Ubuntu computer.
+### A Mac, or a Debian or Ubuntu computer
 
-On a Mac, choose the download that matches your Mac’s chip. Step 1 shows how to check.
+There are two Mac downloads. Step 1 shows you which one is yours.
 
-### Git.
+### Git
 
-Alacrán keeps every company as a Git history, so Git has to be installed. The checklist you see on first launch tells you if it is missing.
+It keeps the history of each company folder. If your Mac doesn't have it, open the Terminal app and run the line below.
 
-### An AI account for AI tasks.
+`xcode-select --install`
 
-Claude Code is the default, and it needs a paid Claude plan to sign in. If you already have Kiro, Kimi, Codex or Google Antigravity, you can choose that for each company instead. Alacrán is free; your AI provider’s subscription, usage limits and charges are separate. No AI yet? Choose **Explore without AI** and add your records first.
+### An AI account
 
-### A short description of your business.
+Claude Code is the simplest choice: Alacrán can install it for you, and you sign in with your own paid Claude plan. Codex and Google Antigravity can chat in Alacrán too. The app is free; what your AI costs is between you and that company.
 
-A sentence or two is enough to begin. You can improve the details as you work.
+## 1. Install and open Alacrán
 
-## 1. Install and open Alacrán.
+**On a Mac:** Do these five things in order.
 
-Pick the instructions for your computer. You do not need an Alacrán account to create your local workspace.
+Find your chip. Click the Apple menu, then **About This Mac**. “Chip: Apple M1” or newer means Apple Silicon. “Processor: Intel” means Intel.
 
-On a Mac Follow these five things in order.
-
-Find your chip. Click the Apple menu, then **About This Mac**. If it says “Chip: Apple M1” (or M2, M3, M4), you have Apple Silicon. If it says “Processor: Intel”, you have Intel.
-
-Download the matching file with **Download Alacrán**: Mac Apple Silicon or Mac Intel.
+Press **Download Alacrán** and pick the file for your chip.
 
 Open the downloaded `.dmg` and drag Alacrán into Applications.
 
@@ -54,109 +48,89 @@ Open Terminal (press Cmd+Space, type Terminal, press Return). Paste the line bel
 
 Open Alacrán from your Applications folder.
 
-Why this step exists Apple has not notarized Alacrán, because that needs a paid Apple Developer account. Until you run the line above once, macOS may say “Alacrán is damaged and can’t be opened”. It is not damaged. The command clears the flag your browser attached to this one download, so macOS lets the app open. Right-click and Open is not enough on its own. Use it only on the app you downloaded from this site or the official releases page. Updates inside the app do not need it again.
+**Why step 4 exists:** Apple hasn't notarized Alacrán, because that needs a paid Apple Developer account. Until you run that line once, your Mac may say “Alacrán is damaged and can’t be opened”. It isn't damaged. The line clears the flag your browser put on this one download. Use it only on the app you downloaded from this site or the official releases page. Updates from inside the app don't need it.
 
-On Debian or Ubuntu Open Terminal, go to the folder where you saved the download (usually Downloads), and run the line below. Use it only on the file you downloaded from this site or the official releases page. Then open Alacrán from your applications menu.
+**On Debian or Ubuntu:** Open Terminal, go to the folder with the download (usually Downloads) and run the line below. Use it only on the file you downloaded from this site or the official releases page. Then open Alacrán from your applications menu.
 
 `sudo apt install ./Alacran.deb`
 
-You will see Alacrán opens on a “Welcome to Alacrán” screen with a short checklist. It checks that you have Git and one AI tool, which the next steps cover.
+You will see The “Welcome to Alacrán” screen, with three steps across the top: Your AI, Your company, Your first chat.
 
-## 2. Choose your starting goal.
+## 2. Connect your AI
 
-You do not need to know your whole plan yet. Choose the work you want help with: running your business, building software, winning customers, or growing your audience. Read the trust information so you understand local storage, provider access, and review expectations.
+Alacrán looks for an AI tool that is already on your computer. If yours says **Ready**, press **Next**.
 
-Your starting goal helps shape the workspace. It does not lock you into one way of working.
+If you don't have one, Alacrán can install Claude Code for you. Sign in with your Claude account, come back, and press **Check again**.
 
-You will see A screen that asks “What should Alacrán help you accomplish?” with four choices, then a screen headed “You stay in control”.
+You will see Your AI tool in the list, marked Ready.
 
-## 3. Connect your AI.
+## 3. Name your company
 
-Alacrán needs an AI to do the writing, and you sign in to it yourself with your own account. Follow the AI setup screen to install and sign in to the supported agent. Return to Alacrán and use **Re-check** to confirm the connection.
+Type its name and, if you like, pick what kind of business it is. Press **Create company**. Alacrán makes a private folder for it on your computer.
 
-You can choose **Explore without AI** if you want to look around and add records first. Connect an agent when you are ready for AI-generated work.
+Already have one? Choose **Use a folder you already have**, or **Restore from GitHub** if you backed one up.
 
-You will see A screen headed “Connect the AI that does the work”. Claude Code is listed as missing or not connected until you install it and sign in. Press **Re-check** when you come back.
+You will see Your company's name on the card, and then its first chat.
 
-## 4. Create your company.
+## 4. Answer the first question
 
-Give the workspace a name and choose an appropriate starter pack. Alacrán creates a company folder for its facts, notes, decisions, and operational records.
+The chat asks what you sell, and who to. Answer in your own words. It then offers to save what you said:
 
-If you already have a suitable project folder or backup, use the available import or restore option. Existing folders may follow a different onboarding path.
+- **Keep** saves it to your company file.
 
-You will see A list headed “What gets created”, and a form to name your company on the **New Company** tab.
+- **Change** lets you correct the wording first.
 
-## 5. Describe how your business works.
+- **Discard** saves nothing.
 
-Your AI is only as useful as what it knows about you, so answer the guided questions:
+You will see A Save card under the answer. Nothing goes into your company file until you press Keep.
 
-- What does your business do, and who does it serve?
+## 5. Ask it something real
 
-- Who is involved: customers, team members, partners, or suppliers?
+Try one of these, or type `/` to see the commands it already knows.
 
-- How does work move from a request to a finished result?
+> What do you know about us so far, and what is missing?
 
-- What takes up the most time today?
+> Draft a short introduction to my business. Mark anything I should confirm.
 
-Keep unknown details visibly incomplete rather than filling them with assumptions.
+You will see An answer based on what you saved, with the files it used listed underneath.
 
-On **Check & save**, choose **Let Alacrán write it up** to prepare a draft for approval, or **Save my answers as they are** to keep your own wording.
+## 6. Choose how much it does alone
 
-You will see Four short screens (What you do, Who’s involved, How work flows, What’s hardest), then **Check & save** with those two buttons.
+New chats start at **Full access**, which means it can run commands and change files without asking you. If you would rather approve each step, press **Full access** in the message box and choose **Ask**. You can set that for one chat or for the whole company.
 
-## 6. Review your first draft.
+You will see The level's name in the message box, next to the AI you picked.
 
-Nothing is saved until you say so. Open **Approvals** and inspect the proposed company information. Choose **Review & approve**, **Ask for changes**, or **Discard**.
+[Compare the three levels](https://www.alacran.app/docs#levels)
 
-Your company profile influences later tasks, so check its facts carefully. Some previews currently show structured text such as `name: value` rather than a formatted summary.
+## If something goes wrong
 
-You will see Approvals reads your draft back in plain sentences and marks it “High risk”. That only means everything Alacrán does later builds on your company profile, so it deserves a careful read. It does not mean anything is wrong. After you approve, a line reads “Saved. Alacrán keeps it in your company’s files.”
+### My Mac says the app is damaged
 
-## 7. Ask a useful first question.
+Go back to step 1 and run the line in number 4. It isn't damaged.
 
-Open the assistant and ask
+### No AI is marked Ready
 
-Based on the information I have saved, what needs my attention and what information is still missing?
+Finish signing in to it, then press **Check again**.
 
-For a follow-up task, try
+### An answer stopped halfway
 
-Draft a short introduction to my business using the company profile. Mark anything that needs my confirmation.
+Press **Continue** and it picks up where it stopped.
 
-Review the result before using it outside the workspace.
+### A routine didn't run
 
-You will see An answer written from the company profile you just saved. Anything it could not find should be listed as missing, so you know what to add next.
+Routines run only while Alacrán is open. One that is more than 3 hours late is skipped for that day.
 
-## If something needs attention
+### I closed the window. Is it still working?
 
-### The agent is installed but not connected.
+On a Mac, yes, until you choose Quit. On Linux, closing the window stops it.
 
-Complete its sign-in, check provider access, and run **Re-check** again.
+## Where to go next
 
-### A job finishes without a result.
+[Everyday use](https://www.alacran.app/how-to-use) [Pick a starter pack](https://www.alacran.app/templates) [Connect an app](https://www.alacran.app/integrations)
 
-Check the run status and provider usage limits. Review the reported error before retrying.
+## Explain your business one last time.
 
-### A connection is missing.
-
-Open Connections or System Doctor to inspect requirements and suggested fixes.
-
-### The app looks too technical.
-
-Keep Advanced mode off while you learn the main workflows. Some current setup and review screens may still expose technical details.
-
-### I closed the window, but work is continuing.
-
-Closing the window can leave Alacrán running in the background. Use **Quit** when you want to stop the application.
-
-## Choose your next step.
-
-[Learn a daily routine](https://www.alacran.app/how-to-use) [Choose a starter pack](https://www.alacran.app/templates) [Connect a service](https://www.alacran.app/integrations)
-
-## Put your business knowledge to work.
-
-Create your company workspace, connect your AI, and prepare your first result for review.
-
-Download Alacrán
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -168,10 +142,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/getting-started

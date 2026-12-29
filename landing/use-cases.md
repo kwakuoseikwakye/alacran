@@ -1,112 +1,114 @@
-# Start with one task you already need to do.
+# What to ask it first
 
-Alacrán becomes useful when company knowledge supports real work. These examples show how to move from a business question to an output you can review.
+The best first task is one you already have to do today. Copy one of these and swap in your own details.
 
-Most people stall because they do not know what to ask first. Each example starts with a situation you will recognise, shows what you ask, and ends with something you review before anything is kept.
+## Plan the week
 
-The examples below use illustrative scenarios, not customer results.
+It's Monday, and what matters is spread over notes, chats and your head.
 
-## Prepare for the week.
+Ask
 
-The situation Updates are scattered across department records, notes, and connected conversations.
+> What has to happen this week, and what is still open from last week? Say where each item comes from.
 
-Try asking
+You get
 
-Prepare a weekly briefing from our saved records. Show recent changes, unresolved questions, and items needing my attention. Identify outdated sources.
+A short list with the note or decision behind each point. Make it a routine and it is waiting when you sit down.
 
-Review A briefing you can check against the available records before deciding your priorities.
+## Answer a customer properly
 
-## Follow up with a prospect.
+Someone asks about something you settled weeks ago.
 
-The situation You need to continue a customer conversation without repeating research or losing its context.
+[More for customers](https://www.alacran.app/departments/customers)
 
-Try asking
+Ask
 
-Draft a follow-up for this prospect using our conversation notes and service description. Ask about the unresolved requirement and avoid unconfirmed commitments.
+> Northstar asked if we can hold their rye price through spring. What did we decide? Draft the reply.
 
-Review A message draft alongside relevant customer information. Send it through your usual account after checking it.
+You get
 
-[Explore Customers](https://www.alacran.app/departments/customers)
+The decision, the date you made it, and a reply that matches. It is told to stop with the draft, and you send it.
 
-## Turn business knowledge into content.
+## Turn a conversation into a proposal
 
-The situation You have useful expertise but keep starting each post from scratch.
+The call went well, and now somebody has to write it up.
 
-Try asking
+Ask
 
-Prepare three post drafts about our service for this audience. Use our brand voice and flag any claim that needs evidence.
+> Draft a two-week trial for Harbour Hotel from my notes. Leave the prices blank.
 
-Review Drafts you can revise and move through your content pipeline. Record publication status after posting.
+You get
 
-[Explore Content & social](https://www.alacran.app/departments/content)
+A finished draft with gaps where only you know the answer.
 
-## Review operating costs.
+## Write posts that sound like you
 
-The situation You want a clearer view of recurring expenses and areas worth investigating.
+You know your trade, and still start every post from nothing.
 
-Try asking
+[More for content](https://www.alacran.app/departments/content)
 
-Review these recorded expenses. Identify possible duplication or unusual changes and explain what I should verify before taking action.
+Ask
 
-Review Findings and possible savings based on the supplied records. Confirm them against your financial sources before acting.
+> Five post ideas for the new seeded rye, in the voice of our last posts. Mark any claim I need to check.
 
-[Explore Finances](https://www.alacran.app/departments/finances)
+You get
 
-## Find messages that need a response.
+Ideas built on what you really sell.
 
-The situation Customer inquiries are spread across connected inboxes and chats.
+## Find out who is waiting for you
 
-Try asking
+Your messages are spread over mail and four chat apps.
 
-Identify inquiries that appear to need a reply. Prepare response drafts from our documented information and flag uncertain details.
+[More for messages](https://www.alacran.app/departments/messages)
 
-Review A prioritized queue and proposed responses. Copy and send the approved wording through your usual service.
+Ask
 
-[Explore Messages](https://www.alacran.app/departments/messages)
+> Check my messages from the last day. Who needs an answer from me, and about what?
 
-## Keep several ventures organized.
+You get
 
-The situation You manage several businesses and need separation without losing useful shared knowledge.
+Names and questions, saved in your notes. It reads your chats and replies to nobody.
 
-Create a workspace for each business. Use Company Strings to share only eligible, intentionally selected context, such as approved operating guidance. Keep customer and financial records within their appropriate workspaces.
+## Look at where the money went
 
-Try asking
+Costs crept up, and you don't know which ones.
 
-Across the company workspaces included in this request, summarize the recorded priorities and decisions awaiting attention.
+[More for money](https://www.alacran.app/departments/finances)
 
-Review A cross-company summary whose scope and source information you check before sharing further.
+Ask
 
-## Build software with the business context available.
+> Compare this month's recorded costs with last month's. What changed most, and what should I check?
 
-The situation Technical work needs to reflect product decisions and company priorities.
+You get
 
-Try asking
+The differences, and the entries to look at. It doesn't pay or move anything.
 
-Prepare a plan for this feature using our requirements and previous decisions. Identify assumptions, proposed changes, and how the result should be verified.
+## Write down a decision while it's fresh
 
-Review A plan and, where requested, managed agent work that can be inspected through the execution and review tools.
+You just chose, and in March you won't remember why.
 
-## Preserve the reason behind a decision.
+Ask
 
-The situation A choice was made, but its reasoning will be hard to recover later.
+> Write up why we said no to Sunday deliveries, what we turned down, and what would change our mind.
 
-Try asking
+You get
 
-Prepare a decision note that records the choice, alternatives, supporting evidence, and conditions for revisiting it.
+A dated note that every later chat can read.
 
-Review A durable note that helps future work start with the original reasoning.
+## Run more than one company
 
-## Choose your first workflow.
+You have two businesses, and one set of notes keeps getting mixed up.
 
-Pick a task you repeat, provide the relevant information, and review the result. Improve that workflow before connecting more tools or automating a larger process.
+Ask
 
-[Get started](https://www.alacran.app/getting-started) [Browse starter packs](https://www.alacran.app/templates)
+Nothing yet. Add the second company, then drag a Share handle from one to the other if they should know about each other.
 
-## Put your business knowledge to work.
+You get
 
-Create your company workspace, connect your AI, and prepare your first result for review.
+Two separate folders. Only the summary, recent decisions and definitions are shared, and only in the direction you chose.
 
-Download Alacrán
+## Explain your business one last time.
+
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -118,10 +120,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/use-cases

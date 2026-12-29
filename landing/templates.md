@@ -1,108 +1,116 @@
-# Start with the work you do.
+# Start with the work you do
 
-Choose a starter pack that matches your first goal. Give your workspace a useful starting structure, then adapt its company knowledge, skills, and records as your business develops.
+A starter pack gives a new company ready-made commands and skills. Pick one when you add the company. You can add another later, and nothing you have changes.
 
-Download Alacrán
+## General purpose
 
-[**Mac**
+The plain starter, for any kind of business. Every other pack includes these too.
 
-Apple Silicon
+Commands
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg) [**Mac**
+`/digest` `/decision` `/retro` `/refresh` `/check-inbox` `/check-messages`
 
-Intel
+Try first
 
-.dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
-
-Debian / Ubuntu
-
-.deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
-
-## General business
-
-**Bring everyday operations into one place.**
-
-Start with your company facts, priorities, decisions, and working records. A useful starting point when your responsibilities span several departments.
-
-First task to try
-
-Summarize our current priorities and identify the information missing from our company profile.
-
-## Software engineering
-
-**Build with the business context close at hand.**
-
-Organize product decisions and engineering work around the company’s goals. Use relevant skills for planning, reviews, testing, and release preparation.
-
-First task to try
-
-Prepare an implementation plan for this feature using our recorded requirements and architectural decisions.
-
-## Marketing
-
-**Connect your message to your business.**
-
-Start from your audience, offer, and brand voice. Develop campaign ideas and content drafts with a clearer basis for review.
-
-First task to try
-
-Draft three content ideas for this audience using our approved positioning.
+> What do you know about us so far, and what is missing?
 
 ## Sales
 
-**Keep customer context with the next action.**
+From one follow-up to the whole pipeline, using what you know about each lead.
 
-Organize prospect research, pipeline information, and outreach preparation around what your business actually offers.
+Commands
 
-First task to try
+`/follow-up-lead` `/draft-proposal` `/pipeline-review`
 
-Review these prospects and prepare an outreach angle for each. Flag information we still need to verify.
+Try first
+
+> Who haven't we spoken to in two weeks? Draft a follow-up for each, and don't promise a date.
+
+## Marketing
+
+Campaigns and posts that start from what you really offer.
+
+Commands
+
+`/draft-campaign` `/campaign-status` `/campaign-recap`
+
+Skills
+
+Positioning, Marketing plan, Content strategy, Copywriting, SEO audit, Analytics, Emails, Social, Launch, Conversion
+
+Try first
+
+> Use the product-marketing skill to write down who we are for.
 
 ## Customer support
 
-**Prepare responses from the information you trust.**
+Sort what comes in, and answer from your own policies.
 
-Bring product knowledge, customer issues, and response guidance into a workspace for preparing support work.
+Commands
 
-First task to try
+`/triage-ticket` `/draft-response` `/escalate-ticket` `/ticket-trends`
 
-Draft a response to this inquiry using our documented policy. Identify anything that needs a person’s decision.
+Skills
+
+Customer support
+
+Try first
+
+> Draft a reply to this message from our returns policy. Tell me if it needs a decision from me.
 
 ## HR & People
 
-**Keep people processes easier to follow.**
+Hiring, and the paperwork around it. It never makes the hiring decision.
 
-Organize role descriptions, onboarding guidance, and internal process documentation. Choose carefully which information is provided to connected services.
+Commands
 
-First task to try
+`/screen-candidate` `/draft-offer` `/draft-rejection` `/hiring-pipeline-review`
 
-Draft an onboarding checklist from our existing process documents and mark the missing steps.
+Skills
+
+Recruiting, Job descriptions, Interviewing, Offers, Onboarding, Performance, Pay and benefits, Employee relations, Policies, Compliance, Engagement, Offboarding
+
+Try first
+
+> Write a job description for a second driver, from what we know about the round.
 
 ## Leadership
 
-**Keep priorities and decisions connected.**
+What happened, what to decide, and what to tell people outside.
 
-Bring strategic goals, milestones, decision notes, and retrospectives into a workspace for reviewing progress and preparing the next discussion.
+Commands
 
-First task to try
+`/weekly-briefing` `/decision-prep` `/investor-update`
 
-Prepare a weekly review of our recorded goals, recent decisions, and unresolved questions.
+Try first
 
-## A starting structure you can change.
+> Turn the question of a second oven into a one-page decision with the options.
 
-A starter pack helps organize the workspace. It does not create a staffed department or make decisions on your behalf. Your business facts, connected tools, and review process shape the work it produces.
+## Software engineering
 
-You can edit skills, add records, and configure custom departments as your needs grow.
+Plan, build, check and ship, with the reasons for the product close by.
 
-[Create your first company workspace](https://www.alacran.app/getting-started)
+Commands
 
-## Put your business knowledge to work.
+`/plan-feature` `/write-tests` `/debug-issue` `/code-review` `/prep-release`
 
-Create your company workspace, connect your AI, and prepare your first result for review.
+Skills
 
-Download Alacrán
+Specs, Architecture, API design, Testing, Debugging, Code review, Security review, Documentation, DevOps, Reading old code
+
+Try first
+
+> Plan this feature from our notes and past decisions. List what you are assuming.
+
+## Make it yours
+
+A pack is a starting point, made of plain files. Edit any skill you add, write your own, or turn a chat that went well into one. On first launch, Alacrán asks what kind of business you have. “Software” starts with the Software engineering pack, and everything else starts with General purpose.
+
+[Set up a company](https://www.alacran.app/getting-started)
+
+## Explain your business one last time.
+
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 [**Mac**
 
@@ -114,10 +122,8 @@ Intel
 
 .dmg](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg) [**Linux**
 
-Debian / Ubuntu
+Debian or Ubuntu
 
 .deb](https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb) [Read the setup guide](https://www.alacran.app/getting-started)
-
-[Read the setup guide](https://www.alacran.app/getting-started)
 
 Source: https://www.alacran.app/templates

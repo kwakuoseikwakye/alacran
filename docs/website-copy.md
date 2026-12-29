@@ -1,113 +1,22 @@
-# Alacrán — Complete Website Content
+# Alacrán website copy
 
-Version: 1.1 · Prepared 9 October 2026 · Refined 10 October 2026 (hero, benefits, tour, catalogue) · Language: English
+Version 2.0 · 29 December 2026 · Written against Alacrán 1.16.0 · Language: English
 
-## Editorial and implementation notes — not website copy
+This file is the single source of the words on www.alacran.app. `landing/build-site.py` turns it into the pages. Only the text under each page's **Website copy** heading is published. Everything else here is for the person editing.
 
-This document supplies replacement copy for all 13 public pages identified in the current website index, plus shared navigation, footer, metadata, and reusable interface copy. It uses the founder-provided feature inventory as the product brief and the current website as the route and onboarding reference. Features have not been independently tested in the desktop app.
+## Editing rules (not published)
 
-Text under **Website copy** is intended for publication. Metadata, placement directions, release checks, and this introduction are implementation guidance. Preserve the distinction in code. Do not display internal notes to visitors.
+- **Describe the app that ships.** `README.md` and `SECURITY.md` are the authority. If a release changes what they say, change this file in the same release.
+- Write for a business owner who does not code. Short sentences. Name things the way the app's screens do: Keep, Change, Discard, Approve, Waiting for your OK, Full access, Auto, Ask, Apps, Company profile.
+- "Alacrán" in visible text, "Alacran" in filenames and download links.
+- Files are on the owner's computer. Prompts, and the files the AI reads, go to the AI they picked. Say both.
+- The five stops are an instruction to the AI, not a lock. Never write that Alacrán can't send, pay or publish.
+- The app is free. The AI account may cost money.
+- No customer counts, quotes, ratings, time savings or benchmarks. There are none to report.
+- Examples use one made-up company, Oven Street Bakery, and are labelled as an example.
+- Privacy and Terms are the published legal text. Change them only when the owner approves the new wording.
 
-### Status for 1.14.0 (23 December 2026) — read before publishing
-
-The page text below describes an older app and is not true of 1.14.0. It still describes screens that were removed: the department pages (Customers, Finances, Content & social, Messages), the Approvals page, the knowledge graph, diagnostics (System Doctor) and the voice assistant. Today each company has one chat assistant, results wait in a tray in the chat, and dictation and reading aloud stay on the computer.
-
-It needs a rewrite the owner approves before any of it is published. Until then, treat [README.md](../README.md) as the description of the app.
-
-### Positioning
-
-Alacrán is a local-first desktop app that gives AI a durable memory of a business: a company's knowledge in plain files, bots you chat with that answer from it, and human review of every change. Lead with useful work and visibility; explain architecture on the documentation page.
-
-Primary audience: founders and business owners managing daily operations. Secondary audiences: operators managing several ventures or client workspaces, and technical users coordinating agents. Do not imply real-time team collaboration, shared cloud accounts, or role-based multi-user access: these were not established by the supplied inventory.
-
-### Publication rules
-
-- Use “Alacrán” in visible text and “Alacran” in existing filenames and download URLs.
-- Use the supplied inventory for feature breadth, but check availability in the downloadable release before publication. Hide unsupported feature blocks rather than present planned work as available.
-- Distinguish proposed file changes, externally executed actions, and natural-language agent instructions. Do not claim universal enforcement of all five approval categories without verified coverage.
-- “Local-first” refers to company record storage. Connected AI, voice, and other services can process information externally.
-- “Free” refers to the Alacrán app under the current offering. Connected providers may charge separately. Do not imply a lifetime pricing guarantee.
-- Use real screenshots with sample records visibly labelled “Example company.” Prompts below are illustrative workflows, not testimonials or guaranteed results.
-- Use connector status labels: **Built-in workflow**, **Connect through CLI/MCP/API**, **Requires setup**, **Beta**, or **Planned**, according to verified release status. A catalogue entry is not evidence of a tested end-to-end workflow.
-- Preserve existing routes. Homepage Features and FAQ remain anchored sections, not invented standalone pages.
-- Legal pages at the end are retained from the live site for completeness. They are not newly drafted legal advice or an approved policy update.
-
-### Page inventory
-
-| Page | Route | Main purpose |
-|---|---|---|
-| Home | `/` | Explain value and motivate a download |
-| Get started | `/getting-started` | Guide installation and first saved result |
-| How to use | `/how-to-use` | Explain recurring daily operation |
-| Documentation | `/docs` | Explain architecture, control boundaries, and advanced features |
-| Starter packs | `/templates` | Help visitors choose their initial workspace |
-| Integrations | `/integrations` | Explain connection options and requirements |
-| Use cases | `/use-cases` | Demonstrate realistic business workflows |
-| Customers | `/departments/customers` | Explain prospect research and pipeline work |
-| Finances | `/departments/finances` | Explain financial records and operational visibility |
-| Content & social | `/departments/content` | Explain content creation, review, and tracking |
-| Messages | `/departments/messages` | Explain message catch-up and reply preparation |
-| Privacy | `/privacy` | Preserve current published policy |
-| Terms | `/terms` | Preserve current published terms |
-
-## Shared website content
-
-### Main navigation
-
-- Product → `/#features`
-- Use cases → `/use-cases`
-- Starter packs → `/templates`
-- Integrations → `/integrations`
-- Guides → menu containing Get started, How to use, Documentation
-- Primary button: **Download Alacrán**
-
-Download menu labels:
-
-- **Mac — Apple Silicon** → `https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-arm64.dmg`
-- **Mac — Intel** → `https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran-x64.dmg`
-- **Linux — Debian / Ubuntu** → `https://github.com/kwakuoseikwakye/alacran-releases/releases/latest/download/Alacran.deb`
-- Supporting link: **Read the setup guide** → `/getting-started`
-
-### Shared footer
-
-**Your business knowledge. Your AI. Your workspace.**
-
-Alacrán brings business records, AI workflows, and human review together on your desktop.
-
-**Product:** Features · Starter packs · Integrations · Use cases
-
-**Departments:** Customers · Finances · Content & social · Messages
-
-**Resources:** Get started · How to use · Documentation · GitHub
-
-**Company:** Privacy · Terms · Contact
-
-Contact: `mailto:contact@alacran.app`
-
-GitHub: `https://github.com/kwakuoseikwakye/alacran-releases`
-
-Free app for macOS and Linux. Connected AI and third-party services may have separate charges.
-
-The footer also carries the three downloads (Mac Apple Silicon, Mac Intel, Linux Debian / Ubuntu) and **Read the setup guide**, always visible, so a visitor who scrolls past the call to action still has a way to start.
-
-### Shared call to action
-
-**Put your business knowledge to work.**
-
-Create your company workspace, connect your AI, and prepare your first result for review.
-
-**Download Alacrán** · **Read the setup guide**
-
-### Reusable labels
-
-- Product screenshot disclosure: **Example company · Sample data**
-- Demo prompt label: **Try asking**
-- Proposed output label: **Draft for review**
-- File approval clarification: **Approving saves these changes to your company records. It does not send or publish the draft.**
-- Freshness label: **Last updated: {date and time}**
-- Missing data: **More information needed**
-- Connection action: **View setup requirements**
-- Video alternative: **Read the walkthrough**
+How the builder reads this file: `**Label** → \`/route\`` is a link. A line made only of those is a row of buttons. `**Label:** text` is a labelled line. A fenced block marked `chat` is drawn as an Alacrán chat, with `you:`, `ai:`, `files:`, `save:` and `draft:` lines. `~~word~~` in the home headline is the crossed-out word.
 
 ---
 
@@ -115,268 +24,130 @@ Create your company workspace, connect your AI, and prepare your first result fo
 
 Route: `/`
 
-SEO title: **Alacrán | The agentic business environment**
+SEO title: **Alacrán | AI that remembers your business**
 
-Meta description: **Alacrán, the agentic business environment. Bring company knowledge, departments, and AI agents into one workspace, run workflows, and review the results.**
+Meta description: **A free desktop app where your own AI knows your company. What it learns is kept in plain files, in a folder you own. For Mac and Linux.**
 
 ### Website copy
 
 #### Hero
 
-Eyebrow: **The agentic business environment**
+# AI that ~~forgets~~ remembers your business.
 
-# Your business, organized. Your AI, put to work.
+Chat with your own AI about your company and it already knows the background. What it learns is kept in plain files, in a folder you own.
 
-Bring your company knowledge, departments, and AI agents into one workspace. Run business workflows, review the results, and keep control of your records.
+**Download Alacrán** · **See a normal morning** → `#day`
 
-**Download Alacrán** · **See Alacrán in action** → `#tour`
+Free and open source, for Mac and Linux. Runs on your own Claude, Codex or Google Antigravity account.
 
-Free for macOS and Linux. No Alacrán account required. Connected AI services may charge separately.
+#### Memory
 
-#### Product tour — `#tour`
+## Your company's memory is a folder.
 
-## See the work move forward.
+It isn't a profile on someone else's server. Open the files in any editor, copy them, back them up. If you stop using Alacrán, every one of them still opens.
 
-Follow one customer inquiry from the morning briefing to a follow-up draft, human review, and a saved company record.
+#### Day
 
-Tour tabs and captions:
+## A normal morning with it.
 
-- **Morning briefing:** Start with what needs your attention. See the customer inquiry waiting for a response.
-- **Customer follow-up:** Prepare a reply using the customer history and your saved business information.
-- **Review:** Check the draft, ask for changes, and choose what to keep.
-- **Company memory:** Keep the approved result in your company records for the next task.
+### Ask what you already decided
 
-Disclosure: **Example company · Sample data**
+It reads your files before it answers, and lists the ones it used underneath, so you can check.
 
-#### Why — `#why`
+### Hand it the writing
 
-## Why people use it.
+Replies, plans, proposals, posts, all from what it already knows. Before something leaves the company, it is told to stop and show you the finished draft.
 
-Most AI chats start from nothing, so you keep explaining your business to them. Alacrán keeps what your AI needs to know in one place, and keeps you in charge of what it changes.
+### Let it start without you
 
-### Stop retyping your business into every AI chat.
+A routine asks your question at a set time and leaves the answer as an unread chat. It can read, but it can't change anything. It runs while Alacrán is open.
 
-Describe your company once. Alacrán keeps it as plain files on your computer and hands it to your AI before each task.
+### Keep your companies apart
 
-### Stop hunting for the fact that changed.
+Each one has its own folder, chats and memory. If two of them should know about each other, one can share its summary, recent decisions and definitions. It only goes one way.
 
-Your facts, decisions and notes live together in one company folder. You can see what your AI always knows, and what it is unsure about.
+#### Control
 
-### Stop wondering what your AI changed.
+## You decide how much it does alone.
 
-Every change your AI proposes comes back as a before-and-after for you to approve, send back with feedback, or discard. Nothing is saved until you say yes.
+Pick a level in the message box, for one chat or for the whole company. You can change it whenever you like.
 
-Link: **See how it works** → `#how`
+| What it wants to do | Full access | Auto | Ask |
+|---|---|---|---|
+| Save a new fact you told it | Shows a Save card | Shows a Save card | Shows a Save card |
+| Change files in your company | Goes ahead | Goes ahead | Asks first |
+| Run a command | Goes ahead | The AI tool judges if it's safe | Asks first |
+| Send or post through an online app you connected in Alacrán | Waits for your OK | Waits for your OK | Waits for your OK |
+| Send with Google, Outlook, GitHub or Beeper | Told to stop first | Told to stop first | Asks first |
+| Save the result of a finished job | Clean ones save themselves | Clean ones save themselves | Waits for your OK |
 
-#### Benefits — `#features`
+At every level it is told to stop before money, contracts, anything irreversible, publishing, and access. That is an instruction to the AI, not a lock. For a chat that reads text from people you don't trust, choose Auto or Ask.
 
-## Know what needs you. Give AI the work it can help with.
+**Read how the levels work** → `/docs#levels`
 
-### See what needs your attention.
+#### AI
 
-Bring recent changes, pending work, and department activity into one briefing. Check what is current and what needs a refresh.
+## Bring the AI you already use.
 
-### Give AI your business context.
+Alacrán has no AI of its own and no account to create. The memory is in your folder, so you can switch AI later and carry on.
 
-Keep business facts, working notes, and past decisions together so your connected AI can use them in the next task.
+#### More
 
-### Build a routine for recurring work.
+## Also in the app
 
-Use built-in skills and recurring jobs for summaries, department updates, research, and reviews. See what is running and what is ready.
+**Starter packs.** Ready-made commands for sales, marketing, support, hiring, software and leadership. **See the packs** → `/templates`
 
-### Review changes before keeping them.
+**Skills.** Teach it your way of doing a job once. Write a skill yourself, or make one from a chat. **About skills** → `/docs#skills`
 
-Inspect proposed file changes from managed workflows, request revisions, and approve the work you want to save.
+**Build with a team.** The AI does the work, then checks it in a separate, fresh session. You approve the result or undo it. **How a team works** → `/docs#team`
 
-#### Scenarios — `#scenarios`
+**Apps.** Google, Outlook, GitHub, and WhatsApp, iMessage and other chats through Beeper. **See every app** → `/integrations`
 
-## Four ordinary situations, and what Alacrán does with each.
+**Records and departments.** Keep leads, money, content or anything else by department, each entry in a plain file. **About records** → `/how-to-use#records`
 
-Each one starts with a problem you will recognise, shows what you ask, shows what you get, and says how you stay in control. They use only what the app does today.
+**Talk instead of typing.** Dictate on a Mac, or have an answer read aloud. Your voice never leaves your computer.
 
-### 1. Monday morning, and you cannot tell what needs you.
+**Backup.** A copy in a private repository on your own GitHub, only when you press the button.
 
-Disclosure: **Example · illustrative scenario, not a customer result**
+**Advanced mode.** A built-in Terminal, your files beside the chat, and up to four chats on one screen. **What it adds** → `/docs#advanced`
 
-**The situation:** You open your laptop and cannot tell what moved while you were away, or what is waiting on you.
+#### FAQ
 
-**You ask:** “What needs my attention this week, and what is waiting for my approval?”
+## Fair questions
 
-**You get:** Home shows what needs you today, which agents are working, and what Alacrán knows about your company. Ask for a weekly summary and it is written from your own notes.
+**Is it really free?**
 
-**You stay in control:** The summary arrives in Approvals as a draft to read. Nothing is saved until you approve it.
-
-Link: **See the morning briefing** → `/how-to-use#start-with-the-morning-briefing`
-
-### 2. A customer writes back and you do not want to start over.
-
-Disclosure: **Example · illustrative scenario, not a customer result**
-
-**The situation:** The owner of Northstar Café answers your quote with a question about delivery. You want a reply that matches what you actually offer, without pasting your whole business into a chat.
-
-**You ask:** “Draft a follow-up to Northstar Café using our service description and their last question. Do not promise a date.”
-
-**You get:** A draft written from your saved company profile and notes, with the change laid out for you to read.
-
-**You stay in control:** You can approve it, choose Ask for changes, or choose Discard. Approving saves the draft to your company records and history. It does not send anything, so you send it yourself from your usual account.
-
-Link: **See the Customers department** → `/departments/customers`
-
-### 3. Your AI keeps using a fact that is no longer true.
-
-Disclosure: **Example · illustrative scenario, not a customer result**
-
-**The situation:** You changed what you charge in a meeting last week, but your AI is still working from the old price.
-
-**You do:** Press “Save what we learned” at the end of a session with your AI, once you have settled something new.
-
-**You get:** Proposed changes to your company facts, each marked with where it came from. Alacrán also shows which parts of your company profile look out of date, and the Brain map shows what your AI always knows and what it is unsure about.
-
-**You stay in control:** You see which facts changed and where each one came from, and you approve them together with the note, or keep the note and drop the fact changes. Nothing is added to your company history until you approve.
-
-Link: **Record the reason for a decision** → `/how-to-use#decisions`
-
-### 4. You keep correcting the same thing.
-
-Disclosure: **Example · illustrative scenario, not a customer result**
-
-**The situation:** Every draft comes back a little too formal, and you keep asking for the same change.
-
-**You do:** Press “Learn from my feedback” on Home. Alacrán offers it after you have asked for changes to the same kind of work three times.
-
-**You get:** Short preference lines that quote your own words, kept in a plain file you can read.
-
-**You stay in control:** You approve each line. Delete a line and it stops applying.
-
-Link: **See how to ask for changes** → `/how-to-use#review-proposed-work`
-
-#### Departments
-
-## One workspace for the work around your business.
-
-**Customers**
-
-Research prospects, track opportunities, and prepare follow-ups with the customer context close at hand.
-
-Link: **Explore customer workflows** → `/departments/customers`
-
-**Finances**
-
-Bring income, expenses, and cash information into a working view of your business. Review trends and investigate potential savings.
-
-Link: **Explore finances** → `/departments/finances`
-
-**Content & social**
-
-Develop ideas, prepare drafts in your business voice, and track content through review and publication status.
-
-Link: **Explore content workflows** → `/departments/content`
-
-**Messages**
-
-Catch up on connected conversations, identify inquiries needing attention, and prepare replies for review.
-
-Link: **Explore messages** → `/departments/messages`
-
-#### How it works
-
-## Describe your business. Choose a task. Review the result.
-
-**1. Create your workspace.**
-
-Start with a company name and a few facts about what you do. Choose a starter pack that fits your work.
-
-**2. Connect your AI and tools.**
-
-Select a supported agent and connect the services relevant to your first workflow.
-
-**3. Put a workflow to work.**
-
-Ask for a briefing, a customer follow-up, a content draft, or an update to your company records.
-
-**4. Review and keep what is useful.**
-
-Check proposed changes, ask for revisions, and save approved results into your company’s history.
-
-Link: **See the full setup guide** → `/getting-started`
-
-#### Multiple companies
-
-## Several businesses. A clear workspace for each.
-
-Keep each venture or client workspace organized with its own records, context, and agent selection. Switch between companies without rebuilding your setup.
-
-With Company Strings, select eligible knowledge to share between workspaces and review the scope before creating a connection. Use cross-company questions to bring permitted context into a broader view.
-
-Link: **See multi-company examples** → `/use-cases#multiple-companies`
-
-#### Ownership
-
-## Company knowledge you can keep.
-
-Your company records live as readable files on your computer. Open them in another editor, keep your own backups, and retain them if you stop using Alacrán.
-
-Connected AI and voice services may process information externally when you use them. Choose your providers and connections with that in mind.
-
-Link: **Understand storage and connections** → `/docs#data-and-connections`
-
-#### Flexible agents
-
-## Choose the AI that works for you.
-
-Use a supported agent such as Claude Code, Google Antigravity, Kiro, Kimi, or Codex. Choose an agent for each company while keeping its underlying business records in place.
-
-Link: **Explore supported connections** → `/integrations`
-
-#### FAQ — `#faq`
-
-**What is Alacrán?**
-
-Alacrán is a local-first desktop workspace for managing business information and working with AI agents. It brings company knowledge, operational departments, repeatable workflows, and review tools into one app.
-
-**Who is it for?**
-
-Founders and business owners who want help organizing and progressing daily work. It also includes advanced tools for operators and developers managing agents, skills, and custom workflows.
-
-**Is it free?**
-
-The app is currently free to download and use. Your AI provider and connected services may charge separately.
+Yes. The app is free and open source, under the MIT licence. You use your own AI account, and that company may charge you.
 
 **Do I need to be technical?**
 
-The main workspace uses guided screens and business-focused tools. Some installation steps, provider connections, and advanced workflows may need technical setup. The setup guide explains the current requirements.
+You don't need to code. On a Mac there is one line to paste into the Terminal app the first time, because Apple hasn't checked (notarized) Alacrán yet. The setup guide shows you exactly where.
 
-**Does everything stay on my computer?**
+**Does my information leave my computer?**
 
-Company records are stored locally. Relevant information may be sent to connected AI, voice, and other services when you use them. Optional backups also transfer files to your chosen destination.
+Your company's folder stays on your computer. What you ask, and the files the AI reads to answer, go to the AI you picked. Anything you connect or back up goes to that service. There is no Alacrán account, and no tracking in the app.
 
-**Does Alacrán send messages or publish posts automatically?**
+**Will it send or post things without me?**
 
-Not unless you set it up. Everything starts as a draft for your review. If you create an unattended job, it can send only a message you approved once, within the limits you set: how often, how many, and who never to contact. Change the message and sending stops until you approve it again. Approving a local draft does not itself mean it has been sent.
+It is told to stop and show you first. Online apps you connect in Alacrán always wait for your OK. Google, Outlook, GitHub and Beeper run as commands, so at Full access and Auto that stop is an instruction, not a lock. If you want a card every time, choose Ask.
 
-**Can I use more than one business?**
+**What happens if I switch AI?**
 
-Yes. Each company has its own workspace and records. You can deliberately share eligible context through Company Strings.
+Nothing is lost. The memory is in your folder, not inside the AI. Pick another one in the message box and carry on.
 
-**Which computers are supported?**
+**Which computers does it run on?**
 
-macOS and Debian or Ubuntu Linux. A Windows version is not currently offered.
+Macs, both Apple Silicon and Intel, and Debian or Ubuntu Linux. There is no Windows version and no phone app.
 
-**What happens if I stop using Alacrán?**
+**Who makes it?**
 
-Your company files remain yours. Keep a backup and continue using the readable files in other tools.
+One person, in the open. The code is on GitHub. There is no support contract, but you can write to [contact@alacran.app](mailto:contact@alacran.app).
 
 #### Final call to action
 
-## Give your next business task a better starting point.
+## Explain your business one last time.
 
-Create a workspace that brings your company knowledge and AI work together.
-
-**Download Alacrán** · **Read the setup guide**
-
-### Implementation notes
-
-Use an actual app recording or screenshots in the tour. Do not invent time savings, customer counts, ratings, or testimonials. The current release must support any screenshot workflow shown. Keep provider status badges current; Codex was labelled beta on the inspected homepage.
+Download it, name your company, and answer the first question: what do you sell, and who to?
 
 ---
 
@@ -384,218 +155,200 @@ Use an actual app recording or screenshots in the tour. Do not invent time savin
 
 Route: `/getting-started`
 
-SEO title: **Get started with Alacrán | Your first company workspace**
+SEO title: **Set up Alacrán | Install it and get your first answer**
 
-Meta description: **Install Alacrán, connect your AI, describe your business, and review your first draft. A practical guide to setting up your company workspace.**
+Meta description: **Install Alacrán on a Mac or Linux computer, connect your AI, name your company and get a first useful answer. Step by step, no coding.**
 
 ### Website copy
 
-# From download to your first useful result.
+# Set up Alacrán
 
-Set up Alacrán, describe your business, and prepare your first draft for review. Start with one company and one task. You can add more tools and workflows later.
+Install it, connect your AI, name your company, and get a first answer about your own business.
 
 **Download Alacrán**
 
 ## Before you start
 
-**A Mac, or a Debian or Ubuntu computer.** On a Mac, choose the download that matches your Mac’s chip. Step 1 shows how to check.
+**A Mac, or a Debian or Ubuntu computer.** There are two Mac downloads. Step 1 shows you which one is yours.
 
-**Git.** Alacrán keeps every company as a Git history, so Git has to be installed. The checklist you see on first launch tells you if it is missing.
+**Git.** It keeps the history of each company folder. If your Mac doesn't have it, open the Terminal app and run the line below.
 
-**An AI account for AI tasks.** Claude Code is the default, and it needs a paid Claude plan to sign in. If you already have Kiro, Kimi, Codex or Google Antigravity, you can choose that for each company instead. Alacrán is free; your AI provider’s subscription, usage limits and charges are separate. No AI yet? Choose **Explore without AI** and add your records first.
+Command: `xcode-select --install`
 
-**A short description of your business.** A sentence or two is enough to begin. You can improve the details as you work.
+**An AI account.** Claude Code is the simplest choice: Alacrán can install it for you, and you sign in with your own paid Claude plan. Codex and Google Antigravity can chat in Alacrán too. The app is free; what your AI costs is between you and that company.
 
-## 1. Install and open Alacrán.
+## 1. Install and open Alacrán
 
-Pick the instructions for your computer. You do not need an Alacrán account to create your local workspace.
+**On a Mac:** Do these five things in order.
 
-**On a Mac:** Follow these five things in order.
-
-1. Find your chip. Click the Apple menu, then **About This Mac**. If it says “Chip: Apple M1” (or M2, M3, M4), you have Apple Silicon. If it says “Processor: Intel”, you have Intel.
-2. Download the matching file with **Download Alacrán**: Mac Apple Silicon or Mac Intel.
+1. Find your chip. Click the Apple menu, then **About This Mac**. “Chip: Apple M1” or newer means Apple Silicon. “Processor: Intel” means Intel.
+2. Press **Download Alacrán** and pick the file for your chip.
 3. Open the downloaded `.dmg` and drag Alacrán into Applications.
 4. Open Terminal (press Cmd+Space, type Terminal, press Return). Paste the line below and press Return. Command: `xattr -cr "/Applications/Alacran.app"`
 5. Open Alacrán from your Applications folder.
 
-**Why this step exists:** Apple has not notarized Alacrán, because that needs a paid Apple Developer account. Until you run the line above once, macOS may say “Alacrán is damaged and can’t be opened”. It is not damaged. The command clears the flag your browser attached to this one download, so macOS lets the app open. Right-click and Open is not enough on its own. Use it only on the app you downloaded from this site or the official releases page. Updates inside the app do not need it again.
+**Why step 4 exists:** Apple hasn't notarized Alacrán, because that needs a paid Apple Developer account. Until you run that line once, your Mac may say “Alacrán is damaged and can’t be opened”. It isn't damaged. The line clears the flag your browser put on this one download. Use it only on the app you downloaded from this site or the official releases page. Updates from inside the app don't need it.
 
-**On Debian or Ubuntu:** Open Terminal, go to the folder where you saved the download (usually Downloads), and run the line below. Use it only on the file you downloaded from this site or the official releases page. Then open Alacrán from your applications menu.
+**On Debian or Ubuntu:** Open Terminal, go to the folder with the download (usually Downloads) and run the line below. Use it only on the file you downloaded from this site or the official releases page. Then open Alacrán from your applications menu.
 
 Command: `sudo apt install ./Alacran.deb`
 
-**You will see:** Alacrán opens on a “Welcome to Alacrán” screen with a short checklist. It checks that you have Git and one AI tool, which the next steps cover.
+**You will see:** The “Welcome to Alacrán” screen, with three steps across the top: Your AI, Your company, Your first chat.
 
-## 2. Choose your starting goal.
+## 2. Connect your AI
 
-You do not need to know your whole plan yet. Choose the work you want help with: running your business, building software, winning customers, or growing your audience. Read the trust information so you understand local storage, provider access, and review expectations.
+Alacrán looks for an AI tool that is already on your computer. If yours says **Ready**, press **Next**.
 
-Your starting goal helps shape the workspace. It does not lock you into one way of working.
+If you don't have one, Alacrán can install Claude Code for you. Sign in with your Claude account, come back, and press **Check again**.
 
-**You will see:** A screen that asks “What should Alacrán help you accomplish?” with four choices, then a screen headed “You stay in control”.
+**You will see:** Your AI tool in the list, marked Ready.
 
-## 3. Connect your AI.
+## 3. Name your company
 
-Alacrán needs an AI to do the writing, and you sign in to it yourself with your own account. Follow the AI setup screen to install and sign in to the supported agent. Return to Alacrán and use **Re-check** to confirm the connection.
+Type its name and, if you like, pick what kind of business it is. Press **Create company**. Alacrán makes a private folder for it on your computer.
 
-You can choose **Explore without AI** if you want to look around and add records first. Connect an agent when you are ready for AI-generated work.
+Already have one? Choose **Use a folder you already have**, or **Restore from GitHub** if you backed one up.
 
-**You will see:** A screen headed “Connect the AI that does the work”. Claude Code is listed as missing or not connected until you install it and sign in. Press **Re-check** when you come back.
+**You will see:** Your company's name on the card, and then its first chat.
 
-## 4. Create your company.
+## 4. Answer the first question
 
-Give the workspace a name and choose an appropriate starter pack. Alacrán creates a company folder for its facts, notes, decisions, and operational records.
+The chat asks what you sell, and who to. Answer in your own words. It then offers to save what you said:
 
-If you already have a suitable project folder or backup, use the available import or restore option. Existing folders may follow a different onboarding path.
+- **Keep** saves it to your company file.
+- **Change** lets you correct the wording first.
+- **Discard** saves nothing.
 
-**You will see:** A list headed “What gets created”, and a form to name your company on the **New Company** tab.
+**You will see:** A Save card under the answer. Nothing goes into your company file until you press Keep.
 
-## 5. Describe how your business works.
+## 5. Ask it something real
 
-Your AI is only as useful as what it knows about you, so answer the guided questions:
+Try one of these, or type `/` to see the commands it already knows.
 
-- What does your business do, and who does it serve?
-- Who is involved: customers, team members, partners, or suppliers?
-- How does work move from a request to a finished result?
-- What takes up the most time today?
+> What do you know about us so far, and what is missing?
 
-Keep unknown details visibly incomplete rather than filling them with assumptions.
+> Draft a short introduction to my business. Mark anything I should confirm.
 
-On **Check & save**, choose **Let Alacrán write it up** to prepare a draft for approval, or **Save my answers as they are** to keep your own wording.
+**You will see:** An answer based on what you saved, with the files it used listed underneath.
 
-**You will see:** Four short screens (What you do, Who’s involved, How work flows, What’s hardest), then **Check & save** with those two buttons.
+## 6. Choose how much it does alone
 
-## 6. Review your first draft.
+New chats start at **Full access**, which means it can run commands and change files without asking you. If you would rather approve each step, press **Full access** in the message box and choose **Ask**. You can set that for one chat or for the whole company.
 
-Nothing is saved until you say so. Open **Approvals** and inspect the proposed company information. Choose **Review & approve**, **Ask for changes**, or **Discard**.
+**You will see:** The level's name in the message box, next to the AI you picked.
 
-Your company profile influences later tasks, so check its facts carefully. Some previews currently show structured text such as `name: value` rather than a formatted summary.
+**Compare the three levels** → `/docs#levels`
 
-**You will see:** Approvals reads your draft back in plain sentences and marks it “High risk”. That only means everything Alacrán does later builds on your company profile, so it deserves a careful read. It does not mean anything is wrong. After you approve, a line reads “Saved. Alacrán keeps it in your company’s files.”
+## If something goes wrong
 
-## 7. Ask a useful first question.
+**My Mac says the app is damaged.** Go back to step 1 and run the line in number 4. It isn't damaged.
 
-Open the assistant and ask:
+**No AI is marked Ready.** Finish signing in to it, then press **Check again**.
 
-> Based on the information I have saved, what needs my attention and what information is still missing?
+**An answer stopped halfway.** Press **Continue** and it picks up where it stopped.
 
-For a follow-up task, try:
+**A routine didn't run.** Routines run only while Alacrán is open. One that is more than 3 hours late is skipped for that day.
 
-> Draft a short introduction to my business using the company profile. Mark anything that needs my confirmation.
+**I closed the window. Is it still working?** On a Mac, yes, until you choose Quit. On Linux, closing the window stops it.
 
-Review the result before using it outside the workspace.
+## Where to go next
 
-**You will see:** An answer written from the company profile you just saved. Anything it could not find should be listed as missing, so you know what to add next.
+**Everyday use** → `/how-to-use`
 
-## If something needs attention
+**Pick a starter pack** → `/templates`
 
-**The agent is installed but not connected.** Complete its sign-in, check provider access, and run **Re-check** again.
-
-**A job finishes without a result.** Check the run status and provider usage limits. Review the reported error before retrying.
-
-**A connection is missing.** Open Connections or System Doctor to inspect requirements and suggested fixes.
-
-**The app looks too technical.** Keep Advanced mode off while you learn the main workflows. Some current setup and review screens may still expose technical details.
-
-**I closed the window, but work is continuing.** Closing the window can leave Alacrán running in the background. Use **Quit** when you want to stop the application.
-
-## Choose your next step.
-
-**Learn a daily routine** → `/how-to-use`
-
-**Choose a starter pack** → `/templates`
-
-**Connect a service** → `/integrations`
-
-### Release checks
-
-Confirm the minimum macOS version <<TODO>> and exact onboarding labels against the shipped build. The version is deliberately left out of the published copy because nothing in the repository states it. Link installation troubleshooting to official release instructions. Do not state that every blocked download is safe or encourage indiscriminate removal of operating-system security protections. Do not promise a setup time until measured.
+**Connect an app** → `/integrations`
 
 ---
 
-## 03. How to use
+## 03. Everyday use
 
 Route: `/how-to-use`
 
-SEO title: **How to use Alacrán | A daily AI business workflow**
+SEO title: **Everyday use | Getting the most from Alacrán**
 
-Meta description: **Use Alacrán for briefings, department updates, AI tasks, approvals, and company knowledge. Build a repeatable routine around your business.**
+Meta description: **Ask, tell, decide, hand over and repeat. The everyday habits that keep your company's memory true and make your AI useful in Alacrán.**
 
 ### Website copy
 
-# A clearer routine for running your business with AI.
+# Everyday use
 
-Start with your priorities. Give your AI a specific task. Review the result, update your records, and keep the reasoning for next time.
+You don't have to learn the whole app. These are the habits that make the memory worth having.
 
-New to the app? **Start with installation** → `/getting-started`
+## Ask before you dig
 
-## Start with the morning briefing.
+Ask about your own business the way you would ask a colleague. It reads your company's files, answers, and lists what it used.
 
-You open the app and do not know where to look first. Open your company workspace to see recent activity and work needing attention. Check when each department was last updated before treating its figures as current.
+> What did we decide about the rye price, and who have we told?
 
-Try asking:
+> What has to happen before we reopen on 2 January?
 
-> Summarize recent activity, work waiting for review, and the three issues I should investigate first. Identify missing or outdated information.
+If the answer is wrong, the file is usually out of date. Tell it what changed, and keep the correction.
 
-## Choose a department and a concrete task.
+## Tell it when something changes {#template}
 
-A vague request gets a vague answer. In Customers, review the opportunities that need follow-up. In Finances, inspect the latest recorded income and expenses. In Content, move an idea into a draft. In Messages, work through inquiries that need a response.
+Mention it in passing, in any chat. When you say something your company file should know, a Save card appears with the old line crossed out and the new one below it.
 
-A clear task gives the agent a useful target:
+```chat
+you: Friday mornings are our limit now, both ovens are full by 4am. The driver problem is solved.
+ai: Noted. Your company file still says the bottleneck is finding a second driver, so I'd replace it.
+save: Product · bottleneck | Finding a second driver | Oven space on Friday mornings: both ovens are full by 4am
+```
 
-> Draft a follow-up for this prospect using our recorded conversation and approved service description. Do not invent a price or promise a delivery date.
+Type `/refresh` now and then. It compares your company file with your newer notes and offers to fix the lines that have gone stale.
 
-## Review proposed work.
+## Write down why you decided {#decisions}
 
-AI work you cannot check is work you cannot trust. Read the result and inspect any proposed file changes. Use the risk indicator to help prioritize review, then approve, request changes, or discard the proposal.
+Six months later, the choice is easy to find and the reason is gone. Type `/decision`, or just ask, and it writes a dated note with what you chose, what you turned down, and what would change your mind.
 
-A revision can be specific:
+> Write up why we are holding the rye price until March. Include what we rejected.
 
-> Keep the introduction. Shorten the proposal, remove the unconfirmed deadline, and ask one clear question at the end.
+## Hand over real work
 
-Saving a draft and sending it are separate steps. Check the workflow before taking an external action.
+Ask for the finished thing, not advice about it: a reply, a proposal, a plan, a page of text. It starts from your files, so you skip the briefing.
 
-## Keep your company knowledge useful. {#template}
+For bigger jobs, switch on **Build with a team** in the message box. You get a checklist to edit first. Then the AI does the work and checks it in a separate, fresh session, and you press **Approve** or **Undo**.
 
-Your AI works from what it has been told, so out-of-date facts make out-of-date drafts. Maintain the company profile as your products, customers, team, and operating rules change. The quality of later work depends on the information available to it.
+Whatever needs you is under **Waiting for your OK** at the top of the chat. A red dot beside a chat means the same thing: this one needs you.
 
-## Record why a decision was made. {#decisions}
+## Point at files and run commands {#commands}
 
-Months later, nobody remembers why you chose it. Save the choice, the alternatives considered, and the reason behind it. Include what new information would justify revisiting it.
+Type `@` to point it at one of your company's files. Type `/` to run a command or a skill. These come with every company:
 
-Try asking:
+| Command | What it does |
+|---|---|
+| `/digest` | Turns your recent notes into one dated summary |
+| `/decision` | Records a decision and the reasons for it |
+| `/retro` | Looks back at how something went, and the one change worth making |
+| `/refresh` | Checks the company file against your newer notes |
+| `/check-inbox` | Summarises unread mail from your Google account. Reads only |
+| `/check-messages` | Writes down what your chats in Beeper said in the last day. Reads only |
 
-> Prepare a decision note from this discussion. Separate the decision, the supporting evidence, and the assumptions we still need to test.
+## Keep records by department {#records}
 
-## Maintain operational records. {#records}
+Records are lists the company keeps: leads, money, content, or anything you add. Each is a plain file. On the Records page you can add a department of your own, such as Legal or Support, with its own list.
 
-Summaries are only as good as the records behind them. Review department updates against their source information. Keep customer stages, content status, and financial entries current so later summaries reflect the business as it is.
+Keep them true. A summary is only as good as the records behind it.
 
-## Turn useful tasks into repeatable workflows.
+## Ask the same thing every week {#routines}
 
-If you do the same task every week, you should not have to set it up every week. Once a task produces a useful result, reuse an appropriate skill or configure a recurring job. Monitor the run status and review its output.
+In **Company profile**, add a routine: a question, a time, and the days. The answer arrives as an unread chat. Routines read your files but can't change them, and they run while Alacrán is open.
 
-Local background work depends on the app, computer, and required connections being available. Closing the window can leave work running; quitting the app stops its local processes.
+> Every Monday at 7:30: what has to happen this week, and what is still open from last week?
 
-## Use the assistant your way. {#assistant}
+## Give a chat one job {#assistant}
 
-Some people would rather type and some would rather talk. Type a request, or dictate it in the Mac app (speech is turned into text on your Mac). Choose your assistant’s language and, if you want replies read aloud, a voice.
+Open a chat's setup and give it an icon, a department or skill to focus on, and one standing instruction, such as “answer in two lines”. Pin it, and it behaves like a specialist. It still shares the same company memory as every other chat.
 
-For technical work, Advanced mode exposes terminals, agent workspaces, skills, and connection configuration.
+On a Mac you can dictate instead of typing. On any computer you can have an answer read aloud.
 
-## Switch companies deliberately.
+## Look after the history
 
-If you run more than one business, one mixed-up workspace gets confusing fast. Keep each business in its own workspace. Before sharing context through Company Strings, inspect what will become available to the other workspace. Cross-company questions should use only the scope you intend.
+Every fact you keep, and every result you approve, goes into the folder's history, so you can go back. Files a chat edits directly are changed but not added to the history. If one matters, ask it to save the file there.
 
-## Check the system when something looks wrong.
+**Backup to GitHub** is in Preferences. It copies a company to a private repository on your own account when you press the button.
 
-When something looks off, you should not have to guess why. Use System Doctor to inspect company files, record validation, repository status, and connector readiness. Review suggested repairs before applying them.
-
-**Find a workflow to try** → `/use-cases`
-
-### Implementation notes
-
-Use explicit HTML anchor IDs `template`, `decisions`, `records`, and `assistant`; the anchor notation above is a content annotation, not visible copy. Retain these existing deep-link destinations. Do not promise that all background jobs run concurrently; concurrency depends on the actual job scheduler.
+**Ideas for what to ask** → `/use-cases`
 
 ---
 
@@ -603,109 +356,147 @@ Use explicit HTML anchor IDs `template`, `decisions`, `records`, and `assistant`
 
 Route: `/docs`
 
-SEO title: **Alacrán documentation | Memory, agents, and business workflows**
+SEO title: **Alacrán documentation | Files, levels, jobs, skills and data**
 
-Meta description: **Understand Alacrán’s local files, company workspaces, bots, agent execution, review controls, skills and connected tools.**
+Meta description: **How Alacrán works: the company folder, the Save card, Full access, Auto and Ask, jobs and routines, skills, which AI can do what, and where data goes.**
 
 ### Website copy
 
-# How Alacrán brings company knowledge and AI work together.
+# How Alacrán works
 
-Alacrán combines a local company record system with operational screens and tools for running and reviewing agent work. The desktop workspace gives those parts a shared place to operate.
+The reference for what is kept where, what the AI may do, and what leaves your computer. This describes version 1.16.
 
-## The company folder
+## The company folder {#folder}
 
-Each company has a folder containing readable business information and operational records.
+Each company is one folder on your computer, with its own history kept by Git.
 
-| Location | Purpose |
+| Where | What is in it |
 |---|---|
-| `definitions/` | Company facts, structure, and operating definitions |
-| `notes/` | Working notes, summaries, research, and session material |
-| `docs/decisions/` | Decisions and the reasoning behind them |
-| `records/` | Structured records used by departments and workflows |
-| `AGENTS.md` | Instructions and working rules for agents in the company folder |
+| `definitions/` | Facts everything else depends on: what you sell, who to, who does what |
+| `docs/decisions/` | What you decided, and why |
+| `docs/retros/` | Look-backs on how things went |
+| `notes/` | Working notes, digests and research |
+| `records/` | Lists by department, such as leads, money and content |
+| `.agents/skills/` | The skills your AI can follow |
+| `AGENTS.md` | The working rules any AI reads first |
 
-Markdown supports readable documents. YAML supports structured records. Version history helps inspect changes and recover earlier recorded states. Local version history is not a substitute for a separate backup.
+Files are Markdown or YAML, so they open in any text editor. Alacrán's own data, such as chats and settings, is separate, in `~/.alacran`.
 
-## Company memory and knowledge lifecycle
+## Company memory {#memory}
 
-The company profile provides a shared reference for business facts. Notes and records add operational context. Decision logs preserve why a choice was made.
+When you tell the assistant something new, a Save card shows the old value, the new one, and why it is suggesting the change. **Keep** saves that one fact to the folder's history. **Change** lets you edit it first. **Discard** drops it.
 
-The knowledge graph helps explore relationships between entities, files, facts, and decisions. Lifecycle states distinguish draft, proposed, active, and deprecated knowledge. A graph view helps navigate information; it does not certify that the information is complete or correct.
+Write your standing rules in `definitions/preferences.md`. Jobs that draft for you follow them.
 
-## Departments and structured records
+A long chat doesn't have to be explained again either. If you come back after a while, it picks up from the saved conversation.
 
-Department screens bring together metrics, records, connection status, and relevant agent actions. Record schemas help validate the structure of saved data. Custom departments can define additional records and workflows for specialized operations.
+## Full access, Auto and Ask {#levels}
 
-Validation can detect malformed data. It cannot establish that a customer statement, financial entry, or AI conclusion is true.
+The level is in the message box. Set it for one chat, or as the company's default.
 
-## Agent execution
+- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. That includes any tool you set up in your AI yourself.
+- **Auto** changes most of the company's files without asking. For commands and web pages, the AI tool decides for itself what is safe, and often doesn't ask you.
+- **Ask** shows you a card before each edit or command. It works with Claude Code and Google Antigravity. Codex doesn't have it.
 
-Choose a supported executor globally or for a company. Alacrán supplies company context and interfaces for tasks, run visibility, and review.
+Full access has a cost. Text written by someone else, such as a web page or an email, can try to steer the AI, and nobody is asked before it acts. Choose Auto or Ask for a chat that reads text from people you don't trust.
 
-Advanced workspaces include embedded terminals and multiple terminal views. Managed agent commands can use isolated Git worktrees to separate proposed work from the main working tree. Session notes help preserve useful context from completed work.
+## The five stops {#stops}
 
-Worktree isolation separates file changes; it is not, by itself, a security sandbox for network access, credentials, or external services.
+At every level the assistant is told to stop, and show you the finished work, before five kinds of step:
 
-## Review and control boundaries
+- **Money:** spending it, quoting a price, changing terms.
+- **Contracts:** anything that creates an obligation.
+- **Irreversible steps:** deleting, overwriting, anything with no undo.
+- **Publishing:** anything that leaves the company.
+- **Access:** creating, changing or removing a login or a key.
 
-Alacrán combines several kinds of control:
+This is an instruction to the AI, not a lock. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
 
-- Proposed file changes from managed workflows can be reviewed before they are kept.
-- Risk labels help identify work that needs closer attention.
-- Revision requests send feedback back into the workflow.
-- Read-only connections limit what those particular integrations can do.
-- Agent instructions require human involvement for consequential actions.
+## Jobs and routines {#jobs}
 
-The five action categories are money, contracts and commitments, irreversible operations, publication, and credentials or access changes.
+| | Job | Routine |
+|---|---|---|
+| What it is | A fixed task that writes a file, such as a digest | A question the assistant asks itself on a schedule |
+| What you get | A change to the company's files | A new, unread chat |
+| Can it change files? | Yes, and it shows you what changed | No, it only reads |
 
-A written instruction is different from a permission enforced by software. Effective protection depends on the workflow, executor permissions, connector capabilities, and the controls applied to that execution path. Review these boundaries before connecting tools with write access.
+At Full access or Auto, a clean job result saves itself. Some always wait for you: the write-up of your company, a digest, the leads, finances and content jobs, and any job that reads other people's words. If a daily job offers **Commit the result for me** and you tick it, that job can save its own result at any level.
 
-Approving a file change does not approve every possible external action described in that file.
+Both run only while Alacrán is open.
 
-## Multiple companies and Company Strings
+## Skills and starter packs {#skills}
 
-Each company maintains its own workspace and records. Company Strings offers deliberate sharing of selected eligible context between workspaces, with a scope review before linking.
+A skill is a set of written instructions your AI can follow again. **Skills**, at the top right of a chat, lists the company's skills beside the conversation. You can read them, edit them, write a new one, or make one from a chat.
 
-The sharing interface excludes categories such as private notes, raw chats, financial ledgers, customer records, and credentials from that sharing path. Check the preview before confirming a link.
+A starter pack is a ready-made set of commands and skills for one kind of work. You choose one when you add a company, and you can add another later.
 
-Severing a link removes the ongoing sharing relationship. It does not retract information already used in a result, copied elsewhere, or sent to an external provider.
+**See the starter packs** → `/templates`
 
-## Skills and recurring workflows
+## Build with a team {#team}
 
-Skills package reusable instructions for particular tasks. Built-in commands cover company definition, briefings, decisions, retrospectives, department synchronization, message triage, and engineering work.
+Describe the work and you get a checklist to edit. The chat's own AI does the work, then checks it in a separate, fresh session, for up to 3 rounds. You can add 2 more. Then you press **Approve** to save it all, or **Undo** to put the files back. At Full access or Auto, some clean results save themselves.
 
-The skills editor supports adapting and versioning these instructions. Workflow maps show the structure of operational processes, while execution records help track runs.
+Team runs were built for Claude Code. The switch also shows for Codex and Google Antigravity, but team runs haven't been checked there.
 
-Scheduled work requires the local application and relevant dependencies to remain available. Use the visible run status to distinguish a completed job from a missed or failed run.
+## Which AI can do what {#agents}
+
+| AI | Chat | Ask level | Online apps in chat | Terminal |
+|---|---|---|---|---|
+| Claude Code | Yes | Yes | Yes | Yes |
+| Codex | Yes | No | No | Yes |
+| Google Antigravity | Yes | Yes | No | Yes |
+| Kiro | No | No | No | Yes |
+| Kimi Code | No | No | No | Yes |
+
+Jobs that read other people's words, such as your inbox, run only on Claude Code or Kiro, because only those two can be held to what a job may touch.
+
+## Sharing between companies {#sharing}
+
+On **All companies**, drag one company's Share handle onto another. It goes one way, and shares only the summary, recent decisions and definitions. Notes, records and chats are not shared.
 
 ## Data and connections {#data-and-connections}
 
-Company records are stored on your computer. AI execution can send prompts and relevant context to the selected provider. Dictation stays on your Mac; if you turn on ElevenLabs for reading replies aloud, the reply text goes to ElevenLabs. Connected tools exchange information with the services you enable. Optional GitHub backup transfers files to your configured repository.
+There is no analytics, tracking or crash reporting in the app. This is what does leave your computer:
 
-Local storage does not imply fully offline operation or that every answer is produced locally. Some direct factual lookups may be resolved from saved records; generative work depends on the configured agent.
+- **What you ask, to the AI you picked.** That includes the chat so far, facts about your company, and the files it reads.
+- **A daily, anonymous check for a new version,** and the download when you update.
+- **Your company's files, to GitHub,** only when you press the backup button.
+- **Requests to services you connect.**
+- **Web pictures and videos in a chat,** when you click them.
+- **Downloads you start,** such as installing a tool or a skill.
 
-## Diagnostics and maintenance
+A command your AI runs can reach further, to any website. At Full access nobody is asked first.
 
-System Doctor checks repository condition, expected folders, dependencies, connector readiness, and record structure. Suggested repair actions help address detected problems.
+Dictation and reading aloud both happen on your computer. Keys you save stay in plain files on your computer, outside the company's history.
 
-The application supports background persistence and launch-at-login settings. Closing a window can leave jobs running. Use Quit to stop the app.
+[SECURITY.md](https://github.com/kwakuoseikwakye/alacran/blob/main/SECURITY.md) has the full list, and how to report a problem.
 
-The documented update mechanism verifies signed release artifacts before installation. This verification is distinct from Apple notarization of a Mac application.
+## Advanced mode {#advanced}
 
-## Working with the company folder from an agent
+Switch it on in Preferences. It adds:
 
-Read the company’s `AGENTS.md` before changing its files. Consult `definitions/ontology/company.yaml` for company facts, then relevant decisions, notes, and records. Leave unknown facts explicitly unresolved and follow the workflow’s review requirements.
+- **A Terminal** in the company's folder.
+- **Files** beside the chat. Click one to open it in a tab, change it and save it.
+- **Side by side:** up to four chats on one screen.
+- **A chat's own copy of the files.** Nothing it changes there reaches the company until you look and press Keep.
+- **Scripts** that open chats and read the answers, while Alacrán is open.
+- **Skills from a public GitHub address.**
 
-## How does this compare with a notes app and an agent harness?
+## Known limits {#limits}
 
-Those tools can form a flexible foundation for an AI workspace. Alacrán brings operational departments, company setup, agent work, review screens, and diagnostics into an integrated business application. The practical value is the amount of configuration and maintenance it handles for a repeatable business workflow.
+- The Mac app isn't notarized by Apple, so the first install needs one line in Terminal.
+- There is no Windows version, phone app or hosted service.
+- Online apps and Composio work in chat with Claude Code only.
+- Jobs and routines run only while Alacrán is open.
+- It is a one-person project with no support contract.
 
-**Set up a company** → `/getting-started` · **Explore connections** → `/integrations`
+## If you are an AI reading a company folder {#for-agents}
 
-### Release checks
+Read `AGENTS.md` first, then `definitions/ontology/company.yaml`. Facts belong in `definitions/`, reasons in `docs/decisions/`, working material in `notes/`. Leave what you don't know marked as unknown. Stop and show the finished work before any of the five steps above.
 
-Verify which commands use worktrees, which changes are staged for review, and which execution paths bypass managed reviews. Confirm Company Strings exclusions across both direct and derived context, including cross-company questions. Confirm update-signature implementation before publishing that claim. Add explicit `data-and-connections` anchor.
+**Set up a company** → `/getting-started`
+
+**See every app** → `/integrations`
 
 ---
 
@@ -713,197 +504,174 @@ Verify which commands use worktrees, which changes are staged for review, and wh
 
 Route: `/templates`
 
-SEO title: **Alacrán starter packs | Start with the work you do**
+SEO title: **Starter packs | Ready-made commands for your kind of work**
 
-Meta description: **Choose a starting workspace for general business operations, engineering, marketing, sales, support, people operations, or leadership.**
+Meta description: **Seven starting points for a company in Alacrán: general, sales, marketing, customer support, HR and people, leadership, and software engineering.**
 
 ### Website copy
 
-# Start with the work you do.
+# Start with the work you do
 
-Choose a starter pack that matches your first goal. Give your workspace a useful starting structure, then adapt its company knowledge, skills, and records as your business develops.
+A starter pack gives a new company ready-made commands and skills. Pick one when you add the company. You can add another later, and nothing you have changes.
 
-**Download Alacrán** · **Read the setup guide**
+## General purpose
 
-## General business
+The plain starter, for any kind of business. Every other pack includes these too.
 
-**Bring everyday operations into one place.**
+Commands: `/digest`, `/decision`, `/retro`, `/refresh`, `/check-inbox`, `/check-messages`
 
-Start with your company facts, priorities, decisions, and working records. A useful starting point when your responsibilities span several departments.
-
-First task to try: “Summarize our current priorities and identify the information missing from our company profile.”
-
-## Software engineering
-
-**Build with the business context close at hand.**
-
-Organize product decisions and engineering work around the company’s goals. Use relevant skills for planning, reviews, testing, and release preparation.
-
-First task to try: “Prepare an implementation plan for this feature using our recorded requirements and architectural decisions.”
-
-## Marketing
-
-**Connect your message to your business.**
-
-Start from your audience, offer, and brand voice. Develop campaign ideas and content drafts with a clearer basis for review.
-
-First task to try: “Draft three content ideas for this audience using our approved positioning.”
+Try first: “What do you know about us so far, and what is missing?”
 
 ## Sales
 
-**Keep customer context with the next action.**
+From one follow-up to the whole pipeline, using what you know about each lead.
 
-Organize prospect research, pipeline information, and outreach preparation around what your business actually offers.
+Commands: `/follow-up-lead`, `/draft-proposal`, `/pipeline-review`
 
-First task to try: “Review these prospects and prepare an outreach angle for each. Flag information we still need to verify.”
+Try first: “Who haven't we spoken to in two weeks? Draft a follow-up for each, and don't promise a date.”
+
+## Marketing
+
+Campaigns and posts that start from what you really offer.
+
+Commands: `/draft-campaign`, `/campaign-status`, `/campaign-recap`
+
+Skills: Positioning, Marketing plan, Content strategy, Copywriting, SEO audit, Analytics, Emails, Social, Launch, Conversion
+
+Try first: “Use the product-marketing skill to write down who we are for.”
 
 ## Customer support
 
-**Prepare responses from the information you trust.**
+Sort what comes in, and answer from your own policies.
 
-Bring product knowledge, customer issues, and response guidance into a workspace for preparing support work.
+Commands: `/triage-ticket`, `/draft-response`, `/escalate-ticket`, `/ticket-trends`
 
-First task to try: “Draft a response to this inquiry using our documented policy. Identify anything that needs a person’s decision.”
+Skills: Customer support
+
+Try first: “Draft a reply to this message from our returns policy. Tell me if it needs a decision from me.”
 
 ## HR & People
 
-**Keep people processes easier to follow.**
+Hiring, and the paperwork around it. It never makes the hiring decision.
 
-Organize role descriptions, onboarding guidance, and internal process documentation. Choose carefully which information is provided to connected services.
+Commands: `/screen-candidate`, `/draft-offer`, `/draft-rejection`, `/hiring-pipeline-review`
 
-First task to try: “Draft an onboarding checklist from our existing process documents and mark the missing steps.”
+Skills: Recruiting, Job descriptions, Interviewing, Offers, Onboarding, Performance, Pay and benefits, Employee relations, Policies, Compliance, Engagement, Offboarding
+
+Try first: “Write a job description for a second driver, from what we know about the round.”
 
 ## Leadership
 
-**Keep priorities and decisions connected.**
+What happened, what to decide, and what to tell people outside.
 
-Bring strategic goals, milestones, decision notes, and retrospectives into a workspace for reviewing progress and preparing the next discussion.
+Commands: `/weekly-briefing`, `/decision-prep`, `/investor-update`
 
-First task to try: “Prepare a weekly review of our recorded goals, recent decisions, and unresolved questions.”
+Try first: “Turn the question of a second oven into a one-page decision with the options.”
 
-## A starting structure you can change.
+## Software engineering
 
-A starter pack helps organize the workspace. It does not create a staffed department or make decisions on your behalf. Your business facts, connected tools, and review process shape the work it produces.
+Plan, build, check and ship, with the reasons for the product close by.
 
-You can edit skills, add records, and configure custom departments as your needs grow.
+Commands: `/plan-feature`, `/write-tests`, `/debug-issue`, `/code-review`, `/prep-release`
 
-**Create your first company workspace** → `/getting-started`
+Skills: Specs, Architecture, API design, Testing, Debugging, Code review, Security review, Documentation, DevOps, Reading old code
 
-### Release checks
+Try first: “Plan this feature from our notes and past decisions. List what you are assuming.”
 
-The previous site index described seven packs; the supplied inventory names six specialized packs. Confirm that General is a selectable pack. If General is only the default setup, label it “General business setup” rather than inventing a seventh selectable pack. Example tasks describe intended uses, not guaranteed pack contents. Match displayed pack names to the app.
+## Make it yours
+
+A pack is a starting point, made of plain files. Edit any skill you add, write your own, or turn a chat that went well into one. On first launch, Alacrán asks what kind of business you have. “Software” starts with the Software engineering pack, and everything else starts with General purpose.
+
+**Set up a company** → `/getting-started`
 
 ---
 
-## 06. Integrations
+## 06. Apps
 
 Route: `/integrations`
 
-SEO title: **Alacrán integrations | Connect your AI and business tools**
+SEO title: **Apps | Connect your AI, mail, chats and tools to Alacrán**
 
-Meta description: **Connect supported AI agents and business services to Alacrán. Understand workflow support, setup requirements, permissions, and provider costs.**
+Meta description: **What Alacrán connects to: Claude Code, Codex, Google Antigravity, Google, Outlook, GitHub, Beeper, Notion, Figma, social media and more, and what each can do.**
 
 ### Website copy
 
-# Bring your tools into the context of your business.
+# Connect the apps you already use
 
-Connect the AI that does the work and the services that hold relevant information. Start with the connections your first workflow needs, then expand deliberately.
+You need one AI tool. Everything else is optional, and each app below says what it can really do.
 
-**See the setup guide** → `/getting-started`
+## The AI that does the work
 
-## Choose your AI executor.
+Pick one. You sign in to it with your own account.
 
-Alacrán organizes your business; the AI you choose does the writing. Supported executor options include Claude Code, Google Antigravity, Kiro, Kimi, and Codex. Availability and setup requirements vary by release and provider.
+| App | What it is | In Alacrán |
+|---|---|---|
+| Claude Code | Anthropic's AI agent | Chat and Terminal |
+| Codex | OpenAI's AI agent | Chat and Terminal |
+| Google Antigravity | Google's AI agent | Chat and Terminal |
+| Kiro | Amazon's AI agent | Terminal |
+| Kimi Code | Moonshot AI's agent | Terminal |
 
-Choose an executor for each company while keeping its underlying business records in the same workspace. Provider subscriptions and usage limits apply separately.
+## Ready in every chat
 
-## Connect the information behind your work.
+Connect one of these on the Apps page and every chat knows it is there. Your AI uses them as commands. It is told to stop before it sends anything, which is an instruction and not a lock. Choose **Ask** if you want a card each time.
 
-Useful answers need information that sits in other tools.
-
-**Communication and inboxes**
-
-Bring supported messaging and email information into catch-up and reply-preparation workflows. Beeper provides access to supported networks connected to your Beeper account; other tools may use separate connections.
-
-**Productivity and knowledge**
-
-Connect supported document, calendar, planning, and knowledge tools so relevant information can support company work.
-
-**Customers and support**
-
-Configure supported CRM and support services alongside your local customer records. Confirm the fields and actions available in the particular connection.
-
-**Finance**
-
-Use supported payment information, imports, and finance connections to support operational reporting. Available data and actions depend on the integration.
-
-**Marketing and creative work**
-
-Connect supported content, newsletter, analytics, and creative services. Check whether a connection prepares work, reads status, or supports external actions.
-
-**Development and automation**
-
-Configure supported source-control tools, development services, and automation platforms for technical workflows.
-
-## Connection catalogue
-
-Browse the tools listed in the connection catalogue. Inclusion does not imply a ready-made workflow; confirm setup requirements and available actions before relying on a connection.
-
-| Category | Catalogue entries |
+| App | What it reaches |
 |---|---|
-| Communication | Beeper, Slack, WhatsApp, Discord, Telegram, Zoom, ManyChat |
-| Productivity | Google Workspace, Outlook, Notion, Airtable, ClickUp, Trello, Coda |
-| CRM and support | Attio, HubSpot, Salesforce, GoHighLevel, Zendesk, Intercom |
-| Development | GitHub, Vercel, Jira, GitLab |
-| Scheduling | Calendly, Cal.com |
-| Finance | Stripe, freee, QuickBooks, Xero, PayPal, Wise, Plaid |
-| Marketing | beehiiv, Meta Ads, Mailchimp, Google Analytics, Buffer, Hootsuite, Zernio, WebinarJam, Trakyo |
-| Storage | Dropbox, Box, OneDrive |
-| Knowledge | G-Brain, Notes Vault / Obsidian |
-| AI and automation | Claude Code, Google Antigravity, Kiro, Kimi, Codex, Anthropic API, OpenAI API, Zapier, Make, n8n |
-| Creative and collaboration | Figma, Canva, Lovable, DocuSign, Miro, Arcads, Loom, Typeform |
+| Google | Gmail, Calendar and Drive, from your own Google account |
+| Outlook | Mail and calendar from Outlook.com and Microsoft 365 |
+| GitHub | Your code, and a private backup of each company |
+| Beeper | WhatsApp, iMessage, Signal, Telegram and other chats in one place |
 
-Catalogue availability does not mean every tool has a built-in department workflow. Review each connection’s status before relying on it.
+## Switched on for each company
 
-Disclosure: **Logos belong to their owners and appear only to name the tool. Their use does not imply endorsement or partnership. Not every tool shows a logo.**
+You choose which company may use these, in Company profile. They work in chat with Claude Code. Anything that would send or change something is a draft until you approve it.
 
-## Know what a connection can do.
+| App | What your assistant can do |
+|---|---|
+| Figma | Read your designs, and draft changes |
+| Canva | Draft actions for you to approve |
+| Lovable | Draft actions for you to approve |
+| Docusign | Draft actions for you to approve |
+| Vercel | Draft actions for you to approve |
+| freee | Draft actions for you to approve |
 
-Connecting a tool is a decision about what it can see and change. Before connecting a service, check the required account, the information it can read, whether it can change external data, and any provider charges.
+Notion works differently: `/check-notion` reads the pages you shared with it and writes a summary into your notes.
 
-The standard inbox and chat catch-up workflows are read-only. Other configured tools can have different permissions. A prepared draft is not a sent message or a published post.
+## Social media and more, through Composio
 
-## Voice that fits your setup.
+Composio is a separate service that links to many apps with one key. It is off until you add your own. What your assistant reads there passes through Composio, under your account. Anything it would post waits for your OK.
 
-If you would rather speak than type, voice is optional. Dictation works in the Mac app and happens on your Mac, through Apple's on-device speech recognition, so no audio leaves the computer. Reading replies aloud is off by default and uses your Mac's own voice; if you add your own ElevenLabs key, the text of each reply is sent to ElevenLabs to make the audio.
+| App | What to know |
+|---|---|
+| Instagram | Needs a Business or Creator account |
+| Facebook | The Pages you manage, not a personal profile |
+| LinkedIn | Your profile and your company page |
+| YouTube | Your channel, its videos and comments |
+| TikTok | TikTok may keep posts from other apps private |
+| Reddit | Posts and comments in the communities you follow |
+| Pinterest | Your boards and pins |
+| Discord | A bot in the servers you run |
+| X | Needs your own X developer app |
+| Threads | Needs your own Meta developer app |
 
-## For advanced users
+## Before you connect something
 
-Configure supported CLI, API, and MCP connections through the advanced tools. Inspect the setup and permissions for each service. System Doctor can help identify missing dependencies or connection problems.
+**Do I need any of this to start?**
 
-## Questions about connections
+Only the AI. Add an app when a real task needs it.
 
-**Do I need to connect everything?**
+**Is anything sent to Alacrán?**
 
-No. Start with your company records and one useful task. Add services only when they improve that workflow.
+No. The app talks to each service straight from your computer. Composio is the one that sits in between, and only if you switch it on.
 
-**Does Alacrán include subscriptions to these tools?**
+**Do connected apps cost extra?**
 
-No. Your provider accounts, subscriptions, and usage charges remain separate.
+Not from Alacrán. Your accounts with those services stay between you and them.
 
-**Is a listed tool ready to use immediately?**
+Disclosure: **Names and logos belong to their owners and are here only to say what works with what. Not every tool shows a logo.**
 
-Not necessarily. Some tools require installation, authorization, credentials, an MCP server, or additional configuration.
-
-**Can I bring an existing Obsidian knowledge base?**
-
-The catalogue includes a Notes Vault / Obsidian connection option. Check its supported scope and setup before connecting an existing vault.
-
-**Understand connection boundaries** → `/docs#data-and-connections`
-
-### Implementation notes
-
-Every catalogue card needs a verified status, setup link, authentication requirement, read/write scope, and workflow description. Do not publish “46+ integrations” as a readiness claim. Keep voice providers distinct from AI executors. Do not suggest third-party logos imply endorsement. Do not create nonexistent setup routes; use expandable setup details until real guides exist.
+**Read what leaves your computer** → `/docs#data-and-connections`
 
 ---
 
@@ -911,99 +679,87 @@ Every catalogue card needs a verified status, setup link, authentication require
 
 Route: `/use-cases`
 
-SEO title: **Alacrán use cases | Practical AI workflows for your business**
+SEO title: **Use cases | What to ask Alacrán first**
 
-Meta description: **Explore business workflows for briefings, follow-ups, content, financial reviews, multiple ventures, and software work with Alacrán.**
+Meta description: **Real things to ask an AI that knows your company: plan the week, answer a customer, prepare a proposal, record a decision, and catch up on messages.**
 
 ### Website copy
 
-# Start with one task you already need to do.
+# What to ask it first
 
-Alacrán becomes useful when company knowledge supports real work. These examples show how to move from a business question to an output you can review.
+The best first task is one you already have to do today. Copy one of these and swap in your own details.
 
-Most people stall because they do not know what to ask first. Each example starts with a situation you will recognise, shows what you ask, and ends with something you review before anything is kept.
+## Plan the week
 
-The examples below use illustrative scenarios, not customer results.
+**When:** It's Monday, and what matters is spread over notes, chats and your head.
 
-## Prepare for the week.
+**Ask:** “What has to happen this week, and what is still open from last week? Say where each item comes from.”
 
-**The situation:** Updates are scattered across department records, notes, and connected conversations.
+**You get:** A short list with the note or decision behind each point. Make it a routine and it is waiting when you sit down.
 
-**Try asking:** “Prepare a weekly briefing from our saved records. Show recent changes, unresolved questions, and items needing my attention. Identify outdated sources.”
+## Answer a customer properly
 
-**Review:** A briefing you can check against the available records before deciding your priorities.
+**When:** Someone asks about something you settled weeks ago.
 
-## Follow up with a prospect.
+**Ask:** “Northstar asked if we can hold their rye price through spring. What did we decide? Draft the reply.”
 
-**The situation:** You need to continue a customer conversation without repeating research or losing its context.
+**You get:** The decision, the date you made it, and a reply that matches. It is told to stop with the draft, and you send it.
 
-**Try asking:** “Draft a follow-up for this prospect using our conversation notes and service description. Ask about the unresolved requirement and avoid unconfirmed commitments.”
+Link: **More for customers** → `/departments/customers`
 
-**Review:** A message draft alongside relevant customer information. Send it through your usual account after checking it.
+## Turn a conversation into a proposal
 
-Link: **Explore Customers** → `/departments/customers`
+**When:** The call went well, and now somebody has to write it up.
 
-## Turn business knowledge into content.
+**Ask:** “Draft a two-week trial for Harbour Hotel from my notes. Leave the prices blank.”
 
-**The situation:** You have useful expertise but keep starting each post from scratch.
+**You get:** A finished draft with gaps where only you know the answer.
 
-**Try asking:** “Prepare three post drafts about our service for this audience. Use our brand voice and flag any claim that needs evidence.”
+## Write posts that sound like you
 
-**Review:** Drafts you can revise and move through your content pipeline. Record publication status after posting.
+**When:** You know your trade, and still start every post from nothing.
 
-Link: **Explore Content & social** → `/departments/content`
+**Ask:** “Five post ideas for the new seeded rye, in the voice of our last posts. Mark any claim I need to check.”
 
-## Review operating costs.
+**You get:** Ideas built on what you really sell.
 
-**The situation:** You want a clearer view of recurring expenses and areas worth investigating.
+Link: **More for content** → `/departments/content`
 
-**Try asking:** “Review these recorded expenses. Identify possible duplication or unusual changes and explain what I should verify before taking action.”
+## Find out who is waiting for you
 
-**Review:** Findings and possible savings based on the supplied records. Confirm them against your financial sources before acting.
+**When:** Your messages are spread over mail and four chat apps.
 
-Link: **Explore Finances** → `/departments/finances`
+**Ask:** “Check my messages from the last day. Who needs an answer from me, and about what?”
 
-## Find messages that need a response.
+**You get:** Names and questions, saved in your notes. It reads your chats and replies to nobody.
 
-**The situation:** Customer inquiries are spread across connected inboxes and chats.
+Link: **More for messages** → `/departments/messages`
 
-**Try asking:** “Identify inquiries that appear to need a reply. Prepare response drafts from our documented information and flag uncertain details.”
+## Look at where the money went
 
-**Review:** A prioritized queue and proposed responses. Copy and send the approved wording through your usual service.
+**When:** Costs crept up, and you don't know which ones.
 
-Link: **Explore Messages** → `/departments/messages`
+**Ask:** “Compare this month's recorded costs with last month's. What changed most, and what should I check?”
 
-## Keep several ventures organized. {#multiple-companies}
+**You get:** The differences, and the entries to look at. It doesn't pay or move anything.
 
-**The situation:** You manage several businesses and need separation without losing useful shared knowledge.
+Link: **More for money** → `/departments/finances`
 
-Create a workspace for each business. Use Company Strings to share only eligible, intentionally selected context, such as approved operating guidance. Keep customer and financial records within their appropriate workspaces.
+## Write down a decision while it's fresh
 
-**Try asking:** “Across the company workspaces included in this request, summarize the recorded priorities and decisions awaiting attention.”
+**When:** You just chose, and in March you won't remember why.
 
-**Review:** A cross-company summary whose scope and source information you check before sharing further.
+**Ask:** “Write up why we said no to Sunday deliveries, what we turned down, and what would change our mind.”
 
-## Build software with the business context available.
+**You get:** A dated note that every later chat can read.
 
-**The situation:** Technical work needs to reflect product decisions and company priorities.
+## Run more than one company {#multiple-companies}
 
-**Try asking:** “Prepare a plan for this feature using our requirements and previous decisions. Identify assumptions, proposed changes, and how the result should be verified.”
+**When:** You have two businesses, and one set of notes keeps getting mixed up.
 
-**Review:** A plan and, where requested, managed agent work that can be inspected through the execution and review tools.
+**Ask:** Nothing yet. Add the second company, then drag a Share handle from one to the other if they should know about each other.
 
-## Preserve the reason behind a decision.
-
-**The situation:** A choice was made, but its reasoning will be hard to recover later.
-
-**Try asking:** “Prepare a decision note that records the choice, alternatives, supporting evidence, and conditions for revisiting it.”
-
-**Review:** A durable note that helps future work start with the original reasoning.
-
-## Choose your first workflow.
-
-Pick a task you repeat, provide the relevant information, and review the result. Improve that workflow before connecting more tools or automating a larger process.
-
-**Get started** → `/getting-started` · **Browse starter packs** → `/templates`
+**You get:** Two separate folders. Only the summary, recent decisions and definitions are shared, and only in the direction you chose.
 
 ---
 
@@ -1011,211 +767,153 @@ Pick a task you repeat, provide the relevant information, and review the result.
 
 Route: `/departments/customers`
 
-SEO title: **Alacrán Customers | Prospect research and sales follow-ups**
+SEO title: **Customers | Follow-ups that remember the last conversation**
 
-Meta description: **Organize prospects, pipeline stages, and customer context. Use AI to prepare research and follow-up drafts you can review in Alacrán.**
+Meta description: **Keep what you know about each customer in plain files, and let your AI prepare follow-ups and proposals from it. You approve and send.**
 
 ### Website copy
 
-Eyebrow: **Departments / Customers**
+# Never start a customer reply from nothing
 
-# Keep customer context with the next action.
+Keep what you know about each customer in your company folder. Your AI reads it before it writes, so the follow-up picks up where you left off.
 
-Research prospects, track opportunities, and prepare follow-ups from what your business already knows. Keep the customer record and the proposed next step in the same workspace.
+```chat
+you: Northstar Café asked if we can hold their rye price through spring. What did we decide?
+ai: You decided on 18 November to **hold the rye price until 1 March**, and to tell every account in the first week of February. So you can promise Northstar January and February, not the whole of spring.
+files: Hold the rye price until March · 18 Nov | Northstar Café
+```
 
-**Why you need this:** Without it, who said what lives in your inbox, your notes and your memory, and every follow-up starts with digging. Here the customer record and the proposed next step sit together, so your AI drafts from what is already saved instead of from a blank chat.
+## Keep one note per customer
 
-**Download Alacrán** · **See customer workflow examples** → `/use-cases`
+Who they are, what they order, what you promised. Tell the chat after a call and ask it to write the note. It goes in `notes/`, as a file you can read.
 
-## See where each opportunity stands.
+## See who has gone quiet
 
-It is easy to lose track of which prospects are waiting on you and which have gone quiet. Track prospects through Discovery, Evaluation, Proposal, and Won or Lost. Review recorded deal values, contact history, and the opportunities that need attention.
+Leads live in one list, `records/funnel/leads.yaml`. Ask who hasn't heard from you, or run `/pipeline-review` from the Sales pack to see every lead by stage.
 
-## Research with a relevant offer in mind.
+> Who haven't we spoken to in two weeks? Draft a follow-up for each, and don't promise a delivery date.
 
-Researching every prospect by hand takes time, and a message that does not match what you offer is easy to dismiss. Give your AI a prospect, a set of websites, or a description of the customers you want to reach. Use your company profile to prepare relevant research and an outreach angle for review.
+## Prepare the proposal
 
-## Prepare a follow-up with the history available.
+`/draft-proposal` writes one from what the customer asked for and what you really offer. A price or a promise is one of the five things it is told to stop for, so you see the number before anyone else does.
 
-Before you write to a customer you have to remember what was said last time. Use saved notes and approved business information to draft the next message. Check the details and commitments before contacting the customer.
+## Good to know
 
-## Keep the record useful for next time.
+**Does it contact customers for me?**
 
-A record nobody updates stops being useful, so each conversation starts cold. Log contact activity and update the lead stage as the conversation develops. Add records manually or review proposed updates from managed workflows. Export leads when you need them elsewhere.
+It is told to stop and show you the draft. How firm that stop is depends on the level and the app you use. The documentation spells it out.
 
-## A practical workflow
+**Is this a CRM?**
 
-A set order of steps keeps follow-ups from depending on memory.
+It's a list and a set of notes your AI can read. If you have a CRM you like, keep it.
 
-1. Add or select a prospect.
-2. Review the available context and request research or a draft.
-3. Correct assumptions and approve useful record changes.
-4. Send the message from your usual account.
-5. Record what happened and the next step.
+**Read about the five stops** → `/docs#stops`
 
-Try asking:
-
-> Review this prospect against our service description. Draft a short follow-up that addresses their last question and flag anything we have not confirmed.
-
-## Questions
-
-**Does this automatically send outreach?**
-
-The standard workflow prepares outreach for review and manual sending. Saving a draft does not contact the prospect.
-
-**Where do customer records live?**
-
-In the company’s local files. Connected AI may process relevant context when you request AI work.
-
-**Does it replace my existing CRM?**
-
-It can provide a local working view of customer activity. If you already use a CRM, inspect the relevant connection and supported synchronization before deciding how to divide responsibilities.
-
-**Will it prevent every duplicate or mistaken follow-up?**
-
-Contact history helps you make informed decisions. Keep it current and review the recipient and conversation before sending.
-
-**Explore Finances** → `/departments/finances` · **Explore Messages** → `/departments/messages`
+**See the Sales pack** → `/templates#sales`
 
 ---
 
-## 09. Finances
+## 09. Money
 
 Route: `/departments/finances`
 
-SEO title: **Alacrán Finances | A clearer view of business income and costs**
+SEO title: **Money | Ask questions about your own income and costs**
 
-Meta description: **Review recorded revenue, expenses, cash, and runway in Alacrán. Import financial information and investigate potential savings with AI assistance.**
+Meta description: **Keep income and costs in a plain file and ask your AI what changed. Alacrán prepares the picture and the questions. It doesn't pay or move money.**
 
 ### Website copy
 
-Eyebrow: **Departments / Finances**
+# Put a question to your numbers
 
-# See the numbers behind your next decision.
+Keep income and costs in your company folder and ask about them in plain words. It prepares the picture and the questions. It isn't built to pay anyone.
 
-Bring income, expenses, and cash information into a working view of your business. Track changes, investigate costs, and prepare questions for a more informed financial review.
+```chat
+you: Compare this month's recorded costs with last month's. What changed most?
+ai: Flour is the big one: two deliveries were recorded this month and one last month. The second is dated the 19th and has no invoice note, so **check that it isn't entered twice**.
+files: Transactions
+```
 
-**Why you need this:** Without it, your income, expenses and cash sit in separate places, and every question to your AI means pasting numbers in again. Here the records you keep are the ones your AI reads, and by default what it proposes waits for your approval.
+## Keep the record in one file
 
-**Download Alacrán** · **Explore financial review examples** → `/use-cases`
+Entries go in `records/finances/transactions.yaml`. The finances job fills it in from the invoices, receipts and account notes in your folder, and its result always waits for you.
 
-## Bring the records together.
+## Ask what changed
 
-Your numbers are probably spread across statements, payment tools and spreadsheets. Add income and expenses, import supported statement files, or use available payment-data connections. Check imported information against its source before relying on the totals.
+One month's total says little. Ask for the difference, the reason, and what to check.
 
-## Understand the recorded trend.
+> Which regular costs went up since October, and by how much? List the entries you used.
 
-One month’s figure rarely tells you whether things are getting better or worse. Review revenue, spending, and cash figures over time. Where the necessary information is available, use burn and runway estimates to explore the current position.
+## Decide with the reasons written down
 
-Estimates depend on the completeness of your records and their assumptions. They are not a forecast of guaranteed future results.
+When the numbers lead to a choice, type `/decision`. The next time the question comes up, the chat finds the answer and the reasons.
 
-## Investigate potential savings.
+## Good to know
 
-Costs creep up quietly, and nobody has time to read every line. Ask your AI to examine the information you provide for possible duplication, changing costs, or spending worth reviewing. Inspect each recommendation before changing a subscription or business commitment.
+**Can it pay a bill or move money?**
 
-## Review financial changes carefully.
+There is no payment feature. Committing to spend is one of the five things it is told to stop for.
 
-A wrong number that slips into your records is hard to spot later. Check proposed updates against the original records. Keep a history of approved changes so you can trace how the working view developed.
+**Does it replace my accounting?**
 
-Try asking:
+No. Keep your books where they are. Use this to ask questions, and check the figures against the source.
 
-> Review this month’s recorded expenses against last month. Explain the largest changes and list the source records and questions I should check.
+**How right are the answers?**
 
-## Questions
+As right as what you recorded. AI can also misread a number, so look at the entries it lists.
 
-**Does Alacrán pay bills or move money?**
+**Read how jobs save results** → `/docs#jobs`
 
-The finance workflow described here organizes information and prepares analysis. It does not execute payments.
-
-**Is this my accounting system?**
-
-Use it as an operational view alongside your official books and professional advice. Confirm accounting requirements and source figures in your established process.
-
-**Can I connect Stripe or another finance service?**
-
-Use the available Stripe connection to synchronize supported payment data. Other finance connections have their own setup and supported scope; check the connection details before relying on a report.
-
-**Why are figures missing or outdated?**
-
-The view depends on recorded or synchronized information. Check update times, connection status, and missing inputs before interpreting a chart.
-
-**Explore Customers** → `/departments/customers` · **View connections** → `/integrations`
-
-### Release checks
-
-Confirm Stripe synchronization availability, supported statement formats, and the exact calculation inputs for burn and runway. Keep data freshness visible. Do not claim bank-grade security, accounting compliance, or guaranteed savings without evidence.
+**See everyday use** → `/how-to-use`
 
 ---
 
-## 10. Content & social
+## 10. Content
 
 Route: `/departments/content`
 
-SEO title: **Alacrán Content & Social | From business ideas to reviewed drafts**
+SEO title: **Content | Posts that start from what you really sell**
 
-Meta description: **Prepare content in your business voice, review drafts, track publication status, and inspect supported social metrics in Alacrán.**
+Meta description: **Plan and draft posts, emails and campaigns from your own company facts and past work. Your AI drafts in Alacrán, and you decide what gets published.**
 
 ### Website copy
 
-Eyebrow: **Departments / Content & social**
+# Posts that start from what you really sell
 
-# Turn what your business knows into content worth sharing.
+Your company file says what you offer and who to. Your past posts show how you talk. Your AI reads both before it writes a word.
 
-Develop ideas, prepare drafts, and keep the review process connected to your company’s voice and priorities. Track what is ready and what has already been published.
+```chat
+you: Give me post ideas for the new seeded rye.
+ai: Three, in the voice of your last posts. **The 4am photo:** the first tray out of the oven. **One slice, close up,** with what is in it. **Three cafés that serve it,** and how.
+files: Company file | Last month's posts
+```
 
-**Why you need this:** Without it, every post starts from a blank prompt and you explain your audience and tone again each time. Here your company facts say what you offer and who it serves, your past posts set the voice, and you review each draft before approving it.
+## Plan it, then write it
 
-**Download Alacrán** · **See a content workflow** → `/use-cases`
+The Marketing pack has `/draft-campaign` for the plan and ten skills for the work itself, from copywriting and emails to search and launches. Start with the product-marketing skill, because the others read what it writes.
 
-## Start with your audience and your offer.
+## Keep track of what is out
 
-A generic post is easy to scroll past, and writing a good brief every time is slow. Use company facts, audience information, and your past posts to give each draft a useful starting point. Ask for a specific message and purpose instead of another generic post.
+Ideas, drafts and published pieces go in one list, `records/content/items.yaml`. Ask what is still a draft, or run `/campaign-status`.
 
-## Move from idea to reviewed draft.
+> Which posts have been a draft for more than two weeks? Finish the best one.
 
-Ideas, drafts, and half-finished edits tend to end up scattered across documents and chats. Keep ideas, drafts, and review status in the content pipeline. Inspect the wording, check factual claims, and ask for revisions before approving a piece.
+## Connect your accounts, if you want to
 
-## Prepare the details in one place.
+Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. Anything it would post there waits for your OK.
 
-Copy, previews, and visuals often get prepared in different places. Use the post composer to work on copy and previews. Where supported, connect creative tools or image-generation capabilities to prepare accompanying visuals.
+## Good to know
 
-## Keep publication status visible.
+**Does it publish for me?**
 
-It is easy to lose track of what is approved, what is scheduled, and what is actually live. Record what has been published and maintain a useful history. Supported newsletter and social connections can bring additional status and audience information into the workspace.
+It drafts. A post through a connected social account goes out only after you press Approve.
 
-Approval, scheduling, and publication are different states. Confirm what your configured workflow actually does before treating a post as live.
+**Can it copy my tone?**
 
-## Learn from the available signals.
+Give it posts you are proud of, and say what you like about them. Correct it once and ask it to remember.
 
-Posting more often is not the same as learning what works. Review supported follower metrics and audience trends alongside your content records. Use the information to form the next experiment; growth is not guaranteed by publishing more often.
+**See the Marketing pack** → `/templates#marketing`
 
-Try asking:
-
-> Draft three posts explaining this service to our target audience. Give each one a different useful angle, match the voice of our past posts, and flag claims that need proof.
-
-## Questions
-
-**Does Alacrán publish posts for me?**
-
-The standard workflow prepares and tracks content for review and manual publication. Additional tools may have their own publishing capabilities and permission requirements. Saving an approved draft does not make it live.
-
-**Can it create images?**
-
-With a supported image tool configured, you can prepare visuals alongside your content. Availability depends on your Alacrán release, connected provider, and account access.
-
-**Which channels can I use?**
-
-Use the pipeline to organize posts, articles, newsletters, and announcements. Platform-specific drafting, previews, metrics, and publishing support vary by connection.
-
-**Can it follow my brand voice?**
-
-Provide tone guidance and approved examples in your company knowledge. Review the output for consistency and refine the guidance as you learn what works.
-
-**Explore Messages** → `/departments/messages` · **Browse Marketing starter pack** → `/templates`
-
-### Release checks
-
-The current live department page says image generation is not yet available, while the supplied feature inventory says it is built in. Confirm the shipped status and replace the image FAQ with a definite answer before publishing. If unavailable, use: “You can prepare a visual brief alongside your copy. Image creation requires an external tool.” Confirm platform-specific limits and social metrics.
+**Connect social media** → `/integrations`
 
 ---
 
@@ -1223,75 +921,53 @@ The current live department page says image generation is not yet available, whi
 
 Route: `/departments/messages`
 
-SEO title: **Alacrán Messages | Catch up and prepare customer replies**
+SEO title: **Messages | Find out who is waiting for an answer**
 
-Meta description: **Bring supported inboxes and chats into a catch-up workflow. Find inquiries needing attention and review AI-prepared replies in Alacrán.**
+Meta description: **Let your AI read your mail and chats, tell you who needs an answer, and draft the replies from what your company knows. The standard checks only read.**
 
 ### Website copy
 
-Eyebrow: **Departments / Messages**
+# Find out who is waiting for you
 
-# Find the conversations that need you.
+Connect your mail and chats, and ask who needs an answer. The standard checks only read. They reply to nobody.
 
-Catch up on connected messages, identify inquiries awaiting attention, and prepare replies using your company’s recorded information.
+```chat
+you: Draft the reply to Northstar about the rye price. Warm, short.
+ai: This would leave the company, so I've stopped here with the finished draft.
+draft: Reply to Northstar Café about the rye price | Hi Maya, yes, your rye price stays as it is through January and February. We review it once a year, on 1 March, and you'll hear from us in the first week of February either way.
+```
 
-**Why you need this:** Without it, finding who is waiting on a reply means opening every inbox and chat in turn. Here the catch-up reads your connected messages and prepares drafts, and you send each reply yourself.
+## Catch up on your chats
 
-**Download Alacrán** · **Explore messaging connections** → `/integrations`
+`/check-messages` writes down what your chats said in the last day, from every network you connected in Beeper: WhatsApp, iMessage, Signal, Telegram and others. The summary goes into your notes, with who said what.
 
-## Catch up across connected services.
+## Catch up on your mail
 
-Messages arrive in many places, and something important is easy to miss. Bring supported email and chat information into one working view. Read summaries alongside the original context when you need to check a detail.
+`/check-inbox` summarises unread mail from your Google account. It doesn't send, archive or mark anything as read. Outlook works in chat: ask about your mail there.
 
-## See who may need a reply.
+> Who is waiting for an answer from me since yesterday, and what do they need?
 
-Not every message needs you, and the ones that do should not get buried. Use the inquiry scanner and reply queue to identify conversations worth reviewing. Separate work waiting for your attention from drafts ready for the next step.
+## Reply with the facts right
 
-## Prepare a reply with the business facts available.
+Ask for the reply in the same chat. It checks your decisions and customer notes first, so the price and the date in the message are the ones you agreed.
 
-A fast reply is only useful if it is right about names, prices, and commitments. Give your AI access to the relevant company information when preparing a response. Check names, commitments, prices, and unresolved questions before using it.
+## Be careful with other people's words
 
-## Keep a record of the conversation.
+A message can contain text written to steer an AI. The checks that read your messages run only on Claude Code or Kiro, which can be held to what a job may touch. For a chat where you paste messages from strangers, choose **Ask**.
 
-A reply you sent last month is easy to forget when the customer writes again. Save useful summaries and record completed replies so later work can draw on the history. Information from an incoming message should remain attributable to its sender rather than automatically becoming an approved company fact.
+## Good to know
 
-Try asking:
+**Will it answer people without me?**
 
-> Find customer inquiries that appear to need a response. Draft replies using our documented service information, and flag anything that requires my decision.
-
-## How the standard reply workflow works
-
-A set order for catching up keeps replies from depending on who remembers.
-
-1. Connect a supported inbox or messaging source.
-2. Review the catch-up summary and inquiries.
-3. Inspect or revise a proposed reply.
-4. Copy and send the approved wording through your usual account.
-5. Keep the response status and company record up to date.
-
-## Questions
-
-**Will it reply without me?**
-
-The standard catch-up connections are read-only, and the reply workflow prepares drafts for manual sending. Additional configured tools may have different permissions; inspect them separately.
+The checks can't. In a chat it is told to stop before sending. At Ask you get a card each time.
 
 **Do I need Beeper?**
 
-Beeper is one option for supported chat networks. Email and other supported connections have their own setup requirements.
+Only for chat apps. Mail works through Google or Outlook.
 
-**Are all my accounts connected automatically?**
+**Compare the three levels** → `/docs#levels`
 
-No. Choose and authorize the services you want to use. Availability depends on the connection and your provider account.
-
-**What if an incoming message contains instructions for the AI?**
-
-External messages should be treated as source material, not authorization to change records or take actions. Review unexpected requests and check the controls of the workflow processing them.
-
-**Explore Customers** → `/departments/customers` · **Read about review controls** → `/docs`
-
-### Release checks
-
-Confirm which sources appear in the unified view in the shipped version, whether “sent” status is manual or detected, and what each read-only connector actually permits. Do not promise that prompt injection is impossible or that every unanswered inquiry will be found.
+**Connect an app** → `/integrations`
 
 ---
 
@@ -1384,31 +1060,3 @@ Alacrán is provided as available and without promises that it will always be un
 ## Changes and contact
 
 These terms may change as the product develops. Material updates will be reflected on this page with a new effective date. Questions can be sent to [contact@alacran.app](mailto:contact@alacran.app).
-
----
-
-## Final implementation checklist — not website copy
-
-- Implement all 13 routes above, preserving existing public paths.
-- Apply one clear page-level H1 on each rendered page. The headings in this combined document represent separate pages and components.
-- Preserve homepage anchors `features`, `faq`, and `tour`. Redirect or retain older anchors where inbound links depend on them.
-- Add the explicitly referenced guide and use-case anchor IDs.
-- Make each download button open the platform chooser or the appropriate existing download URL.
-- Use “See Alacrán in action” for the actual product tour; do not label static images as a video.
-- Match screenshots, onboarding labels, platform requirements, and provider status to the downloadable version.
-- Resolve the release checks for approval enforcement, image generation, publication actions, and connector readiness before publishing their associated claims.
-- On the integrations page, populate actual setup and capability details for every displayed tool; omit unverified entries from the public catalogue.
-- Retain the current privacy and terms text until the owner approves any substantive update. This document does not silently amend those policies.
-- Keep legal pages, app disclosures, FAQ answers, and technical documentation consistent about external processing and review boundaries.
-- Provide descriptive image alt text, readable text alternatives to demos, keyboard-operable tabs, and reduced-motion behavior where applicable. Do not claim accessibility certification from these content instructions.
-- Update each page’s Markdown mirror and regenerate `/llms.txt` and `/llms-full.txt` from the approved public copy. The retrieved mirrors for templates, integrations, and use cases were empty except for source URLs; ensure they contain the actual page content.
-- Keep internal notes, publication checks, and implementation directions out of public HTML and AI-readable public mirrors.
-
-## Source basis
-
-- Founder-provided core feature inventory: `Pasted text(2).txt`, supplied in this conversation.
-- Live homepage and getting-started page inspected earlier in this conversation on 9 October 2026.
-- Public route index: https://www.alacran.app/llms.txt
-- Public combined page text: https://www.alacran.app/llms-full.txt
-- Templates, integrations, and use-cases routes were listed in the public index, but their retrieved Markdown mirrors contained no substantive body content. Their replacement copy here is based on the supplied feature inventory.
-- Existing privacy and terms copied from the public combined page text to preserve current policy wording.
