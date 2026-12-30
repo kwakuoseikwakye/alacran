@@ -18,7 +18,7 @@ This file is the single source of the words on www.alacran.app. `landing/build-s
 
 ## What people search for, and which page answers it (not published)
 
-From Google's own search suggestions, 29 December 2026. They show how people word a question, not how many ask it. Put the words in the title and the first sentence, once. Don't repeat them down the page.
+From Google's own search suggestions, 29 and 30 December 2026. They show how people word a question, not how many ask it. Put the words in the title and the first sentence, once. Don't repeat them down the page.
 
 | People type | Page |
 |---|---|
@@ -26,6 +26,9 @@ From Google's own search suggestions, 29 December 2026. They show how people wor
 | claude code for non coders, claude code for business owners, claude code gui | `/guides/claude-code-for-business` |
 | claude cowork alternative open source, claude cowork alternative free | `/guides/claude-cowork-alternative` |
 | claude code desktop app linux, codex desktop app linux, codex gui for linux, claude cowork linux | `/guides/claude-code-codex-linux` |
+| grok bot alternative, grok bot open source alternative, grok bot free alternative, grok bot for small business | `/guides/grok-bot-alternative` |
+| openmausbot vs, mausbot review | `/guides/openmausbot-vs-alacran` |
+| grok bot vs muse vs dots, meta muse alternatives, openclaw alternatives for business, hermes agent alternatives, claude cowork vs grok bot | `/guides/ai-agents-compared` |
 | ai assistant for small business owners, best ai for small business | `/use-cases` |
 | ai whatsapp summary, summarize unread emails | `/departments/messages` |
 | ai for small business marketing, ai for small business social media | `/departments/content` |
@@ -419,6 +422,7 @@ It is a good fit if:
 Look for something else if:
 
 - You use Windows, or want to work from your phone.
+- You want an AI that carries on while your computer is off. [These do](/guides/ai-agents-compared).
 - You need a whole team working in one shared account.
 - You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.
 - You need a CRM, accounting software, or a company to call for support.
@@ -1327,6 +1331,8 @@ A company in Alacrán is an ordinary folder. Cowork can work in folders you conn
 
 **See what is in the folder** → `/docs#folder`
 
+**Compare nine AI agents** → `/guides/ai-agents-compared`
+
 ## Questions people ask {#questions}
 
 **Is there a free alternative to Claude Cowork?**
@@ -1411,3 +1417,214 @@ There is no package for them. The source code is on GitHub if you want to build 
 Alacrán is, and it is open source. The AI account you use with it may cost money.
 
 Disclosure: **Claude, Codex and ChatGPT belong to their owners. Alacrán is independent and not connected to Anthropic or OpenAI.**
+
+---
+
+## 18. Guide: an alternative to Grok Bot
+
+Route: `/guides/grok-bot-alternative`
+
+SEO title: **Grok Bot alternative: free, open source, for your business**
+
+Meta description: **How Alacrán compares with Grok Bot: price, which AI you can use, where your business's memory is kept, and when Grok Bot is the better choice.**
+
+### Website copy
+
+# A free, open-source alternative to Grok Bot
+
+Grok Bot gives you AI bots that work on a computer in the cloud, even while yours is off. Alacrán does a smaller job: it gives the AI you already use a memory of your business, in files on your own computer.
+
+## Side by side {#compare}
+
+We make Alacrán, so we are not neutral. What this page says about Grok Bot comes from its own [questions and answers](https://docs.grok.com/grok-bot/faq), [guide to bots](https://docs.grok.com/grok-bot/bots) and [price list](https://grok.com/pricing), read on 30 December 2026.
+
+| | Alacrán | Grok Bot |
+|---|---|---|
+| Price | The app is free. Your AI account may cost money | Part of the Premium plan, $30 a month, and the plans above it |
+| AI you can use | Claude Code, Codex or Google Antigravity. You pick | It picks the model for each task |
+| Runs on | Mac, Debian and Ubuntu | Mac, Windows, Linux, iPhone and Android |
+| Where the work happens | On your computer, while Alacrán is open | On its own computer in the cloud, day and night |
+| Where the memory is | In plain files you can open, correct and copy | With the bot. You ask it what it remembers, and tell it what to change or forget |
+| Before it acts | You choose one of three levels. The default, Full access, asks least | You choose which actions need a yes |
+| Source code | Open, MIT licence | We found no public source code |
+
+## Choose Grok Bot if {#grok-bot}
+
+- You want work to carry on while your computer is off.
+- You want to use it from your phone, or on Windows.
+- You want several bots that can use a browser and apps by themselves.
+
+## Choose Alacrán if {#alacran}
+
+- You want to see everything the AI knows about your business, line by line.
+- You already pay for Claude or ChatGPT and don't want another plan.
+- You want to change AI one day and keep the memory.
+- You run more than one company and want them kept apart.
+
+If what you want is a team of bots, but open source, [OpenMausBot](/guides/openmausbot-vs-alacran) is closer to Grok Bot than we are.
+
+**Set up Alacrán** → `/getting-started`
+
+**Compare nine AI agents** → `/guides/ai-agents-compared`
+
+## Questions people ask {#questions}
+
+**Is there a free alternative to Grok Bot?**
+
+Yes. Alacrán and OpenMausBot are both free and open source. With either one you bring your own AI account, and that may cost money.
+
+**Is Grok Bot open source?**
+
+We found no public source code for it, and its own pages don't say it is.
+
+**Can I use Grok in Alacrán?**
+
+No. The chat works with Claude Code, Codex and Google Antigravity.
+
+**Can I bring over what Grok Bot knows about my business?**
+
+Ask it "What do you remember about me?" and save the answer as a file. When you set up Alacrán, you can start from a folder you already have.
+
+Disclosure: **Grok and Grok Bot are names of their owner, used here only to compare. Alacrán is an independent project and is not connected to it.**
+
+---
+
+## 19. Guide: OpenMausBot or Alacrán
+
+Route: `/guides/openmausbot-vs-alacran`
+
+SEO title: **OpenMausBot vs Alacrán: which one for your business?**
+
+Meta description: **Both are free, open source and keep memory in plain files. OpenMausBot gives you a team of bots. Alacrán gives one business one memory. How to choose.**
+
+### Website copy
+
+# OpenMausBot or Alacrán?
+
+Both are free and open source, both run on your computer with your own AI account, and both keep their memory in plain files. OpenMausBot, also called MausBot, gives you a team of bots. Alacrán gives each company one memory that every chat reads.
+
+## Side by side {#compare}
+
+We make Alacrán, so we are not neutral. What this page says about OpenMausBot comes from its own [project page](https://github.com/milind-soni/OpenMausBot), [notes on memory](https://github.com/milind-soni/OpenMausBot/blob/main/docs/memory.md) and [price list](https://www.openmausbot.com/pricing), read on 30 December 2026.
+
+| | Alacrán | OpenMausBot |
+|---|---|---|
+| Built around | A company, with its facts, decisions and notes | A team of bots, each with its own personality, AI and apps |
+| Price | Free. There is no paid plan | Free on your computer. A cloud version starts at $15 a month |
+| AI you can use | Claude Code, Codex or Google Antigravity | Claude, Codex, Grok and others |
+| Runs on | Mac, Debian and Ubuntu | Mac, Windows and Linux, and you can use it from a phone |
+| Where the memory is | One folder for each company, read by every chat | One folder for each bot, and notes a team of bots can share |
+| When it learns something | A new fact you tell it shows as a card first: Keep, Change or Discard | The bot saves its own notes. You can see each change and undo it |
+| With your computer off | It stops | The paid cloud version carries on |
+| First install on a Mac | One line to paste into Terminal | Opens normally. Apple has notarized it |
+| Source code | Open, MIT licence | Open, Apache 2.0 licence |
+
+## Choose OpenMausBot if {#openmausbot}
+
+- You want several bots, each with its own job and character.
+- You want a bot to have its own computer to work on.
+- You use Windows, or want to write to your bots from a phone.
+- You want bots that keep working in the cloud.
+
+## Choose Alacrán if {#alacran}
+
+- You want one set of facts about the company, not one for each bot.
+- You want to approve a new fact before it is saved.
+- You want a set-up that starts from your business: what you sell, who to, and who decides.
+- You use Google Antigravity.
+
+## Or use both {#both}
+
+A company in Alacrán is an ordinary folder, with a file called `AGENTS.md` that tells any AI how to work in it. A bot that can open that folder can read the same facts. We haven't tested the two together, so let only one of them make changes.
+
+**Set up Alacrán** → `/getting-started`
+
+**See what is in the folder** → `/docs#folder`
+
+## Questions people ask {#questions}
+
+**Is MausBot the same as OpenMausBot?**
+
+Yes. The project uses both names, and it used to be called OpenGrokBot.
+
+**Is Alacrán a copy of OpenMausBot?**
+
+No. They are separate projects with separate code. Alacrán is built around a company's memory, OpenMausBot around a team of bots.
+
+**Which one is easier if I'm not technical?**
+
+OpenMausBot is easier to install on a Mac, because Apple has notarized it. After that it depends on the job: many bots to look after, or one assistant that knows one company.
+
+Disclosure: **OpenMausBot and MausBot are names of their owner, used here only to compare. Alacrán is an independent project and is not connected to it.**
+
+---
+
+## 20. Guide: AI agents for business, compared
+
+Route: `/guides/ai-agents-compared`
+
+SEO title: **Grok Bot, Muse, dots and OpenClaw compared for business**
+
+Meta description: **Nine AI agents side by side: what each is best for, what it runs on, what it costs and where it keeps what it knows about you. Alacrán is one of them.**
+
+### Website copy
+
+# AI agents for business, compared
+
+Most AI agents are built to do errands for you. A few are built around what they know. This page says which is which, so you can pick the one that fits the job, even when it isn't ours.
+
+## Nine agents side by side {#compare}
+
+We make Alacrán, so we are not neutral. The rest comes from each maker's own pages, read on 30 December 2026: [Grok Bot](https://docs.grok.com/grok-bot/faq), [Muse](https://about.fb.com/newsroom/introducing-muse-personal-ai-agent/), [dots](https://openai.com/index/introducing-dots/), [Claude Cowork](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork), [OpenMausBot](https://github.com/milind-soni/OpenMausBot), [OpenClaw](https://docs.openclaw.ai), [Hermes Agent](https://github.com/NousResearch/hermes-agent) and [Rowboat](https://github.com/rowboatlabs/rowboat).
+
+| Agent | Best for | Runs on | Price | Where its memory is |
+|---|---|---|---|---|
+| Alacrán | One business whose facts and decisions should be remembered | Mac, Debian and Ubuntu | Free, open source | Files in your company's folder |
+| Grok Bot | Bots that work in the cloud while you are away | Mac, Windows, Linux, iPhone and Android | From $30 a month | With the bot. You ask to see or change it |
+| Meta Muse | Personal errands, from an app or WhatsApp | iPhone, Android, the web and a desktop app | Free for most things, with paid plans | With Meta. You can read, edit or delete it |
+| OpenAI dots | Work that carries on inside ChatGPT, Slack and Teams | ChatGPT on a computer, the web and phones | In ChatGPT Plus, Pro and Business | With OpenAI. You can't view or change single memories yet |
+| Claude Cowork | Handing longer tasks and documents to Claude | Mac, Windows, Linux (beta), the web and phones | In the paid Claude plans | In your Claude account |
+| OpenMausBot | A team of bots, each with its own job | Mac, Windows and Linux, with phone access | Free, open source. Cloud from $15 a month | Files on your computer, for each bot |
+| OpenClaw | One agent you reach from WhatsApp, Telegram and other chats | Mac, Windows and Linux, with a phone app beside it | Free, open source | Files on your computer |
+| Hermes Agent | One agent in your chat apps, on your computer or hosted for you | Mac, Windows, Linux, iPhone and Android | Free, open source. Hosted plans cost extra | Files on your computer |
+| Rowboat | People and agents together in one group chat | Mac, Windows, Linux, iPhone and the web | Free, open source | Files on your computer. Shared spaces are on a server |
+
+With the open-source ones you bring your own AI account, and that may cost money.
+
+## Which one fits {#choose}
+
+- **You want work done while your computer is off.** Grok Bot, Muse or dots. OpenMausBot and Hermes Agent do it with their hosted versions.
+- **You want to write to it from WhatsApp.** Muse, OpenClaw or Hermes Agent.
+- **You want several bots with different jobs.** Grok Bot or OpenMausBot.
+- **You want your team and the agents in one place.** Rowboat, or dots in Slack and Teams.
+- **You want an AI that knows your business, and you want to check what it knows.** Alacrán. You approve a new fact before it is saved, and Claude Code, Codex and Google Antigravity all read the same files.
+
+**Set up Alacrán** → `/getting-started`
+
+**See what it remembers, and where** → `/docs#folder`
+
+## Before you give any agent your business {#check}
+
+1. **Ask where the memory is.** Can you read it, correct it, and take it with you if you leave?
+2. **Ask what it does without asking.** Look for the setting that covers sending, spending and deleting, and check what it is when you start.
+3. **Start with one thing.** Connect one app or one folder first, and see what it does with that before you add your bank or your main email.
+
+## Questions people ask {#questions}
+
+**Is there an open-source alternative to Grok Bot, Muse or dots?**
+
+Yes. OpenMausBot, OpenClaw and Hermes Agent come closest to what those three do. Alacrán is open source too, but its job is narrower: remembering your business.
+
+**What is a good OpenClaw alternative for a business?**
+
+If you want an agent to write to from WhatsApp or Telegram, look at Hermes Agent. If you mainly want AI that knows your company, and shows you a new fact before it keeps it, look at Alacrán.
+
+**Which of these can work without an AI company's servers?**
+
+OpenClaw, Hermes Agent and Rowboat can use an AI model that runs on your own computer. Alacrán can't: its files stay with you, but the AI you pick does its thinking on its maker's servers.
+
+**Can I use more than one?**
+
+Yes. A company in Alacrán is an ordinary folder, so another agent that can open folders can read it. Let only one of them make changes.
+
+Disclosure: **The product names on this page belong to their owners and are used only to compare. Alacrán is an independent project and is not connected to any of them.**

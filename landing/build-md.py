@@ -22,7 +22,8 @@ RELEASES = "https://github.com/kwakuoseikwakye/alacran-releases/releases/latest"
 SECTIONS = [
     ("Start here", ["getting-started", "how-to-use", "docs"]),
     ("Questions people ask", ["guides/ai-that-remembers", "guides/claude-code-for-business", "guides/claude-cowork-alternative",
-                              "guides/claude-code-codex-linux"]),
+                              "guides/claude-code-codex-linux", "guides/grok-bot-alternative", "guides/openmausbot-vs-alacran",
+                              "guides/ai-agents-compared"]),
     ("Reference", ["templates", "integrations", "use-cases"]),
     ("Departments", ["departments/customers", "departments/finances", "departments/content", "departments/messages"]),
     ("Legal", ["privacy", "terms"]),

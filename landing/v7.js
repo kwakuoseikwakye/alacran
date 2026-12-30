@@ -139,6 +139,10 @@
     setTimeout(() => { b.textContent = b.dataset.label; }, 2200);
   });
 
+  // The left menu can be taller than the window: open it at the page you are on.
+  const here = $('.side a[aria-current]');
+  if (here) { const side = here.closest('.side'); side.scrollTop = here.offsetTop - side.clientHeight / 2; }
+
   // "On this page": mark the section being read.
   const toc = $$('.toc li');
   if (toc.length) {

@@ -338,7 +338,8 @@ ROUTES = ["/", "/getting-started", "/how-to-use", "/docs", "/templates", "/integ
           "/privacy", "/terms", "/departments/customers", "/departments/finances",
           "/departments/content", "/departments/messages",
           "/guides/ai-that-remembers", "/guides/claude-code-for-business", "/guides/claude-cowork-alternative",
-          "/guides/claude-code-codex-linux"]
+          "/guides/claude-code-codex-linux", "/guides/grok-bot-alternative", "/guides/openmausbot-vs-alacran",
+          "/guides/ai-agents-compared"]
 DL_FILES = ["releases/latest/download/Alacran-arm64.dmg", "releases/latest/download/Alacran-x64.dmg",
             "releases/latest/download/Alacran.deb"]
 SOCIAL_TAGS = ["og:type", "og:site_name", "og:url", "og:title", "og:description", "og:image",
