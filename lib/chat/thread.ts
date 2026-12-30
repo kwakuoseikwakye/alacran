@@ -411,13 +411,16 @@ export function chatTips(memory: Pick<CompanyMemory, "facts" | "files">, opts: {
   ]
 }
 
+/** The app answers this one itself, with no AI (lib/assistant/local-answer.ts). */
+export const WAITING_QUESTION = "What's waiting for my OK?"
+
 /**
- * An empty chat's suggestions: the waiting question first when something waits
- * (answered locally, no AI), then the tips, at most three. Data the page
- * already has; fewer real suggestions means fewer shown.
+ * An empty chat's suggestions: the waiting question first when something waits,
+ * then the tips, at most three. Data the page already has; fewer real
+ * suggestions means fewer shown.
  */
 export function chatStarters(waiting: number, tips: string[]): string[] {
-  return [...(waiting > 0 ? ["What's waiting for my OK?"] : []), ...tips].slice(0, 3)
+  return [...(waiting > 0 ? [WAITING_QUESTION] : []), ...tips].slice(0, 3)
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

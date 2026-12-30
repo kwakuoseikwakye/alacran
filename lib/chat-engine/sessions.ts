@@ -12,7 +12,7 @@ import { sharedKnowledgeForTerminal } from "@/lib/sharing/shared-for-company"
 import { acquireLock, releaseLock } from "@/lib/file-lock"
 import { readPersonaForCompany } from "@/lib/assistant/resolve-persona"
 import type { AssistantPersona } from "@/lib/assistant/persona"
-import { answerLocally, localAnswerDepsFor } from "@/lib/assistant/local-answer"
+import { answerLocally, type Waiting } from "@/lib/assistant/local-answer"
 import { expandMentions } from "@/lib/chat/mentions"
 import { countWaitingApprovals } from "@/lib/os/pending-approvals"
 import { visibleAnswerText } from "@/lib/assistant/action-envelope"
@@ -50,6 +50,7 @@ import { assistantChatsDir, chatFile, listChats, MAX_TURN_TEXT } from "@/lib/cha
 import { cardsFromAnswer, chatKeyPaths } from "@/lib/chat/answer-cards"
 import { CARD_BREAK, type Activity, COMPACT_MESSAGE, withBreaks, sinceLastSummary, TURN_ID, type AssistantTurn, type ChatCard, type ChatEvent, type ChatFailure, type ChatSignal, type ChatTurn, type LiveAnswer, type QueuedMessage, type UserTurn } from "@/lib/chat/thread"
 import { askingOf } from "@/lib/chat/asking"
+import { chatStates } from "@/lib/chat/chat-status"
 import { QUEUE_MAX, withQueue } from "@/lib/chat/queue"
 import { chatCatalogs, createAcpDriver, isAcpAgent } from "./acp-driver"
 import { createClaudeDriver, runsAuto } from "./claude-driver"
@@ -137,7 +138,7 @@ export type EngineDeps = {
   execFile?: ExecFileFn
   readPersona?: (rootPath: string) => Promise<AssistantPersona | null>
   memory?: MemoryCoreDeps
-  answerLocally?: (question: string, agent: Agent) => Promise<string | null>
+  answerLocally?: (question: string, agent: Agent, ref: ChatRef) => Promise<string | null>
   /** The typed text as the AI is sent it: `/name` written out, `@` files named (mentions.ts). */
   expandMentions?: (text: string, rootPath: string) => Promise<{ message: string; slash: boolean }>
   newNonce?: () => string
@@ -194,8 +195,7 @@ function resolve(deps: EngineDeps) {
     execFile: deps.execFile ?? defaultExecFile,
     readPersona: deps.readPersona ?? readPersonaForCompany,
     memory: deps.memory ?? {},
-    answerLocally:
-      deps.answerLocally ?? ((question: string, agent: Agent) => answerLocally(question, localAnswerDepsFor(agent.rootPath, () => countWaitingApprovals(agent)))),
+    answerLocally: deps.answerLocally ?? ((question: string, agent: Agent, ref: ChatRef): Promise<string | null> => answerLocally(question, () => waitingFor(r, agent, ref))),
     expandMentions: deps.expandMentions ?? expandMentions,
     newNonce: deps.newNonce ?? newFenceNonce,
     readSettings: deps.readSettings ?? readAssistantSettings,
@@ -745,14 +745,24 @@ export function stopAnswer(ref: ChatRef): void {
   s.driver.stop()
 }
 
+/** Each message's newest answer: a settled card is a second record of the same one. */
+const latestAnswers = (turns: ChatTurn[]): AssistantTurn[] => [...new Map(turns.flatMap((t) => (t.role === "assistant" ? [[t.replyTo, t] as const] : []))).values()]
+const openGates = (answers: AssistantTurn[]) => answers.flatMap((t) => t.cards).flatMap((c) => (c.kind === "gate" && c.outcome === "pending" ? [c] : []))
+
+/** What waits for the person: the tray, this chat's open Approve cards, and the company's other chats with the red dot. */
+async function waitingFor(d: Required<Pick<EngineDeps, "readTurns" | "dataDir">>, agent: Agent, ref: ChatRef): Promise<Waiting> {
+  const [tray, turns, states] = await Promise.all([countWaitingApprovals(agent), d.readTurns(ref), chatStates({ dataDir: d.dataDir })])
+  const others = Object.entries(states[ref.companyId] ?? {}).filter(([chatId, state]) => state === "asking" && chatId !== ref.chatId)
+  return { tray, cards: openGates(latestAnswers(turns)).length, chats: others.length }
+}
+
 /** A gate card's answer. Approve settles it and sends the approval as the next message; Not now only settles it. */
 export async function settleGate(ref: ChatRef, cardId: string, approve: boolean, deps: EngineDeps = {}): Promise<{ ok: true } | { ok: false; status: 404 | 409; message?: string }> {
   const d = resolve(deps)
   if (!isChatRef(ref) || typeof cardId !== "string") return { ok: false, status: 404 }
   const turns = await d.readTurns(ref).catch(() => [] as ChatTurn[])
-  const latest = new Map<string, AssistantTurn>()
-  for (const t of turns) if (t.role === "assistant") latest.set(t.replyTo, t)
-  const owner = [...latest.values()].find((t) => t.cards.some((c) => c.kind === "gate" && c.id === cardId))
+  const latest = latestAnswers(turns)
+  const owner = latest.find((t) => t.cards.some((c) => c.kind === "gate" && c.id === cardId))
   const card = owner?.cards.find((c): c is Extract<ChatCard, { kind: "gate" }> => c.kind === "gate" && c.id === cardId)
   if (!owner || !card) return { ok: false, status: 404 }
   if (card.outcome !== "pending") return { ok: false, status: 409 }
@@ -760,8 +770,7 @@ export async function settleGate(ref: ChatRef, cardId: string, approve: boolean,
   // Settled first, so a fresh session's transcript already reads it as approved.
   await d.appendTurn(ref, withOutcome(approve ? "approved" : "not-now"))
   if (!approve) {
-    const left = [...latest.values()].flatMap((t) => t.cards).filter((c) => c.kind === "gate" && c.outcome === "pending" && c.id !== cardId)
-    if (left.length === 0) await clearChatAsking(ref, { dataDir: d.dataDir }).catch(() => {})
+    if (openGates(latest).every((c) => c.id === cardId)) await clearChatAsking(ref, { dataDir: d.dataDir }).catch(() => {})
     return { ok: true }
   }
   const started = await startChat({ companyId: ref.companyId, chatId: ref.chatId, turnId: d.newId(), text: gateApprovalMessage(card) }, deps)
@@ -1112,8 +1121,8 @@ async function answer(d: Deps, agent: Agent, ref: ChatRef, turn: UserTurn, answe
   const selection = await chatSelection(d, ref)
   // `/name` and `@file` are written out here, so every AI gets the same message (mentions.ts).
   const expanded = await d.expandMentions(turn.text, agent.rootPath).catch(() => ({ message: turn.text, slash: false }))
-  // Status questions have exact answers on disk: no AI, no tokens. A request (the skill-request flag) and a `/command` always go to the AI.
-  const local = turn.request || expanded.slash ? null : await d.answerLocally(turn.text, agent).catch(() => null)
+  // "What's waiting for my OK?" has an exact answer on disk: no AI, no tokens. A request (the skill-request flag) and a `/command` always go to the AI.
+  const local = turn.request || expanded.slash ? null : await d.answerLocally(turn.text, agent, ref).catch(() => null)
   if (local) {
     const a: AssistantTurn = { v: 1, id: answerId, role: "assistant", replyTo: turn.id, status: "finished", text: local, sources: [], cards: [], executorId: selection.agentId, at: d.now().toISOString(), local: true }
     await d.appendTurn(ref, a).catch(() => {})

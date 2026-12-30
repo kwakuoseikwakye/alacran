@@ -116,7 +116,8 @@ stored chat and its extras are `lib/chat/`.
 
 1. `startChat` in `lib/chat-engine/sessions.ts` checks the request and saves the
    message.
-2. Simple status questions are answered from local files, with no AI.
+2. One question, "What's waiting for my OK?", is answered by the app, with no AI. Everything
+   else you type goes to the AI.
 3. `lib/chat/mentions.ts` writes out any `@file` or `/command`, so every AI gets the
    same text.
 4. The chat's live session gets the message. If there is none, a new one starts,

@@ -18265,3 +18265,37 @@ choice, and that Alacrán stops when the computer does.
 AI that works while their computer is off to the comparison.
 
 The left menu is now taller than a laptop screen, so it opens at the page you are on (`v7.js`).
+
+## v313 (2026-12-30): "approve" reaches your AI
+
+### What's new for you (fix)
+When you write "approve" in a chat, your AI now gets it, instead of the app replying "Nothing is waiting for your OK."
+- The Approve button on a card with a short title could be lost the same way. It now always goes through.
+- "What's waiting for my OK?" now also counts Approve cards in the chat and other chats that need you.
+- Short questions about your deals, money or past decisions now go to your AI too, so they take a little longer and count towards your AI plan.
+
+Owner report (2026-12-30): "anytime I use the word approve in the chat instead of answering from the chat it always respond with
+nothing to approve". Built directly, not through the dev team.
+
+**The cause.** `answerLocally` answered short status questions from the company's records, to save an AI call. It decided by
+words alone: 90 characters or fewer with "approve", "pending", "waiting", "money", "deal", "decided" and so on in it, and none of
+a list of words that ask for judgement. Whether the message was a question was never checked, so "yes i approve" was
+answered "Nothing is waiting for your OK." and the AI never saw it. In the owner's own chats it had answered three times,
+and all three were wrong.
+
+**The button too.** Approve sends `Approved: the card "<title>". Go ahead…`, which is short enough when the title is 26 characters
+or fewer ("Push to GitHub"). The card was already settled by then, so it read as approved and nothing happened.
+
+**The fix.** The app answers one message itself: the exact question an empty chat suggests (`WAITING_QUESTION`). The rest is the
+AI's. That question also said "nothing" while an Approve card was open, because the tray's count leaves those out: they
+sit in their chat, not in the tray. The answer now adds this chat's open cards and the company's other chats with the red dot.
+The tray and its badge are unchanged.
+
+**Why the tests were green.** The test of the Approve button put a stub where the quick answer goes. The new ones use the real one.
+
+**Rejected.** A better list of words, or answering only what ends in a question mark: "is the money page done?" is a question, and would
+still have been told about the ledger. Leaving out just "approve": "merge the pending pull requests" failed the same way.
+
+**Removed.** `lib/os/records/read.ts`: the quick answers were the only thing still reading it.
+
+**Left open.** Typing "approve" doesn't settle a card that is open in the chat: its buttons stay, as they do after "yes" or "go ahead".
