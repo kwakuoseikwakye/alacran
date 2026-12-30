@@ -40,6 +40,9 @@ import { AUTO_UNAVAILABLE } from "./claude-driver"
 import { readAiLimits } from "@/lib/chat/chat-ai-store"
 import type { Driver, DriverStart, EngineEvent, PermissionRequest, Selection, Step } from "./types"
 
+// The tray's count reads this computer's own app data, which no test may depend on.
+vi.mock("@/lib/os/pending-approvals", async (original) => ({ ...(await original<typeof import("@/lib/os/pending-approvals")>()), countWaitingApprovals: async () => 0 }))
+
 class FakeDriver implements Driver {
   started: DriverStart | null = null
   sent: string[] = []
@@ -733,6 +736,50 @@ describe("sessions", () => {
     } finally {
       await rm(dataDir, { recursive: true, force: true })
     }
+  })
+
+  // Both with the app's real quick answer: a stub in its place is how these went unnoticed (owner, 2026-12-30).
+  describe("the word approve", () => {
+    let dataDir: string
+    beforeEach(async () => void (dataDir = await mkdtemp(path.join(os.tmpdir(), "alacran-approve-"))))
+    afterEach(() => rm(dataDir, { recursive: true, force: true }))
+    const d = () => deps({ dataDir, agents: async () => [{ id: "acme", name: "Acme", rootPath: "/c", kind: "command-set" } as never], catalogs: async () => [], readPersona: async () => null })
+    const drafted = (outcome: "pending" | "approved" = "pending"): AssistantTurn => ({
+      v: 1, id: "a1", role: "assistant", replyTo: "u1", status: "finished", text: "Drafted.", sources: [], executorId: "claude-code", at: "t",
+      cards: [{ kind: "gate", id: "g1", row: "publication", title: "Push to GitHub", draft: "Hi", next: "Push", outcome }],
+    })
+    const say = async (text: string) => {
+      const r = await startChat({ ...REF, turnId: randomUUID(), text }, d())
+      if (!r.ok) throw new Error(r.message)
+      return r.done
+    }
+
+    it("typed, it reaches the AI", async () => {
+      void say("yes i approve. dont use the dev team.")
+      await until(() => drivers.length === 1 && drivers[0].sent.length === 1)
+      expect(drivers[0].sent[0]).toBe("SEED:yes i approve. dont use the dev team.")
+    })
+
+    it("pressed on a card with a short title, it reaches the AI", async () => {
+      saved.push(user("u1"), drafted())
+      expect(await settleGate(REF, "g1", true, d())).toEqual({ ok: true })
+      await until(() => drivers.length === 1 && drivers[0].sent.length === 1)
+      expect(drivers[0].sent[0]).toBe('SEED:Approved: the card "Push to GitHub". Go ahead with what you said happens next.')
+    })
+
+    it("asked what is waiting, the app counts this chat's open card and another chat's red dot, with no AI", async () => {
+      const other = { companyId: "acme", chatId: CHAT(7) }
+      await appendTurn(other, user("u9"), { dataDir })
+      await markChatAsking(other, "approval", { dataDir })
+      saved.push(user("u1"), drafted())
+      expect((await say("What's waiting for my OK?")).text).toBe("1 card in this chat is waiting for your OK.\n\n1 other chat needs you. Look for the red dot beside its name.")
+      expect(drivers).toHaveLength(0)
+    })
+
+    it("a card already decided isn't counted, though its first record still says pending", async () => {
+      saved.push(user("u1"), drafted(), drafted("approved"))
+      expect((await say("What's waiting for my OK?")).text).toBe("Nothing is waiting for your OK.")
+    })
   })
 
   it("a fact proposed after a command ran is labelled outside", async () => {

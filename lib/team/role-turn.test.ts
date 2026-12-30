@@ -117,7 +117,7 @@ describe("runRoleTurn", () => {
     expect(await eng.readTurns!({ companyId: "acme", chatId: "x" })).toEqual(history)
     expect(driver.started!.readOnly).toBe(role === "build" ? undefined : true)
     if (role !== "plan") expect(await eng.sharedKnowledge!("acme")).toBe("")
-    expect(await eng.answerLocally!("what is due?", {} as never)).toBeNull()
+    expect(await eng.answerLocally!("what is due?", {} as never, {} as never)).toBeNull()
     finish()
     await p
   })

@@ -1,54 +1,50 @@
-import { describe, expect, it } from "vitest"
-import { answerLocally, type LocalAnswerDeps } from "./local-answer"
+import { describe, expect, it, vi } from "vitest"
+import { chatStarters } from "@/lib/chat/thread"
+import { gateApprovalMessage } from "@/lib/chat-engine/gate"
+import { answerLocally, type Waiting } from "./local-answer"
 
-const deps = (over: Partial<LocalAnswerDeps> = {}): LocalAnswerDeps => ({
-  leads: async () => [
-    { name: "Harbour Lane", stage: "negotiation", value: 18000 },
-    { name: "Little Loaf", stage: "lost", value: 6000 },
-    { name: "Copper Kettle", stage: "qualified", value: 12500 },
-  ],
-  transactions: async () => [
-    { type: "income", amount: 4900, status: "cleared" },
-    { type: "expense", amount: 2100, status: "cleared" },
-    { type: "income", amount: 4900, status: "pending" },
-  ],
-  pendingCount: async () => 2,
-  decisionTitles: async () => ["Move clients to a monthly retainer", "Stop taking logo-only projects"],
-  ...over,
-})
+const ASK = "What's waiting for my OK?"
+const waiting = (over: Partial<Waiting> = {}) => vi.fn(async (): Promise<Waiting> => ({ tray: 0, cards: 0, chats: 0, ...over }))
 
 describe("answerLocally", () => {
-  it("answers the pipeline from records, with no AI", async () => {
-    const answer = await answerLocally("What's my pipeline?", deps())
-    expect(answer).toContain("$30,500")
-    expect(answer).toContain("2 active leads")
+  // Owner, 2026-12-30: "yes i approve" was answered "Nothing is waiting for your OK." and never reached the AI.
+  it.each([
+    "approve",
+    "yes i approve. dont use the dev team.",
+    "approved, go ahead",
+    "stop waiting and continue",
+    "merge the pending pull requests",
+    "move the money page to the top",
+    "I decided to keep the old logo",
+    "what's my pipeline?",
+    "How much cash do we have?",
+    `${ASK} And approve the first one.`,
+    "",
+  ])("leaves %j to the AI", async (text) => {
+    const count = waiting()
+    expect(await answerLocally(text, count)).toBeNull()
+    expect(count).not.toHaveBeenCalled()
   })
 
-  it("answers cash from the ledger, counting only cleared money", async () => {
-    expect(await answerLocally("how much cash do we have", deps())).toContain("$2,800")
+  it("leaves what the Approve button sends to the AI, however short the card's title", async () => {
+    for (const title of ["Pay", "Push to GitHub", "Merge the pending fix"]) expect(await answerLocally(gateApprovalMessage({ title }), waiting())).toBeNull()
   })
 
-  it("answers what's waiting", async () => {
-    expect(await answerLocally("What's waiting for me?", deps())).toMatch(/2 changes are waiting/)
+  it("answers the empty chat's own suggestion, exactly as the chat offers it", async () => {
+    expect(await answerLocally(` ${chatStarters(1, [])[0]} `, waiting({ tray: 2 }))).toBe("2 changes are waiting for your OK at the top of this chat.")
+    expect(await answerLocally(ASK, waiting({ tray: 1 }))).toBe("1 change is waiting for your OK at the top of this chat.")
   })
 
-  // AC15: the empty chat's starter is answered here, with no AI call, and points at the chat's own tray.
-  it("answers the starter \"What's waiting for my OK?\" locally, pointing at the top of the chat", async () => {
-    const answer = await answerLocally("What's waiting for my OK?", deps())
-    expect(answer).toBe("2 changes are waiting for your OK at the top of this chat.")
+  it("counts Approve cards in this chat and other chats that need the person", async () => {
+    expect(await answerLocally(ASK, waiting({ cards: 1 }))).toBe("1 card in this chat is waiting for your OK.")
+    expect(await answerLocally(ASK, waiting({ chats: 1 }))).toBe("1 other chat needs you. Look for the red dot beside its name.")
+    expect(await answerLocally(ASK, waiting({ tray: 1, cards: 2, chats: 3 }))).toBe(
+      "1 change is waiting for your OK at the top of this chat.\n\n2 cards in this chat are waiting for your OK.\n\n3 other chats need you. Look for the red dot beside their names."
+    )
   })
 
-  it("lists recent decisions", async () => {
-    expect(await answerLocally("What did we decide recently?", deps())).toContain("Move clients to a monthly retainer")
-  })
-
-  it("leaves anything that needs judgement to the AI", async () => {
-    expect(await answerLocally("How should I grow my pipeline next quarter?", deps())).toBeNull()
-    expect(await answerLocally("Draft an email to Harbour Lane about the deal", deps())).toBeNull()
-    expect(await answerLocally("Tell me about our customers", deps())).toBeNull()
-  })
-
-  it("says plainly when there is nothing recorded", async () => {
-    expect(await answerLocally("what's my pipeline", deps({ leads: async () => [] }))).toMatch(/haven't added any leads/)
+  it("says nothing is waiting only when nothing is, and leaves it to the AI when that can't be told", async () => {
+    expect(await answerLocally(ASK, waiting())).toBe("Nothing is waiting for your OK.")
+    expect(await answerLocally(ASK, waiting({ tray: null, cards: 1 }))).toBeNull()
   })
 })
