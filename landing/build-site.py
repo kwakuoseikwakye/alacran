@@ -185,7 +185,10 @@ BMC = ('<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.b
 QUESTIONS = [("/guides/ai-that-remembers", "Make AI remember your business"),
              ("/guides/claude-code-for-business", "Claude Code without coding"),
              ("/guides/claude-cowork-alternative", "Claude Cowork alternative"),
-             ("/guides/claude-code-codex-linux", "Claude Code and Codex on Linux")]
+             ("/guides/claude-code-codex-linux", "Claude Code and Codex on Linux"),
+             ("/guides/grok-bot-alternative", "Grok Bot alternative"),
+             ("/guides/openmausbot-vs-alacran", "OpenMausBot or Alacrán"),
+             ("/guides/ai-agents-compared", "AI agents compared")]
 SIDE = [("Guides", [("/getting-started", "Get started"), ("/how-to-use", "Everyday use"),
                     ("/docs", "Documentation"), ("/integrations", "Apps")]),
         ("By the work", [("/departments/customers", "Customers"), ("/departments/finances", "Money"),

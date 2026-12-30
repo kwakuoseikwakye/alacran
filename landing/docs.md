@@ -33,6 +33,8 @@ Look for something else if:
 
 - You use Windows, or want to work from your phone.
 
+- You want an AI that carries on while your computer is off. [These do](https://www.alacran.app/guides/ai-agents-compared).
+
 - You need a whole team working in one shared account.
 
 - You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.

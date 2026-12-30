@@ -40,7 +40,7 @@ We make Alacrán, so we are not neutral. What this page says about Cowork comes 
 
 A company in Alacrán is an ordinary folder. Cowork can work in folders you connect to it, so it can read the same files. Let one of them make the changes, so they don't write over each other.
 
-[Set up Alacrán](https://www.alacran.app/getting-started) [See what is in the folder](https://www.alacran.app/docs#folder)
+[Set up Alacrán](https://www.alacran.app/getting-started) [See what is in the folder](https://www.alacran.app/docs#folder) [Compare nine AI agents](https://www.alacran.app/guides/ai-agents-compared)
 
 ## Questions people ask
 

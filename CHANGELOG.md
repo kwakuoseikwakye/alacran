@@ -18245,3 +18245,23 @@ each AI crawler in `robots.txt`: the file already lets everyone in.
 page, that nobody adds a rating, and that the pages, `sitemap.xml` and `llms.txt` list the same things.
 
 **Also.** `landing/f330285ab92b3cb4b6e5a5ddac118d93.txt` is a public key file for IndexNow, which tells Bing and others that a page changed. It is not a secret.
+
+## v312 (2026-12-30): the website, compared with the agents people search for
+
+Owner request (2026-12-30): make Alacrán findable by people looking for Grok Bot, OpenMausBot and the others. A website change
+only, so there is no What's new block. v311 had compared Alacrán with Claude Cowork and nothing else.
+
+**Three new pages under `/guides`**: an alternative to Grok Bot, OpenMausBot or Alacrán, and nine agents side by side (Grok Bot,
+Muse, dots, Claude Cowork, OpenMausBot, OpenClaw, Hermes Agent, Rowboat and Alacrán). The phrases come from Google's own
+search suggestions. The rest share one page on purpose: a near-identical page for each name is what search engines treat
+as spam, and there is not that much true to say about each.
+
+**What is said about each product** was read on its maker's own pages on 30 December 2026 and is linked. That
+changed the argument. OpenMausBot also keeps its memory in plain files on your computer, so that is not claimed as a difference;
+the difference is one memory for a company against one for each bot. Each page says when the other product is the better
+choice, and that Alacrán stops when the computer does.
+
+"Is it right for you?" in the documentation, which `build-md.py` copies to the top of `llms.txt`, now sends people who want an
+AI that works while their computer is off to the comparison.
+
+The left menu is now taller than a laptop screen, so it opens at the page you are on (`v7.js`).

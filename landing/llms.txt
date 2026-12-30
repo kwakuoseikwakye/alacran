@@ -33,6 +33,8 @@ Look for something else if:
 
 - You use Windows, or want to work from your phone.
 
+- You want an AI that carries on while your computer is off. [These do](https://www.alacran.app/guides/ai-agents-compared).
+
 - You need a whole team working in one shared account.
 
 - You want an AI that runs entirely on your own computer. Alacrán's files stay there, but the AI you pick does its thinking on its maker's servers.
@@ -72,6 +74,9 @@ Every page below has a Markdown version at the same address with `.md` added. Al
 - [Claude Code for non-coders and business owners | Alacrán](https://www.alacran.app/guides/claude-code-for-business.md): Claude Code isn't only for programmers. What a business owner can do with it, how to use it without living in a terminal, and what to be careful about.
 - [Claude Cowork alternative: open source, for Mac and Linux](https://www.alacran.app/guides/claude-cowork-alternative.md): How Alacrán compares with Claude Cowork: price, which AI you can use, where your files and memory live, and when Cowork is the better choice.
 - [Claude Code and Codex desktop app for Linux | Alacrán](https://www.alacran.app/guides/claude-code-codex-linux.md): How to use Claude Code and Codex in a window on Ubuntu or Debian: the official apps, the terminal, and Alacrán, a free .deb package that works with both.
+- [Grok Bot alternative: free, open source, for your business](https://www.alacran.app/guides/grok-bot-alternative.md): How Alacrán compares with Grok Bot: price, which AI you can use, where your business's memory is kept, and when Grok Bot is the better choice.
+- [OpenMausBot vs Alacrán: which one for your business?](https://www.alacran.app/guides/openmausbot-vs-alacran.md): Both are free, open source and keep memory in plain files. OpenMausBot gives you a team of bots. Alacrán gives one business one memory. How to choose.
+- [Grok Bot, Muse, dots and OpenClaw compared for business](https://www.alacran.app/guides/ai-agents-compared.md): Nine AI agents side by side: what each is best for, what it runs on, what it costs and where it keeps what it knows about you. Alacrán is one of them.
 
 ## Reference
 
