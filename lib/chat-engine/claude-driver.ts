@@ -88,8 +88,9 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
   const files = full ? [] : [...ENGINE_DENIES, ...CHAT_READ_DENIES]
   const commands = full ? bashRules(o.keyPaths.map((p) => path.basename(p))) : bashFloorDenies(o.keyPaths)
   const denies = [...CHAT_DISALLOWED, ...files, ...o.keyPaths.map((p) => absRule(p.endsWith("/") ? `${p}**` : `${p}*`)), ...commands, ...(o.readOnly ? ["Edit", "Write", "NotebookEdit"] : [])]
-  // Fail closed: a config file with no tool names, or tool names with no file, loads nothing.
-  const mcp = o.mcp && o.mcp.configPath && o.mcp.tools.length > 0 ? o.mcp : null
+  // `tools` are the ones that only read, allowed without asking; an app's others come to `decide()`. Fail closed: tool
+  // names with no file load nothing, and with nobody there neither does a file with no read tools.
+  const mcp = o.mcp && o.mcp.configPath && (o.mcp.tools.length > 0 || !unattended) ? o.mcp : null
   return [
     "-p",
     "--input-format",
@@ -121,7 +122,7 @@ export function claudeEngineArgs(o: { system: string; selection: Selection; supp
     claudeEngineSettings({ unattended, level: o.selection.level }),
     "--disallowedTools",
     denies.join(","),
-    ...(mcp ? ["--mcp-config", mcp.configPath, "--allowedTools", mcp.tools.join(",")] : []),
+    ...(mcp ? ["--mcp-config", mcp.configPath, ...(mcp.tools.length > 0 ? ["--allowedTools", mcp.tools.join(",")] : [])] : []),
   ]
 }
 

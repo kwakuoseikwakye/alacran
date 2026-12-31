@@ -126,7 +126,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ company
           <>
             <section id="tools" className="company-info-assistant">
               <h3>What your assistant may use</h3>
-              <p>Connected tools the assistant may read with in chat. Anything that sends or changes something waits for your OK.</p>
+              <p>Connected tools the assistant may use in chat, to read and to do what you ask. At Ask you get a card first. Routines only read.</p>
               <ToolsPanel
                 companyId={agent.id}
                 tools={tools}

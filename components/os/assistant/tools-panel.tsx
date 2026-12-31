@@ -17,10 +17,7 @@ export { TERMINAL_ONLY_NOTE }
 export function toolRowState(tool: ConnectedTool | undefined, canUseInChat: boolean): { note: string; stale: boolean } {
   if (!tool) return { note: "No longer connected. It is ignored in chat.", stale: true }
   if (!canUseInChat) return { note: TERMINAL_ONLY_NOTE, stale: false }
-  // Pages read Composio's tool list from the cache only, so an empty one means "not read yet", never "can't read".
-  if (tool.kind === "composio" && !tool.readTools.length) return { note: "Reads in chat · Anything that sends or changes waits for your OK in the chat", stale: false }
-  if (tool.inChat === "custom") return { note: "Custom tool: it can’t read in chat yet; actions it drafts wait for your OK in the chat.", stale: false }
-  return { note: `Reads in chat: ${tool.readTools.length} tools · Anything that sends or changes waits for your OK in the chat`, stale: false }
+  return { note: "Works in chat: it can read here, and send or change things when you ask.", stale: false }
 }
 
 /** One toggle per connected tool, plus a Remove for a grant whose tool has gone. Each switch saves at once. */

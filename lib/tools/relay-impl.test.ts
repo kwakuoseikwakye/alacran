@@ -111,6 +111,18 @@ describe("handleRelay", () => {
     }
     expect(executed).toEqual([])
   })
+  it("a pass for a chat the person is in lists and runs the app's other tools too, and still nothing it doesn't name", async () => {
+    const p = issueRelayToken({ companyId: "acme", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_FETCH_EMAILS"] }, actTools: { gmail: ["GMAIL_SEND_EMAIL"] }, ttlMs: 60_000 })!
+    // Only the read tool is pre-approved; sending comes to decide() first.
+    expect(p.tools).toEqual(["mcp__alacran-apps__GMAIL_FETCH_EMAILS"])
+    const listed = (await handleRelay(`Bearer ${p.token}`, rpc("tools/list"), deps())).body as { result: { tools: Array<{ name: string }> } }
+    expect(listed.result.tools.map((t) => t.name)).toEqual(["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL"])
+    const r = await handleRelay(`Bearer ${p.token}`, rpc("tools/call", { name: "GMAIL_SEND_EMAIL", arguments: { to: "ama@x.com" } }), deps())
+    expect(r.body).toMatchObject({ result: { content: [{ type: "text" }] } })
+    expect(executed.map((e) => e.slug)).toEqual(["GMAIL_SEND_EMAIL"])
+    expect((await handleRelay(`Bearer ${p.token}`, rpc("tools/call", { name: "SLACK_LIST_CHANNELS", arguments: {} }), deps())).body).toMatchObject({ error: { message: NOT_IN_CHAT } })
+    expect(executed).toHaveLength(1)
+  })
   it("a pass that somehow named a write tool is still refused at call time", async () => {
     const p = issueRelayToken({ companyId: "a", toolkits: ["gmail"], readTools: { gmail: ["GMAIL_SEND_EMAIL"] }, ttlMs: 60_000 })!
     const r = await handleRelay(`Bearer ${p.token}`, rpc("tools/call", { name: "GMAIL_SEND_EMAIL", arguments: {} }), deps())

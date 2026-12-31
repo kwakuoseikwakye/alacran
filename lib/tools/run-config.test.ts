@@ -6,8 +6,8 @@ import type { ConnectedTool } from "./connected"
 import { planChatTools, writeRunMcpConfig } from "./run-config"
 import { checkRelayToken, issueRelayToken } from "./relay-tokens"
 
-const gmail: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
-const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["whoami", "make_everything"], inChat: "reads" }
+const gmail: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [] }
+const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["whoami", "make_everything"] }
 const input = (granted: string[]) => ({ companyId: "acme", granted, connected: [gmail, figma], ttlMs: 60_000 })
 
 describe("planChatTools", () => {
@@ -35,6 +35,25 @@ describe("planChatTools", () => {
     expect(planChatTools(input(["composio:gmail"]), () => ({ url: "u", token: "t", tools: [], revoke: empty })).relay).toBeNull()
     expect(empty).toHaveBeenCalledTimes(1)
     await rm(dir, { recursive: true, force: true })
+  })
+  it("with the person there, every granted app loads and its other tools can be called, but only the read ones are pre-approved", () => {
+    const custom: ConnectedTool = { id: "mcp:mine", kind: "mcp", name: "mine", label: "mine", url: "https://x.example/mcp", readTools: [] }
+    const mail = { ...gmail, readTools: ["GMAIL_FETCH"], actTools: ["GMAIL_SEND"] }
+    const connected = [mail, figma, custom]
+    const plan = planChatTools({ ...input(["composio:gmail", "mcp:figma", "mcp:mine"]), connected, act: true }, (i, now) => issueRelayToken(i, now, "4319"))
+    expect(plan.servers.map((s) => s.name)).toEqual(["figma", "mine"])
+    expect(plan.mcpTools).toEqual(["mcp__figma__whoami", "mcp__alacran-apps__GMAIL_FETCH"])
+    expect(checkRelayToken(plan.relay!.token)).toMatchObject({ act: true, tools: new Map([["GMAIL_FETCH", "gmail"], ["GMAIL_SEND", "gmail"]]) })
+    plan.revoke()
+    // An app Composio marks nothing read-only in still gets its pass.
+    const postOnly = planChatTools({ ...input(["composio:gmail"]), connected: [{ ...mail, readTools: [] }], act: true }, (i, now) => issueRelayToken(i, now, "4319"))
+    expect(postOnly.relay).not.toBeNull()
+    postOnly.revoke()
+    // Nobody there: reads only, and a custom server isn't loaded.
+    const alone = planChatTools({ ...input(["composio:gmail", "mcp:mine"]), connected }, (i, now) => issueRelayToken(i, now, "4319"))
+    expect(alone.servers).toEqual([])
+    expect(checkRelayToken(alone.relay!.token)).toMatchObject({ act: false, tools: new Map([["GMAIL_FETCH", "gmail"]]) })
+    alone.revoke()
   })
   it("the real issuer gets each toolkit's read tools and its pass names exactly those", () => {
     const plan = planChatTools({ ...input(["composio:gmail"]), connected: [{ ...gmail, readTools: ["GMAIL_FETCH"] }] }, (i, now) => issueRelayToken(i, now, "4319"))

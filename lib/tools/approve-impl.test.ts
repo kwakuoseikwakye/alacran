@@ -17,7 +17,7 @@ import { toolActionArgs } from "./execute-mcp"
 import { executeComposioForApproval } from "@/lib/composio/catalog"
 
 const agent = { id: "acme", name: "Acme", rootPath: "/x/acme" } as Agent
-const mcpTool: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [], inChat: "custom" }
+const mcpTool: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [] }
 const granted = (tools: string[]) => async () => ({ tools, routines: [] })
 const draft = { chatId: "c1", toolId: "mcp:figma", name: "post_comment", arguments: { text: "hi" }, summary: "Post a comment" }
 
@@ -237,7 +237,7 @@ describe("approve", () => {
   it("Composio calls the injected executor with the exact arguments", async () => {
     const exec = vi.fn(async () => ({ ok: true as const, result: "sent" }))
     const a = (await addToolAction("acme", { ...draft, toolId: "composio:gmail", name: "SEND", arguments: { to: "a@b.c" } }, deps.store))!
-    const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "none" } as ConnectedTool]
+    const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [] } as ConnectedTool]
     const r = await approveToolActionImpl("acme", a.id, { ...deps, readSettings: granted(["composio:gmail"]), listTools: async () => tools, executeComposio: exec })
     expect(r.ok).toBe(true)
     expect(exec.mock.calls).toEqual([["gmail", "SEND", { to: "a@b.c" }]])
@@ -245,7 +245,7 @@ describe("approve", () => {
   })
   it("Composio switched off says it isn't set up, and calls nothing", async () => {
     const a = (await addToolAction("acme", { ...draft, toolId: "composio:gmail" }, deps.store))!
-    const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "none" } as ConnectedTool]
+    const tools = [{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [] } as ConnectedTool]
     // The real executor, pointed at an empty settings file (never the developer's own).
     const fetch = vi.fn()
     const executeComposio: ApproveDeps["executeComposio"] = (t, n, args) => executeComposioForApproval(t, n, args, { settingsPath: path.join(dir, "composio.json"), fetch })

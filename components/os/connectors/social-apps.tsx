@@ -6,7 +6,7 @@ import { connectComposioApp, refreshComposioAccounts } from "@/lib/composio/sett
 import type { SocialApp } from "@/lib/composio/social"
 import { ToolRow, type RowUse } from "./connection-card"
 
-export const SOCIAL_SENTENCE = "These connect through Composio. Your assistant can read from them; anything it would post waits for your OK."
+export const SOCIAL_SENTENCE = "These connect through Composio. Your assistant can read them, and post when you ask it to."
 
 const ROW_BUTTON =
   "shrink-0 rounded-full border border-os-border px-3 py-1 text-xs text-os-text transition-colors hover:border-os-border-strong hover:bg-os-surface2 cursor-pointer disabled:cursor-default disabled:opacity-60"

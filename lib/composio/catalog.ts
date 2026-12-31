@@ -70,8 +70,9 @@ export async function composioConnectedTools(deps: ComposioDeps = {}): Promise<C
   return Promise.all(
     slugs.map(async (slug): Promise<ConnectedTool> => {
       const r = await toolkitTools(slug, s.key, deps).catch(() => null)
-      const readTools = r?.ok ? r.tools.filter((t) => t.read).map((t) => t.slug) : []
-      return { id: `composio:${slug}`, kind: "composio", name: slug, label: r?.ok ? r.name : (SOCIAL_APPS.find((a) => a.slug === slug)?.name ?? slug), readTools, inChat: readTools.length ? "reads" : "custom" }
+      const slugs = (read: boolean) => (r?.ok ? r.tools.filter((t) => t.read === read).map((t) => t.slug) : [])
+      const readTools = slugs(true)
+      return { id: `composio:${slug}`, kind: "composio", name: slug, label: r?.ok ? r.name : (SOCIAL_APPS.find((a) => a.slug === slug)?.name ?? slug), readTools, actTools: slugs(false) }
     })
   )
 }
@@ -88,7 +89,7 @@ export function accountFor(s: ComposioSettings, toolkit: string): { ok: true; id
 
 /**
  * Runs one tool with exactly these arguments. `readOnly` refuses anything not marked read-only
- * (the relay's rule); Approve passes false.
+ * (the relay's rule with nobody there); a chat the person is in and Approve pass false.
  */
 export async function runComposioTool(
   toolkit: string,

@@ -4,8 +4,9 @@ import { checkRelayToken, type RelayGrant } from "./relay-tokens"
 
 /**
  * The Composio relay: a minimal MCP server (Streamable HTTP, plain JSON responses) that Claude Code
- * reaches during one chat run. It lists and runs ONLY the read-only tools its bearer pass names;
- * the Composio key stays in this process and never appears in a response.
+ * reaches during one chat run. It lists and runs ONLY the tools its bearer pass names, and of those only the read-only
+ * ones unless the pass is for a chat the person is in (`act`), where a call that changes something has already been
+ * through `decide()`; the Composio key stays in this process and never appears in a response.
  */
 
 export const RESULT_CAP = 50 * 1024
@@ -62,7 +63,7 @@ export async function handleRelay(authorization: string | null, raw: unknown, de
       const r = await toolkitTools(toolkit, s.key, deps).catch(() => null)
       if (!r?.ok) continue
       for (const t of r.tools) {
-        if (t.read && grant.tools.get(t.slug) === toolkit) tools.push({ name: t.slug, description: t.description, inputSchema: t.inputSchema })
+        if ((t.read || grant.act) && grant.tools.get(t.slug) === toolkit) tools.push({ name: t.slug, description: t.description, inputSchema: t.inputSchema })
       }
     }
     return rpcResult(id, { tools })
@@ -75,7 +76,7 @@ export async function handleRelay(authorization: string | null, raw: unknown, de
     if (!toolkit) return rpcError(id, -32602, NOT_IN_CHAT)
     const args = p.arguments === undefined ? {} : p.arguments
     if (typeof args !== "object" || args === null || Array.isArray(args)) return rpcError(id, -32602, "Arguments must be an object.")
-    const r = await runComposioTool(toolkit, name, args as Record<string, unknown>, { readOnly: true }, deps).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
+    const r = await runComposioTool(toolkit, name, args as Record<string, unknown>, { readOnly: !grant.act }, deps).catch(() => ({ ok: false as const, message: "Couldn't reach Composio." }))
     if (!r.ok) return r.message === NOT_IN_CHAT ? rpcError(id, -32602, NOT_IN_CHAT) : rpcResult(id, { content: [{ type: "text", text: r.message }], isError: true })
     return rpcResult(id, { content: [{ type: "text", text: capText(r.text) }], ...(r.successful ? {} : { isError: true }) })
   }

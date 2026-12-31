@@ -109,14 +109,16 @@ Made-up sample company. Both are from an earlier version, with the same differen
 
 You choose how much it may do on its own, in the message box: for one chat, or for the whole company.
 
-- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. That includes the commands it uses for Google, Outlook, GitHub and Beeper, and any tool you set up in your AI yourself, such as a browser tool. Online apps you connect in Alacrán and Composio still wait for your OK before they send or change anything.
+- **Full access** is the default. It runs commands, and opens or changes files anywhere on your computer that you can reach, without asking. That includes the commands it uses for Google, Outlook, GitHub and Beeper, and any tool you set up in your AI yourself, such as a browser tool. It also includes the online apps you switched on for the company.
 - **Auto** lets it change most of the company's files without asking. For commands and web pages, the AI tool judges for itself what is safe, and often doesn't ask you.
 - **Ask** shows you a card before each edit or command. It works with Claude Code and Google Antigravity. If your own Claude Code settings say to ask first, its chats start here.
 - **Full access has a cost.** Text written by someone else, such as a web page or an email, can try to steer the AI, and nobody is asked before it acts. Choose Auto or Ask for a chat that reads text from people you don't trust. [SECURITY.md](SECURITY.md#the-chat-acts-behind-cards) has the details.
 
-**Five stops**
+**Asking is your OK**
 
-- At every level, the assistant is told to stop and show you before money, contracts, irreversible operations, publication, or access changes. This is an instruction to the AI, not a lock.
+- Ask a chat to send an email, post something in an app you connected, or delete a file, and it does it. At Ask you get a card first.
+- **Five stops** are for what you didn't ask for. The assistant is told to stop and show you before money, contracts, irreversible operations, publication, or access changes. This is an instruction to the AI, not a lock.
+- Routines, and messages you set to send later, run with nobody there. They can read, and leave you a draft of anything else.
 - Whatever still needs you sits in **Waiting for your OK**, at the top of the chat.
 
 **Build with a team**
@@ -149,9 +151,9 @@ You choose how much it may do on its own, in the message box: for one chat, or f
 **Apps**
 
 - Connect Google, Outlook, GitHub, Beeper (WhatsApp, iMessage and other chats), and online apps such as Figma or Canva. Or connect more through Composio, with your own Composio key.
-- **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read from Figma and Composio apps. With any other online app it can only draft an action, which runs when you approve it.
-- **Google, Outlook, GitHub and Beeper** are commands your AI runs. Once one is connected, every chat knows it is there, and the line under the message box names it. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. The AI is told to stop before sending: an instruction, not a lock. To be asked, choose Ask (not on Codex).
-- Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. Anything it drafts to post there waits for your OK.
+- **Online apps and Composio** work in chat with Claude Code only, once you switch them on. It can read there, and send, post or change something when you ask it to.
+- **Google, Outlook, GitHub and Beeper** are commands your AI runs. Once one is connected, every chat knows it is there, and the line under the message box names it. At Full access nothing asks first. At Auto Alacrán shows no card, unless one names [a protected file](SECURITY.md#the-chat-acts-behind-cards), and only the AI tool's own check might stop one. To be asked, choose Ask (not on Codex).
+- Social media connects through your own Composio account: Instagram, Facebook, LinkedIn, YouTube, TikTok, Reddit, Pinterest, Discord, X and Threads. X and Threads also need a developer app of your own. It posts there when you ask it to.
 
 **Backup**
 
@@ -250,7 +252,7 @@ Your voice is never sent anywhere: dictation and reading aloud both happen on yo
 - The Mac app isn't notarized by Apple, so the first install needs the Terminal line above.
 - There is no Windows app, phone app or hosted service.
 - Online apps and Composio work in chat with Claude Code only. Team runs were built for Claude Code and haven't been checked on the other AIs.
-- At Full access, the default, nobody is asked before the AI runs a command, changes a file or uses a tool you set up in it yourself, even if text it read tried to steer it. Use Auto or Ask for text from people you don't trust.
+- At Full access, the default, nobody is asked before the AI runs a command, changes a file, or sends something with one of your tools or apps, even if text it read tried to steer it. Use Auto or Ask for text from people you don't trust.
 - Codex has no Ask. Codex and Google Antigravity follow their own sandboxes, so Alacrán controls less of what they do.
 - Schedules and routines run only while Alacrán is open. On Linux, closing the window stops it. On a Mac it keeps running until you Quit, and Preferences can open it when you log in.
 - A daily job you missed runs the next time you open Alacrán that day. A routine more than 3 hours late is skipped for the day.

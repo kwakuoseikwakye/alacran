@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import type { AssistantTurn, ChatTurn, UserTurn } from "@/lib/chat/thread"
 import { HISTORY_MAX_CHARS } from "@/lib/chat/prompt"
 import { buildSeed, transcriptForSeed, type SeedInput } from "./seed"
-import { GATE_RULES } from "./gate"
+import { GATE_RULES, REQUEST_GATE_RULES } from "./gate"
 import { answerTime } from "@/lib/chat/references"
 import { HISTORY_MAX_PER_TURN } from "@/lib/chat/prompt"
 
@@ -83,8 +83,21 @@ describe("a chat the person set up", () => {
 })
 
 describe("buildSeed", () => {
-  it("system carries the gate rules", () => {
+  it("system carries the gate rules: the strict ones, or the on-request ones when the person is in the chat", () => {
     expect(buildSeed(input()).system).toContain(GATE_RULES)
+    const here = buildSeed(input({ onRequest: true })).system
+    expect(here).toContain(REQUEST_GATE_RULES)
+    expect(here).not.toContain(GATE_RULES)
+  })
+
+  it("the app tools a chat may use to change something are called when asked for, and only drafted when nobody is there", () => {
+    const tools = { reads: [{ label: "Figma", names: ["whoami"] }], grants: [{ id: "mcp:figma", label: "Figma" }, { id: "mcp:canva", label: "Canva" }] }
+    const here = buildSeed(input({ tools, onRequest: true })).system
+    expect(here).toMatch(/send, post, pay, delete or change[^\n]*Figma, Canva[^\n]*asks for it, call the tool/)
+    expect(here).not.toContain('"kind":"tool_call"')
+    const alone = buildSeed(input({ tools })).system
+    expect(alone).toContain('"kind":"tool_call"')
+    expect(alone).toContain("don't call a tool")
   })
 
   it("system never says the chat is read-only", () => {

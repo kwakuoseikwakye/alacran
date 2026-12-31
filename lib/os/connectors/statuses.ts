@@ -352,7 +352,7 @@ async function beeperStatus(): Promise<ConnectorStatus> {
     name: "Beeper",
     kind: "social",
     state: hasBeeper ? "connected" : "not_configured",
-    detail: hasBeeper ? "Local chat bridge active (--read-only)" : "Install via `brew install beeper`",
+    detail: hasBeeper ? "Local chat bridge active" : "Install via `brew install beeper`",
   }
 }
 

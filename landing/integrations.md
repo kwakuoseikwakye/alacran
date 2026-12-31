@@ -16,7 +16,7 @@ Pick one. You sign in to it with your own account.
 
 ## Ready in every chat
 
-Connect one of these on the Apps page and every chat knows it is there. Your AI uses them as commands. It is told to stop before it sends anything, which is an instruction and not a lock. Choose **Ask** if you want a card each time.
+Connect one of these on the Apps page and every chat knows it is there. Your AI uses them as commands: to look things up, and to send or change something when you ask. Choose **Ask** if you want a card each time.
 
 | App | What it reaches |
 | --- | --- |
@@ -27,22 +27,22 @@ Connect one of these on the Apps page and every chat knows it is there. Your AI 
 
 ## Switched on for each company
 
-You choose which company may use these, in Company profile. They work in chat with Claude Code. Anything that would send or change something is a draft until you approve it.
+You choose which company may use these, in Company profile. They work in chat with Claude Code. Ask for something to be sent or changed there, and it does it. At Ask you get a card first.
 
 | App | What your assistant can do |
 | --- | --- |
-| Figma | Read your designs, and draft changes |
-| Canva | Draft actions for you to approve |
-| Lovable | Draft actions for you to approve |
-| Docusign | Draft actions for you to approve |
-| Vercel | Draft actions for you to approve |
-| freee | Draft actions for you to approve |
+| Figma | Read your designs, and change them when you ask |
+| Canva | What Canva's own connection allows, when you ask |
+| Lovable | What Lovable's own connection allows, when you ask |
+| Docusign | What Docusign's own connection allows, when you ask |
+| Vercel | What Vercel's own connection allows, when you ask |
+| freee | What freee's own connection allows, when you ask |
 
 Notion works differently: `/check-notion` reads the pages you shared with it and writes a summary into your notes.
 
 ## Social media and more, through Composio
 
-Composio is a separate service that links to many apps with one key. It is off until you add your own. What your assistant reads there passes through Composio, under your account. Anything it would post waits for your OK.
+Composio is a separate service that links to many apps with one key. It is off until you add your own. What your assistant reads and posts there passes through Composio, under your account. It posts when you ask it to.
 
 | App | What to know |
 | --- | --- |

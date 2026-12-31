@@ -223,12 +223,12 @@ describe("account labels and choice", () => {
 })
 
 describe("catalog when on", () => {
-  it("lists a toolkit with an account as a connected tool with only its read tools, caching the list", async () => {
+  it("lists a toolkit with an account as a connected tool, its read tools apart from the ones that change something, caching the list", async () => {
     await onWith()
     const { fetch } = fakeComposio({ "GET /tools": () => json(TOOLS) })
     const deps = { fetch, settingsPath: file }
     const tools = await composioConnectedTools(deps)
-    expect(tools).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: ["GMAIL_FETCH_EMAILS"], inChat: "reads" }])
+    expect(tools).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: ["GMAIL_FETCH_EMAILS"], actTools: ["GMAIL_SEND_EMAIL", "GMAIL_MIXED"] }])
     await composioConnectedTools(deps)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("toolkit_versions")).toBe("latest")
@@ -239,7 +239,7 @@ describe("catalog when on", () => {
     const { fetch } = fakeComposio({ "GET /tools": () => json(TOOLS) })
     const cold = await composioConnectedTools({ fetch, settingsPath: file, cacheOnly: true })
     expect(fetch).not.toHaveBeenCalled()
-    expect(cold).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "gmail", readTools: [], inChat: "custom" }])
+    expect(cold).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "gmail", readTools: [], actTools: [] }])
     await composioConnectedTools({ fetch, settingsPath: file })
     expect(fetch).toHaveBeenCalledTimes(1)
     const warm = await composioConnectedTools({ fetch, settingsPath: file, cacheOnly: true })
@@ -249,7 +249,7 @@ describe("catalog when on", () => {
   it("a failed tool list fails soft: the app shows, with nothing it can read", async () => {
     await onWith()
     const tools = await composioConnectedTools({ fetch: async () => { throw new Error("down") }, settingsPath: file })
-    expect(tools).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "gmail", readTools: [], inChat: "custom" }])
+    expect(tools).toEqual([{ id: "composio:gmail", kind: "composio", name: "gmail", label: "gmail", readTools: [], actTools: [] }])
   })
   it("approval runs with the chosen account; >1 and none chosen is refused in plain words", async () => {
     await onWith({ gmail: [{ id: "ca_1", label: "" }, { id: "ca_2", label: "work" }] })

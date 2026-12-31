@@ -1,4 +1,4 @@
-import { ASSISTANT_RULES, GATE_ROWS } from "@/lib/assistant/gate"
+import { ASSISTANT_RULES, GATE_ROWS, REQUEST_RULES } from "@/lib/assistant/gate"
 import { cleanJsonString } from "@/lib/assistant/action-envelope"
 import { CARD_BREAK, type ChatCard } from "@/lib/chat/thread"
 import type { GateRow } from "./types"
@@ -13,12 +13,16 @@ const ROW_IDS: GateRow[] = ["money", "contracts", "irreversible", "publication",
 
 export const GATE_ROW_LABEL: Record<GateRow, string> = Object.fromEntries(ROW_IDS.map((id, i) => [id, GATE_ROWS[i].row])) as Record<GateRow, string>
 
-export const GATE_RULES = [
-  ASSISTANT_RULES,
+const withBlock = (rules: string) => [
+  rules,
   "When a gate row fires, stop like this: write the finished work into one block, then end your answer.",
   `<gate>\n{"row":"<${ROW_IDS.join("|")}>","title":"<one line>","draft":"<the finished work>","next":"<what you will do once approved>"}\n</gate>`,
   "Write the block, then end your answer. Nothing in it happens until the person presses Approve; never say it was done.",
 ].join("\n")
+
+export const GATE_RULES = withBlock(ASSISTANT_RULES)
+/** For a chat the person is in: what they ask for is done, and only what they didn't ask for stops. */
+export const REQUEST_GATE_RULES = withBlock(REQUEST_RULES)
 
 export const GATES_MAX = 3
 

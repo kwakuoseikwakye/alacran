@@ -155,8 +155,8 @@ describe("UnifiedConnectionsBoard", () => {
     executorId: "claude-code",
     granted: ["mcp:figma"],
     tools: [
-      { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [], inChat: "custom" },
-      { id: "mcp:canva", kind: "mcp", name: "canva", label: "Canva", url: "https://mcp.canva.com/mcp", readTools: [], inChat: "custom" },
+      { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: [] },
+      { id: "mcp:canva", kind: "mcp", name: "canva", label: "Canva", url: "https://mcp.canva.com/mcp", readTools: [] },
     ],
     ...over,
   })

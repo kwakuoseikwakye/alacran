@@ -171,7 +171,7 @@ answers a permission request: allow, deny, or show a card.
 
 | Level | What `decide()` answers |
 |---|---|
-| Full access (the default) | Yes to commands, web pages, files anywhere and the user's own MCP tools. A card for a tool of an online app connected in Alacrán for the company, and for any tool a team's planner or checker uses. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands and get none. `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
+| Full access (the default) | Yes to commands, web pages, files anywhere and every MCP tool: the user's own, and those of the online apps connected in Alacrán. A card only for a tool a team's planner or checker uses. Google, Outlook, GitHub and Beeper are command-line tools, so they count as commands. `composio.json`, `voice.json`, `script-key.json` and the per-run temp folder are refused, and a team's planner and checker still change no file |
 | Auto (stored as `auto-edits`) | On Claude Code its own classifier decides commands, web pages and the user's own MCP tools first, often with no card. Of what still gets here: yes to changes inside the company and to most commands; a card for AI config files, paths outside the company, company facts once outside text has arrived, a command naming `alacran-chat`, and any web page or MCP tool Claude Code asks about. Key files are refused |
 | Ask | A card for every change and command. Key files are refused |
 
@@ -187,8 +187,11 @@ answers a permission request: allow, deny, or show a card.
 
 **The five stops.** `lib/assistant/gate.ts` puts the list (money, contracts,
 irreversible operations, publication, credentials) into the prompt, and
-`lib/chat-engine/gate.ts` turns the AI's answer into a card. It is an instruction to
-the AI, not enforcement.
+`lib/chat-engine/gate.ts` turns the AI's answer into a card. In a chat with a person in
+it the rules are `REQUEST_RULES`: what they ask for is approved by asking, so the AI does
+it, and the stops are for a step they didn't ask for. A routine, Send later and a team's
+turn get `ASSISTANT_RULES`, which stop every time. Both are instructions to the AI, not
+enforcement.
 
 **Files**
 
@@ -375,12 +378,14 @@ Online apps and Composio in chat, for Claude Code only:
 
 1. `lib/tools/connected.ts` lists what is connected, and the company's settings say
    which of those the assistant may use.
-2. `lib/tools/read-tools.ts` lists the calls known to be read-only. Anything not on it
-   counts as a write. Among the ready-made remote apps only Figma has any.
+2. `lib/tools/read-tools.ts` lists the calls known to be read-only. Those run without
+   asking. Anything not on it counts as a write, and goes to `decide()` like any other
+   tool. Among the ready-made remote apps only Figma has any.
 3. `lib/tools/run-config.ts` writes a config for that one session and deletes it after.
-4. Composio reads go through a local relay (`lib/tools/relay-impl.ts`) with a one-run
+4. Composio goes through a local relay (`lib/tools/relay-impl.ts`) with a one-run
    pass (`lib/tools/relay-tokens.ts`), so the AI never sees the key.
-5. A write becomes a card, stored by `lib/tools/actions-store.ts`. Approve
+5. With nobody there, and in a team's turn, only the reads are loaded. A write is
+   drafted as a card, stored by `lib/tools/actions-store.ts`. Approve
    (`lib/tools/approve-impl.ts`) runs that one call, once, with the arguments shown.
 
 ## Sharing between companies

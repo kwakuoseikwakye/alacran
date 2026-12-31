@@ -94,7 +94,7 @@ describe("AC9: Summarize earlier messages", () => {
 })
 
 describe("AC10: Summarize's safety", () => {
-  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata"], inChat: "reads" }
+  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata"] }
 
   it("runs with no tools at all, even when the assistant has tools granted and connected", async () => {
     await seed()

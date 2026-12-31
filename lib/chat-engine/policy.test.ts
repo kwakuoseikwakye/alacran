@@ -63,9 +63,8 @@ describe("decide: one rule per step of the order", () => {
     for (const team of ["plan", "check"] as const)
       for (const kind of ["tool", "other"] as const) expect(await run({ level: "full-access", kind, paths: [], team }), kind).toBe("card")
   })
-  it("11. an app connected in Alacrán keeps its card at full access: its screens say what it sends waits for an OK", async () => {
-    for (const team of [undefined, "build"] as const) expect(await run({ level: "full-access", kind: "tool", paths: [], app: true, team })).toBe("card")
-    expect(await run({ level: "full-access", kind: "tool", paths: [], app: true, unattended: true })).toBe("deny")
+  it("11. a tool is refused when nobody is there, at full access too", async () => {
+    expect(await run({ level: "full-access", kind: "tool", paths: [], unattended: true })).toBe("deny")
   })
   it("11. a tool that names one of Alacrán's own saved keys is refused at full access as well", async () => {
     expect(await run({ level: "full-access", kind: "tool", paths: ["/data/composio.json"] })).toBe("deny")

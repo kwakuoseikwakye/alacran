@@ -34,7 +34,7 @@ export function LevelPill({ level, offered, busy, onChange }: { level: Level; of
 
 /** What a level means, under its name in the menu. */
 export const LEVEL_MEANS: Record<Level, string> = {
-  "full-access": "Works like your Terminal: runs commands, opens files and uses your tools without asking",
+  "full-access": "Works like your Terminal: runs commands, opens files and uses your tools and apps without asking",
   "auto-edits": "Works on its own, and asks before the riskier steps",
   "approve-for-me": "The AI checks each step for you",
   ask: "You approve each step",

@@ -8,7 +8,7 @@ import { RELAY_SERVER } from "./relay-tokens"
 /** What a chat run gets from the assistant's grants: the servers to load and the exact tool names to allow. */
 export type ChatToolPlan = {
   servers: Array<{ name: string; url: string }>
-  /** `mcp__<server>__<tool>`, read tools only. */
+  /** `mcp__<server>__<tool>`, read tools only: the ones allowed without asking. */
   mcpTools: string[]
   /** Granted tools that can read in this chat, for the prompt. */
   reads: Array<{ label: string; names: string[] }>
@@ -18,9 +18,12 @@ export type ChatToolPlan = {
   revoke: () => void
 }
 
-/** lib/tools/relay-tokens.ts supplies the real one. `readTools`: each toolkit's read-only tool slugs. */
+/**
+ * lib/tools/relay-tokens.ts supplies the real one. `readTools`: each toolkit's read-only tool slugs. `actTools`: its
+ * others, given only where the person is in the chat. The returned `tools` are the read ones.
+ */
 export type RelayIssuer = (
-  input: { companyId: string; toolkits: string[]; readTools?: Record<string, string[]>; ttlMs: number },
+  input: { companyId: string; toolkits: string[]; readTools?: Record<string, string[]>; actTools?: Record<string, string[]>; ttlMs: number },
   now?: () => number,
   port?: string
 ) => { url: string; token: string; tools: string[]; revoke: () => void } | null
@@ -30,10 +33,11 @@ export const NO_TOOLS: ChatToolPlan = { servers: [], mcpTools: [], reads: [], gr
 
 /**
  * Fail closed: only a grant that is also a connected tool counts (a stale grant is ignored), and only
- * allowlisted read tools are ever named. A custom server (no read tools) is granted but never loaded.
+ * allowlisted read tools are ever named. `act`: the person is in the chat, so every granted app is loaded whole and
+ * its other tools go through `decide()`. Without it a custom server (no read tools) is granted but never loaded.
  */
 export function planChatTools(
-  input: { companyId: string; granted: string[]; connected: ConnectedTool[]; ttlMs: number },
+  input: { companyId: string; granted: string[]; connected: ConnectedTool[]; ttlMs: number; act?: boolean },
   issueRelayToken: RelayIssuer | null = null
 ): ChatToolPlan {
   const usable = input.connected.filter((t) => input.granted.includes(t.id))
@@ -42,16 +46,19 @@ export function planChatTools(
   for (const t of usable) {
     if (t.kind !== "mcp" || !t.url) continue
     const names = t.readTools.filter((n) => isReadTool(t.id, n))
-    if (names.length === 0) continue
+    if (names.length === 0 && !input.act) continue
     plan.servers.push({ name: t.name, url: t.url })
+    if (names.length === 0) continue
     plan.mcpTools.push(...names.map((n) => `mcp__${t.name}__${n}`))
     plan.reads.push({ label: t.label, names })
   }
   const toolkits = usable.filter((t) => t.kind === "composio")
   if (toolkits.length > 0 && issueRelayToken) {
-    const issued = issueRelayToken({ companyId: input.companyId, toolkits: toolkits.map((t) => t.name), readTools: Object.fromEntries(toolkits.map((t) => [t.name, t.readTools])), ttlMs: input.ttlMs })
-    if (issued && issued.tools.length === 0) issued.revoke() // a pass nobody can use is not left live
-    if (issued && issued.tools.length > 0) {
+    const actTools = input.act ? Object.fromEntries(toolkits.map((t) => [t.name, t.actTools ?? []])) : {}
+    const issued = issueRelayToken({ companyId: input.companyId, toolkits: toolkits.map((t) => t.name), readTools: Object.fromEntries(toolkits.map((t) => [t.name, t.readTools])), ...(input.act ? { actTools } : {}), ttlMs: input.ttlMs })
+    const usable = issued !== null && (issued.tools.length > 0 || Object.values(actTools).some((slugs) => slugs.length > 0))
+    if (issued && !usable) issued.revoke() // a pass nobody can use is not left live
+    if (issued && usable) {
       plan.relay = { url: issued.url, token: issued.token }
       let revoked = false
       plan.revoke = () => {
@@ -60,7 +67,7 @@ export function planChatTools(
         issued.revoke()
       }
       plan.mcpTools.push(...issued.tools)
-      plan.reads.push({ label: "Connected apps", names: issued.tools.map((n) => n.replace(`mcp__${RELAY_SERVER}__`, "")) })
+      if (issued.tools.length > 0) plan.reads.push({ label: "Connected apps", names: issued.tools.map((n) => n.replace(`mcp__${RELAY_SERVER}__`, "")) })
     }
   }
   return plan

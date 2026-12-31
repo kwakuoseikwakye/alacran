@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { PolicyInput } from "./policy"
+import type { ConnectedTool } from "@/lib/tools/connected"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
@@ -432,21 +433,6 @@ describe("sessions", () => {
       finished(driver)
     })
 
-    it("tells the policy which tools belong to an app connected in Alacrán, and which are the person's own", async () => {
-      await mkdir(copyFolder(REF, "0a1b2c3d", { dataDir: dir }), { recursive: true })
-      await writeFile(path.join(copyFolder(REF, "0a1b2c3d", { dataDir: dir }), ".git"), "gitdir: x")
-      await writeFile(path.join(dir, "co", ".mcp.json"), JSON.stringify({ mcpServers: { canva: { type: "http", url: "https://mcp.canva.com/mcp" }, playwright: { command: "npx", args: ["@playwright/mcp"] } } }))
-      const asked: PolicyInput[] = []
-      const { driver } = await send({ d: real({ policy: async (i) => (asked.push(i), "allow" as const) }) })
-      for (const toolName of ["mcp__canva__create_design", "mcp__playwright__browser_navigate", "mcp__canva2__x"]) {
-        const e = ask(`r-${toolName}`, "tool", [])
-        driver.emit(e.type === "permission" ? { ...e, request: { ...e.request, toolName } } : e)
-      }
-      await until(() => asked.length === 3)
-      expect(asked.map((i) => i.app ?? false)).toEqual([true, false, false])
-      finished(driver)
-    })
-
     it("a copy whose folder is gone fails the answer, and never starts in the company's folder", async () => {
       const r = await sendMessage(REF, user("u1"), { selection: SEL, unattended: false }, real())
       if (!r.ok) throw new Error(r.message)
@@ -518,6 +504,29 @@ describe("sessions", () => {
       expect(connectedApps).not.toHaveBeenCalled()
       expect(waitingTools).not.toHaveBeenCalled()
       for (const d of drivers) finished(d)
+      await routine.done
+    })
+
+    // Owner, 2026-12-31: "users can make the ai do anything on request".
+    it("an app switched on for the company can act in a chat; a routine's and a team's session still only read", async () => {
+      const canva: ConnectedTool = { id: "mcp:canva", kind: "mcp", name: "canva", label: "Canva", url: "https://mcp.canva.com/mcp", readTools: [] }
+      const over = { readSettings: async () => ({ tools: ["mcp:canva"], routines: [] }), listTools: async () => [canva] }
+      const chat = await send({ d: real(over) })
+      expect(chat.driver.started?.mcp?.tools).toEqual([])
+      expect(JSON.parse(await readFile(chat.driver.started!.mcp!.configPath, "utf-8")).mcpServers).toHaveProperty("canva")
+      expect(chat.driver.started?.system).toContain("Asking for it is their OK")
+      expect(chat.driver.started?.system).not.toContain('"kind":"tool_call"')
+      finished(chat.driver)
+      await chat.done
+      const routine = await send({ unattended: true, turnId: "u2", d: real(over) })
+      const team = await sendMessage({ ...REF, chatId: randomUUID() }, user("u3"), { selection: SEL, unattended: false, team: "build" }, real(over))
+      expect(team.ok).toBe(true)
+      for (const d of drivers.filter((x) => x !== chat.driver)) {
+        expect(d.started?.mcp).toBeUndefined()
+        expect(d.started?.system).not.toContain("Asking for it is their OK")
+        expect(d.started?.system).toContain('"kind":"tool_call"')
+        finished(d)
+      }
       await routine.done
     })
 

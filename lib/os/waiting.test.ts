@@ -81,7 +81,7 @@ describe("trayFor", () => {
 
 describe("actionView", () => {
   it("builds the card from the store, with the tool's label", () => {
-    const view = actionView(action("a1", HERE), "Ama", [{ id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [], inChat: "custom" }])
+    const view = actionView(action("a1", HERE), "Ama", [{ id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [] }])
     expect(view).toMatchObject({ id: "a1", assistantName: "Ama", toolLabel: "Figma", toolName: "post", status: "pending" })
     expect(actionView(action("a2", HERE), "Ama", []).toolLabel).toBe("mcp:figma")
   })
