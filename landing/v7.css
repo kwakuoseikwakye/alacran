@@ -9,7 +9,7 @@
   --app: #1c1c1e; --app-up: #2a2a2e; --app-line: #3a3a40; --app-ink: #f4f4f5; --app-ink-2: #b3b3bb; --app-red: #ff3347;
   --sans: Archivo, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1); --cut: cubic-bezier(.7, 0, .2, 1);
   --gut: clamp(20px, 4vw, 48px);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -84,11 +84,16 @@ details[open] > .menu { animation: drop .22s var(--ease); }
 .nav.open .nav-toggle span:last-child { transform: translateY(-4px) rotate(-45deg); }
 
 /* ---------- hero ---------- */
-.hero { padding: clamp(44px, 6vw, 84px) 0 0; background: linear-gradient(var(--red) calc(100% - 210px), #fff 0); color: #fff; }
-.hero h1 { font-size: clamp(2.7rem, 6.2vw, 5.6rem); line-height: .98; letter-spacing: -.045em; font-weight: 660; font-stretch: 116%; }
+.hero { --top: clamp(44px, 6vw, 84px); --size: clamp(2.7rem, 6.2vw, 5.6rem); --under: 210px; position: relative; isolation: isolate; padding: var(--top) 0 0; color: #fff; }
+.hero::before { content: ""; position: absolute; inset: 0 0 var(--under); z-index: -1; background: var(--red); }
+.hero h1 { font-size: var(--size); line-height: .98; letter-spacing: -.045em; font-weight: 660; font-stretch: 116%; }
 .hero h1 > span { display: block; }
 del { position: relative; display: inline-block; color: rgb(255 255 255 / .58); text-decoration: none; }
-del::before { content: attr(data-w); }
+del i { display: inline-block; font-style: normal; }
+del i::before { content: attr(data-c); }
+.gain { display: inline-grid; }
+.gain > b, .gain::before { grid-area: 1 / 1; font-weight: inherit; }
+.gain::before { content: attr(data-w); visibility: hidden; } /* holds the final width while the word grows into it */
 del::after { content: ""; position: absolute; left: -.05em; right: -.07em; top: 57%; height: .1em; border-radius: 1em; background: #fff; transform-origin: 0 50%; }
 .hero-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px 56px; align-items: end; margin-top: clamp(24px, 3vw, 40px); }
 .hero .lede { color: #fff; max-width: 32em; }
@@ -169,6 +174,17 @@ button[data-do]:active, button[data-do].press { transform: scale(.94); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes strike { from { transform: scaleX(0); } }
 
+/* ---------- the notes and the folder: a plain list here, a scroll scene in the motion part below ---------- */
+.gather { padding: clamp(72px, 9vw, 136px) 0; text-align: center; }
+.gather h2 { padding-inline: var(--gut); font-size: clamp(2.3rem, 6vw, 5.25rem); font-stretch: 116%; letter-spacing: -.042em; }
+.gather h2 > span { display: block; }
+.pile { position: relative; width: min(860px, 100% - 2 * var(--gut)); margin: 48px auto 0; }
+.pile ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; list-style: none; }
+.pile li { padding: 11px 17px; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; box-shadow: 0 10px 24px -14px rgb(23 23 26 / .35); font-weight: 500; line-height: 1.35; }
+.back { display: none; }
+.front { width: min(400px, 74vw); margin: 28px auto 0; padding: 18px 22px 96px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--mist); text-align: left; }
+.gather .cap { margin-top: 18px; }
+
 /* ---------- home sections ---------- */
 .sec { padding: clamp(72px, 9vw, 136px) 0; }
 .sec > .wrap > h2 + p, .mem-copy h2 + p { margin-top: 20px; max-width: 36em; font-size: 1.1875rem; line-height: 1.5; color: var(--text-2); }
@@ -188,7 +204,7 @@ button[data-do]:active, button[data-do].press { transform: scale(.94); }
 .mem-files [role="tabpanel"]:not([hidden]) .paper { animation: rise .35s var(--ease); }
 .cap { margin-top: 14px; }
 
-.shot .panel { display: flex; justify-content: center; padding: clamp(16px, 4vw, 48px) clamp(16px, 4vw, 48px) 0; border-radius: 18px; background: var(--mist); overflow: hidden; }
+.shot .panel { display: flex; justify-content: center; padding: clamp(16px, 4vw, 48px) clamp(16px, 4vw, 48px) 0; border-radius: 18px; background: var(--mist); overflow: clip; }
 .shot img { width: 100%; max-width: var(--w); border-radius: 12px 12px 0 0; }
 .shot picture { display: contents; }
 .shot figcaption { margin-top: 12px; }
@@ -359,17 +375,156 @@ dialog[open] { animation: rise .28s var(--ease); }
 .mac-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 20px 0; padding-left: 20px; }
 .mac-steps li::marker { font-weight: 640; color: var(--marker); }
 
-/* ---------- motion: only when welcome ---------- */
+/* ---------- motion: only when welcome ----------
+   Every moving thing is the correction line at another size: it is drawn, it opens into a field, it falls, it is written down.
+   Nothing outside this block hides content, so a page with no motion, no script or an older browser is complete. */
 @media (prefers-reduced-motion: no-preference) {
-  .hero del::after { animation: strike .5s .55s cubic-bezier(.65, 0, .25, 1) backwards; }
-  .js .demo[data-play="1"] :is(.msg, .save) { animation: rise .5s var(--ease) backwards; animation-delay: var(--at, 0s); }
+  /* From one page to the next: the new page opens out of a line. The header stays put. */
+  @view-transition { navigation: auto; }
+  .nav { view-transition-name: nav; }
+  ::view-transition-old(root) { animation: dim .5s var(--cut) both; }
+  ::view-transition-new(root) { animation: aperture .5s var(--cut) both; mix-blend-mode: normal; }
+  @keyframes dim { to { opacity: .4; } }
+  @keyframes aperture { from { clip-path: inset(50% 0); } to { clip-path: inset(0); } }
+
+  /* The opening. A line is drawn at the height of the crossed-out word, opens into the red field, and the headline arrives in it. */
+  .hero::before { --y: calc(var(--top) + var(--size) * .56); animation: opening .8s var(--cut) backwards; }
+  @keyframes opening {
+    0% { clip-path: inset(calc(var(--y) - 3px) 100% calc(100% - var(--y) - 3px) 0); }
+    42% { clip-path: inset(calc(var(--y) - 3px) 0 calc(100% - var(--y) - 3px) 0); }
+    100% { clip-path: inset(0); }
+  }
+  .hero h1 > span { animation: up .7s .4s var(--ease) backwards; }
+  .hero h1 > span + span { position: relative; z-index: 1; animation-delay: .48s; } /* in front of the letters that fall past it */
+  .hero del::after { animation: strike .45s .9s var(--cut) backwards; }
+  .gain > b { animation: gain .8s 1s var(--ease) backwards; }
+  .hero-act { animation: show .25s .42s backwards; } /* its button has dark words, which would float on the white before the red arrives */
+  .hero-row { animation: lift .7s .4s var(--ease) backwards; } /* white on white until the red field reaches it, so it needs no fade and is painted at once */
+  .demo { animation: deck 1s .6s var(--ease) backwards; }
+  @keyframes up { from { transform: translateY(105%); clip-path: inset(0 -1em 100%); } to { clip-path: inset(-.3em -1em); } }
+  @keyframes gain { from { font-weight: 400; font-stretch: 100%; } }
+  @keyframes show { from { opacity: 0; } }
+  @keyframes lift { from { transform: translateY(30px); } }
+  @keyframes deck { from { opacity: 0; transform: translateY(110px); } }
+  .phead h1 { animation: lift .6s var(--ease) backwards; }
+  .phead :is(.lede, .fine, .actions, .dl-tiles) { animation: lift .75s var(--ease) backwards; }
+  .phead .chat { animation: deck .8s .1s var(--ease) backwards; }
+
+  .js .demo[data-play="1"] :is(.msg, .save) { animation: rise .5s var(--ease) backwards; animation-delay: calc(var(--at, 0s) + var(--lead, 0s)); }
   .js .demo[data-play="1"] .msg.you { --at: .9s; }
   .js .demo[data-play="1"] .msg.ai { --at: 2s; }
   .js .demo[data-play="1"] .save { --at: 2.9s; }
   .js .demo.is-paused * { animation-play-state: paused !important; }
-  @supports (animation-timeline: view()) {
-    .shot img { animation: lift linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
-    @keyframes lift { from { transform: translateY(72px); } }
+
+  /* Headings arrive word by word. v7.js splits them and marks each one when it comes into view. */
+  .words .w { display: inline-block; }
+  .words:not(.in) .w { opacity: 0; }
+  .words.in .w { animation: up .75s calc(var(--i) * 60ms) var(--ease) backwards; }
+
+  /* An answer opens instead of snapping. */
+  :root { interpolate-size: allow-keywords; }
+  .faq details::details-content { height: 0; overflow: clip; transition: height .32s var(--ease), content-visibility .32s allow-discrete; }
+  .faq details[open]::details-content { height: auto; }
+
+  /* Everything below follows the scrollbar, so it goes at the reader's pace and runs backwards too. */
+  @supports (animation-timeline: view()) and (animation-range: entry 0% cover 40%) {
+    /* "forgets" comes apart. */
+    .hero del i { animation: forget linear both; animation-timeline: scroll(root); animation-range: calc(20px + var(--n, 0) * 14px) calc(330px + var(--n, 0) * 22px); }
+    .hero del i:nth-child(1) { --n: 4; --dx: -.5; --dr: -38deg; } .hero del i:nth-child(2) { --n: 1; --dx: -.2; --dr: 24deg; }
+    .hero del i:nth-child(3) { --n: 6; --dx: .1; --dr: -16deg; } .hero del i:nth-child(4) { --n: 0; --dx: -.1; --dr: 42deg; }
+    .hero del i:nth-child(5) { --n: 3; --dx: .3; --dr: -30deg; } .hero del i:nth-child(6) { --n: 2; --dx: .4; --dr: 20deg; }
+    .hero del i:nth-child(7) { --n: 5; --dx: .8; --dr: 52deg; }
+    @keyframes forget { to { transform: translate(calc(var(--dx) * 1em), 1.5em) rotate(var(--dr)); opacity: 0; } }
+
+    /* The two windows lie back, then come up to face you, the file behind the chat. */
+    .demo { perspective: 1700px; perspective-origin: 50% 20%; }
+    .demo > * { transform-origin: 50% 100%; animation: face linear both; animation-timeline: scroll(root); animation-range: 0 52vh; }
+    .demo > .win-file { --z: 84px; }
+    @keyframes face { from { transform: translateY(var(--z, 0px)) rotateX(13deg) scale(.965); } }
+
+    /* Captures swing up to the reader while their panel opens. The red panel opens from a line, like the hero. */
+    .shot .panel { perspective: 1300px; animation: panel linear both; animation-timeline: view(); animation-range: entry 0% cover 38%; }
+    .shot img { transform-origin: 50% 100%; animation: swing linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+    .day .shot-gate .panel { animation-name: field; animation-range: entry 25% cover 46%; }
+    @keyframes panel { from { clip-path: inset(10% 9% 0 round 44px); } to { clip-path: inset(0 round 18px); } }
+    @keyframes field { from { clip-path: inset(49.4% 0 round 2px); } to { clip-path: inset(0 round 18px); } }
+    @keyframes swing { from { transform: translateY(80px) rotateX(26deg) scale(.88); } }
+
+    /* The levels: rows step in, then the dots land one by one. */
+    .table-wrap:has(.levels) { view-timeline: --levels; }
+    .levels tbody tr { --r: 0; }
+    .levels tr:nth-child(2) { --r: 1; } .levels tr:nth-child(3) { --r: 2; } .levels tr:nth-child(4) { --r: 3; } .levels tr:nth-child(n+5) { --r: 4; }
+    .levels td:nth-child(3) { --c: 1; } .levels td:nth-child(4) { --c: 2; }
+    .levels .dot { animation: land linear both; animation-timeline: --levels; animation-range: entry calc(18% + var(--r) * 17% + var(--c, 0) * 7%) entry calc(34% + var(--r) * 17% + var(--c, 0) * 7%); }
+    @keyframes land { from { transform: translateY(-26px) scale(0); } 70% { transform: scale(1.5); } }
+
+    /* The five AIs roll out from the middle to their places. */
+    .agents { view-timeline: --agents; }
+    .agents li { --n: 1; } .agents li:nth-child(2) { --n: 2; } .agents li:nth-child(3) { --n: 3; } .agents li:nth-child(4) { --n: 4; } .agents li:nth-child(5) { --n: 5; }
+    .agents .bi { animation: roll linear both; animation-timeline: --agents; animation-range: entry 0% cover 36%; }
+    @keyframes roll { from { transform: translateX(calc((3 - var(--n)) * var(--col, 0px))) rotate(calc((3 - var(--n)) * 150deg)) scale(.5); } }
+    @media (min-width: 1101px) { .agents { --col: min(18.6vw, 252px); } }
+
+    /* Lines are drawn, not faded in. */
+    .index > div { position: relative; border-top-color: transparent !important; }
+    .index > div::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--line-2); transform-origin: 0 50%; animation: strike linear both; animation-timeline: view(); animation-range: entry 0% cover 34%; }
+
+    /* The closing section widens to the full window, its words light up, and the scorpion comes forward. */
+    .cta { view-timeline: --cta; animation: widen linear both; animation-timeline: view(); animation-range: entry 0% entry 62%; }
+    .cta .w { animation: light linear both; animation-timeline: --cta; animation-range: entry calc(28% + var(--i) * 6%) entry calc(46% + var(--i) * 6%); }
+    .cta-art img { animation: forward linear both; animation-timeline: --cta; animation-range: entry 0% entry 100%; }
+    @keyframes widen { from { clip-path: inset(0 6vw round 36px); } to { clip-path: inset(0 0 round 0); } }
+    @keyframes light { from { opacity: .16; } }
+    @keyframes forward { from { transform: rotate(-16deg) scale(.7); opacity: .2; } }
+
+    /* Guides: the line under the header shows how far down the page you are. */
+    .nav:has(~ main .docs)::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--red); transform-origin: 0 50%; animation: strike linear both; animation-timeline: scroll(root); }
+  }
+
+  /* The scene. Facts float loose, a new chat forgets them, they are written down, and the folder becomes the next section. */
+  @supports (animation-timeline: view()) and (animation-range: entry 0% cover 40%) {
+    @media (min-height: 540px) {
+      .js .gather { height: 340vh; padding: 0; view-timeline: --gather; }
+      .js .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; }
+      .js .gather h2 { position: absolute; inset: 21% 0 auto; display: grid; justify-items: center; }
+      .js .gather h2 > span { grid-area: 1 / 1; max-width: 11em; }
+      .js .gather .w { animation: up linear both, off linear forwards; animation-timeline: --gather; }
+      .js .gather span:nth-child(1) > .w { animation-range: entry calc(52% + var(--i) * 6%) entry calc(74% + var(--i) * 6%), contain calc(15% + var(--i) * .7%) contain calc(21% + var(--i) * .7%); }
+      .js .gather span:nth-child(2) > .w { animation-range: contain calc(20% + var(--i) * .9%) contain calc(26% + var(--i) * .9%), contain calc(41% + var(--i) * .7%) contain calc(47% + var(--i) * .7%); }
+      .js .gather span:nth-child(3) > .w { animation-name: up; animation-range: contain calc(46% + var(--i) * .9%) contain calc(52% + var(--i) * .9%); }
+      @keyframes off { from { clip-path: inset(-.3em -1em); } to { transform: translateY(-105%); clip-path: inset(100% -1em 0); } }
+
+      .js .pile { --w: min(400px, 74vw); --h: clamp(150px, 29svh, 260px); position: absolute; left: 50%; bottom: 8svh; width: var(--w); height: var(--h); margin: 0 0 0 calc(var(--w) / -2); }
+      .js .back { display: block; position: absolute; inset: -16px 0 0; background: #dadae0; border-radius: 14px; clip-path: polygon(0 0, 34% 0, 40% 16px, 100% 16px, 100% 100%, 0 100%); }
+      .js .front { position: absolute; inset: 14px 0 0; width: auto; margin: 0; padding: 16px 20px; transform-origin: 50% 40%; will-change: transform; animation: enter cubic-bezier(.5, 0, .9, .6) forwards; animation-timeline: --gather; animation-range: contain 77% contain 90%; }
+      .js .front code { animation: gone linear forwards; animation-timeline: --gather; animation-range: contain 76% contain 80%; }
+      .js .pile ul { display: block; }
+      .js .pile li { position: absolute; left: 50%; top: 0; width: max-content; max-width: 46vw; translate: calc(-50% + var(--x) * 1vw) calc(var(--y) * 1svh); rotate: calc(var(--t) * 1deg);
+        animation: drift linear both, blank linear both, file linear forwards; animation-timeline: --gather;
+        animation-range: entry 0% contain 50%, contain 20% contain 52%, contain calc(52% + var(--k) * 2.1%) contain calc(62% + var(--k) * 2.1%); }
+      .js .gather .cap { position: absolute; left: 0; right: 0; bottom: 2.4svh; margin: 0; z-index: -1; }
+      @keyframes drift { from { transform: translateY(calc(var(--d) * 1svh)); } }
+      @keyframes blank { 0%, 100% { opacity: 1; filter: none; } 22%, 80% { opacity: .13; filter: blur(3px); } }
+      @keyframes file { 65% { translate: -50% -74px; rotate: 0deg; scale: .94; } 100% { translate: -50% 44px; rotate: 0deg; scale: .8; } }
+      @keyframes enter { to { transform: scale(16); } }
+      @keyframes gone { to { opacity: 0; } }
+      .pile li:nth-child(1) { --x: -33; --y: -50; --t: -5; --k: 3; --d: 4; } .pile li:nth-child(2) { --x: 31; --y: -51; --t: 4; --k: 5; --d: 6; }
+      .pile li:nth-child(3) { --x: -32; --y: -22; --t: 3; --k: 0; --d: 22; } .pile li:nth-child(4) { --x: 32; --y: -25; --t: -4; --k: 2; --d: 34; }
+      .pile li:nth-child(5) { --x: -34; --y: 10; --t: -3; --k: 6; --d: 12; } .pile li:nth-child(6) { --x: 33; --y: 9; --t: 5; --k: 1; --d: 26; }
+      .pile li:nth-child(7) { --x: -25; --y: -7; --t: -2; --k: 7; --d: 9; } .pile li:nth-child(8) { --x: 24; --y: -9; --t: 3; --k: 4; --d: 15; }
+      /* The camera is inside the folder before the pin lets go, so the next section, the same grey, rises in at once. */
+      .js .gather + .sec { position: relative; margin-top: -46vh; }
+    }
+    @media (min-height: 540px) and (max-width: 900px) {
+      .js .gather { height: 300vh; }
+      .js .gather h2 { inset-block-start: 15%; }
+      .js .pile li { font-size: .9375rem; padding: 9px 13px; }
+      .pile li:nth-child(1) { --x: -23; --y: -31; --d: 2; } .pile li:nth-child(2) { --x: 22; --y: -28; --d: 3; }
+      .pile li:nth-child(3) { --x: -21; --y: -22; --d: 4; } .pile li:nth-child(4) { --x: 23; --y: -19; --d: 5; }
+      .pile li:nth-child(5) { --x: -23; --y: -13; --d: 5; } .pile li:nth-child(6) { --x: 25; --y: -11; --d: 6; }
+      .pile li:nth-child(n+7) { display: none; }
+      .js .gather + .sec { margin-top: -37vh; }
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -398,7 +553,7 @@ dialog[open] { animation: rise .28s var(--ease); }
   .ask { margin: 0 18px 38px; }
   .demo-chat { display: contents; }
   .demo-ctl { order: 3; justify-self: start; }
-  .hero { background: linear-gradient(var(--red) calc(100% - 340px), #fff 0); }
+  .hero { --under: 340px; }
   .mem, .day-row, .faq-grid, .with-chat .wrap { grid-template-columns: minmax(0, 1fr); }
   .day-copy, #faq h2 { position: static; }
   .docs { grid-template-columns: minmax(0, 1fr); }

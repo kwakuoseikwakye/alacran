@@ -1,6 +1,6 @@
 # Alacrán website copy
 
-Version 2.1 · 29 December 2026 · Written against Alacrán 1.16.0 · Language: English
+Version 2.2 · 31 December 2026 · Written against Alacrán 1.16.1 · Language: English
 
 This file is the single source of the words on www.alacran.app. `landing/build-site.py` turns it into the pages. Only the text under each page's **Website copy** heading is published. Everything else here is for the person editing.
 
@@ -37,7 +37,7 @@ From Google's own search suggestions, 29 and 30 December 2026. They show how peo
 
 What the guides say about other companies' products comes from those companies' own pages, with a link and the date it was read. Read them again before changing the date.
 
-How the builder reads this file: `**Label** → \`/route\`` is a link. A line made only of those is a row of buttons. `**Label:** text` is a labelled line. A fenced block marked `chat` is drawn as an Alacrán chat, with `you:`, `ai:`, `files:`, `save:` and `draft:` lines. `~~word~~` in the home headline is the crossed-out word.
+How the builder reads this file: `**Label** → \`/route\`` is a link. A line made only of those is a row of buttons. `**Label:** text` is a labelled line. A fenced block marked `chat` is drawn as an Alacrán chat, with `you:`, `ai:`, `files:`, `save:` and `draft:` lines. `~~word~~` in the home headline is the crossed-out word. In the home page's Gather part, each sentence of the heading is one line of the scroll scene, and each list item is a note that goes into the folder.
 
 ---
 
@@ -60,6 +60,19 @@ Chat with your own AI about your company and it already knows the background. Wh
 **Download Alacrán** · **See a normal morning** → `#day`
 
 Free and open source, for Mac and Linux. Runs on your own Claude, Codex or Google Antigravity account.
+
+#### Gather
+
+## You know all of this. A new chat knows none of it. So write it down once.
+
+- Hold the rye price until 1 March
+- Northstar wants sliced rye on Saturdays
+- Both ovens are full by 4am on Fridays
+- Holiday orders close at noon, 23 December
+- Harbour Hotel asked about breakfast baskets
+- The cafés budget by quarter
+- Standing order: 14 sourdough, 6 rye
+- Delivered before 6:30, six mornings a week
 
 #### Memory
 

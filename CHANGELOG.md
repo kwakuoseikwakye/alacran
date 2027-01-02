@@ -18299,3 +18299,37 @@ still have been told about the ledger. Leaving out just "approve": "merge the pe
 **Removed.** `lib/os/records/read.ts`: the quick answers were the only thing still reading it.
 
 **Left open.** Typing "approve" doesn't settle a card that is open in the chat: its buttons stay, as they do after "yes" or "go ahead".
+
+## v314 (2026-12-31): the website, in motion
+
+Owner request (2026-12-31): keep the look, and add animated, scroll, kinetic and cinematic motion, with OpenUI for reference. A
+website change only, so there is no What's new block. No colour, font or layout changed.
+
+**One idea, not a set of effects.** Everything that moves is the correction line: it is drawn, it opens into the red field, a word falls
+away from it, facts are written down. The opening, the change between pages and the red panel are the same move at three sizes.
+
+**The new scene** comes after the hero. Eight things a bakery knows float loose, "a new chat knows none of it" blurs them away, and
+then each goes into the folder and the camera follows. The folder's front is the next section's grey, so the zoom ends as that
+section. OpenUI's recording of Cora (email cards dropping into a pinned envelope) gave the mechanism, Cosmos the lines that
+replace each other. Seven calls.
+
+**No library.** Scroll-driven CSS animation, `@view-transition`, and twenty lines of script that split headings into words. Where a
+browser lacks one of them the page is simply still.
+
+**What measuring found.**
+- The first version faded the hero in, and the first text went from 0.2 to 1.4 seconds. Its words are white, so they are now
+  painted at once, unseen on white, until the red reaches them: 0.14 seconds.
+- The captures' old rise had never moved: `.shot .panel` had `overflow: hidden`, which makes it a scroller, and a `view()` timeline
+  then follows that instead of the page. It is `clip` now.
+- A link to `/#day` from another page landed 38px low, on the live site too, because the hero demo reserved its height after
+  the browser had worked out where to scroll. It reserves it first now, which leaves 14px, less than the space above that heading.
+
+**Checked** on all 20 pages at four sizes in Chromium and, for the first time, in WebKit, Safari's engine: no sideways scroll, no script
+error, nothing left hidden. Scrolling stays at 60 frames a second with the processor slowed four times. WebKit's test build draws the
+windows' tilt flat, so that one effect was seen only in Chromium.
+
+**The site's test** now fails if anything outside the motion part of the stylesheet is invisible, if a scroll effect runs for people who asked for less
+motion, or if the scene's words are missing from the page itself. Each was shown to fail on a stylesheet broken on purpose.
+
+**Rejected.** Smooth-scroll and animation libraries: weight and a third party for what the browser does. Windows that tilt under the
+pointer: they hold buttons people press. Fading every paragraph in: it makes reading wait.

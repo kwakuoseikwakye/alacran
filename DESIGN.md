@@ -54,7 +54,7 @@ stylesheet disagree, the stylesheet is right and this file needs fixing.
 Every AI chat starts as a stranger. Alacrán's answer is one small act: you say something changed, it strikes the old line
 out of your company file and writes the new one below it, and you press Keep. That act is the headline (AI that
 ~~forgets~~ remembers your business), the hero (a chat and the file it changes, side by side) and the link-preview image.
-Nothing else on the site competes with it.
+The folder scene after it says the same thing in motion, and nothing else on the site competes with them.
 
 It replaced the calm grey page with stacked slabs (v6), which drew the mechanism as an abstract picture. This one shows
 the app and the file.
@@ -72,7 +72,7 @@ the app and the file.
 6. **Real captures, life size at most.** Screens come from the running app with a made-up company, are never drawn larger
    than the app shows them, and say "Example company". Phones get a capture taken at phone width, not a shrunken one.
 7. **Lines, not cards.** Lists are rows with a hairline between them. A box is for something you can copy or press.
-8. **One memorable moment.** The hero demo is it. No tickers, floating chips, number strips or badges.
+8. **Two memorable moments.** The correction in the hero and the folder scene after it. No tickers, number strips or badges.
 
 ## Type
 
@@ -91,11 +91,28 @@ phone captures, room under the footer for the support button), 480px and 350px (
 
 ## Motion
 
-- The hero plays once: strike, two messages, the Save card, and Keep pressed for the visitor after about eight seconds. It has
+One idea at every size: **the correction line**. It is drawn, it opens into a field, words fall away from it, things get written
+down. If a new effect isn't one of those, it probably doesn't belong. All of it is CSS in the last part of `v7.css`; `v7.js` only
+splits headings into words. No library.
+
+- **The opening (cinematic, about 1.2 seconds).** A red line is drawn at the height of the crossed-out word and opens into the red
+  field. "forgets" is struck, "remembers" grows from thin to full weight. The hero's words are white on white until the field
+  reaches them, so they are painted at once and the page is not slower for it. Never fade the first paragraph in.
+- **Between pages.** The new page opens out of a line across the old one, and the header stays put (`@view-transition`).
+- **The folder scene (pinned, the home page's one big moment).** Eight loose facts, a new chat that forgets them, then each goes into the
+  folder and the camera goes in after them. The folder's front is the next section's grey, so the zoom ends as that section.
+- **Follows the scrollbar.** "forgets" comes apart; the hero windows and every capture swing up to face you; the red panel opens
+  from a line; the dots of the levels land one by one; the AI marks roll to their places; lines are drawn; the last section widens and
+  its words light up. In the guides, a red line under the header shows how far down you are.
+- **Headings** arrive word by word, once. The heading's `aria-label` keeps the sentence whole for a screen reader.
+- **The hero demo** plays once: strike, two messages, the Save card, and Keep pressed for the visitor after about nine seconds. It has
   Pause, Continue and "Play it again", and it stops the moment someone touches or tabs into the card. The windows reserve their
   final height, so saving never moves the page.
-- Captures rise 72px as they scroll in, where the browser supports scroll-driven animation. Menus and dialogs drop in fast.
-- With reduced motion nothing animates and the Save card simply waits. Without JavaScript the page reads the same way.
+
+Limits. Text that is being read never moves: paragraphs, table words and list text stay still. Move `transform`, `opacity` and `clip-path`
+only (the one exception is the weight of "remembers"). With reduced motion nothing animates and the scene is a plain list; so it is
+without JavaScript, in a window under 540px high and in a browser without scroll-driven animation. The site's test checks this.
+A `view()` timeline inside `overflow: hidden` never moves, because `hidden` makes a scroller: use `overflow: clip`.
 
 ## Do
 
