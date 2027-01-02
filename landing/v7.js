@@ -6,6 +6,22 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
+  // Moving headings: one span per word, named as a whole so a screen reader hears one sentence. The CSS does the moving.
+  if (!reduced && 'IntersectionObserver' in window) {
+    const seen = new IntersectionObserver((all) => all.forEach((x) => { if (x.isIntersecting) { x.target.classList.add('in'); seen.unobserve(x.target); } }), { rootMargin: '0px 0px -12% 0px' });
+    $$('.sec h2, .cta h2, .gather h2 > span').forEach((h) => {
+      const head = h.closest('h2'), text = h.textContent;
+      if (!head.hasAttribute('aria-label')) head.setAttribute('aria-label', head.textContent);
+      h.replaceChildren(...text.split(' ').flatMap((word, i) => {
+        const w = document.createElement('span');
+        w.className = 'w'; w.textContent = word; w.style.setProperty('--i', i);
+        return i ? [' ', w] : [w];
+      }));
+      // The closing line and the scene follow the scrollbar where the browser can do that, not this observer.
+      if (h.closest('.sec') || !CSS.supports('animation-timeline: view()')) { h.classList.add('words'); seen.observe(h); }
+    });
+  }
+
   // Header: a toggle on narrow screens, a hairline once the page scrolls.
   const nav = $('.nav'), toggle = $('.nav-toggle');
   const setNav = (open) => { nav.classList.toggle('open', open); toggle.setAttribute('aria-expanded', String(open)); };
@@ -96,12 +112,14 @@
       left = ms; since = performance.now();
       auto = [setTimeout(() => btn.keep.classList.add('press'), ms - 260), setTimeout(() => { btn.keep.classList.remove('press'); keep(); }, ms)];
     };
-    const play = () => {
+    // The first time, it waits for the page's opening to finish.
+    const play = (lead = 0) => {
+      demo.style.setProperty('--lead', `${lead}ms`);
       settle('wait', first, '');
       void demo.offsetWidth;
       demo.dataset.play = '1';
       ctl.textContent = 'Pause';
-      schedule(8200);
+      schedule(8200 + lead);
     };
     ctl.addEventListener('click', () => {
       if (!demo.dataset.play) { if (reduced) { settle('wait', first, ''); ctl.hidden = true; } else play(); return; }
@@ -114,9 +132,10 @@
     demo.addEventListener('pointerdown', take);
     $('.save', demo).addEventListener('pointerenter', take);
     demo.addEventListener('focusin', take);
+    reserve(); // before a link such as /#day has worked out where to scroll to
     document.fonts.ready.then(reserve);
     addEventListener('resize', reserve);
-    if (!reduced) play();
+    if (!reduced) play(700);
   }
 
   // Mac install help: a Mac download opens the instructions; the download itself still goes ahead.

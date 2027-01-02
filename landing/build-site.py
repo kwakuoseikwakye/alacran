@@ -91,8 +91,9 @@ def inl(s: str) -> str:
     s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
-    # Drawn by CSS from data-w, so search engines, AI tools and screen readers get the sentence without the crossed-out word.
-    s = re.sub(r"~~(.+?)~~", r'<del aria-hidden="true" data-w="\1"></del>', s)
+    # Drawn by CSS from data-c, so search engines, AI tools and screen readers get the sentence without the crossed-out word.
+    # One piece per letter, because it falls apart as the page scrolls.
+    s = re.sub(r"~~(.+?)~~", lambda m: '<del aria-hidden="true">' + "".join(f'<i data-c="{c}"></i>' for c in m[1]) + "</del>", s)
     return s
 
 
@@ -540,9 +541,9 @@ def paper(text: str) -> str:
 def hero(bl: list[dict]) -> str:
     h1 = next(b["s"] for b in bl if b["t"] == "h1")
     lede, row, fine = [b["s"] for b in bl if b["t"] == "p"]
-    first, rest = re.fullmatch(r"(.*~~) (.*)", h1).groups()
+    first, word, rest = re.fullmatch(r"(.*~~) (\w+) (.*)", h1).groups()
     return f"""<section class="hero"><div class="wrap">
-<h1><span>{inl(first)}</span> <span>{inl(rest)}</span></h1>
+<h1><span>{inl(first)}</span> <span><span class="gain" data-w="{word}"><b>{word}</b></span> {inl(rest)}</span></h1>
 <div class="hero-row"><p class="lede">{inl(lede)}</p><div class="hero-act">{cta_row(row)}<p class="fine">{inl(fine)}</p></div></div>
 <div class="demo" data-state="wait">
 <div class="demo-chat"><div class="win win-chat" role="group" aria-label="Example chat in Alacrán">
@@ -558,6 +559,15 @@ def hero(bl: list[dict]) -> str:
 </div>
 </div>
 </div></section>"""
+
+
+def gather(title: str, bl: list[dict]) -> str:
+    """The scroll scene: one line per sentence, what the bakery knows, and the folder it goes into. Reads as a plain list without motion."""
+    lines = " ".join(f"<span>{x}</span>" for x in re.split(r"(?<=\.) ", title.removeprefix("<h2>").removesuffix("</h2>")))
+    notes = "".join(f"<li>{inl(x)}</li>" for x in next(b["items"] for b in bl if b["t"] == "ul"))
+    return f"""<section class="gather"><div class="stage"><h2>{lines}</h2>
+<div class="pile"><i class="back" aria-hidden="true"></i><ul>{notes}</ul><div class="front" aria-hidden="true"><code>oven-street-bakery</code></div></div>
+<p class="cap">{SAMPLE}</p></div></section>"""
 
 
 NOTAB = ' tabindex="-1"'
@@ -609,6 +619,8 @@ def build_home(p: dict) -> str:
         title = next((f'<h2>{inl(b["s"])}</h2>' for b in bl if b["t"] == "h2"), "")
         if name == "Hero":
             out.append(hero(bl))
+        elif name == "Gather":
+            out.append(gather(title, rest))
         elif name == "Memory":
             out.append(memory(title, rest))
         elif name == "Day":

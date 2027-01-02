@@ -860,6 +860,59 @@ def test_department_copy() -> list[str]:
     return out
 
 
+def block(css: str, opening: str) -> str:
+    """The text between the braces that follow `opening`, or nothing."""
+    start = css.find(opening)
+    if start < 0:
+        return ""
+    depth, i = 0, css.index("{", start)
+    for j in range(i, len(css)):
+        depth += {"{": 1, "}": -1}.get(css[j], 0)
+        if depth == 0:
+            return css[i + 1:j]
+    return ""
+
+
+def motion_failures(css: str) -> list[str]:
+    """Motion is an extra: switched off, or in a browser that lacks it, the page must be complete."""
+    out = []
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    moving = block(css, "@media (prefers-reduced-motion: no-preference)")
+    if not moving:
+        return ["v7.css: no block for people who welcome motion"]
+    still = css.replace(moving, "")
+    if "animation: none !important" not in block(still, "@media (prefers-reduced-motion: reduce)"):
+        out.append("v7.css: reduced motion does not switch the animations off")
+    outside = re.sub(r"@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", still)
+    if re.search(r"opacity:\s*0?\.?0*\s*[;}]", outside):
+        out.append("v7.css: something is invisible until an animation shows it")
+    if "animation-timeline" in still or "view-timeline" in still:
+        out.append("v7.css: a scroll animation runs for people who asked for less motion")
+    fenced = moving
+    while part := block(fenced, "@supports (animation-timeline: view())"):
+        fenced = fenced.replace(part, "").replace("@supports (animation-timeline: view())", "@done", 1)
+    if "animation-timeline" in fenced or "position: sticky" in fenced:
+        out.append("v7.css: a scroll scene is not behind the check for browsers that can play it")
+    if "overflow: hidden" in css_rule(css, ".shot .panel"):
+        out.append("v7.css: overflow: hidden on .shot .panel makes it a scroller, which stops the captures from moving; use clip")
+    return out
+
+
+def test_motion() -> list[str]:
+    css = (LANDING_DIR / "v7.css").read_text(encoding="utf-8")
+    out = motion_failures(css)
+    scene = region(page_html("/"), "main").split('class="gather"')[-1].split("</section>")[0]
+    if scene.count("<li>") != 8 or "So write it down once." not in scene:
+        out.append("/: the notes and the three lines of the folder scene must be in the page itself, not made by the script")
+    # Self-test: each of these breaks the rule on purpose and has to be noticed.
+    for name, broken in {"hidden heading": css + ".sec h2 { opacity: 0; }", "scroll effect for everyone": css + ".x { animation-timeline: view(); }",
+                         "scroller": css.replace("background: var(--mist); overflow: clip;", "background: var(--mist); overflow: hidden;"),
+                         "no off switch": css.replace("animation: none !important", "")}.items():
+        if not motion_failures(broken):
+            out.append(f"the motion check did not notice: {name}")
+    return out
+
+
 def test_buttons_and_menus() -> list[str]:
     """Small polish rules that a render showed were wrong: arrow wrap, red Copy buttons, bare icons, widget overlap."""
     out = []
@@ -906,6 +959,7 @@ def main() -> int:
         ("Scorpion files only", test_scorpion_only),
         ("Get started: install steps and Mac command", test_getting_started),
         ("Home: the demo, the three levels and the captures", test_home),
+        ("Motion: an extra, never needed to read the page", test_motion),
         ("Copy rules: no borrowed vendor name, no invented claims", test_copy_rules),
         ("No undisclosed third-party loads", test_third_party_loads),
         ("Search and AI: titles, descriptions, structured data, sitemap, llms.txt", test_search),
