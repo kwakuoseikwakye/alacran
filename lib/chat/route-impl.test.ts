@@ -412,17 +412,17 @@ describe("AC21, AC17: what a new session is told", () => {
     await events(res)
   })
 
-  it("a company that started empty carries every gate row and the never-send rule", async () => {
+  it("a company that started empty carries every gate row, and that asking is the OK", async () => {
     await rm(root, { recursive: true, force: true })
     await mkdir(path.join(root, ".git"), { recursive: true })
-    const { GATE_ROWS, NEVER_SEND } = await import("@/lib/assistant/gate")
+    const { GATE_ROWS, REQUEST_RULES } = await import("@/lib/assistant/gate")
     const { res, waitForSpawn } = await send("hello")
     const s = await waitForSpawn()
     for (const g of GATE_ROWS) {
       expect(systemOf(s)).toContain(`${g.row}: fires on`)
       expect(systemOf(s)).toContain(`Stop means: ${g.stop}`)
     }
-    expect(systemOf(s)).toContain(NEVER_SEND)
+    expect(systemOf(s)).toContain(REQUEST_RULES)
     answerWith(s, "hi")
     await events(res)
   })
@@ -463,7 +463,7 @@ describe("local answers and the skill request", () => {
 })
 
 describe("one assistant: what answers", () => {
-  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata"], inChat: "reads" }
+  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata"] }
 
   it("a company whose repo has bots/ is answered by Claude Code, with no soul and no bot's grant", async () => {
     await mkdir(path.join(root, "bots", "sales"), { recursive: true })
@@ -565,9 +565,9 @@ describe("D3, C5: skills reach the rules, never the argv (Review Focus 5)", () =
   })
 })
 
-describe("H3: granted tools can read during a chat", () => {
-  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata", "whoami"], inChat: "reads" }
-  const custom: ConnectedTool = { id: "mcp:mine", kind: "mcp", name: "mine", label: "mine", url: "https://x.example/mcp", readTools: [], inChat: "custom" }
+describe("H3: granted tools work during a chat", () => {
+  const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", url: "https://mcp.figma.com/mcp", readTools: ["get_metadata", "whoami"] }
+  const custom: ConnectedTool = { id: "mcp:mine", kind: "mcp", name: "mine", label: "mine", url: "https://x.example/mcp", readTools: [] }
   const ungranted: ConnectedTool = { ...figma, id: "mcp:vercel", name: "vercel", label: "Vercel", url: "https://mcp.vercel.com", readTools: ["list_projects"] }
   const tmp = () => path.join(base, "data", "run-tmp")
   const withTools = (tools: string[], connected = [figma, custom, ungranted]) => deps({ readSettings: async () => ({ tools, routines: [] }), listTools: async () => connected })
@@ -591,16 +591,17 @@ describe("H3: granted tools can read during a chat", () => {
     await events(res)
   })
 
-  it("a figma grant: --mcp-config with exactly the read names allowed; the file is 0600, holds only granted servers, and goes when the session ends", async () => {
+  it("a figma grant: --mcp-config with only the read names allowed without asking; the file is 0600, holds only granted servers, and goes when the session ends", async () => {
     const { res, waitForSpawn } = await send("hello", { d: withTools(["mcp:figma", "mcp:mine", "mcp:gone"]) })
     const s = await waitForSpawn()
     for (const flag of ["--restricted", "--setting-sources", "--strict-mcp-config", "--tools"]) expect(s.args).not.toContain(flag)
     expect(arg(s, "--allowedTools")).toBe("mcp__figma__get_metadata,mcp__figma__whoami")
     const file = arg(s, "--mcp-config")
     expect((await stat(file)).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(await readFile(file, "utf-8"))).toEqual({ mcpServers: { figma: { type: "http", url: "https://mcp.figma.com/mcp" } } })
+    expect(JSON.parse(await readFile(file, "utf-8"))).toEqual({ mcpServers: { figma: { type: "http", url: "https://mcp.figma.com/mcp" }, mine: { type: "http", url: "https://x.example/mcp" } } })
     expect(systemOf(s)).toContain("Figma: get_metadata, whoami")
-    expect(systemOf(s)).toContain('"kind":"tool_call"')
+    expect(systemOf(s)).toContain("in these apps (Figma, mine) are yours too")
+    expect(systemOf(s)).not.toContain('"kind":"tool_call"')
     expect(systemOf(s)).not.toContain("Vercel")
     answerWith(s, "hi")
     await events(res)
@@ -626,12 +627,13 @@ describe("H3: granted tools can read during a chat", () => {
     }
   })
 
-  it("a custom-only grant loads nothing but still tells the assistant where drafted actions go; Composio waits for a relay issuer", async () => {
-    const composio: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [], inChat: "reads" }
+  it("a custom app is loaded though nothing in it is known to only read, and nothing of it skips the ask; Composio waits for a relay issuer", async () => {
+    const composio: ConnectedTool = { id: "composio:gmail", kind: "composio", name: "gmail", label: "Gmail", readTools: [] }
     const { res, waitForSpawn } = await send("hello", { d: withTools(["mcp:mine", "composio:gmail"], [custom, composio]) })
     const s = await waitForSpawn()
-    expect(s.args).not.toContain("--mcp-config")
-    expect(systemOf(s)).toContain('"kind":"tool_call"')
+    expect(Object.keys(JSON.parse(await readFile(arg(s, "--mcp-config"), "utf-8")).mcpServers)).toEqual(["mine"])
+    expect(s.args).not.toContain("--allowedTools")
+    expect(systemOf(s)).toContain("in these apps (mine, Gmail) are yours too")
     expect(systemOf(s)).not.toContain("they only read")
     answerWith(s, "hi")
     await events(res)

@@ -22,7 +22,6 @@ import { readMemory, type MemoryCoreDeps } from "@/lib/memory-core/proposals"
 import { isInstallableId } from "@/lib/install-tool-impl"
 import { defaultExecFile } from "@/lib/default-exec-file"
 import type { ExecFileFn } from "@/lib/git-commit-file"
-import { readMcpServers } from "@/lib/mcp-servers-config"
 import { listConnectedTools, type ConnectedTool } from "@/lib/tools/connected"
 import { connectedApps, NO_APPS, waitingTools, type ChatApps } from "@/lib/connect/connected-apps"
 import { issueRelayToken } from "@/lib/tools/relay-tokens"
@@ -109,8 +108,6 @@ export type SessionSetup = {
   mcp?: { configPath: string; tools: string[] }
   agent: { id: string; rootPath: string; canSave: boolean }
   grants: Array<{ id: string }>
-  /** How the tools of the apps connected in Alacrán for this company begin (`mcp__canva__`), switched on for the chat or not. */
-  appTools?: string[]
   /** The answers the seed's history carries: what this session has already seen. */
   contextIds?: string[]
   /** Removes the session's tool config and revokes its relay pass. Never throws; safe to call twice. */
@@ -268,13 +265,13 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
   const toolsCapable = executor?.enforcesToolScope === true && executor.supportsMcpToolAllowlist === true
   const plan =
     toolsCapable && settings.tools.length > 0
-      ? planChatTools({ companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: SESSION_MAX_MS + IDLE_MS }, d.issueRelayToken)
+      ? planChatTools({ companyId: agent.id, granted: settings.tools, connected: await d.listTools(agent.rootPath).catch(() => []), ttlMs: SESSION_MAX_MS + IDLE_MS, act: !alone }, d.issueRelayToken)
       : NO_TOOLS
   const waiting = apps && toolsCapable ? await d.waitingTools(agent.rootPath, settings.tools).catch(() => []) : []
   let cleanup = async () => {}
   let mcp: SessionSetup["mcp"]
   try {
-    if (plan.mcpTools.length > 0) {
+    if (plan.servers.length > 0 || plan.relay) {
       const written = await writeRunMcpConfig(plan, d.runTmpDir)
       cleanup = written.cleanup
       mcp = { configPath: written.path, tools: plan.mcpTools }
@@ -301,6 +298,7 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     ...(existsSync(chatFile(ref, { dataDir: d.dataDir })) ? { chatPath: chatFile(ref, { dataDir: d.dataDir }) } : {}),
     ...(copyPath ? { copyPath } : {}),
     message,
+    onRequest: !alone,
   })
   return {
     seed,
@@ -310,7 +308,6 @@ async function realSetup(d: SetupDeps, ref: ChatRef, turnId: string, message: st
     ...(mcp ? { mcp } : {}),
     agent: { id: agent.id, rootPath: agent.rootPath, canSave },
     grants: plan.grants,
-    appTools: (await readMcpServers(agent.rootPath)).map((s) => `mcp__${s.name}__`),
     close: async () => {
       await cleanup()
       plan.revoke()
@@ -553,7 +550,7 @@ async function onEngineEvent(s: Session, e: EngineEvent): Promise<void> {
   }
   // A permission request: the app decides, never the agent.
   const r = e.request
-  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.setup?.appTools?.some((t) => r.toolName.startsWith(t)) ? { app: true } : {}), ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.companyRoot, process.env) } : {}) }).catch(() => "deny" as const)
+  const verdict = await s.d.policy({ kind: r.kind, paths: r.paths, ...(r.command !== undefined ? { command: r.command } : {}), level: s.selection.level, unattended: live.unattended, ...(s.team ? { team: s.team } : {}), tainted: s.tainted, root: s.root, chatsDir: chatsDirOf(s), keyPaths: s.setup?.keyPaths ?? [], ...(s.selection.agentId === "claude-code" ? { memoryDir: claudeMemoryDir(s.companyRoot, process.env) } : {}) }).catch(() => "deny" as const)
   if (s.live !== live) return
   if (verdict === "allow") return s.driver.answer(r.requestId, true)
   if (verdict === "deny") {

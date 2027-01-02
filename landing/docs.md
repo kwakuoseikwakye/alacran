@@ -79,7 +79,9 @@ Full access has a cost. Text written by someone else, such as a web page or an e
 
 ## The five stops
 
-At every level the assistant is told to stop, and show you the finished work, before five kinds of step:
+Ask a chat to send an email, post something or delete a file, and it does: asking is your OK. At Ask you get a card first.
+
+For a step you didn't ask for, the assistant is told to stop, and show you the finished work, before five kinds:
 
 - **Money:** spending it, quoting a price, changing terms.
 
@@ -91,7 +93,7 @@ At every level the assistant is told to stop, and show you the finished work, be
 
 - **Access:** creating, changing or removing a login or a key.
 
-This is an instruction to the AI, not a lock. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
+This is an instruction to the AI, not a lock. Routines, and messages you set to send later, run with nobody there, so they only leave you a draft. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
 
 ## Jobs and routines
 

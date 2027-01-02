@@ -257,7 +257,7 @@ describe("the command line", () => {
   it("prints help that carries the rules for agents", async () => {
     const help = await run(["--help"])
     expect(help).toBe(HELP)
-    expect(help).toContain("never add --confirm on your own")
+    expect(help).toContain("if they didn't ask, show them the draft and wait")
     expect(await run([])).toBe(HELP)
   })
 

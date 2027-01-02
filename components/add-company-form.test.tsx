@@ -290,7 +290,7 @@ describe("AddCompanyForm", () => {
     expect(screen.getByText(/Head of Sales/)).toBeDefined()
 
     // Human Gate badges, in words a non-technical founder reads
-    const gateBadges = screen.getAllByText(/Asks before anything risky/)
+    const gateBadges = screen.getAllByText(/Drafts for you to check/)
     expect(gateBadges.length).toBeGreaterThanOrEqual(6)
   })
 

@@ -26,7 +26,7 @@ Ask
 
 You get
 
-The decision, the date you made it, and a reply that matches. It is told to stop with the draft, and you send it.
+The decision, the date you made it, and a reply that matches. You send it, or tell it to.
 
 ## Turn a conversation into a proposal
 

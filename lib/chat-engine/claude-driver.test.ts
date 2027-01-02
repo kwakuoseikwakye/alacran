@@ -147,9 +147,11 @@ describe("claudeEngineArgs", () => {
     expect(after(args(), "--append-system-prompt")).toBe("RULES")
   })
 
-  it("granted read tools load only with both a file and names", () => {
+  it("a chat's apps load from the file, and only the named read tools skip the app's own yes or no", () => {
     expect(args({ mcp: { configPath: "/tmp/run.json", tools: ["mcp__figma__get"] } }).slice(-4)).toEqual(["--mcp-config", "/tmp/run.json", "--allowedTools", "mcp__figma__get"])
-    expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] } })).not.toContain("--mcp-config")
+    expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] } }).slice(-2)).toEqual(["--mcp-config", "/tmp/run.json"])
+    // Nobody there: a config with no read tools loads nothing.
+    expect(args({ mcp: { configPath: "/tmp/run.json", tools: [] }, unattended: true })).not.toContain("--mcp-config")
   })
 
   it("a summary run gets no tools at all, in both shapes", () => {

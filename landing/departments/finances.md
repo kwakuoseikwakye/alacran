@@ -28,7 +28,7 @@ When the numbers lead to a choice, type `/decision`. The next time the question 
 
 ### Can it pay a bill or move money?
 
-There is no payment feature. Committing to spend is one of the five things it is told to stop for.
+There is no payment feature. Committing to spend is one of the five things it is told to stop for when you didn't ask for it.
 
 ### Does it replace my accounting?
 

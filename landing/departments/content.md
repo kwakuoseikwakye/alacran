@@ -22,13 +22,13 @@ Ideas, drafts and published pieces go in one list, `records/content/items.yaml`.
 
 ## Connect your accounts, if you want to
 
-Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. Anything it would post there waits for your OK.
+Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. It posts there when you ask it to.
 
 ## Good to know
 
 ### Does it publish for me?
 
-It drafts. A post through a connected social account goes out only after you press Approve.
+When you ask it to, through a social account you connected. Otherwise it drafts. At Ask you get a card before anything goes out.
 
 ### Can it copy my tone?
 

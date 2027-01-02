@@ -321,7 +321,7 @@ describe("the first chat's opening line (Ruling 8)", () => {
 
 // AC14: the tools line under the message bar.
 describe("the tools line", () => {
-  const figma = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [], inChat: "custom" }
+  const figma = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: [] }
   const line = (tree: unknown) => chatProps(tree).toolsLine as React.ReactElement<React.ComponentProps<typeof ToolsLine>>
 
   it("reads the grants and the cached tool list, and links to the switch", async () => {

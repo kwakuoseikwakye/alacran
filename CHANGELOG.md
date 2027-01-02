@@ -18333,3 +18333,44 @@ motion, or if the scene's words are missing from the page itself. Each was shown
 
 **Rejected.** Smooth-scroll and animation libraries: weight and a third party for what the browser does. Windows that tilt under the
 pointer: they hold buttons people press. Fading every paragraph in: it makes reading wait.
+
+## v315 (2026-12-31): asking is the OK
+
+### What's new for you (improvement)
+Ask your AI to do something in one of your apps, and it does it, instead of handing you a draft to approve.
+- Send an email or a message, post, or change something in an app you connected: say so in a chat, and it's done.
+- Online apps you switched on for the company no longer stop for an extra OK at Full access. Choose Ask if you want to see each step first.
+- For a big step you didn't ask for, your AI is still told to stop and show you.
+- Routines and messages set to send later still only leave you drafts, because nobody is there to ask.
+
+Owner (2026-12-31): "users can use apps but alacran prevents the users to be able to take action even on request. remove that
+safe guard so users can make the ai do anything on request". Built directly, not through the dev team.
+
+**What stopped it.** Four things, none of them the apps or their sign-ins:
+1. The gate in the prompt said to stop at money, contracts, irreversible steps, publication and access, and that not even the
+   person's own message could change that.
+2. `decide()` kept a card at Full access for a tool of an app connected in Alacrán.
+3. A chat was given only an online app's read tools, and told to draft an action instead of calling one. The Composio relay
+   refused anything else.
+4. The lines about Google, Outlook and Beeper told the AI to always use the read-only flags, and never to add `--confirm`.
+
+**Now.** A chat with a person in it gets `REQUEST_RULES`: what they ask for is approved by asking, only their own message counts as
+asking, and the five stops are for a step they didn't ask for. The rows are the same ones. An online app's other tools are loaded and
+not pre-approved, so each call reaches `decide()` like any other tool: yes at Full access, a card at Ask, and at Auto Claude Code's
+own check first. No new permission path. The Composio pass says whether a person is there (`act`), and the relay follows it.
+
+**What stays.** A routine, Send later and a team's turn have nobody to ask, so they keep the old rules, load only read tools and draft the
+rest. Alacrán's own key files are refused. A team's planner and checker still ask before using a tool.
+
+**The trade.** At Full access, the default, only an instruction stops words in an email or a page from talking the AI into
+sending something. Ask is the level that shows a card each time. README and SECURITY.md say so.
+
+**A company's own `AGENTS.md`** is a copy made when it was created, with the old stop in it, and the AI loads it by itself. The chat's rules say
+they win over it. The file isn't rewritten: it's the person's. New companies get the new wording. A Terminal session has only the file.
+
+**Rejected.** A fourth level or a switch for "may send": Ask, Auto and Full access already answer that. A card for sends only at Full access:
+it's the stop the owner asked to have removed.
+
+**Removed.** `inChat` on a connected tool: every switched-on app works in chat now, so its three notes became one.
+
+**Left open.** Online apps still work in chat with Claude Code only. Sending was checked with a stand-in AI and app, not a real account.

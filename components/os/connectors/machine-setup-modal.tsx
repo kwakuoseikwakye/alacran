@@ -393,7 +393,7 @@ export function MachineSetupModal({
                 {connectStatus?.beeper.connected ? (
                   <span className="flex items-center gap-1.5 font-mono text-os-ok">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Local bridge active (--read-only)
+                    Local bridge active
                   </span>
                 ) : (
                   <span className="flex items-center gap-1.5 font-mono text-os-dim">
@@ -444,7 +444,7 @@ export function MachineSetupModal({
                 <Shield className="h-3 w-3 text-os-accent" /> Standing Safety Agreement (AGENTS.md &sect;7)
               </span>
               <p>
-                Every call carries <code className="font-mono text-os-text">--read-only --json</code>. Agents never send messages on your behalf.
+                Looking something up carries <code className="font-mono text-os-text">--read-only</code>, so it can&apos;t send. A message is sent when you ask for one. To see a card first, set the chat to Ask.
               </p>
             </div>
           </div>

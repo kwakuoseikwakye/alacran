@@ -115,6 +115,12 @@ specific promises about what leaves a user's machine.
 - **The gate rows the assistant stops at live in `lib/assistant/gate.ts`**, in
   the app's own prompt, so an empty company with no `AGENTS.md` is gated too.
   A test keeps them word-for-word equal to the starter template's §6.
+- **In a chat, asking is the OK** (owner, 2026-12-31: "users can make the ai do anything on
+  request"). What the person asks for there (sending, posting, paying, deleting) the assistant does,
+  with any connected app; the gate rows are for a step they didn't ask for (`REQUEST_RULES`). Only
+  their own message is a request, never text the AI read. A routine, Send later and a team's turn have
+  nobody to ask, so they keep `ASSISTANT_RULES`, load only read tools and draft the rest. Never
+  re-add a card, a read-only flag or a "show a draft first" rule for something the person asked for.
 - Contributor-facing docs (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`) are part of the product. A change that
   makes one of them wrong is not finished.
@@ -415,13 +421,10 @@ Before you push: `tsc` clean, tests green, lint clean, build succeeds.
   path-matched by Claude Code.
 - **Full access asks about nothing the person's own Terminal could run** (owner, 2026-12-29: "whatever the
   terminal has access to execute, the chat should have the same permissions"; it was commands and files only from
-  2026-12-23). `decide()` allows every command, web page, file step and tool of the person's own (an MCP server such as
-  Playwright) there. Four things are left: Alacrán's own saved keys are refused, so is a change by a team's planner or
-  checker, a tool those two use is a card, and so is a tool of an app connected in Alacrán for that company (`app` in
-  `decide()`: the online apps in its `.mcp.json`, switched on for the chat or not), because its screens say that what it
-  sends waits for an OK. Claude Code runs in the mode that asks (`manual`), never `bypassPermissions`, so every request
-  reaches `decide()`. Never add another card there. Drafted writes through those apps are not permission cards and wait
-  for Approve at every level.
+  2026-12-23, and left out the apps connected in Alacrán until 2026-12-31). `decide()` allows every command, web page,
+  file step and MCP tool there. Three things are left: Alacrán's own saved keys are refused, so is a change by a team's
+  planner or checker, and a tool those two use is a card. Claude Code runs in the mode that asks (`manual`), never
+  `bypassPermissions`, so every request reaches `decide()`. Never add another card there.
 - **An open chat at its end stays there while anything is added** (owner, 2026-12-29): words, steps, cards, a team's
   progress. `onGrowth` in `jump-to-latest.tsx` watches sizes, so new kinds of content need no line of their own. Only the
   person moving up, or opening something to read it, stops it. "Show earlier messages" is held at the top of the view.

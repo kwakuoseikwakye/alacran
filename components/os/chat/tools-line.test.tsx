@@ -11,7 +11,7 @@ import { getChatApps } from "@/lib/connect/connected-apps-action"
 import { APPS_IN_CHAT_RULE, TOOLS_IN_CHAT_RULE } from "@/lib/assistant/basics"
 import type { ConnectedTool } from "@/lib/tools/connected"
 
-const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: ["x"], inChat: "reads" }
+const figma: ConnectedTool = { id: "mcp:figma", kind: "mcp", name: "figma", label: "Figma", readTools: ["x"] }
 const canva: ConnectedTool = { ...figma, id: "mcp:canva", name: "canva", label: "Canva" }
 const github = { id: "github", label: "GitHub" } as const
 const render = (p: Partial<React.ComponentProps<typeof ToolsChip>> = {}) => {

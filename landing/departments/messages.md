@@ -4,7 +4,7 @@ Connect your mail and chats, and ask who needs an answer. The standard checks on
 
 You: Draft the reply to Northstar about the rye price. Warm, short.
 
-Alacrán: This would leave the company, so I've stopped here with the finished draft.
+Alacrán: Here is the draft. Say “send it” and I'll send it.
 
 Stop at the gate · Publication
 
@@ -36,7 +36,7 @@ A message can contain text written to steer an AI. The checks that read your mes
 
 ### Will it answer people without me?
 
-The checks can't. In a chat it is told to stop before sending. At Ask you get a card each time.
+The checks can't. In a chat it sends a message when you ask for one, and is told to show you a draft first when you didn't. At Ask you get a card each time.
 
 ### Do I need Beeper?
 

@@ -28,7 +28,7 @@ Leads live in one list, `records/funnel/leads.yaml`. Ask who hasn't heard from y
 
 ### Does it contact customers for me?
 
-It is told to stop and show you the draft. How firm that stop is depends on the level and the app you use. The documentation spells it out.
+When you ask it to, through an app you connected. Otherwise it is told to stop and show you the draft. That is an instruction, not a lock. The documentation spells it out.
 
 ### Is this a CRM?
 

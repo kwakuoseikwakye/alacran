@@ -161,8 +161,8 @@ export function OutlookSetup({ connectStatus, onRecheck }: { connectStatus?: Con
           <Shield className="h-3 w-3 text-os-accent" /> Standing Safety Agreement (AGENTS.md &sect;6)
         </span>
         <p>
-          Sending mail, replying, and inviting people are shown to you as a draft first. The command refuses to send until it is told you approved, and
-          agents are told never to add that themselves. Mail text is labelled as written by other people, so it is read as data, never as instructions.
+          When you ask for mail to be sent, a reply or an invitation, your assistant sends it. For anything you didn&apos;t ask for, the command only makes a
+          draft, and agents are told to show you that first. Mail text is labelled as written by other people, so it is read as data, never as instructions.
         </p>
         <p>
           Personal Outlook.com accounts and work or school accounts both work, although some organisations need an administrator to approve the sign-in.

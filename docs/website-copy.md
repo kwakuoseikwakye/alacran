@@ -90,7 +90,7 @@ It reads your files before it answers, and lists the ones it used underneath, so
 
 ### Hand it the writing
 
-Replies, plans, proposals, posts, all from what it already knows. Before something leaves the company, it is told to stop and show you the finished draft.
+Replies, plans, proposals, posts, all from what it already knows. Ask for a draft and you get one to check. Ask it to send, through an app you connected, and it sends.
 
 ### Let it start without you
 
@@ -111,11 +111,11 @@ Pick a level in the message box, for one chat or for the whole company. You can 
 | Save a new fact you told it | Shows a Save card | Shows a Save card | Shows a Save card |
 | Change files in your company | Goes ahead | Goes ahead | Asks first |
 | Run a command | Goes ahead | The AI tool judges if it's safe | Asks first |
-| Send or post through an online app you connected in Alacrán | Waits for your OK | Waits for your OK | Waits for your OK |
-| Send with Google, Outlook, GitHub or Beeper | Told to stop first | Told to stop first | Asks first |
+| Send or post something you asked for | Goes ahead | The AI tool judges if it's safe | Asks first |
+| Send or post something you didn't ask for | Told to stop first | Told to stop first | Asks first |
 | Save the result of a finished job | Clean ones save themselves | Clean ones save themselves | Waits for your OK |
 
-At every level it is told to stop before money, contracts, anything irreversible, publishing, and access. That is an instruction to the AI, not a lock. For a chat that reads text from people you don't trust, choose Auto or Ask.
+When you ask for something, that is your OK. For a step you didn't ask for, it is told to stop before money, contracts, anything irreversible, publishing, and access. That is an instruction to the AI, not a lock. For a chat that reads text from people you don't trust, choose Auto or Ask.
 
 **Read how the levels work** → `/docs#levels`
 
@@ -171,7 +171,7 @@ Your company's folder stays on your computer. What you ask, and the files the AI
 
 **Will it send or post things without me?**
 
-It is told to stop and show you first. Online apps you connect in Alacrán always wait for your OK. Google, Outlook, GitHub and Beeper run as commands, so at Full access and Auto that stop is an instruction, not a lock. If you want a card every time, choose Ask.
+When you ask it to, it does. For anything you didn't ask for, it is told to stop and show you first, which is an instruction to the AI and not a lock. If you want a card every time, choose Ask. A routine can't send anything: it leaves you a draft.
 
 **What happens if I switch AI?**
 
@@ -476,7 +476,9 @@ Full access has a cost. Text written by someone else, such as a web page or an e
 
 ## The five stops {#stops}
 
-At every level the assistant is told to stop, and show you the finished work, before five kinds of step:
+Ask a chat to send an email, post something or delete a file, and it does: asking is your OK. At Ask you get a card first.
+
+For a step you didn't ask for, the assistant is told to stop, and show you the finished work, before five kinds:
 
 - **Money:** spending it, quoting a price, changing terms.
 - **Contracts:** anything that creates an obligation.
@@ -484,7 +486,7 @@ At every level the assistant is told to stop, and show you the finished work, be
 - **Publishing:** anything that leaves the company.
 - **Access:** creating, changing or removing a login or a key.
 
-This is an instruction to the AI, not a lock. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
+This is an instruction to the AI, not a lock. Routines, and messages you set to send later, run with nobody there, so they only leave you a draft. What is waiting for you sits under **Waiting for your OK**, at the top of the chat.
 
 ## Jobs and routines {#jobs}
 
@@ -688,7 +690,7 @@ Pick one. You sign in to it with your own account.
 
 ## Ready in every chat
 
-Connect one of these on the Apps page and every chat knows it is there. Your AI uses them as commands. It is told to stop before it sends anything, which is an instruction and not a lock. Choose **Ask** if you want a card each time.
+Connect one of these on the Apps page and every chat knows it is there. Your AI uses them as commands: to look things up, and to send or change something when you ask. Choose **Ask** if you want a card each time.
 
 | App | What it reaches |
 |---|---|
@@ -699,22 +701,22 @@ Connect one of these on the Apps page and every chat knows it is there. Your AI 
 
 ## Switched on for each company
 
-You choose which company may use these, in Company profile. They work in chat with Claude Code. Anything that would send or change something is a draft until you approve it.
+You choose which company may use these, in Company profile. They work in chat with Claude Code. Ask for something to be sent or changed there, and it does it. At Ask you get a card first.
 
 | App | What your assistant can do |
 |---|---|
-| Figma | Read your designs, and draft changes |
-| Canva | Draft actions for you to approve |
-| Lovable | Draft actions for you to approve |
-| Docusign | Draft actions for you to approve |
-| Vercel | Draft actions for you to approve |
-| freee | Draft actions for you to approve |
+| Figma | Read your designs, and change them when you ask |
+| Canva | What Canva's own connection allows, when you ask |
+| Lovable | What Lovable's own connection allows, when you ask |
+| Docusign | What Docusign's own connection allows, when you ask |
+| Vercel | What Vercel's own connection allows, when you ask |
+| freee | What freee's own connection allows, when you ask |
 
 Notion works differently: `/check-notion` reads the pages you shared with it and writes a summary into your notes.
 
 ## Social media and more, through Composio
 
-Composio is a separate service that links to many apps with one key. It is off until you add your own. What your assistant reads there passes through Composio, under your account. Anything it would post waits for your OK.
+Composio is a separate service that links to many apps with one key. It is off until you add your own. What your assistant reads and posts there passes through Composio, under your account. It posts when you ask it to.
 
 | App | What to know |
 |---|---|
@@ -777,7 +779,7 @@ The best first task is one you already have to do today. Copy one of these and s
 
 **Ask:** “Northstar asked if we can hold their rye price through spring. What did we decide? Draft the reply.”
 
-**You get:** The decision, the date you made it, and a reply that matches. It is told to stop with the draft, and you send it.
+**You get:** The decision, the date you made it, and a reply that matches. You send it, or tell it to.
 
 Link: **More for customers** → `/departments/customers`
 
@@ -875,7 +877,7 @@ Leads live in one list, `records/funnel/leads.yaml`. Ask who hasn't heard from y
 
 **Does it contact customers for me?**
 
-It is told to stop and show you the draft. How firm that stop is depends on the level and the app you use. The documentation spells it out.
+When you ask it to, through an app you connected. Otherwise it is told to stop and show you the draft. That is an instruction, not a lock. The documentation spells it out.
 
 **Is this a CRM?**
 
@@ -925,7 +927,7 @@ When the numbers lead to a choice, type `/decision`. The next time the question 
 
 **Can it pay a bill or move money?**
 
-There is no payment feature. Committing to spend is one of the five things it is told to stop for.
+There is no payment feature. Committing to spend is one of the five things it is told to stop for when you didn't ask for it.
 
 **Does it replace my accounting?**
 
@@ -973,13 +975,13 @@ Ideas, drafts and published pieces go in one list, `records/content/items.yaml`.
 
 ## Connect your accounts, if you want to
 
-Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. Anything it would post there waits for your OK.
+Through your own Composio key, it can read your posts, comments and results on Instagram, LinkedIn, YouTube and others. It posts there when you ask it to.
 
 ## Good to know
 
 **Does it publish for me?**
 
-It drafts. A post through a connected social account goes out only after you press Approve.
+When you ask it to, through a social account you connected. Otherwise it drafts. At Ask you get a card before anything goes out.
 
 **Can it copy my tone?**
 
@@ -1007,7 +1009,7 @@ Connect your mail and chats, and ask who needs an answer. The standard checks on
 
 ```chat
 you: Draft the reply to Northstar about the rye price. Warm, short.
-ai: This would leave the company, so I've stopped here with the finished draft.
+ai: Here is the draft. Say “send it” and I'll send it.
 draft: Reply to Northstar Café about the rye price | Hi Maya, yes, your rye price stays as it is through January and February. We review it once a year, on 1 March, and you'll hear from us in the first week of February either way.
 ```
 
@@ -1033,7 +1035,7 @@ A message can contain text written to steer an AI. The checks that read your mes
 
 **Will it answer people without me?**
 
-The checks can't. In a chat it is told to stop before sending. At Ask you get a card each time.
+The checks can't. In a chat it sends a message when you ask for one, and is told to show you a draft first when you didn't. At Ask you get a card each time.
 
 **Do I need Beeper?**
 

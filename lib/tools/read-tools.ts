@@ -1,6 +1,6 @@
 /**
- * The only tools the assistant may call straight from a chat (fail closed: anything not listed here is a write and can
- * only run from an Approve click). Bare tool names as the server reports them. An entry needs the vendor's own
+ * The tools the assistant may call without the app being asked (fail closed: anything not listed here is a write. In a
+ * chat it goes through `decide()`: a yes at Full access, a card at Ask. With nobody there it can only be drafted). Bare tool names as the server reports them. An entry needs the vendor's own
  * published tool list and only get/list/search/read tools; a preset with no verified list stays [].
  */
 export const READ_TOOLS: Record<string, string[]> = {

@@ -19,7 +19,7 @@ import { chatHadOutsideText } from "@/lib/chat/skill-draft"
 import { connectedAppsSection } from "@/lib/connect/connected-apps"
 import { answerTime } from "@/lib/chat/references"
 import { cardsOf, sinceLastSummary, type ChatTurn } from "@/lib/chat/thread"
-import { GATE_ROW_LABEL, GATE_RULES } from "./gate"
+import { GATE_ROW_LABEL, GATE_RULES, REQUEST_GATE_RULES } from "./gate"
 import type { Seed } from "./types"
 
 /**
@@ -52,6 +52,8 @@ export type SeedInput = {
   /** Where this chat's own copy of the files is, when it has one (lib/chat/own-copy.ts). */
   copyPath?: string
   message: string
+  /** The person is in the chat, so what they ask for is done. Absent for a routine, Send later and a team's turn. */
+  onRequest?: boolean
 }
 
 export type SeedProfile = {
@@ -82,7 +84,7 @@ export const CAN_ACT_LINE =
   "You can read, search, edit files and run commands in this company's folder, as in a Terminal: when asked to make or change something, do it. Changes may need the person's approval first; when one is refused, accept it. " +
   // Codex at Ask (its read-only mode) took the approval step to mean it couldn't write, and drafted a gate block for a
   // one-line file instead of trying it (measured 2026-12-14).
-  "If your setup says a change needs approval, still make the attempt: the app shows the person an Allow card and carries on once they answer. A gate block is only for the five kinds of step above, never for an ordinary edit or command. " +
+  "If your setup says a change needs approval, still make the attempt: the app shows the person an Allow card and carries on once they answer. A gate block is only for the five kinds of step above when the gate stops one, never for an ordinary edit or command. " +
   // "If you have them": Codex has no file tools and does everything, reads included, with commands; told to avoid
   // commands it refused to list or create anything (measured 2026-12-14).
   "If you have your own file-reading tools, look at files with them rather than a command such as cat, ls, head or grep: at Ask every command waits for the person's OK, and a file read doesn't. If commands are all you have, use them."
@@ -142,12 +144,12 @@ export function buildStandingRules(input: SeedInput): string {
   const name = assistantDisplayName(input.persona)
   return [
     introLine(name, input.companyName),
-    GATE_RULES,
+    input.onRequest ? REQUEST_GATE_RULES : GATE_RULES,
     `What ${input.companyName}'s company file says (definitions/ontology/company.yaml, read when this conversation started):\n${factsSection(input.memory)}`,
     skillsSection(input.skills, "this company's folder"),
     otherChatsSection(input.otherChats, them),
     connectedAppsSection(input.apps, them),
-    toolsSection(input.tools),
+    toolsSection(input.tools, input.onRequest),
     personaIdentity(input.persona ? { ...input.persona, assistantName: "" } : null),
     chatRules(them),
     profileSection(input.profile, them),

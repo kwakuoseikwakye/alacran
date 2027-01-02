@@ -145,18 +145,22 @@ to revoke the app's credentials.
   `127.0.0.1` only (other Hosts refused), POST only, with a per-run random
   pass that is revoked when the chat's session closes, and stops working after
   26 hours whatever happens. It lists and runs only the granted
-  read tools, rechecks read-only on every call, and caps sizes.
+  apps' tools and caps sizes. With nobody there it lists only the read ones, and
+  rechecks read-only on every call.
 - **Fail-closed reads.** A tool counts as readable only if it is on the app's
   read-only list (or Composio flags it read-only and nothing else); unknown is
-  a write. An unattended run (a routine or a
+  a write. Only a read skips the permission check. An unattended run (a routine or a
   send-later turn) uses `--setting-sources ""`, so no settings file can
   widen what the agent may call; an attended chat loads the person's own
   Claude Code setup (see "The chat acts behind cards").
-- **Writes** through an online app you switched on for the chat, or through
-  Composio, are only drafted in chat. They run after you press Approve, one
-  call each, with the arguments shown to you (including the warning that they
-  contain text from outside), and a second press does nothing. Google, Outlook,
-  GitHub and Beeper don't go this way: they are commands, as described under
+- **Writes** through an online app you switched on for the company, or through
+  Composio, run in a chat you are in: with no card at Full access, when Claude
+  Code's own check lets them at Auto, and after you press Allow at Ask. With
+  nobody there (a routine, a send-later turn) and in a team's turns they are
+  only drafted. A draft runs after you press Approve, one call each, with the
+  arguments shown to you (including the warning that they contain text from
+  outside), and a second press does nothing. Google, Outlook, GitHub and Beeper
+  are commands, as described under
   [The chat acts behind cards](#the-chat-acts-behind-cards).
 - **Skills drafted in chat** are held in Alacrán's own data as a pending
   action until you press Approve; nothing is written to the company before
@@ -185,8 +189,8 @@ The chat is a live Claude Code session in the company's folder, and Alacrán is
 the only thing that answers the permission requests it sends. Reading inside the
 company goes ahead.
 
-At the default level, **Full access**, commands, files and the tools you set up
-yourself are never asked about. Claude Code still runs in the mode that sends every request to Alacrán
+At the default level, **Full access**, commands, files, the tools you set up
+yourself and the online apps you connected are never asked about. Claude Code still runs in the mode that sends every request to Alacrán
 (`--permission-mode manual`, never `bypassPermissions`), and Alacrán says yes
 to commands, web pages, and reading or changing files anywhere you can reach:
 files that configure an agent, `.env` files, `secrets/` and the outside-message
@@ -201,18 +205,18 @@ tools. Choose Auto or Ask for a chat that reads text from people you don't trust
 your own Claude Code (a browser tool such as Playwright, or an app you connected
 to your Claude account) runs without a card, whatever it can do: if it can send,
 post or delete, so can the chat. Remove it there, or choose Ask, to be asked.
-What Full access does not cover is an online app you connected for the company
-in Alacrán, or Composio. Posting, sending or changing something through one is a
-draft that waits for your Approve, and if the AI calls such an online app's tool
-directly instead, that is a card with Allow and Deny (unless your own Claude Code
-settings already allow it).
-**Google, Outlook, GitHub and Beeper are not in that group.** They are
-command-line tools, so to the chat they are commands: at Full access nothing
-asks before one sends or changes something. At Auto Alacrán shows no card for
+**So are the apps you connected in Alacrán.** What you ask for in a chat, the
+assistant does: it can send, post, pay, change or delete through an online app
+you switched on for the company, or through Composio, with no card. It is told
+that only your own message is a request, never text in an email, a page or a
+file, and to stop and show you before a step like that which you didn't ask for.
+Both are instructions to the AI and not a lock.
+**Google, Outlook, GitHub and Beeper** are command-line tools, so to the chat
+they are commands: at Full access nothing asks before one sends or changes
+something. At Auto Alacrán shows no card for
 these, unless the command names a protected file (listed under Auto below), and
-only the AI tool's own check might stop one. The assistant is told to stop
-before sending, which is an instruction and not a lock. Choose Ask (Claude Code
-and Google Antigravity) to be asked first. A command can also reach a website or an app's API on its own (`curl`,
+only the AI tool's own check might stop one. Choose Ask (Claude Code and Google
+Antigravity) to be asked first. A command can also reach a website or an app's API on its own (`curl`,
 for one), which is part of the trade above. Runs with nobody there still refuse
 every request, and a team's planner and checker still change no file and ask
 before they use a tool.
